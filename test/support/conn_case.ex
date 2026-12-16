@@ -9,10 +9,9 @@ defmodule LanguageAppWeb.ConnCase do
 
   Finally, if the test case interacts with the database,
   we enable the SQL sandbox, so changes done to the database
-  are reverted at the end of every test. If you are using
-  PostgreSQL, you can even run database tests asynchronously
-  by setting `use LanguageAppWeb.ConnCase, async: true`, although
-  this option is not recommended for other databases.
+  are reverted at the end of every test. The SQLite3 adapter
+  does not support asynchronous tests with the SQL sandbox, so
+  keep database tests synchronous (`async: false`, the default).
   """
 
   use ExUnit.CaseTemplate

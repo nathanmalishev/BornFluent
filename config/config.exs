@@ -11,6 +11,14 @@ config :language_app,
   ecto_repos: [LanguageApp.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# Shared SQLite settings for all environments. The database file path is
+# configured per environment in config/dev.exs, config/test.exs, and via
+# DATABASE_PATH in config/runtime.exs.
+config :language_app, LanguageApp.Repo,
+  journal_mode: :wal,
+  busy_timeout: 5000,
+  foreign_keys: :on
+
 # Configure the endpoint
 config :language_app, LanguageAppWeb.Endpoint,
   url: [host: "localhost"],
