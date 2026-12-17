@@ -247,6 +247,42 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert has_element?(view, "#story-progress-#{progress.id}")
       assert has_element?(view, "#word-progress-#{word.id}")
       assert view |> element("#admin-user-settings") |> render() =~ "dark"
+      assert view |> element("#admin-user-credits") |> render() =~ "0"
+    end
+
+    test "sets an individual user's credit balance from the user detail page", %{
+      conn: conn
+    } do
+      learner = user_fixture(%{username: "credit_learner"})
+
+      {:ok, view, _html} = live(conn, "/admin/users/#{learner.id}")
+
+      assert has_element?(view, "#admin-user-credits-form")
+      assert has_element?(view, "#admin-user-credits-input")
+      assert view |> element("#admin-user-credits") |> render() =~ "0"
+
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => "42"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert view |> element("#admin-user-credits") |> render() =~ "42"
+      assert Accounts.get_user(learner.id).credits == 42
+
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => "7"})
+      |> render_submit()
+
+      assert view |> element("#admin-user-credits") |> render() =~ "7"
+      assert Accounts.get_user(learner.id).credits == 7
+
+      # Negative balances are rejected.
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => "-3"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert Accounts.get_user(learner.id).credits == 7
     end
 
     test "paginates reading progress and vocabulary tables", %{conn: conn, user: user} do

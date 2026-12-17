@@ -24,6 +24,7 @@ defmodule LanguageApp.Accounts.User do
     field :last_login_at, :utc_datetime
     field :terms_accepted_at, :utc_datetime
     field :terms_version, :string
+    field :credits, :integer, default: 0
 
     has_many :tokens, LanguageApp.Accounts.UserToken
 
@@ -63,6 +64,21 @@ defmodule LanguageApp.Accounts.User do
     user
     |> cast(attrs, [:terms_accepted_at, :terms_version])
     |> validate_required([:terms_accepted_at, :terms_version])
+  end
+
+  @doc """
+  Changeset for setting a user's credit balance from the admin portal.
+  Managed only by `LanguageApp.Accounts.update_credits/2` (or
+  `LanguageApp.Admin.set_user_credits/2`).
+  """
+  def credits_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:credits])
+    |> validate_required([:credits])
+    |> validate_number(:credits,
+      greater_than_or_equal_to: 0,
+      message: "must be zero or greater"
+    )
   end
 
   @doc "Changeset for updating mutable user fields (username)."

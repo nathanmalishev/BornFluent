@@ -7,11 +7,18 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
 
   setup do
     ContentFixtures.insert_test_dictionary!()
-    %{user: user_fixture()}
+    user = user_fixture()
+    {:ok, user} = Accounts.update_credits(user, 100)
+    %{user: user}
   end
 
   defp accept_terms!(user) do
     {:ok, user} = Accounts.accept_terms(user)
+    user
+  end
+
+  defp give_credits!(user, credits) do
+    {:ok, user} = Accounts.update_credits(user, credits)
     user
   end
 
@@ -36,6 +43,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
 
       assert has_element?(view, "#custom-story-page")
       assert has_element?(view, "#custom-brand[href='/']")
+      assert has_element?(view, "#custom-credits-balance", "100")
       assert has_element?(view, "#custom-kind-step")
       assert has_element?(view, "#custom-kind-prompt")
       assert has_element?(view, "#custom-kind-word_list")
@@ -174,6 +182,39 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-request-title-#{request.id}", "My School Day")
       assert has_element?(view, "#custom-request-#{request.id}", "Dialogue")
       assert view |> element("#custom-request-#{request.id}") |> render() =~ "学校"
+
+      # One credit was deducted and the updated balance is shown.
+      assert Accounts.get_user(user.id).credits == 99
+      assert has_element?(view, "#custom-credits-balance", "99")
+    end
+
+    test "blocks generation with zero credits and explains the balance", %{
+      conn: conn,
+      user: user
+    } do
+      user = user |> give_credits!(0) |> accept_terms!()
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      assert has_element?(view, "#custom-credits-balance", "0")
+      assert has_element?(view, "#custom-credits-notice")
+
+      open_kind(view, "word_list")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "word_list" => "学校",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+      assert Accounts.get_user(user.id).credits == 0
     end
 
     test "submitting a prompt request queues generation and create another returns to step 1",
@@ -430,7 +471,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
   end
 
   test "a published custom story is readable in the reader but hidden from the curated library" do
-    user = accept_terms!(user_fixture())
+    user = user_fixture() |> give_credits!(100) |> accept_terms!()
 
     {:ok, request} =
       CustomStories.create_request(user.id, %{

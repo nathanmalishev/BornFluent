@@ -62,6 +62,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
 
     user = user_fixture()
     {:ok, user} = Accounts.accept_terms(user)
+    {:ok, user} = Accounts.update_credits(user, 100)
     %{prefix: prefix, user: user}
   end
 

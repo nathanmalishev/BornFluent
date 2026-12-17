@@ -59,9 +59,14 @@ defmodule LanguageApp.CustomStories do
   @default_vocab_preference "level"
   @max_preferred_words 60
   @max_error_length 2000
+  @story_credit_cost 1
 
   @doc "Delegates to `LanguageApp.Content.Speech.resolve_voice/1`."
   defdelegate resolve_voice(voice), to: Speech
+
+  @doc "Number of credits consumed when a custom story is requested."
+  @spec story_credit_cost() :: pos_integer()
+  def story_credit_cost, do: @story_credit_cost
 
   @type community_story :: %{
           story: Story.t(),
@@ -83,7 +88,8 @@ defmodule LanguageApp.CustomStories do
   end
 
   @doc """
-  Creates a queued custom-story request for `user_id`.
+  Creates a queued custom-story request for `user_id`, deducting
+  `story_credit_cost/0` (1) credit atomically in the same transaction.
 
   Normalizes the submitted word list (splitting on whitespace/punctuation and
   de-duplicating), validates that every word exists in the HSK dictionary, and
@@ -91,7 +97,8 @@ defmodule LanguageApp.CustomStories do
   above the chosen HSK level are accepted as part of the word pool (see
   `hsk_level_hint/2` for a non-blocking level suggestion).
 
-  Returns `{:ok, %Request{}}` or `{:error, changeset}`.
+  Returns `{:ok, %Request{}}`, or `{:error, changeset}`. Insufficient credits
+  add an error on `:credits`; validation failures never deduct credits.
   """
   @spec create_request(integer(), map()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
   def create_request(user_id, attrs)
@@ -105,12 +112,18 @@ defmodule LanguageApp.CustomStories do
       |> Map.put_new("voice", Speech.voice([]))
       |> Map.put_new("word_list", [])
 
-    %Request{user_id: user_id}
-    |> Request.changeset(attrs)
-    |> ensure_user_exists(user_id)
-    |> ensure_terms_accepted(user_id)
-    |> ensure_known_words_available(user_id)
-    |> Repo.insert()
+    changeset =
+      %Request{user_id: user_id}
+      |> Request.changeset(attrs)
+      |> ensure_user_exists(user_id)
+      |> ensure_terms_accepted(user_id)
+      |> ensure_known_words_available(user_id)
+
+    if changeset.valid? do
+      insert_with_credit_deduction(changeset, user_id)
+    else
+      {:error, changeset}
+    end
   end
 
   @doc "Gets a request by id, or nil."
@@ -454,6 +467,39 @@ defmodule LanguageApp.CustomStories do
   end
 
   ## Internal
+
+  defp insert_with_credit_deduction(changeset, user_id) do
+    result =
+      Repo.transaction(fn ->
+        {updated, _} =
+          Repo.update_all(
+            from(u in User,
+              where: u.id == ^user_id and u.credits >= ^@story_credit_cost
+            ),
+            inc: [credits: -@story_credit_cost]
+          )
+
+        if updated == 0 do
+          Repo.rollback(
+            Ecto.Changeset.add_error(
+              changeset,
+              :credits,
+              "not enough credits — you need at least #{@story_credit_cost} credit to generate a story"
+            )
+          )
+        end
+
+        case Repo.insert(changeset) do
+          {:ok, request} -> request
+          {:error, changeset} -> Repo.rollback(changeset)
+        end
+      end)
+
+    case result do
+      {:ok, request} -> {:ok, request}
+      {:error, reason} -> {:error, reason}
+    end
+  end
 
   defp update_status(%Request{} = request, status, attrs) do
     attrs = Map.put(attrs, :status, status)

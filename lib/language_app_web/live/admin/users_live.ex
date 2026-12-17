@@ -64,6 +64,7 @@ defmodule LanguageAppWeb.Admin.UsersLive do
                 <th>{gettext("User")}</th>
                 <th>{gettext("Created")}</th>
                 <th>{gettext("Last login")}</th>
+                <th>{gettext("Credits")}</th>
                 <th>{gettext("Stories")}</th>
                 <th>{gettext("Words")}</th>
                 <th class="w-0"></th>
@@ -71,7 +72,7 @@ defmodule LanguageAppWeb.Admin.UsersLive do
             </thead>
             <tbody id="admin-users-tbody" phx-update="stream">
               <tr id="admin-users-empty" class="hidden only:table-row">
-                <td colspan="6" class="py-8 text-center text-sm text-base-content/50">
+                <td colspan="7" class="py-8 text-center text-sm text-base-content/50">
                   {gettext("No users yet.")}
                 </td>
               </tr>
@@ -91,6 +92,12 @@ defmodule LanguageAppWeb.Admin.UsersLive do
                 </td>
                 <td class="whitespace-nowrap text-xs text-base-content/65">
                   {format_datetime(row.last_login_at)}
+                </td>
+                <td
+                  id={"admin-user-credits-#{row.id}"}
+                  class="whitespace-nowrap text-xs tabular-nums text-base-content/70"
+                >
+                  {row.user.credits}
                 </td>
                 <td class="whitespace-nowrap text-xs tabular-nums text-base-content/70">
                   {row.stories_completed}/{row.stories_started}

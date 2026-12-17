@@ -9,8 +9,11 @@ defmodule LanguageApp.CustomStoriesTest do
     ContentFixtures.insert_test_dictionary!()
     user = user_fixture()
     {:ok, user} = Accounts.accept_terms(user)
+    {:ok, user} = Accounts.update_credits(user, 10_000)
     %{user: user}
   end
+
+  defp credits!(user), do: Accounts.get_user(user.id).credits
 
   defp entry!(word) do
     Vocabulary.get_dictionary_entry_by_simplified(word) ||
@@ -18,6 +21,61 @@ defmodule LanguageApp.CustomStoriesTest do
   end
 
   describe "create_request/2" do
+    test "new users start with zero credits and cannot generate without credits" do
+      fresh = user_fixture()
+      assert fresh.credits == 0
+      {:ok, fresh} = Accounts.accept_terms(fresh)
+
+      assert {:error, changeset} =
+               CustomStories.create_request(fresh.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1
+               })
+
+      assert Enum.any?(errors_on(changeset).credits, &(&1 =~ "not enough credits"))
+      assert Accounts.get_user(fresh.id).credits == 0
+      assert CustomStories.list_user_requests(fresh.id) == []
+    end
+
+    test "deducts one credit for a valid request and does not deduct on validation errors", %{
+      user: user
+    } do
+      {:ok, user} = Accounts.update_credits(user, 2)
+
+      assert {:error, _changeset} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "火星词",
+                 "hsk_level" => 1
+               })
+
+      assert credits!(user) == 2
+
+      assert {:ok, _request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1
+               })
+
+      assert credits!(user) == 1
+
+      assert {:ok, _request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "老师",
+                 "hsk_level" => 1
+               })
+
+      assert credits!(user) == 0
+
+      assert {:error, changeset} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "今天",
+                 "hsk_level" => 1
+               })
+
+      assert Enum.any?(errors_on(changeset).credits, &(&1 =~ "not enough credits"))
+      assert credits!(user) == 0
+    end
+
     test "requires the user to have accepted the current custom-story terms" do
       unaccepted = user_fixture()
 
@@ -534,6 +592,7 @@ defmodule LanguageApp.CustomStoriesTest do
     test "returns only the user's requests newest first with story preloaded", %{user: user} do
       other = user_fixture()
       {:ok, other} = Accounts.accept_terms(other)
+      {:ok, other} = Accounts.update_credits(other, 10)
 
       {:ok, first} =
         CustomStories.create_request(user.id, %{"word_list" => "学校", "hsk_level" => 1})

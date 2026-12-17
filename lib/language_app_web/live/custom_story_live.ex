@@ -64,6 +64,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:word_counts, word_counts)
       |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
       |> assign(:known_words_count, 0)
+      |> assign(:story_credit_cost, CustomStories.story_credit_cost())
       |> assign(:requests_empty?, requests == [])
       |> stream_configure(:requests, dom_id: &"custom-request-#{&1.id}")
       |> stream(:requests, requests, reset: true)
@@ -209,8 +210,11 @@ defmodule LanguageAppWeb.CustomStoryLive do
               |> Map.put("vocab_preference", request.vocab_preference)
               |> Map.put("voice", request.voice)
 
+            updated_user = Accounts.get_user(user.id) || user
+
             socket =
               socket
+              |> assign(:current_user, updated_user)
               |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
               |> assign(:hsk_hint, nil)
               |> assign(:kind, nil)
@@ -242,6 +246,19 @@ defmodule LanguageAppWeb.CustomStoryLive do
           |> assign(:form, to_form(%{changeset | action: :insert}, as: :custom_story))
           |> assign(:hsk_hint, hsk_hint_for(params, kind))
           |> assign(:known_words_count, known_words_count(user.id, params["hsk_level"]))
+
+        socket =
+          if Keyword.has_key?(changeset.errors, :credits) do
+            put_flash(
+              socket,
+              :error,
+              gettext(
+                "You don't have enough credits to generate a story. Ask an administrator to add credits."
+              )
+            )
+          else
+            socket
+          end
 
         {:noreply, socket}
     end
@@ -406,14 +423,23 @@ defmodule LanguageAppWeb.CustomStoryLive do
                 {gettext("Story / Dialogue creation")}
               </h1>
             </div>
-            <.link
-              id="custom-community-link"
-              navigate={~p"/community"}
-              class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/60 px-3 py-2 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
-            >
-              <.icon name="hero-users" class="size-4" />
-              {gettext("Community")}
-            </.link>
+            <div class="flex shrink-0 items-center gap-2">
+              <span
+                id="custom-credits-balance"
+                class="flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/60 px-3 py-2 text-xs font-semibold text-base-content/75"
+              >
+                <.icon name="hero-bolt" class="size-4 text-primary" />
+                {gettext("Credits")}: <span class="tabular-nums">{@current_user.credits}</span>
+              </span>
+              <.link
+                id="custom-community-link"
+                navigate={~p"/community"}
+                class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/60 px-3 py-2 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
+              >
+                <.icon name="hero-users" class="size-4" />
+                {gettext("Community")}
+              </.link>
+            </div>
           </div>
           <p class="text-sm leading-relaxed text-base-content/65">
             {gettext(
@@ -423,6 +449,20 @@ defmodule LanguageAppWeb.CustomStoryLive do
         </header>
 
         <%= if @terms_accepted? do %>
+          <div
+            :if={@current_user.credits < @story_credit_cost}
+            id="custom-credits-notice"
+            class="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200"
+          >
+            <.icon name="hero-bolt" class="mt-0.5 size-4 shrink-0" />
+            <span>
+              {gettext(
+                "You don't have any credits right now. Each custom story costs %{cost} credit — ask an administrator to add credits to your account.",
+                cost: @story_credit_cost
+              )}
+            </span>
+          </div>
+
           <%= cond do %>
             <% @step == :choose -> %>
               <section id="custom-kind-step" class="space-y-4">
