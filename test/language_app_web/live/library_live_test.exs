@@ -68,7 +68,11 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert card_two =~ "1 chapter"
 
       # Cover images resolve storage keys to signed URLs; missing covers fall back to placeholder.
-      assert has_element?(view, "#story-cover-#{story_one.id}[src='/uploads/covers/dinner.jpg']")
+      assert has_element?(
+               view,
+               "#story-cover-#{story_one.id}[src^='/uploads/covers/dinner.jpg?']"
+             )
+
       assert has_element?(view, "#story-cover-placeholder-#{story_two.id}")
       refute has_element?(view, "#story-cover-#{story_two.id}")
 

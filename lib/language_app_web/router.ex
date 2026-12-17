@@ -27,11 +27,18 @@ defmodule LanguageAppWeb.Router do
     post "/users/log-in", UserSessionController, :create
   end
 
-  # Logout and local-dev uploads.
+  # Logout.
   scope "/", LanguageAppWeb do
     pipe_through :browser
 
     delete "/users/log-out", UserSessionController, :delete
+  end
+
+  # Signed local-storage GET/PUT URLs (development/test only). These carry
+  # their own short-lived HMAC signature instead of a session/CSRF token, so
+  # they are mounted outside the browser pipeline.
+  scope "/", LanguageAppWeb do
+    get "/uploads/*path", UploadController, :show
     put "/uploads/*path", UploadController, :put
   end
 

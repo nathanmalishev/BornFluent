@@ -15,17 +15,81 @@ defmodule LanguageAppWeb.UploadControllerTest do
   end
 
   describe "PUT /uploads/*path (local storage adapter)" do
-    test "stores the uploaded body and returns the key", %{conn: conn, prefix: prefix} do
+    test "stores the uploaded body when given a valid signed PUT URL", %{
+      conn: conn,
+      prefix: prefix
+    } do
       key = "#{prefix}/nested/hello.txt"
+      url = Storage.signed_put_url(key, content_type: "text/plain")
 
       conn =
         conn
         |> put_req_header("content-type", "text/plain")
-        |> put("/uploads/#{key}", "hello upload")
+        |> put(url, "hello upload")
 
       assert json_response(conn, 201) == %{"key" => key}
       assert File.read!(Path.join(Local.root(), key)) == "hello upload"
-      assert Storage.signed_get_url(key) == "/uploads/#{key}"
+
+      get_url = Storage.signed_get_url(key)
+      get_conn = get(build_conn(), get_url)
+      assert response(get_conn, 200) == "hello upload"
+    end
+
+    test "rejects unsigned or tampered PUT URLs", %{conn: conn, prefix: prefix} do
+      key = "#{prefix}/denied.txt"
+
+      conn =
+        conn
+        |> put_req_header("content-type", "text/plain")
+        |> put("/uploads/#{key}", "nope")
+
+      assert json_response(conn, 403) == %{"error" => "invalid or expired signature"}
+      refute File.exists?(Path.join(Local.root(), key))
+
+      tampered =
+        Storage.signed_put_url(key)
+        |> URI.parse()
+        |> Map.put(:query, "expires=9999999999&signature=#{String.duplicate("0", 64)}")
+        |> URI.to_string()
+
+      tampered_conn =
+        build_conn()
+        |> put_req_header("content-type", "text/plain")
+        |> put(tampered, "nope")
+
+      assert json_response(tampered_conn, 403) == %{"error" => "invalid or expired signature"}
+      refute File.exists?(Path.join(Local.root(), key))
+    end
+
+    test "rejects expired PUT URLs", %{conn: conn, prefix: prefix} do
+      key = "#{prefix}/expired.txt"
+
+      url =
+        Storage.signed_put_url(key,
+          now: DateTime.add(DateTime.utc_now(), -7200, :second),
+          expires_in: 60
+        )
+
+      conn =
+        conn
+        |> put_req_header("content-type", "text/plain")
+        |> put(url, "nope")
+
+      assert json_response(conn, 403) == %{"error" => "invalid or expired signature"}
+      refute File.exists?(Path.join(Local.root(), key))
+    end
+
+    test "enforces signed content-type on PUT", %{conn: conn, prefix: prefix} do
+      key = "#{prefix}/image.jpg"
+      url = Storage.signed_put_url(key, content_type: "image/jpeg")
+
+      conn =
+        conn
+        |> put_req_header("content-type", "text/plain")
+        |> put(url, "nope")
+
+      assert json_response(conn, 403) == %{"error" => "invalid or expired signature"}
+      refute File.exists?(Path.join(Local.root(), key))
     end
 
     test "returns 400 for invalid keys", %{conn: conn, prefix: prefix} do
@@ -41,28 +105,65 @@ defmodule LanguageAppWeb.UploadControllerTest do
   end
 
   describe "GET /uploads/*path" do
-    test "serves stored files and supports Range requests", %{
+    test "serves stored files for valid signed GET URLs and supports Range requests", %{
       conn: conn,
       prefix: prefix
     } do
       key = "#{prefix}/audio.txt"
       {:ok, ^key} = Storage.put(key, "0123456789", "text/plain")
+      url = Storage.signed_get_url(key)
 
-      conn = get(conn, "/uploads/#{key}")
+      conn = get(conn, url)
       assert response(conn, 200) == "0123456789"
       assert get_resp_header(conn, "accept-ranges") == ["bytes"]
 
       range_conn =
         build_conn()
         |> put_req_header("range", "bytes=0-3")
-        |> get("/uploads/#{key}")
+        |> get(url)
 
       assert response(range_conn, 206) == "0123"
+      assert get_resp_header(range_conn, "content-range") == ["bytes 0-3/10"]
     end
 
-    test "returns 404 for missing files", %{conn: conn, prefix: prefix} do
-      conn = get(conn, "/uploads/#{prefix}/missing.txt")
+    test "rejects unsigned, tampered, and expired GET URLs", %{conn: conn, prefix: prefix} do
+      key = "#{prefix}/private.txt"
+      {:ok, ^key} = Storage.put(key, "secret", "text/plain")
+
+      assert response(get(conn, "/uploads/#{key}"), 403) == ""
+
+      tampered =
+        Storage.signed_get_url(key)
+        |> URI.parse()
+        |> Map.put(:query, "expires=9999999999&signature=#{String.duplicate("0", 64)}")
+        |> URI.to_string()
+
+      assert response(get(build_conn(), tampered), 403) == ""
+
+      expired =
+        Storage.signed_get_url(key,
+          now: DateTime.add(DateTime.utc_now(), -7200, :second),
+          expires_in: 60
+        )
+
+      assert response(get(build_conn(), expired), 403) == ""
+    end
+
+    test "returns 404 for missing files with valid signatures", %{conn: conn, prefix: prefix} do
+      url = Storage.signed_get_url("#{prefix}/missing.txt")
+      conn = get(conn, url)
       assert response(conn, 404)
+    end
+
+    test "serves percent-encoded unicode keys with valid signatures", %{
+      conn: conn,
+      prefix: prefix
+    } do
+      key = "#{prefix}/你好 世界.txt"
+      {:ok, ^key} = Storage.put(key, "unicode", "text/plain")
+
+      conn = get(conn, Storage.signed_get_url(key))
+      assert response(conn, 200) == "unicode"
     end
 
     test "serves tracked seed audio with Range requests from priv/static/uploads" do
@@ -71,9 +172,10 @@ defmodule LanguageAppWeb.UploadControllerTest do
       assert File.exists?(file_path)
       size = File.stat!(file_path).size
       assert size > 100
+      url = Storage.signed_get_url(key)
 
       # Unranged GET returns the full MP3 with correct content type.
-      full_conn = get(build_conn(), "/uploads/#{key}")
+      full_conn = get(build_conn(), url)
       assert response(full_conn, 200) == File.read!(file_path)
       assert get_resp_header(full_conn, "content-type") == ["audio/mpeg"]
       assert get_resp_header(full_conn, "accept-ranges") == ["bytes"]
@@ -82,7 +184,7 @@ defmodule LanguageAppWeb.UploadControllerTest do
       range_conn =
         build_conn()
         |> put_req_header("range", "bytes=0-99")
-        |> get("/uploads/#{key}")
+        |> get(url)
 
       body = response(range_conn, 206)
       assert byte_size(body) == 100
@@ -91,20 +193,15 @@ defmodule LanguageAppWeb.UploadControllerTest do
       assert get_resp_header(range_conn, "content-range") == ["bytes 0-99/#{size}"]
     end
 
-    test "uploads static plug is mounted before the root static plug (dev reloading guard)" do
-      # In dev the root Plug.Static plug sets `raise_on_missing_only: true` and
-      # raises InvalidPathError for existing files under priv/static that are not
-      # in `:only` (including /uploads/seed/...). The /uploads plug must be
-      # declared first so uploads are served before the root plug sees them.
+    test "uploads are never mounted as unauthenticated static files" do
       source = File.read!("lib/language_app_web/endpoint.ex")
-      {uploads_pos, _} = :binary.match(source, "at: \"/uploads\"")
-      {root_pos, _} = :binary.match(source, "at: \"/\"")
-      assert uploads_pos < root_pos
+      refute source =~ "at: \"/uploads\""
+      assert source =~ "LanguageAppWeb.Static"
     end
   end
 
   describe "when a non-local adapter (R2) is configured" do
-    test "PUT /uploads/*path returns 404", %{conn: conn, prefix: prefix} do
+    test "PUT and GET /uploads/*path return 404", %{conn: conn, prefix: prefix} do
       old_config = Application.get_env(:language_app, Storage)
 
       on_exit(fn ->
@@ -121,13 +218,18 @@ defmodule LanguageAppWeb.UploadControllerTest do
         ]
       )
 
-      conn =
+      key = "#{prefix}/denied.txt"
+
+      put_conn =
         conn
         |> put_req_header("content-type", "text/plain")
-        |> put("/uploads/#{prefix}/denied.txt", "nope")
+        |> put("/uploads/#{key}", "nope")
 
-      assert response(conn, 404)
-      refute File.exists?(Path.join(Local.root(), "#{prefix}/denied.txt"))
+      assert response(put_conn, 404)
+      refute File.exists?(Path.join(Local.root(), key))
+
+      get_conn = get(build_conn(), "/uploads/#{key}")
+      assert response(get_conn, 404)
     end
   end
 end

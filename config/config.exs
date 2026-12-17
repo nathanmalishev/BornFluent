@@ -33,9 +33,9 @@ config :language_app, Oban,
   queues: [default: 10, content: 5, audio: 5, verification: 3]
 
 # Object storage abstraction. Development and test use local disk under
-# priv/static/uploads; production is switched to Cloudflare R2 in
-# config/runtime.exs. The R2 bucket is private; URLs are short-lived presigned
-# URLs generated server-side.
+# priv/static/uploads served through short-lived HMAC-signed /uploads/... URLs;
+# production is switched to Cloudflare R2 in config/runtime.exs. Both adapters
+# keep objects private; URLs are short-lived signed URLs generated server-side.
 config :language_app, LanguageApp.Storage,
   adapter: LanguageApp.Storage.Local,
   local: [

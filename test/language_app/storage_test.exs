@@ -26,7 +26,7 @@ defmodule LanguageApp.StorageTest do
   end
 
   describe "local adapter" do
-    test "put/3 writes a file, signed URLs point at /uploads, and delete/1 removes it" do
+    test "put/3 writes a file, signed URLs point at /uploads with signatures, and delete/1 removes it" do
       prefix = temp_prefix()
       cleanup_prefix(prefix)
       key = "#{prefix}/nested/hello.txt"
@@ -36,13 +36,50 @@ defmodule LanguageApp.StorageTest do
       assert File.exists?(path)
       assert File.read!(path) == "hello storage"
 
-      assert Storage.signed_get_url(key) == "/uploads/#{key}"
-      assert Storage.signed_put_url(key) == "/uploads/#{key}"
+      get_url = Storage.signed_get_url(key)
+      put_url = Storage.signed_put_url(key)
+      get_uri = URI.parse(get_url)
+      put_uri = URI.parse(put_url)
+
+      assert get_uri.path == "/uploads/#{key}"
+      assert put_uri.path == "/uploads/#{key}"
+
+      get_params = URI.decode_query(get_uri.query)
+      put_params = URI.decode_query(put_uri.query)
+
+      assert get_params["expires"] =~ ~r/^\d+$/
+      assert get_params["signature"] =~ ~r/^[0-9a-f]{64}$/
+      assert put_params["signature"] =~ ~r/^[0-9a-f]{64}$/
+      refute get_params["signature"] == put_params["signature"]
 
       assert Storage.delete(key) == :ok
       refute File.exists?(path)
       # deleting again is idempotent
       assert Storage.delete(key) == :ok
+    end
+
+    test "local signed URLs expire and reject tampering or method changes" do
+      now = ~U[2026-01-01 09:30:00Z]
+      key = "covers/signed.jpg"
+
+      get_url = Storage.signed_get_url(key, now: now, expires_in: 60)
+      params = get_url |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+
+      assert Local.verify("GET", key, params, now: ~U[2026-01-01 09:30:30Z]) == {:ok, key}
+      assert Local.verify("GET", key, params, now: ~U[2026-01-01 09:31:01Z]) == {:error, :expired}
+      assert Local.verify("PUT", key, params, now: now) == {:error, :invalid_signature}
+
+      tampered = Map.put(params, "signature", String.duplicate("0", 64))
+      assert Local.verify("GET", key, tampered, now: now) == {:error, :invalid_signature}
+
+      put_url = Storage.signed_put_url(key, now: now, expires_in: 60, content_type: "image/jpeg")
+      put_params = put_url |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+
+      assert Local.verify("PUT", key, put_params, now: now, content_type: "image/jpeg") ==
+               {:ok, key}
+
+      assert Local.verify("PUT", key, put_params, now: now, content_type: "text/plain") ==
+               {:error, :invalid_content_type}
     end
 
     test "put/3 overwrites existing content atomically" do
@@ -56,8 +93,9 @@ defmodule LanguageApp.StorageTest do
     end
 
     test "signed_get_url/2 percent-encodes unicode and spaces" do
-      assert Storage.signed_get_url("covers/你好 世界.jpg") ==
-               "/uploads/covers/%E4%BD%A0%E5%A5%BD%20%E4%B8%96%E7%95%8C.jpg"
+      uri = URI.parse(Storage.signed_get_url("covers/你好 世界.jpg"))
+      assert uri.path == "/uploads/covers/%E4%BD%A0%E5%A5%BD%20%E4%B8%96%E7%95%8C.jpg"
+      assert uri.query =~ "signature="
     end
 
     test "path_for/1 resolves under the configured root" do
