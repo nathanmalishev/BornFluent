@@ -7,9 +7,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
 
   setup do
     ContentFixtures.insert_test_dictionary!()
-    user = user_fixture()
-    {:ok, user} = Accounts.update_credits(user, 100)
-    %{user: user}
+    %{user: user_fixture()}
   end
 
   defp accept_terms!(user) do
@@ -43,7 +41,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
 
       assert has_element?(view, "#custom-story-page")
       assert has_element?(view, "#custom-brand[href='/']")
-      assert has_element?(view, "#custom-credits-balance", "100")
+      assert has_element?(view, "#custom-credits-balance", "150")
       assert has_element?(view, "#custom-kind-step")
       assert has_element?(view, "#custom-kind-prompt")
       assert has_element?(view, "#custom-kind-word_list")
@@ -184,8 +182,8 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert view |> element("#custom-request-#{request.id}") |> render() =~ "学校"
 
       # One credit was deducted and the updated balance is shown.
-      assert Accounts.get_user(user.id).credits == 99
-      assert has_element?(view, "#custom-credits-balance", "99")
+      assert Accounts.get_user(user.id).credits == 149
+      assert has_element?(view, "#custom-credits-balance", "149")
     end
 
     test "blocks generation with zero credits and explains the balance", %{
@@ -471,7 +469,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
   end
 
   test "a published custom story is readable in the reader but hidden from the curated library" do
-    user = user_fixture() |> give_credits!(100) |> accept_terms!()
+    user = user_fixture() |> accept_terms!()
 
     {:ok, request} =
       CustomStories.create_request(user.id, %{

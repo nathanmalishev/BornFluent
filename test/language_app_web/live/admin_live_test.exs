@@ -247,7 +247,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert has_element?(view, "#story-progress-#{progress.id}")
       assert has_element?(view, "#word-progress-#{word.id}")
       assert view |> element("#admin-user-settings") |> render() =~ "dark"
-      assert view |> element("#admin-user-credits") |> render() =~ "0"
+      assert view |> element("#admin-user-credits") |> render() =~ "150"
     end
 
     test "sets an individual user's credit balance from the user detail page", %{
@@ -259,7 +259,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
 
       assert has_element?(view, "#admin-user-credits-form")
       assert has_element?(view, "#admin-user-credits-input")
-      assert view |> element("#admin-user-credits") |> render() =~ "0"
+      assert view |> element("#admin-user-credits") |> render() =~ "150"
 
       view
       |> form("#admin-user-credits-form", user: %{"credits" => "42"})

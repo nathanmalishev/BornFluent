@@ -72,3 +72,10 @@ config :phoenix_live_view,
 
 # Disable swoosh api client as it is only required for production adapters.
 config :swoosh, :api_client, false
+
+# Cloudflare Turnstile (always-pass test keys for local development).
+# Override with TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY in .env.
+config :language_app, :turnstile,
+  site_key: "1x00000000000000000000AA",
+  secret_key: "1x0000000000000000000000000000000AA",
+  verify: true

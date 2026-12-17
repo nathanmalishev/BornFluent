@@ -13,6 +13,7 @@ defmodule LanguageApp.Accounts.User do
   @username_max 30
   @password_min 8
   @password_max 128
+  @signup_credits 150
 
   @type t :: %__MODULE__{}
 
@@ -24,7 +25,7 @@ defmodule LanguageApp.Accounts.User do
     field :last_login_at, :utc_datetime
     field :terms_accepted_at, :utc_datetime
     field :terms_version, :string
-    field :credits, :integer, default: 0
+    field :credits, :integer, default: 150
 
     has_many :tokens, LanguageApp.Accounts.UserToken
 
@@ -43,11 +44,13 @@ defmodule LanguageApp.Accounts.User do
 
   Usernames are trimmed and lowercased. Passwords must be #{@password_min}-#{@password_max}
   characters; `password_confirmation` is optional but must match when supplied.
+  New accounts are granted #{@signup_credits} free credits.
   """
   def registration_changeset(user, attrs, opts \\ []) do
     user
     |> cast(attrs, [:username, :password, :password_confirmation])
     |> normalize_username()
+    |> put_change(:credits, @signup_credits)
     |> validate_required([:username, :password])
     |> validate_username()
     |> validate_confirmation(:password, message: "does not match password")

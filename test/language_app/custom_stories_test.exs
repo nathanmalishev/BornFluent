@@ -21,20 +21,18 @@ defmodule LanguageApp.CustomStoriesTest do
   end
 
   describe "create_request/2" do
-    test "new users start with zero credits and cannot generate without credits" do
+    test "new users start with 150 free credits and can generate a story" do
       fresh = user_fixture()
-      assert fresh.credits == 0
+      assert fresh.credits == 150
       {:ok, fresh} = Accounts.accept_terms(fresh)
 
-      assert {:error, changeset} =
+      assert {:ok, _request} =
                CustomStories.create_request(fresh.id, %{
                  "word_list" => "学校",
                  "hsk_level" => 1
                })
 
-      assert Enum.any?(errors_on(changeset).credits, &(&1 =~ "not enough credits"))
-      assert Accounts.get_user(fresh.id).credits == 0
-      assert CustomStories.list_user_requests(fresh.id) == []
+      assert Accounts.get_user(fresh.id).credits == 149
     end
 
     test "deducts one credit for a valid request and does not deduct on validation errors", %{

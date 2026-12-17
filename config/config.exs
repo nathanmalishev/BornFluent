@@ -18,6 +18,14 @@ config :language_app, :admin_prefix, "admin"
 config :language_app, :admin_usernames, []
 config :language_app, :admin_basic_auth, nil
 
+# Cloudflare Turnstile defaults. Development uses Cloudflare's always-pass
+# test keys (config/dev.exs); production reads TURNSTILE_SITE_KEY and
+# TURNSTILE_SECRET_KEY in config/runtime.exs.
+config :language_app, :turnstile,
+  site_key: nil,
+  secret_key: nil,
+  verify: true
+
 # Shared SQLite settings for all environments. The database file path is
 # configured per environment in config/dev.exs, config/test.exs, and via
 # DATABASE_PATH in config/runtime.exs.

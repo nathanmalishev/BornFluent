@@ -23,7 +23,7 @@ defmodule LanguageApp.AccountsTest do
       refute user.hashed_password =~ @password
       assert is_nil(user.password)
       assert is_nil(user.password_confirmation)
-      assert user.credits == 0
+      assert user.credits == 150
 
       assert User.valid_password?(user, @password)
       refute User.valid_password?(user, "password1235")
@@ -161,7 +161,7 @@ defmodule LanguageApp.AccountsTest do
 
     test "update_credits/2 sets arbitrary non-negative balances" do
       user = user_fixture()
-      assert user.credits == 0
+      assert user.credits == 150
 
       assert {:ok, updated} = Accounts.update_credits(user, 25)
       assert updated.credits == 25

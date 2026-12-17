@@ -34,6 +34,13 @@ config :oban_met, auto_testing_modes: [:disabled, :manual]
 # Keep password hashing fast in tests. Never use this value in production.
 config :pbkdf2_elixir, rounds: 1
 
+# Cloudflare Turnstile test keys. Verification is bypassed by default in
+# tests; verification-specific tests enable it with a stubbed HTTP client.
+config :language_app, :turnstile,
+  site_key: "1x00000000000000000000AA",
+  secret_key: "1x0000000000000000000000000000000AA",
+  verify: false
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 
