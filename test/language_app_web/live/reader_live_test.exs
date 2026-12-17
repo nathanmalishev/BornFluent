@@ -195,8 +195,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true']"
              )
+
+      assert has_element?(view, "#audio-player[data-auto-scroll='true']")
 
       # Smart pinyin: unknown word shows pinyin, known word hides it.
       assert view |> element("#token-#{token1.id}-pinyin") |> render() =~ "nǐ hǎo"
@@ -214,6 +216,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       view |> element("#reader-settings-button") |> render_click()
       assert has_element?(view, "#reader-settings-sheet")
       assert has_element?(view, "#reader-settings-close")
+      # Avoid `phx-value-value`: LiveView's JS extractMeta overwrites it with
+      # the button's native (empty) `value` property before pushing the event.
+      assert has_element?(view, "#pinyin-mode-full[phx-value-setting='full']")
+      refute has_element?(view, "[phx-value-value]")
 
       # Full pinyin shows pinyin for the known word too.
       view |> element("#pinyin-mode-full") |> render_click()
@@ -246,6 +252,13 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert view |> element("#sentence-#{sentence.id}") |> render() =~ "text-3xl"
       assert Settings.get_user_settings(user.id).font_size == "large"
 
+      # Auto-scroll defaults on and can be turned off in the reader sheet.
+      view |> element("#auto-scroll-toggle") |> render_click()
+      assert has_element?(view, "#reader-page[data-auto-scroll='false']")
+      assert has_element?(view, "#audio-player[data-auto-scroll='false']")
+      assert has_element?(view, "#auto-scroll-toggle[aria-checked='false']")
+      assert Settings.get_user_settings(user.id).auto_scroll == false
+
       # Theme update pushes set-theme to the layout hook and persists.
       view |> element("#theme-warm") |> render_click()
       assert has_element?(view, "#reader-page[data-theme='warm']")
@@ -274,6 +287,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       view |> element("#font-size-xlarge") |> render_click()
       assert has_element?(view, "#reader-page[data-font-size='xlarge']")
+
+      view |> element("#auto-scroll-toggle") |> render_click()
+      assert has_element?(view, "#reader-page[data-auto-scroll='false']")
+      assert has_element?(view, "#audio-player[data-auto-scroll='false']")
 
       assert Repo.aggregate(UserSettings, :count, :id) == 0
     end

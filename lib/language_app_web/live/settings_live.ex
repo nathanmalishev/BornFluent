@@ -62,7 +62,7 @@ defmodule LanguageAppWeb.SettingsLive do
 
   def handle_event("validate", _params, socket), do: {:noreply, socket}
 
-  def handle_event("set_preference", %{"field" => field, "value" => value}, socket)
+  def handle_event("set_preference", %{"field" => field, "setting" => value}, socket)
       when field in @preference_fields do
     pending = Map.put(socket.assigns.pending, field, value)
 
@@ -124,7 +124,8 @@ defmodule LanguageAppWeb.SettingsLive do
       "tone_colors" => settings.tone_colors,
       "theme" => settings.theme,
       "font_size" => settings.font_size,
-      "playback_speed" => settings.playback_speed
+      "playback_speed" => settings.playback_speed,
+      "auto_scroll" => settings.auto_scroll
     }
   end
 
@@ -270,6 +271,18 @@ defmodule LanguageAppWeb.SettingsLive do
                   />
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext("Color pinyin syllables by tone (mā, má, mǎ, mà).")}
+                  </p>
+                </div>
+                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
+                  <.input
+                    field={@form[:auto_scroll]}
+                    type="checkbox"
+                    id="auto-scroll-input"
+                    label={gettext("Auto-scroll while playing")}
+                    class="toggle toggle-primary"
+                  />
+                  <p class="text-xs leading-relaxed text-base-content/55">
+                    {gettext("Scroll the page to follow the highlighted word.")}
                   </p>
                 </div>
               </div>

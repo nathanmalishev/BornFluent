@@ -346,7 +346,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       # --- Reader: toggling display settings updates UI and persists ---
       assert has_element?(
                reader,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true']"
              )
 
       # Smart pinyin shows pinyin for unknown words, English hidden, tone colors on.
@@ -382,6 +382,11 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert has_element?(reader, "#reader-page[data-font-size='large']")
       assert reader |> element("#sentence-#{sentence_one.id}") |> render() =~ "text-3xl"
       assert Settings.get_user_settings(user.id).font_size == "large"
+
+      reader |> element("#auto-scroll-toggle") |> render_click()
+      assert has_element?(reader, "#reader-page[data-auto-scroll='false']")
+      assert has_element?(reader, "#audio-player[data-auto-scroll='false']")
+      assert Settings.get_user_settings(user.id).auto_scroll == false
 
       reader |> element("#theme-warm") |> render_click()
       assert has_element?(reader, "#reader-page[data-theme='warm']")
@@ -599,6 +604,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert has_element?(settings_view, "#font-size-large[aria-pressed='true']")
       refute has_element?(settings_view, "#tone-colors-input[checked]")
       assert has_element?(settings_view, "#show-english-input[checked]")
+      refute has_element?(settings_view, "#auto-scroll-input[checked]")
 
       settings_view |> element("#pinyin-mode-full") |> render_click()
       assert has_element?(settings_view, "#pinyin-mode-full[aria-pressed='true']")
@@ -615,7 +621,11 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       settings_view
       |> form("#settings-form",
-        user_settings: %{"tone_colors" => "true", "show_english" => "false"}
+        user_settings: %{
+          "tone_colors" => "true",
+          "show_english" => "false",
+          "auto_scroll" => "true"
+        }
       )
       |> render_change()
 
@@ -634,6 +644,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert saved_settings.playback_speed == 1.25
       assert saved_settings.tone_colors == true
       assert saved_settings.show_english == false
+      assert saved_settings.auto_scroll == true
 
       {:ok, settings_reloaded, _html} = live(conn, ~p"/settings")
 
@@ -642,6 +653,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert has_element?(settings_reloaded, "#font-size-xlarge[aria-pressed='true']")
       assert has_element?(settings_reloaded, "#playback-speed[value='1.25']")
       assert has_element?(settings_reloaded, "#tone-colors-input[checked]")
+      assert has_element?(settings_reloaded, "#auto-scroll-input[checked]")
       refute has_element?(settings_reloaded, "#show-english-input[checked]")
 
       # Reader reload: settings persisted across pages and resumes saved progress.
@@ -649,7 +661,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader_again,
-               "#reader-page[data-pinyin-mode='full'][data-show-english='false'][data-tone-colors='true'][data-theme='light'][data-font-size='xlarge'][data-playback-speed='1.25']"
+               "#reader-page[data-pinyin-mode='full'][data-show-english='false'][data-tone-colors='true'][data-theme='light'][data-font-size='xlarge'][data-playback-speed='1.25'][data-auto-scroll='true']"
              )
 
       assert has_element?(reader_again, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")

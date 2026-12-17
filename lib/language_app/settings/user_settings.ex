@@ -10,6 +10,7 @@ defmodule LanguageApp.Settings.UserSettings do
     * `theme`: `"dark"` (allowed: `"dark"`, `"light"`, `"warm"`)
     * `font_size`: `"medium"` (allowed: `"small"`, `"medium"`, `"large"`, `"xlarge"`)
     * `playback_speed`: `1.0` (float, 0.25 < speed <= 3.0)
+    * `auto_scroll`: `true` (follows the highlighted word during playback)
 
   There is one row per user (`user_id` is unique).
   """
@@ -25,7 +26,8 @@ defmodule LanguageApp.Settings.UserSettings do
     tone_colors: true,
     theme: "dark",
     font_size: "medium",
-    playback_speed: 1.0
+    playback_speed: 1.0,
+    auto_scroll: true
   }
 
   @type t :: %__MODULE__{}
@@ -39,6 +41,7 @@ defmodule LanguageApp.Settings.UserSettings do
     field :theme, :string, default: "dark"
     field :font_size, :string, default: "medium"
     field :playback_speed, :float, default: 1.0
+    field :auto_scroll, :boolean, default: true
 
     timestamps(type: :utc_datetime)
   end
@@ -70,7 +73,8 @@ defmodule LanguageApp.Settings.UserSettings do
       :tone_colors,
       :theme,
       :font_size,
-      :playback_speed
+      :playback_speed,
+      :auto_scroll
     ])
     |> validate_required([
       :pinyin_mode,
@@ -78,7 +82,8 @@ defmodule LanguageApp.Settings.UserSettings do
       :tone_colors,
       :theme,
       :font_size,
-      :playback_speed
+      :playback_speed,
+      :auto_scroll
     ])
     |> validate_inclusion(:pinyin_mode, @pinyin_modes)
     |> validate_inclusion(:theme, @themes)

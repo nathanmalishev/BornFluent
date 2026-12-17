@@ -212,9 +212,9 @@ defmodule LanguageAppWeb.ReaderComponents do
           "flex flex-wrap items-end gap-x-0.5 gap-y-2",
           ReaderHelpers.font_size_class(@settings.font_size)
         ]}>
-          <.sentence_segment
-            :for={segment <- @sentence.segments}
-            segment={segment}
+          <.sentence_group
+            :for={group <- ReaderHelpers.group_segments(@sentence.segments)}
+            segments={group}
             sentence_id={@sentence.id}
             settings={@settings}
             word_statuses={@word_statuses}
@@ -237,6 +237,25 @@ defmodule LanguageAppWeb.ReaderComponents do
         {@sentence.en_text}
       </p>
     </div>
+    """
+  end
+
+  attr :segments, :list, required: true
+  attr :sentence_id, :any, default: nil
+  attr :settings, :map, required: true
+  attr :word_statuses, :map, default: %{}
+
+  def sentence_group(assigns) do
+    ~H"""
+    <span class="inline-flex items-end whitespace-nowrap">
+      <.sentence_segment
+        :for={segment <- @segments}
+        segment={segment}
+        sentence_id={@sentence_id}
+        settings={@settings}
+        word_statuses={@word_statuses}
+      />
+    </span>
     """
   end
 
@@ -544,9 +563,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="pinyin-mode-off"
-                phx-click="update_setting"
+                phx-click={pinyin_option_js("pinyin-mode-off")}
                 phx-value-field="pinyin_mode"
-                phx-value-value="off"
+                phx-value-setting="off"
                 aria-pressed={to_string(@settings.pinyin_mode == "off")}
                 class={segment_class(@settings.pinyin_mode == "off")}
               >
@@ -555,9 +574,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="pinyin-mode-smart"
-                phx-click="update_setting"
+                phx-click={pinyin_option_js("pinyin-mode-smart")}
                 phx-value-field="pinyin_mode"
-                phx-value-value="smart"
+                phx-value-setting="smart"
                 aria-pressed={to_string(@settings.pinyin_mode == "smart")}
                 class={segment_class(@settings.pinyin_mode == "smart")}
               >
@@ -566,9 +585,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="pinyin-mode-full"
-                phx-click="update_setting"
+                phx-click={pinyin_option_js("pinyin-mode-full")}
                 phx-value-field="pinyin_mode"
-                phx-value-value="full"
+                phx-value-setting="full"
                 aria-pressed={to_string(@settings.pinyin_mode == "full")}
                 class={segment_class(@settings.pinyin_mode == "full")}
               >
@@ -588,9 +607,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               role="switch"
               aria-checked={to_string(@settings.tone_colors)}
               aria-label={gettext("Tone colors")}
-              phx-click="update_setting"
+              phx-click={toggle_setting_js("tone-colors-toggle", "data-tone-colors")}
               phx-value-field="tone_colors"
-              phx-value-value={to_string(!@settings.tone_colors)}
+              phx-value-setting="toggle"
               class={toggle_class(@settings.tone_colors)}
             >
               <span class={toggle_knob_class(@settings.tone_colors)}></span>
@@ -608,12 +627,34 @@ defmodule LanguageAppWeb.ReaderComponents do
               role="switch"
               aria-checked={to_string(@settings.show_english)}
               aria-label={gettext("Show English translation")}
-              phx-click="update_setting"
+              phx-click={toggle_setting_js("show-english-toggle", "data-show-english")}
               phx-value-field="show_english"
-              phx-value-value={to_string(!@settings.show_english)}
+              phx-value-setting="toggle"
               class={toggle_class(@settings.show_english)}
             >
               <span class={toggle_knob_class(@settings.show_english)}></span>
+            </button>
+          </section>
+
+          <section class="flex items-center justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-medium">{gettext("Auto-scroll")}</h3>
+              <p class="text-xs text-base-content/50">
+                {gettext("Follow the highlighted word while audio plays")}
+              </p>
+            </div>
+            <button
+              type="button"
+              id="auto-scroll-toggle"
+              role="switch"
+              aria-checked={to_string(@settings.auto_scroll)}
+              aria-label={gettext("Auto-scroll while playing")}
+              phx-click={toggle_setting_js("auto-scroll-toggle", "data-auto-scroll", "#audio-player")}
+              phx-value-field="auto_scroll"
+              phx-value-setting="toggle"
+              class={toggle_class(@settings.auto_scroll)}
+            >
+              <span class={toggle_knob_class(@settings.auto_scroll)}></span>
             </button>
           </section>
 
@@ -630,9 +671,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="font-size-small"
-                phx-click="update_setting"
+                phx-click={font_size_option_js("font-size-small")}
                 phx-value-field="font_size"
-                phx-value-value="small"
+                phx-value-setting="small"
                 aria-pressed={to_string(@settings.font_size == "small")}
                 class={segment_class(@settings.font_size == "small")}
               >
@@ -641,9 +682,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="font-size-medium"
-                phx-click="update_setting"
+                phx-click={font_size_option_js("font-size-medium")}
                 phx-value-field="font_size"
-                phx-value-value="medium"
+                phx-value-setting="medium"
                 aria-pressed={to_string(@settings.font_size == "medium")}
                 class={segment_class(@settings.font_size == "medium")}
               >
@@ -652,9 +693,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="font-size-large"
-                phx-click="update_setting"
+                phx-click={font_size_option_js("font-size-large")}
                 phx-value-field="font_size"
-                phx-value-value="large"
+                phx-value-setting="large"
                 aria-pressed={to_string(@settings.font_size == "large")}
                 class={segment_class(@settings.font_size == "large")}
               >
@@ -663,9 +704,9 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="font-size-xlarge"
-                phx-click="update_setting"
+                phx-click={font_size_option_js("font-size-xlarge")}
                 phx-value-field="font_size"
-                phx-value-value="xlarge"
+                phx-value-setting="xlarge"
                 aria-pressed={to_string(@settings.font_size == "xlarge")}
                 class={segment_class(@settings.font_size == "xlarge")}
               >
@@ -687,9 +728,10 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="theme-light"
-                phx-click="update_setting"
+                phx-click={theme_option_js("theme-light")}
+                data-phx-theme="light"
                 phx-value-field="theme"
-                phx-value-value="light"
+                phx-value-setting="light"
                 aria-pressed={to_string(@settings.theme == "light")}
                 class={segment_class(@settings.theme == "light")}
               >
@@ -698,9 +740,10 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="theme-warm"
-                phx-click="update_setting"
+                phx-click={theme_option_js("theme-warm")}
+                data-phx-theme="warm"
                 phx-value-field="theme"
-                phx-value-value="warm"
+                phx-value-setting="warm"
                 aria-pressed={to_string(@settings.theme == "warm")}
                 class={segment_class(@settings.theme == "warm")}
               >
@@ -709,9 +752,10 @@ defmodule LanguageAppWeb.ReaderComponents do
               <button
                 type="button"
                 id="theme-dark"
-                phx-click="update_setting"
+                phx-click={theme_option_js("theme-dark")}
+                data-phx-theme="dark"
                 phx-value-field="theme"
-                phx-value-value="dark"
+                phx-value-setting="dark"
                 aria-pressed={to_string(@settings.theme == "dark")}
                 class={segment_class(@settings.theme == "dark")}
               >
@@ -732,7 +776,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 :for={speed <- [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]}
                 type="button"
                 id={"speed-option-#{speed_id(speed)}"}
-                phx-click="set_speed"
+                phx-click={speed_option_js("speed-option-#{speed_id(speed)}")}
                 phx-value-speed={speed}
                 aria-pressed={to_string(speed_close?(@settings.playback_speed, speed))}
                 class={pill_class(speed_close?(@settings.playback_speed, speed))}
@@ -794,6 +838,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-speed={@settings.playback_speed}
       data-seek-ms={@seek_ms}
       data-seek-request={@seek_request}
+      data-auto-scroll={to_string(@settings.auto_scroll)}
       data-duration-ms={@duration_ms}
       class="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-2xl px-3 sm:px-6"
     >
@@ -929,6 +974,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.timeline = [];
           this.activeIndex = -1;
           this.activeTokenEl = null;
+          this.lastAutoScrolledToken = null;
           this.unlocked = false;
           this.lastSentenceId = "";
           this.lastSentencePushAt = 0;
@@ -1092,6 +1138,7 @@ defmodule LanguageAppWeb.ReaderComponents do
             this.userSeeked = false;
             this.activeIndex = -1;
             this.clearActive();
+            this.lastAutoScrolledToken = null;
             this.cancelSentencePush();
             this.lastSeekRequest = seekRequest;
 
@@ -1132,6 +1179,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.lastPlaying = playing;
           if (playing && !wasPlaying) {
             this.endedPushed = false;
+            this.lastAutoScrolledToken = null;
           }
 
           if (playing && url) {
@@ -1308,12 +1356,15 @@ defmodule LanguageAppWeb.ReaderComponents do
         },
 
         setActiveToken(el) {
-          if (this.activeTokenEl === el) return;
-          if (this.activeTokenEl) this.activeTokenEl.removeAttribute("data-active");
-          this.activeTokenEl = el || null;
-          if (this.activeTokenEl) {
-            this.activeTokenEl.setAttribute("data-active", "true");
+          if (this.activeTokenEl !== el) {
+            if (this.activeTokenEl) this.activeTokenEl.removeAttribute("data-active");
+            this.activeTokenEl = el || null;
+            if (this.activeTokenEl) {
+              this.activeTokenEl.setAttribute("data-active", "true");
+            }
           }
+
+          this.maybeAutoScroll(this.activeTokenEl);
         },
 
         clearActive() {
@@ -1381,6 +1432,33 @@ defmodule LanguageAppWeb.ReaderComponents do
             this.sentenceTimer = null;
           }
           this.pendingSentenceId = null;
+        },
+
+        maybeAutoScroll(tokenEl) {
+          if (!this.audio || this.audio.paused) return;
+          if (this.el.dataset.autoScroll !== "true") return;
+          if (!tokenEl) return;
+
+          const tokenId = tokenEl.dataset.tokenId || "";
+          if (!tokenId || this.lastAutoScrolledToken === tokenId) return;
+          this.lastAutoScrolledToken = tokenId;
+
+          const rect = tokenEl.getBoundingClientRect();
+          const playerTop = this.el.getBoundingClientRect().top;
+          const topLimit = Math.max(24, window.innerHeight * 0.12);
+          const bottomLimit = Math.min(window.innerHeight - 24, playerTop - 24);
+
+          if (rect.top < topLimit || rect.bottom > bottomLimit) {
+            const reduceMotion =
+              window.matchMedia &&
+              window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+            tokenEl.scrollIntoView({
+              behavior: reduceMotion ? "auto" : "smooth",
+              block: "center",
+              inline: "nearest",
+            });
+          }
         },
 
         endChapter() {
@@ -1451,6 +1529,72 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp theme_label("warm"), do: "Warm"
   defp theme_label("dark"), do: "Dark"
   defp theme_label(_), do: "Dark"
+
+  @segment_active_classes "bg-base-100 font-semibold text-base-content shadow-sm transition-all duration-150"
+  @segment_inactive_classes "font-medium text-base-content/60 transition-colors hover:text-base-content"
+  @pill_active_classes "border-primary bg-primary font-semibold text-primary-content"
+  @pill_inactive_classes "border-base-300/70 bg-base-200/50 font-medium text-base-content/70 hover:bg-base-300 hover:text-base-content"
+  @toggle_button_state_classes "bg-primary bg-base-300"
+  @toggle_knob_state_classes "translate-x-6 translate-x-1 bg-primary-content bg-base-100"
+
+  defp pinyin_option_js(active_id) do
+    ~w(pinyin-mode-off pinyin-mode-smart pinyin-mode-full)
+    |> select_option_js(active_id, @segment_active_classes, @segment_inactive_classes)
+    |> JS.push("update_setting")
+  end
+
+  defp font_size_option_js(active_id) do
+    ~w(font-size-small font-size-medium font-size-large font-size-xlarge)
+    |> select_option_js(active_id, @segment_active_classes, @segment_inactive_classes)
+    |> JS.push("update_setting")
+  end
+
+  defp theme_option_js(active_id) do
+    ~w(theme-light theme-warm theme-dark)
+    |> select_option_js(active_id, @segment_active_classes, @segment_inactive_classes)
+    |> JS.dispatch("phx:set-theme")
+    |> JS.push("update_setting")
+  end
+
+  defp speed_option_js(active_id) do
+    [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+    |> Enum.map(&"speed-option-#{speed_id(&1)}")
+    |> select_option_js(active_id, @pill_active_classes, @pill_inactive_classes)
+    |> JS.push("set_speed")
+  end
+
+  defp toggle_setting_js(button_id, page_attr, extra_target \\ nil) do
+    js =
+      JS.toggle_class(@toggle_button_state_classes, to: "##{button_id}")
+      |> JS.toggle_class(@toggle_knob_state_classes, to: "##{button_id} > span")
+      |> JS.toggle_attribute({"aria-checked", "true", "false"}, to: "##{button_id}")
+      |> JS.toggle_attribute({page_attr, "true", "false"}, to: "#reader-page")
+
+    js =
+      if extra_target do
+        JS.toggle_attribute(js, {page_attr, "true", "false"}, to: extra_target)
+      else
+        js
+      end
+
+    JS.push(js, "update_setting")
+  end
+
+  defp select_option_js(ids, active_id, active_classes, inactive_classes) do
+    Enum.reduce(ids, %JS{}, fn id, js ->
+      if id == active_id do
+        js
+        |> JS.add_class(active_classes, to: "##{id}")
+        |> JS.remove_class(inactive_classes, to: "##{id}")
+        |> JS.set_attribute({"aria-pressed", "true"}, to: "##{id}")
+      else
+        js
+        |> JS.add_class(inactive_classes, to: "##{id}")
+        |> JS.remove_class(active_classes, to: "##{id}")
+        |> JS.set_attribute({"aria-pressed", "false"}, to: "##{id}")
+      end
+    end)
+  end
 
   defp segment_class(true) do
     "min-h-11 rounded-lg bg-base-100 px-2 py-2 text-xs font-semibold text-base-content shadow-sm transition-all duration-150"

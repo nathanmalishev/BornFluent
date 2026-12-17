@@ -57,6 +57,7 @@ defmodule LanguageAppWeb.LiveShellTest do
       assert has_element?(view, "#settings-form")
       assert has_element?(view, "#settings-form select[name='user_settings[theme]']")
       assert has_element?(view, "#settings-form select[name='user_settings[font_size]']")
+      assert has_element?(view, "#auto-scroll-input[checked]")
       assert has_element?(view, "#settings-save")
     end
 
@@ -71,7 +72,8 @@ defmodule LanguageAppWeb.LiveShellTest do
           "playback_speed" => "1.25",
           "show_english" => "true",
           "pinyin_mode" => "full",
-          "tone_colors" => "false"
+          "tone_colors" => "false",
+          "auto_scroll" => "false"
         }
       )
       |> render_submit()
@@ -85,6 +87,7 @@ defmodule LanguageAppWeb.LiveShellTest do
       assert settings.show_english == true
       assert settings.pinyin_mode == "full"
       assert settings.tone_colors == false
+      assert settings.auto_scroll == false
     end
 
     test "invalid settings show validation errors and are not persisted", %{

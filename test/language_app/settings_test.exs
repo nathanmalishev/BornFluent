@@ -12,7 +12,8 @@ defmodule LanguageApp.SettingsTest do
                tone_colors: true,
                theme: "dark",
                font_size: "medium",
-               playback_speed: 1.0
+               playback_speed: 1.0,
+               auto_scroll: true
              }
     end
 
@@ -28,6 +29,7 @@ defmodule LanguageApp.SettingsTest do
       assert settings.theme == "dark"
       assert settings.font_size == "medium"
       assert settings.playback_speed == 1.0
+      assert settings.auto_scroll == true
       assert is_nil(settings.id)
       assert Repo.aggregate(UserSettings, :count, :id) == 0
     end
@@ -55,7 +57,8 @@ defmodule LanguageApp.SettingsTest do
                  tone_colors: false,
                  theme: "light",
                  font_size: "xlarge",
-                 playback_speed: 1.25
+                 playback_speed: 1.25,
+                 auto_scroll: false
                })
 
       assert settings.user_id == user.id
@@ -65,6 +68,7 @@ defmodule LanguageApp.SettingsTest do
       assert settings.theme == "light"
       assert settings.font_size == "xlarge"
       assert settings.playback_speed == 1.25
+      assert settings.auto_scroll == false
     end
 
     test "updates the existing row without duplicating", %{user: user} do
