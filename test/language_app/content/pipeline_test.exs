@@ -1,0 +1,338 @@
+defmodule LanguageApp.Content.PipelineTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Content.{Pipeline, Timing, Tokenizer}
+  alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
+  alias LanguageApp.Content.Speech.Fake, as: SpeechFake
+  alias LanguageApp.ContentFixtures
+  alias LanguageApp.Storage.Local
+  alias LanguageApp.Vocabulary
+
+  @verification_pass %{
+    "passed" => true,
+    "score" => 92,
+    "issues" => [
+      %{
+        "category" => "style",
+        "severity" => "minor",
+        "sentence" => "",
+        "description" => "Could repeat one word more."
+      }
+    ],
+    "summary" => "Natural and level-appropriate."
+  }
+
+  @verification_fail %{
+    "passed" => false,
+    "score" => 55,
+    "issues" => [
+      %{
+        "category" => "grammar",
+        "severity" => "major",
+        "sentence" => "今天是星期三。",
+        "description" => "Awkward phrasing in the opening sentence."
+      }
+    ],
+    "summary" => "Needs revision."
+  }
+
+  setup do
+    start_supervised!(DeepSeekFake)
+    start_supervised!(SpeechFake)
+    DeepSeekFake.reset()
+    SpeechFake.reset()
+
+    for entry <- ContentFixtures.valid_story_entries() do
+      {:ok, _} =
+        Vocabulary.create_dictionary_entry(%{
+          simplified: entry.simplified,
+          traditional: entry.simplified,
+          pinyin: entry.pinyin,
+          definitions: ["test gloss"],
+          hsk_level: entry.hsk_level,
+          frequency_rank: entry.frequency_rank
+        })
+    end
+
+    # Extra entries used for out-of-level scenarios.
+    for {simplified, pinyin, level} <- [{"公园", "gōngyuán", 2}, {"咖啡", "kāfēi", 3}] do
+      {:ok, _} =
+        Vocabulary.create_dictionary_entry(%{
+          simplified: simplified,
+          traditional: simplified,
+          pinyin: pinyin,
+          definitions: ["test gloss"],
+          hsk_level: level,
+          frequency_rank: 5000
+        })
+    end
+
+    prefix = "test-content-#{System.unique_integer([:positive])}"
+    on_exit(fn -> File.rm_rf(Path.join(Local.root(), prefix)) end)
+
+    %{prefix: prefix, index: Tokenizer.load_index()}
+  end
+
+  defp pipeline_opts(context, extra \\ []) do
+    Keyword.merge(
+      [
+        slug: "test-story",
+        key_prefix: context.prefix,
+        deepseek: DeepSeekFake,
+        speech: SpeechFake,
+        dictionary_index: context.index,
+        max_attempts: 3
+      ],
+      extra
+    )
+  end
+
+  defp out_of_level_story do
+    ContentFixtures.valid_story()
+    |> update_in(["chapters", Access.at(0), "sentences", Access.at(0)], fn sentence ->
+      %{
+        sentence
+        | "zh_text" => "今天，我去公园。",
+          "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
+          "en_text" => "Today, I go to the park."
+      }
+    end)
+  end
+
+  describe "generate_story/2 success" do
+    test "validates, verifies, generates audio/timings/cover and auto-publishes", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+
+      assert {:ok, record} = Pipeline.generate_story(1, pipeline_opts(context))
+
+      assert record["status"] == "published"
+      assert record["verification_status"] == "passed"
+      assert record["slug"] == "test-story"
+      assert record["hsk_level"] == 1
+      assert record["title_zh"] == "在学校的一天"
+      assert is_binary(record["verified_at"])
+      assert is_binary(record["published_at"])
+      assert record["cover_image_url"] == "#{context.prefix}/covers/test-story.svg"
+      assert record["verification"]["score"] == 92
+      assert record["verification"]["passed"] == true
+      assert record["generation"]["attempts"] == 1
+      assert record["verification_notes"] =~ "AI verifier passed"
+      assert record["verification_notes"] =~ "score 92"
+
+      assert length(record["chapters"]) == 3
+
+      # Audio keys, durations and cumulative sentence offsets.
+      for {chapter, chapter_idx} <- Enum.with_index(record["chapters"]) do
+        chapter_no = chapter_idx + 1
+
+        assert chapter["audio_url"] ==
+                 "#{context.prefix}/audio/test-story/chapter-#{chapter_no}.mp3"
+
+        assert is_integer(chapter["audio_duration_ms"]) and chapter["audio_duration_ms"] > 0
+
+        sentences = chapter["sentences"]
+        assert length(sentences) == 4
+
+        {expected_offset, _} =
+          Enum.reduce(sentences, {0, nil}, fn sentence, {offset, _} ->
+            sentence_no = sentence["position"] + 1
+
+            assert sentence["audio_url"] ==
+                     "#{context.prefix}/audio/test-story/chapter-#{chapter_no}/sentence-#{sentence_no}.mp3"
+
+            assert sentence["audio_start_ms"] == offset
+            assert is_integer(sentence["audio_end_ms"])
+            assert sentence["audio_end_ms"] > sentence["audio_start_ms"]
+            duration = sentence["audio_end_ms"] - sentence["audio_start_ms"]
+
+            # Token timings are integers within the sentence clip, monotonic.
+            starts = Enum.map(sentence["tokens"], & &1["start_ms"])
+            assert Enum.all?(starts, &is_integer/1)
+
+            for token <- sentence["tokens"] do
+              assert is_integer(token["start_ms"]) and is_integer(token["end_ms"])
+              assert token["start_ms"] >= 0
+              assert token["end_ms"] >= token["start_ms"]
+              assert token["end_ms"] <= duration
+              assert is_integer(token["char_start"]) and is_integer(token["char_end"])
+              assert token["char_end"] > token["char_start"]
+            end
+
+            assert starts == Enum.sort(starts)
+            assert sentence["audio_end_ms"] == offset + duration
+            {offset + duration, duration}
+          end)
+
+        assert expected_offset == chapter["audio_duration_ms"]
+      end
+
+      # Files were stored through Storage (Local adapter).
+      cover_path = Path.join(Local.root(), record["cover_image_url"])
+      assert File.exists?(cover_path)
+      assert File.read!(cover_path) =~ "<svg"
+      assert File.read!(cover_path) =~ "在学校的一天"
+
+      for chapter <- record["chapters"] do
+        chapter_path = Path.join(Local.root(), chapter["audio_url"])
+        assert File.exists?(chapter_path)
+
+        chapter_bytes = File.read!(chapter_path)
+
+        sentence_bytes =
+          chapter["sentences"]
+          |> Enum.map(fn sentence ->
+            File.read!(Path.join(Local.root(), sentence["audio_url"]))
+          end)
+          |> IO.iodata_to_binary()
+
+        # Chapter audio is the raw byte concatenation of its sentence clips.
+        assert chapter_bytes == sentence_bytes
+        assert byte_size(sentence_bytes) > 0
+      end
+
+      # One generation call and one independent verification call.
+      calls = DeepSeekFake.calls()
+      assert Enum.map(calls, & &1.type) == [:story, :verify]
+      [story_call, verify_call] = calls
+      assert story_call.level == 1
+      assert verify_call.level == 1
+      assert length(SpeechFake.calls()) == 12
+    end
+
+    test "sentence offsets match Timing.sentence_offsets/1", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+      assert {:ok, record} = Pipeline.generate_story(1, pipeline_opts(context))
+
+      for chapter <- record["chapters"] do
+        durations =
+          Enum.map(chapter["sentences"], fn s -> s["audio_end_ms"] - s["audio_start_ms"] end)
+
+        expected = Timing.sentence_offsets(durations)
+
+        assert Enum.map(chapter["sentences"], fn s ->
+                 Map.take(s, ["audio_start_ms", "audio_end_ms"])
+               end) ==
+                 Enum.map(expected, fn o ->
+                   %{"audio_start_ms" => o.audio_start_ms, "audio_end_ms" => o.audio_end_ms}
+                 end)
+      end
+    end
+  end
+
+  describe "retries with feedback" do
+    test "retries generation when deterministic validation finds out-of-level words", context do
+      DeepSeekFake.set(
+        story: [out_of_level_story(), ContentFixtures.valid_story()],
+        verify: [@verification_pass]
+      )
+
+      assert {:ok, record} = Pipeline.generate_story(1, pipeline_opts(context))
+
+      assert record["status"] == "published"
+      assert record["generation"]["attempts"] == 2
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 2
+      # First call has no feedback; second includes deterministic feedback.
+      assert story_calls |> Enum.at(0) |> Map.get(:feedback) == nil
+      feedback = story_calls |> Enum.at(1) |> Map.get(:feedback)
+      assert feedback =~ "out_of_level"
+      assert feedback =~ "公园"
+      assert feedback =~ "HSK 2"
+    end
+
+    test "retries generation when the AI verifier rejects a story", context do
+      second_story =
+        ContentFixtures.valid_story()
+        |> Map.put("title_zh", "学校的一天")
+        |> Map.put("title_en", "A Day at School")
+
+      DeepSeekFake.set(
+        story: [ContentFixtures.valid_story(), second_story],
+        verify: [@verification_fail, @verification_pass]
+      )
+
+      assert {:ok, record} = Pipeline.generate_story(1, pipeline_opts(context))
+
+      assert record["title_zh"] == "学校的一天"
+      assert record["generation"]["attempts"] == 2
+
+      calls = DeepSeekFake.calls()
+      story_calls = Enum.filter(calls, &(&1.type == :story))
+      verify_calls = Enum.filter(calls, &(&1.type == :verify))
+      assert length(story_calls) == 2
+      assert length(verify_calls) == 2
+
+      feedback = Enum.at(story_calls, 1).feedback
+      assert feedback =~ "AI verifier rejected"
+      assert feedback =~ "Awkward phrasing"
+      assert feedback =~ "score 55"
+    end
+
+    test "retries after a generation adapter error and succeeds", context do
+      DeepSeekFake.set(
+        story: [{:error, :timeout}, ContentFixtures.valid_story()],
+        verify: [@verification_pass]
+      )
+
+      assert {:ok, record} = Pipeline.generate_story(1, pipeline_opts(context, max_attempts: 2))
+      assert record["generation"]["attempts"] == 2
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert Enum.at(story_calls, 1).feedback =~ "generation call failed"
+    end
+  end
+
+  describe "bounded failures" do
+    test "stops after max_attempts deterministic failures and never verifies or publishes",
+         context do
+      DeepSeekFake.set(
+        story: fn _level, _opts -> out_of_level_story() end,
+        verify: [@verification_pass]
+      )
+
+      assert {:error, failure} =
+               Pipeline.generate_story(
+                 1,
+                 pipeline_opts(context, max_attempts: 2, slug: "never-published")
+               )
+
+      assert failure.stage == :deterministic_validation
+      assert length(failure.attempts) == 2
+      assert Enum.any?(failure.errors, &(&1.code == :out_of_level))
+
+      calls = DeepSeekFake.calls()
+      assert Enum.all?(calls, &(&1.type == :story))
+      assert length(calls) == 2
+
+      # No story was persisted/published and no storage files were written.
+      refute Repo.get_by(LanguageApp.Library.Story, title_zh: "在学校的一天")
+      refute File.exists?(Path.join(Local.root(), "#{context.prefix}/covers/never-published.svg"))
+    end
+
+    test "stops after max_attempts verifier rejections", context do
+      DeepSeekFake.set(
+        story: fn _level, _opts -> ContentFixtures.valid_story() end,
+        verify: fn _story, _level, _opts -> @verification_fail end
+      )
+
+      assert {:error, failure} =
+               Pipeline.generate_story(1, pipeline_opts(context, max_attempts: 2))
+
+      assert failure.stage == :verification
+      assert failure.verification.score == 55
+      assert length(failure.attempts) == 2
+      assert Enum.count(DeepSeekFake.calls(), &(&1.type == :verify)) == 2
+      assert SpeechFake.calls() == []
+    end
+
+    test "fails cleanly when the speech provider fails", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+      SpeechFake.set(speech: fn _text, _opts -> {:error, :tts_unavailable} end)
+
+      assert {:error, failure} = Pipeline.generate_story(1, pipeline_opts(context))
+      assert failure.stage == :audio
+      assert inspect(failure.reason) =~ "tts_unavailable"
+    end
+  end
+end

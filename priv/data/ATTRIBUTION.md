@@ -1,0 +1,134 @@
+# Attribution and licenses
+
+`priv/data/hsk_words.json` combines data from the sources below. The combined
+file is distributed under the following terms. Applications displaying or
+redistributing this data must surface the CC-CEDICT attribution and license
+notice (and make the CC BY-SA 4.0 share-alike terms available) as well as the
+MIT notices below.
+
+---
+
+## CC-CEDICT — English definitions (CC BY-SA 4.0)
+
+English definitions in the `definitions` field (including definitions inside
+`variants`) are derived from **CC-CEDICT**.
+
+- CC-CEDICT: Community maintained free Chinese-English dictionary.
+- Published by MDBG: https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+- Project home / editor: https://cc-cedict.org/
+- Referenced work: CEDICT — Copyright (C) 1997, 1998 Paul Andrew Denisowski
+- License: **Creative Commons Attribution-ShareAlike 4.0 International
+  (CC BY-SA 4.0)** — https://creativecommons.org/licenses/by-sa/4.0/
+- Source export: `cedict_1_0_ts_utf-8_mdbg.txt.gz`, publisher MDBG, export
+  header date `2026-12-15T21:47:50Z`, 125,591 entries.
+
+Required attribution notice:
+
+> Definitions derived from CC-CEDICT (https://www.mdbg.net/chinese/dictionary?page=cc-cedict),
+> published by MDBG and licensed under CC BY-SA 4.0
+> (https://creativecommons.org/licenses/by-sa/4.0/). CEDICT Copyright (C) 1997, 1998
+> Paul Andrew Denisowski. Definitions were extracted, matched to HSK vocabulary
+> entries, deduplicated, and reformatted as JSON lists.
+
+Changes made: CC-CEDICT entries were matched to HSK terms (via hsk30's CEDICT
+key and a simplified + tone-insensitive pinyin fallback), their `/`-delimited
+English glosses were extracted, deduplicated, and stored in the `definitions`
+arrays. The `definitions` field and any derivative dictionary data are licensed
+under CC BY-SA 4.0. Attribution, a link to the license, and an indication of
+changes are required; derivative dictionary data must be shared under the same
+license.
+
+---
+
+## ivankra/hsk30 — HSK 3.0 vocabulary list (MIT)
+
+HSK term ordering/IDs, simplified and traditional characters, pinyin,
+part-of-speech codes, and variant/example structure come from
+**`ivankra/hsk30`** (`hsk30.csv`).
+
+- Source: https://github.com/ivankra/hsk30
+- Snapshot: commit `4ff9e3915ce87baaecd7ebe263085573a4ea3192`
+- License: MIT
+- Upstream sources noted by hsk30: [elkmovie/hsk30](https://github.com/elkmovie/hsk30)
+  and [shawkynasr/HSK-official-Query-System](https://github.com/shawkynasr/HSK-official-Query-System),
+  based on the PRC Ministry of Education HSK 3.0 standards list.
+
+MIT notice:
+
+```
+MIT License
+
+Copyright (c) 2023 Ivan Krasilnikov
+Copyright (c) 2021 Shawky
+Copyright (c) 2021 Pleco Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+---
+
+## drkameleon/complete-hsk-vocabulary — frequency ranks (MIT)
+
+`frequency_rank` values (and the inputs used for the deterministic HSK 7/8/9
+split) come from **`drkameleon/complete-hsk-vocabulary`** (`complete.min.json`,
+field `q`).
+
+- Source: https://github.com/drkameleon/complete-hsk-vocabulary
+- Snapshot: commit `7ac65bf1a6387d35f1ade478906172a19311c7f9`
+- License: MIT
+- Upstream note: that project lists `krmanik/HSK-3.0-words-list` as its
+  frequency data source. We use only the rank value from the MIT-licensed
+  compilation.
+
+MIT notice:
+
+```
+MIT License
+
+Copyright (c) 2026 Yanis Zafirópulos
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## Note on the HSK 7–9 split
+
+The official HSK 3.0 list groups levels 7, 8, and 9 together (5,636 terms).
+The discrete `hsk_level` values 7, 8, and 9 in `hsk_words.json` are a
+deterministic approximation produced for this app by splitting that list by
+frequency rank; they are not official HSK classifications. See `README.md` for
+the exact algorithm.

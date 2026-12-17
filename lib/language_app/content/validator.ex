@@ -1,0 +1,469 @@
+defmodule LanguageApp.Content.Validator do
+  @moduledoc """
+  Deterministic validation of generated story JSON.
+
+  Runs before any AI verification and before persistence/publishing. Checks:
+
+    * story schema (`title_zh`, `title_en`, `description`, chapters);
+    * exactly 3 chapters, each with 4..6 sentences;
+    * each sentence has non-empty `zh_text`, `pinyin`, `en_text`; `zh_text`
+      contains only Han characters and Chinese punctuation/whitespace (no
+      latin letters, digits or pinyin); pinyin has latin letters and no Han;
+      English has latin letters and no Han;
+    * tokenization with `LanguageApp.Content.Tokenizer` (longest match);
+    * every token resolves to a dictionary entry with an HSK level;
+    * every token's `hsk_level <= target level`;
+    * token counts: at least 2 tokens per sentence and at least 24 tokens per
+      story (HSK 1..9 sample stories have 12 sentences).
+
+  No out-of-level or unknown-token exception is enabled: seeded stories use
+  only known dictionary words at or below the target level, which avoids
+  ungraded names/proper nouns. (If a future feature needs names, add an
+  explicit, documented allowlist option here rather than silently passing
+  `nil` tokens.)
+
+  Returns a map:
+
+      %{
+        valid?: boolean(),
+        errors: [%{code: atom(), path: String.t(), message: String.t()}],
+        feedback: String.t(),
+        stats: %{chapters: integer(), sentences: integer(), total_tokens: integer(),
+                 distinct_tokens: integer(), max_hsk_level: integer() | nil},
+        tokens: [[[Tokenizer.token()]]]
+      }
+
+  `tokens` is shaped `chapters -> sentences -> tokens` and is filled for every
+  sentence that could be tokenized (even when other validation errors exist)
+  so the pipeline can retry with precise feedback.
+  """
+
+  alias LanguageApp.Content.Tokenizer
+
+  @chapter_count 3
+  @min_sentences 4
+  @max_sentences 6
+  @min_tokens_per_sentence 2
+  @min_tokens_total 24
+  @max_sentence_graphemes 80
+  @max_title_length 200
+  @max_prompt_errors 30
+
+  @allowed_zh_regex ~r/^[\p{Han}，。！？；：、（）《》“”‘’…—·\s,.!?;:()"'~～-]+$/u
+  @latin_regex ~r/[A-Za-z]/
+  @han_regex ~r/\p{Han}/u
+
+  @type error :: %{code: atom(), path: String.t(), message: String.t()}
+
+  @type result :: %{
+          valid?: boolean(),
+          errors: [error()],
+          feedback: String.t(),
+          stats: %{
+            chapters: non_neg_integer(),
+            sentences: non_neg_integer(),
+            total_tokens: non_neg_integer(),
+            distinct_tokens: non_neg_integer(),
+            max_hsk_level: integer() | nil
+          },
+          tokens: [[[Tokenizer.token()]]]
+        }
+
+  @doc """
+  Validates `story` against discrete `level` (1..9) using the dictionary
+  `index` (see `Tokenizer.build_index/1` / `Tokenizer.load_index/0`).
+  """
+  @spec validate(term(), 1..9, Tokenizer.index() | nil, keyword()) :: result()
+  def validate(story, level, index \\ nil, opts \\ []) when level in 1..9 do
+    index = index || Tokenizer.load_index()
+
+    {errors, chapters_tokens, sentences_count, all_tokens} =
+      validate_story(story, level, index, opts)
+
+    errors = Enum.reverse(errors)
+
+    {distinct, max_level} =
+      case all_tokens do
+        [] ->
+          {0, nil}
+
+        tokens ->
+          distinct = tokens |> Enum.map(& &1.surface) |> Enum.uniq() |> length()
+
+          max_level =
+            tokens
+            |> Enum.map(& &1.hsk_level)
+            |> Enum.reject(&is_nil/1)
+            |> Enum.max(fn -> nil end)
+
+          {distinct, max_level}
+      end
+
+    stats = %{
+      chapters: length(chapters_tokens),
+      sentences: sentences_count,
+      total_tokens: length(all_tokens),
+      distinct_tokens: distinct,
+      max_hsk_level: max_level
+    }
+
+    %{
+      valid?: errors == [],
+      errors: errors,
+      feedback: build_feedback(errors),
+      stats: stats,
+      tokens: chapters_tokens
+    }
+  end
+
+  @doc "Formats validation errors into compact prompt feedback."
+  @spec build_feedback([error()]) :: String.t()
+  def build_feedback([]), do: ""
+
+  def build_feedback(errors) do
+    shown = Enum.take(errors, @max_prompt_errors)
+
+    lines =
+      Enum.map(shown, fn error ->
+        "- [#{error.code}] #{error.path}: #{error.message}"
+      end)
+
+    remaining = length(errors) - length(shown)
+
+    suffix =
+      if remaining > 0 do
+        ["- ... and #{remaining} more error(s)"]
+      else
+        []
+      end
+
+    """
+    Deterministic validation failed with #{length(errors)} error(s). Fix every error:
+    #{Enum.join(lines ++ suffix, "\n")}
+    """
+    |> String.trim()
+  end
+
+  ## Internal validation
+
+  defp validate_story(story, level, index, opts) when is_map(story) do
+    errors = []
+    min_tokens_total = Keyword.get(opts, :min_tokens_total, @min_tokens_total)
+
+    {errors, chapters} = validate_story_fields(story, errors)
+
+    {errors, chapters_tokens, total_sentences, all_tokens} =
+      validate_chapters(chapters, level, index, errors)
+
+    errors =
+      if length(all_tokens) < min_tokens_total do
+        add_error(
+          errors,
+          :too_few_tokens_total,
+          "chapters",
+          "story has #{length(all_tokens)} tokens, minimum is #{min_tokens_total}"
+        )
+      else
+        errors
+      end
+
+    {errors, chapters_tokens, total_sentences, all_tokens}
+  end
+
+  defp validate_story(story, _level, _index, _opts) do
+    errors = [
+      %{
+        code: :invalid_schema,
+        path: "story",
+        message: "story must be a JSON object, got: #{inspect(story, limit: 20)}"
+      }
+    ]
+
+    {errors, [], 0, []}
+  end
+
+  defp validate_story_fields(story, errors) do
+    errors =
+      ["title_zh", "title_en", "description"]
+      |> Enum.reduce(errors, fn field, acc ->
+        value = fetch(story, field)
+
+        cond do
+          not is_binary(value) or String.trim(value) == "" ->
+            add_error(acc, :missing_field, field, "#{field} must be a non-empty string")
+
+          field == "title_zh" and String.length(value) > @max_title_length ->
+            add_error(acc, :invalid_schema, field, "title_zh is too long")
+
+          true ->
+            acc
+        end
+      end)
+
+    chapters = fetch(story, "chapters")
+
+    cond do
+      not is_list(chapters) ->
+        {add_error(errors, :missing_field, "chapters", "chapters must be a list"), []}
+
+      length(chapters) != @chapter_count ->
+        {add_error(
+           errors,
+           :invalid_chapter_count,
+           "chapters",
+           "expected exactly #{@chapter_count} chapters, got #{length(chapters)}"
+         ), chapters}
+
+      true ->
+        {errors, chapters}
+    end
+  end
+
+  defp validate_chapters(chapters, level, index, errors) when is_list(chapters) do
+    {errors, chapters_tokens, total_sentences, all_tokens} =
+      chapters
+      |> Enum.with_index()
+      |> Enum.reduce({errors, [], 0, []}, fn {chapter, chapter_idx},
+                                             {errs, chapter_acc, sentence_count_acc, tokens_acc} ->
+        path = "chapters[#{chapter_idx}]"
+
+        if is_map(chapter) do
+          errs = validate_optional_strings(chapter, path, errs)
+          sentences = fetch(chapter, "sentences")
+
+          if is_list(sentences) do
+            errs =
+              if length(sentences) < @min_sentences or length(sentences) > @max_sentences do
+                add_error(
+                  errs,
+                  :invalid_sentence_count,
+                  path <> ".sentences",
+                  "expected #{@min_sentences}..#{@max_sentences} sentences, got #{length(sentences)}"
+                )
+              else
+                errs
+              end
+
+            {errs, sentence_tokens_list, count} =
+              sentences
+              |> Enum.with_index()
+              |> Enum.reduce({errs, [], 0}, fn {sentence, sentence_idx},
+                                               {inner_errs, inner_acc, c} ->
+                sentence_path = path <> ".sentences[#{sentence_idx}]"
+
+                {inner_errs, tokens} =
+                  validate_sentence(sentence, sentence_path, level, index, inner_errs)
+
+                {inner_errs, [tokens | inner_acc], c + 1}
+              end)
+
+            sentence_tokens_list = Enum.reverse(sentence_tokens_list)
+            flat = List.flatten(sentence_tokens_list)
+
+            {errs, [sentence_tokens_list | chapter_acc], sentence_count_acc + count,
+             tokens_acc ++ flat}
+          else
+            errs =
+              add_error(errs, :missing_field, path <> ".sentences", "sentences must be a list")
+
+            {errs, [[] | chapter_acc], sentence_count_acc, tokens_acc}
+          end
+        else
+          errs = add_error(errs, :invalid_schema, path, "chapter must be an object")
+          {errs, [[] | chapter_acc], sentence_count_acc, tokens_acc}
+        end
+      end)
+
+    {errors, Enum.reverse(chapters_tokens), total_sentences, all_tokens}
+  end
+
+  defp validate_chapters(_chapters, _level, _index, errors) do
+    {errors, [], 0, []}
+  end
+
+  defp validate_sentence(sentence, path, level, index, errors) when is_map(sentence) do
+    zh = fetch(sentence, "zh_text")
+    pinyin = fetch(sentence, "pinyin")
+    en = fetch(sentence, "en_text")
+
+    {errors, _zh} = validate_zh_text(errors, zh, path)
+    errors = validate_pinyin(errors, pinyin, path)
+    errors = validate_english(errors, en, path)
+
+    tokens =
+      if is_binary(zh) and String.trim(zh) != "" do
+        Tokenizer.tokenize(zh, index)
+      else
+        []
+      end
+
+    errors =
+      cond do
+        tokens == [] ->
+          add_error(errors, :empty_sentence, path, "zh_text contains no dictionary words")
+
+        length(tokens) < @min_tokens_per_sentence ->
+          add_error(
+            errors,
+            :too_few_tokens,
+            path,
+            "sentence has #{length(tokens)} token(s), minimum is #{@min_tokens_per_sentence}"
+          )
+
+        true ->
+          errors
+      end
+
+    errors =
+      Enum.reduce(tokens, errors, fn token, acc ->
+        cond do
+          is_nil(token.dictionary_entry_id) or is_nil(token.hsk_level) ->
+            add_error(
+              acc,
+              :unknown_word,
+              path,
+              "unknown word \"#{token.surface}\" at char #{token.char_start}..#{token.char_end} is not in the HSK dictionary; use only dictionary words (no names)"
+            )
+
+          token.hsk_level > level ->
+            add_error(
+              acc,
+              :out_of_level,
+              path,
+              "word \"#{token.surface}\" (#{token.pinyin}) is HSK #{token.hsk_level}, above target HSK #{level}"
+            )
+
+          true ->
+            acc
+        end
+      end)
+
+    {errors, tokens}
+  end
+
+  defp validate_sentence(sentence, path, _level, _index, errors) do
+    {add_error(
+       errors,
+       :invalid_schema,
+       path,
+       "sentence must be an object, got: #{inspect(sentence, limit: 10)}"
+     ), []}
+  end
+
+  defp validate_zh_text(errors, zh, path) do
+    cond do
+      not is_binary(zh) or String.trim(zh) == "" ->
+        {add_error(errors, :empty_sentence, path, "zh_text must be a non-empty string"), zh}
+
+      String.length(zh) > @max_sentence_graphemes ->
+        {add_error(
+           errors,
+           :too_long_sentence,
+           path,
+           "zh_text has #{String.length(zh)} characters, maximum is #{@max_sentence_graphemes}"
+         ), zh}
+
+      not Regex.match?(@allowed_zh_regex, zh) ->
+        {add_error(
+           errors,
+           :invalid_chars,
+           path,
+           "zh_text may contain only Han characters and Chinese punctuation/whitespace (no latin letters or digits): #{inspect(zh)}"
+         ), zh}
+
+      not Regex.match?(@han_regex, zh) ->
+        {add_error(errors, :empty_sentence, path, "zh_text must contain Han characters"), zh}
+
+      true ->
+        {errors, zh}
+    end
+  end
+
+  defp validate_pinyin(errors, pinyin, path) do
+    cond do
+      not is_binary(pinyin) or String.trim(pinyin) == "" ->
+        add_error(errors, :invalid_pinyin, path, "pinyin must be a non-empty string")
+
+      Regex.match?(@han_regex, pinyin) ->
+        add_error(errors, :invalid_pinyin, path, "pinyin must not contain Han characters")
+
+      not Regex.match?(@latin_regex, pinyin) ->
+        add_error(
+          errors,
+          :invalid_pinyin,
+          path,
+          "pinyin must contain latin letters with tone marks"
+        )
+
+      String.length(pinyin) > 400 ->
+        add_error(errors, :invalid_pinyin, path, "pinyin is too long")
+
+      true ->
+        errors
+    end
+  end
+
+  defp validate_english(errors, en, path) do
+    cond do
+      not is_binary(en) or String.trim(en) == "" ->
+        add_error(errors, :invalid_en_text, path, "en_text must be a non-empty string")
+
+      Regex.match?(@han_regex, en) ->
+        add_error(errors, :invalid_en_text, path, "en_text must not contain Han characters")
+
+      not Regex.match?(@latin_regex, en) ->
+        add_error(errors, :invalid_en_text, path, "en_text must contain English text")
+
+      String.length(en) > 600 ->
+        add_error(errors, :invalid_en_text, path, "en_text is too long")
+
+      true ->
+        errors
+    end
+  end
+
+  defp validate_optional_strings(chapter, path, errors) do
+    Enum.reduce(["title_zh", "title_en"], errors, fn field, acc ->
+      case fetch(chapter, field) do
+        nil ->
+          acc
+
+        value when is_binary(value) ->
+          if String.length(value) > @max_title_length do
+            add_error(acc, :invalid_schema, path <> "." <> field, "#{field} is too long")
+          else
+            acc
+          end
+
+        _ ->
+          add_error(
+            acc,
+            :invalid_schema,
+            path <> "." <> field,
+            "#{field} must be a string when present"
+          )
+      end
+    end)
+  end
+
+  defp add_error(errors, code, path, message) do
+    [%{code: code, path: path, message: message} | errors]
+  end
+
+  defp fetch(map, key) when is_map(map) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> Map.get(map, safe_atom(key))
+    end
+  end
+
+  defp safe_atom("zh_text"), do: :zh_text
+  defp safe_atom("pinyin"), do: :pinyin
+  defp safe_atom("en_text"), do: :en_text
+  defp safe_atom("chapters"), do: :chapters
+  defp safe_atom("sentences"), do: :sentences
+  defp safe_atom("title_zh"), do: :title_zh
+  defp safe_atom("title_en"), do: :title_en
+  defp safe_atom("description"), do: :description
+  defp safe_atom(_), do: nil
+end

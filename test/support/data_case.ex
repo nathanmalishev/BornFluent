@@ -23,6 +23,9 @@ defmodule LanguageApp.DataCase do
       import Ecto.Changeset
       import Ecto.Query
       import LanguageApp.DataCase
+      import LanguageApp.Fixtures
+
+      use Oban.Testing, repo: LanguageApp.Repo, engine: Oban.Engines.Lite
     end
   end
 

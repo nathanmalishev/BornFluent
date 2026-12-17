@@ -2,42 +2,63 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <.live_title default="LanguageApp" suffix=" · Phoenix Framework" phx-no-format>{assigns[:page_title]}</.live_title>
+    <meta name="theme-color" content="#1c1a17" />
+    <.live_title default="LanguageApp" suffix=" · LanguageApp" phx-no-format>{assigns[:page_title]}</.live_title>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
     <script>
       (() => {
-        const systemTheme = () => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const THEMES = ["dark", "light", "warm"];
+        const root = document.documentElement;
+
+        const systemTheme = () =>
+          matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+
+        const resolveTheme = (theme) =>
+          theme === "system" || !THEMES.includes(theme) ? systemTheme() : theme;
+
+        const applyTheme = (theme, source) => {
+          root.setAttribute("data-theme", resolveTheme(theme));
+          root.setAttribute("data-theme-source", source);
+        };
 
         const setTheme = (theme) => {
-          if (theme === "system") {
+          if (!theme || theme === "system") {
             localStorage.removeItem("phx:theme");
-            document.documentElement.setAttribute("data-theme", systemTheme());
-            document.documentElement.setAttribute("data-theme-source", "system");
+            applyTheme("system", "system");
           } else {
             localStorage.setItem("phx:theme", theme);
-            document.documentElement.setAttribute("data-theme", theme);
-            document.documentElement.setAttribute("data-theme-source", "user");
+            applyTheme(theme, "user");
           }
         };
-        if (!document.documentElement.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "system");
-        }
-        window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
-        window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
 
-        matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
-          if (document.documentElement.getAttribute("data-theme-source") === "system") {
-            document.documentElement.setAttribute("data-theme", systemTheme());
+        if (!root.hasAttribute("data-theme")) {
+          setTheme(localStorage.getItem("phx:theme") || "dark");
+        }
+
+        window.addEventListener("storage", (e) => {
+          if (e.key === "phx:theme") setTheme(e.newValue || "dark");
+        });
+
+        window.addEventListener("phx:set-theme", (e) => {
+          const theme =
+            (e.detail && e.detail.theme) ||
+            (e.target && e.target.dataset && e.target.dataset.phxTheme);
+          if (theme) setTheme(theme);
+        });
+
+        matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+          if (root.getAttribute("data-theme-source") === "system") {
+            applyTheme("system", "system");
           }
         });
       })();
     </script>
   </head>
-  <body>
+  <body class="bg-base-100 text-base-content antialiased">
     {@inner_content}
   </body>
 </html>

@@ -1,0 +1,134 @@
+defmodule LanguageApp.Storage do
+  @moduledoc """
+  Object storage abstraction for story media (cover images, chapter/sentence
+  audio) and user uploads.
+
+  The adapter is selected with `config :language_app, LanguageApp.Storage,
+  adapter: Module`. Development and test use `LanguageApp.Storage.Local`
+  (files on disk under `priv/static/uploads`, served at `/uploads/...`).
+  Production uses `LanguageApp.Storage.R2` (Cloudflare R2, private bucket,
+  short-lived presigned URLs).
+
+  All keys are relative object keys such as `"covers/hsk1-hello.jpg"` or
+  `"audio/story-12/chapter-1.mp3"`. Keys must not start with `/` or contain
+  `..`, empty segments, backslashes, or control characters.
+
+  ## API
+
+    * `signed_get_url(key, opts \\\\ [])` - returns a URL a browser can GET
+      (local path in dev/test; SigV4 presigned URL in production).
+    * `signed_put_url(key, opts \\\\ [])` - returns a URL that accepts a PUT for
+      direct uploads (local upload endpoint in dev/test; presigned PUT URL in
+      production).
+    * `put(key, binary, content_type \\\\ "application/octet-stream")` -
+      server-side upload. Returns `{:ok, key}` or `{:error, reason}`.
+    * `delete(key)` - deletes an object. Idempotent: deleting a missing object
+      returns `:ok`.
+
+  Common options:
+
+    * `:expires_in` - presigned URL lifetime in seconds (default 3600).
+    * `:now` - `DateTime` used for signing (for deterministic tests).
+    * `:content_type` - content type to sign into a presigned PUT URL (R2).
+  """
+
+  @type key :: String.t()
+  @type url :: String.t()
+
+  @callback signed_get_url(key(), keyword()) :: url()
+  @callback signed_put_url(key(), keyword()) :: url()
+  @callback put(key(), binary(), String.t()) :: {:ok, key()} | {:error, term()}
+  @callback delete(key()) :: :ok | {:error, term()}
+
+  @doc "Returns the configured storage adapter module."
+  @spec adapter() :: module()
+  def adapter do
+    :language_app
+    |> Application.get_env(__MODULE__, [])
+    |> Keyword.get(:adapter, LanguageApp.Storage.Local)
+  end
+
+  @doc "Returns the raw configuration keyword list for `LanguageApp.Storage`."
+  @spec config() :: keyword()
+  def config do
+    Application.get_env(:language_app, __MODULE__, [])
+  end
+
+  @doc """
+  Returns a GET URL for an object key.
+
+  See the module documentation for options. Raises `ArgumentError` for invalid
+  keys and `RuntimeError` when production R2 configuration is missing.
+  """
+  @spec signed_get_url(key(), keyword()) :: url()
+  def signed_get_url(key, opts \\ []) do
+    key = validate_key!(key)
+    adapter().signed_get_url(key, opts)
+  end
+
+  @doc """
+  Returns a PUT URL for direct uploads to an object key.
+
+  For R2, pass `content_type: "image/jpeg"` to sign the `content-type` header
+  if the uploader will send it.
+  """
+  @spec signed_put_url(key(), keyword()) :: url()
+  def signed_put_url(key, opts \\ []) do
+    key = validate_key!(key)
+    adapter().signed_put_url(key, opts)
+  end
+
+  @doc """
+  Uploads `binary` to `key` from the server. Returns `{:ok, key}` or
+  `{:error, reason}`.
+  """
+  @spec put(key(), binary(), String.t()) :: {:ok, key()} | {:error, term()}
+  def put(key, binary, content_type \\ "application/octet-stream")
+      when is_binary(binary) and is_binary(content_type) do
+    key = validate_key!(key)
+    adapter().put(key, binary, content_type)
+  end
+
+  @doc "Deletes the object at `key`. Idempotent (`:ok` when already absent)."
+  @spec delete(key()) :: :ok | {:error, term()}
+  def delete(key) do
+    key = validate_key!(key)
+    adapter().delete(key)
+  end
+
+  @doc """
+  Validates and normalizes an object key.
+
+  Leading slashes are stripped; the key must be non-empty, at most 1024 bytes,
+  and must not contain empty segments (`//`), `.` or `..` segments, backslashes,
+  NUL bytes, or other control characters. Raises `ArgumentError` otherwise.
+  """
+  @spec validate_key!(term()) :: key()
+  def validate_key!(key) when is_binary(key) do
+    normalized = String.trim_leading(key, "/")
+
+    cond do
+      normalized == "" ->
+        raise ArgumentError, "storage key must not be empty"
+
+      byte_size(normalized) > 1024 ->
+        raise ArgumentError, "storage key is too long (max 1024 bytes)"
+
+      String.contains?(normalized, ["\\", <<0>>]) or
+          String.match?(normalized, ~r/[\x00-\x1f\x7f]/) ->
+        raise ArgumentError, "storage key contains invalid characters"
+
+      normalized
+      |> String.split("/")
+      |> Enum.any?(&(&1 in ["", ".", ".."])) ->
+        raise ArgumentError, "storage key contains an invalid path segment"
+
+      true ->
+        normalized
+    end
+  end
+
+  def validate_key!(_) do
+    raise ArgumentError, "storage key must be a string"
+  end
+end

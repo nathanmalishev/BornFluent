@@ -1,0 +1,461 @@
+defmodule LanguageApp.Vocabulary do
+  @moduledoc """
+  Vocabulary context: dictionary entries, per-user word progress, and
+  spaced-repetition review scheduling.
+
+  ## Statuses
+
+  `user_word_progress.status` is one of `"new"`, `"learning"`, `"known"`, or
+  `"needs_practice"`.
+
+    * `mark_word/3` is the reader's explicit "mark known / needs practice"
+      action. It creates the progress row if needed and sets the status.
+    * `due_words/2` returns rows in `"learning"` or `"needs_practice"` whose
+      `due_at` is at or before `now`.
+    * `review_word/4` / `update_srs/3` apply a flashcard rating
+      (`:again`, `:hard`, `:good`, `:easy`) using `LanguageApp.Vocabulary.SRS`.
+
+  ## Examples
+
+      {:ok, entry} = Vocabulary.get_or_create_dictionary_entry(%{simplified: "你好", pinyin: "nǐ hǎo", definitions: ["hello"], hsk_level: 1})
+      {:ok, progress} = Vocabulary.mark_word(user_id, entry.id, "needs_practice")
+      {:ok, progress} = Vocabulary.review_word(user_id, entry.id, :good)
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Accounts.User
+  alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary.{DictionaryEntry, SRS, UserWordProgress}
+
+  @type progress_status :: String.t()
+
+  ## Dictionary entries
+
+  @doc "Gets a dictionary entry by id, or nil."
+  @spec get_dictionary_entry(integer() | term()) :: DictionaryEntry.t() | nil
+  def get_dictionary_entry(id) when is_integer(id), do: Repo.get(DictionaryEntry, id)
+  def get_dictionary_entry(_), do: nil
+
+  @doc "Gets a dictionary entry by id, raising if not found."
+  @spec get_dictionary_entry!(integer()) :: DictionaryEntry.t()
+  def get_dictionary_entry!(id), do: Repo.get!(DictionaryEntry, id)
+
+  @doc """
+  Looks up a dictionary entry by simplified form and optional pinyin.
+
+  When `pinyin` is nil, the first matching entry for the simplified form is
+  returned (ordered by id). Pass pinyin to disambiguate polyphonic words.
+  """
+  @spec get_dictionary_entry_by_simplified(String.t(), String.t() | nil) ::
+          DictionaryEntry.t() | nil
+  def get_dictionary_entry_by_simplified(simplified, pinyin \\ nil)
+
+  def get_dictionary_entry_by_simplified(simplified, nil) when is_binary(simplified) do
+    Repo.one(
+      from d in DictionaryEntry,
+        where: d.simplified == ^simplified,
+        order_by: d.id,
+        limit: 1
+    )
+  end
+
+  def get_dictionary_entry_by_simplified(simplified, pinyin)
+      when is_binary(simplified) and is_binary(pinyin) do
+    Repo.get_by(DictionaryEntry, simplified: simplified, pinyin: pinyin)
+  end
+
+  @doc "Creates a dictionary entry. Returns `{:ok, entry}` or `{:error, changeset}`."
+  @spec create_dictionary_entry(map() | keyword()) ::
+          {:ok, DictionaryEntry.t()} | {:error, Ecto.Changeset.t()}
+  def create_dictionary_entry(attrs) do
+    %DictionaryEntry{}
+    |> DictionaryEntry.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Updates a dictionary entry. Returns `{:ok, entry}` or `{:error, changeset}`.
+  """
+  @spec update_dictionary_entry(DictionaryEntry.t(), map()) ::
+          {:ok, DictionaryEntry.t()} | {:error, Ecto.Changeset.t()}
+  def update_dictionary_entry(%DictionaryEntry{} = entry, attrs) do
+    entry
+    |> DictionaryEntry.changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc "Returns a changeset for a dictionary entry (for forms/imports)."
+  @spec change_dictionary_entry(DictionaryEntry.t(), map()) :: Ecto.Changeset.t()
+  def change_dictionary_entry(%DictionaryEntry{} = entry \\ %DictionaryEntry{}, attrs \\ %{}) do
+    DictionaryEntry.changeset(entry, attrs)
+  end
+
+  @doc """
+  Finds an existing dictionary entry or creates it.
+
+  Lookup is by `[:simplified, :pinyin]`. If a concurrent insert hits the unique
+  constraint, the existing row is fetched and returned. Returns
+  `{:ok, entry}` or `{:error, changeset}`.
+  """
+  @spec get_or_create_dictionary_entry(map()) ::
+          {:ok, DictionaryEntry.t()} | {:error, Ecto.Changeset.t()}
+  def get_or_create_dictionary_entry(attrs) when is_map(attrs) do
+    simplified = attr(attrs, :simplified)
+    pinyin = attr(attrs, :pinyin) || ""
+
+    if is_nil(simplified) do
+      create_dictionary_entry(attrs)
+    else
+      query =
+        from d in DictionaryEntry,
+          where: d.simplified == ^simplified and d.pinyin == ^pinyin
+
+      case Repo.one(query) do
+        %DictionaryEntry{} = entry ->
+          {:ok, entry}
+
+        nil ->
+          case create_dictionary_entry(attrs) do
+            {:ok, entry} ->
+              {:ok, entry}
+
+            {:error, changeset} ->
+              if unique_error?(changeset) do
+                case Repo.one(query) do
+                  %DictionaryEntry{} = entry -> {:ok, entry}
+                  nil -> {:error, changeset}
+                end
+              else
+                {:error, changeset}
+              end
+          end
+      end
+    end
+  end
+
+  @doc """
+  Lists dictionary entries ordered by frequency rank then simplified form.
+
+  Options:
+
+    * `:hsk_level` - filter to a discrete HSK level (1..9)
+    * `:limit` - maximum rows (default 50; pass `nil` for no limit)
+    * `:offset` - rows to skip (default 0)
+  """
+  @spec list_dictionary_entries(keyword()) :: [DictionaryEntry.t()]
+  def list_dictionary_entries(opts \\ []) do
+    DictionaryEntry
+    |> filter_hsk_level(opts[:hsk_level])
+    |> order_by([d], asc_nulls_last: d.frequency_rank, asc: d.simplified, asc: d.id)
+    |> apply_limit_offset(opts)
+    |> Repo.all()
+  end
+
+  @doc """
+  Searches dictionary entries by simplified, traditional, pinyin, or definitions.
+
+  Results are ordered by HSK level then frequency rank then simplified. Blank
+  queries fall back to `list_dictionary_entries/1`. Accepts `:hsk_level`,
+  `:limit` (default 50), and `:offset`.
+
+  Matching uses SQLite `LIKE`: case-insensitive for ASCII, diacritic-sensitive
+  for pinyin (search `"píng"` rather than `"ping"`).
+  """
+  @spec search_dictionary_entries(String.t() | nil, keyword()) :: [DictionaryEntry.t()]
+  def search_dictionary_entries(query, opts \\ [])
+
+  def search_dictionary_entries(query, opts) when query in [nil, ""] do
+    list_dictionary_entries(opts)
+  end
+
+  def search_dictionary_entries(query, opts) when is_binary(query) do
+    trimmed = String.trim(query)
+
+    if trimmed == "" do
+      list_dictionary_entries(opts)
+    else
+      pattern = "%" <> escape_like(trimmed) <> "%"
+
+      DictionaryEntry
+      |> filter_hsk_level(opts[:hsk_level])
+      |> where(
+        [d],
+        fragment("? LIKE ? ESCAPE '\\'", d.simplified, ^pattern) or
+          fragment("? LIKE ? ESCAPE '\\'", d.traditional, ^pattern) or
+          fragment("? LIKE ? ESCAPE '\\'", d.pinyin, ^pattern) or
+          fragment("? LIKE ? ESCAPE '\\'", d.definitions, ^pattern)
+      )
+      |> order_by([d], asc_nulls_last: d.hsk_level, asc_nulls_last: d.frequency_rank, asc: d.id)
+      |> apply_limit_offset(opts)
+      |> Repo.all()
+    end
+  end
+
+  ## User word progress
+
+  @doc """
+  Lists all word-progress rows for a user (with dictionary entries preloaded),
+  most recently updated first.
+  """
+  @spec get_user_progress(integer()) :: [UserWordProgress.t()]
+  def get_user_progress(user_id) when is_integer(user_id) do
+    Repo.all(
+      from p in UserWordProgress,
+        where: p.user_id == ^user_id,
+        order_by: [desc: p.updated_at, desc: p.id],
+        preload: [:dictionary_entry]
+    )
+  end
+
+  @doc """
+  Gets a single user word-progress row (with dictionary entry preloaded), or nil.
+  """
+  @spec get_user_progress(integer(), integer()) :: UserWordProgress.t() | nil
+  def get_user_progress(user_id, dictionary_entry_id)
+      when is_integer(user_id) and is_integer(dictionary_entry_id) do
+    Repo.one(
+      from p in UserWordProgress,
+        where: p.user_id == ^user_id and p.dictionary_entry_id == ^dictionary_entry_id,
+        preload: [:dictionary_entry]
+    )
+  end
+
+  @doc """
+  Marks a word for a user with the given status.
+
+  Accepted statuses: `"new"`, `"learning"`, `"known"`, `"needs_practice"`
+  (atoms are normalized to strings). Creates the progress row when it does not
+  exist.
+
+  When the resulting status is `"learning"` or `"needs_practice"` and `due_at`
+  is nil or in the future, `due_at` is reset to now so the word is immediately
+  reviewable. Marking `"new"` clears `due_at`. Marking `"known"` leaves
+  scheduling fields untouched (and removes the word from due reviews because of
+  its status).
+
+  Returns `{:ok, %UserWordProgress{}}` or `{:error, changeset}`.
+  """
+  @spec mark_word(integer(), integer(), progress_status() | atom()) ::
+          {:ok, UserWordProgress.t()} | {:error, Ecto.Changeset.t()}
+  def mark_word(user_id, dictionary_entry_id, status \\ "learning")
+      when is_integer(user_id) and is_integer(dictionary_entry_id) do
+    status = normalize_status(status)
+    now = DateTime.utc_now()
+
+    progress =
+      Repo.get_by(UserWordProgress,
+        user_id: user_id,
+        dictionary_entry_id: dictionary_entry_id
+      ) ||
+        %UserWordProgress{user_id: user_id, dictionary_entry_id: dictionary_entry_id}
+
+    attrs = %{status: status}
+
+    attrs =
+      if status in ["learning", "needs_practice"] and
+           (is_nil(progress.due_at) or DateTime.compare(progress.due_at, now) == :gt) do
+        Map.put(attrs, :due_at, now)
+      else
+        attrs
+      end
+
+    attrs = if status == "new", do: Map.put(attrs, :due_at, nil), else: attrs
+
+    progress
+    |> UserWordProgress.changeset(attrs)
+    |> ensure_exists(:user_id, User, user_id)
+    |> ensure_exists(:dictionary_entry_id, DictionaryEntry, dictionary_entry_id)
+    |> Repo.insert_or_update()
+  end
+
+  @doc """
+  Lists the user's saved words (excludes `"new"` by default), with dictionary
+  entries preloaded, most recently updated first.
+
+  Options:
+
+    * `:status` - a status string/atom, a list of statuses, or `:all` to
+      include every row including `"new"`.
+  """
+  @spec list_saved_words(integer(), keyword()) :: [UserWordProgress.t()]
+  def list_saved_words(user_id, opts \\ []) when is_integer(user_id) do
+    UserWordProgress
+    |> where([p], p.user_id == ^user_id)
+    |> filter_status(opts[:status])
+    |> order_by([p], desc: p.updated_at, desc: p.id)
+    |> preload(:dictionary_entry)
+    |> Repo.all()
+  end
+
+  @doc """
+  Returns word-progress rows due for review at or before `now` (defaults to the
+  current UTC time), ordered by `due_at` ascending, with dictionary entries
+  preloaded.
+
+  Only rows with status `"learning"` or `"needs_practice"` are included.
+  Options: `:now`, `:limit`.
+  """
+  @spec due_words(integer(), keyword()) :: [UserWordProgress.t()]
+  def due_words(user_id, opts \\ []) when is_integer(user_id) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+
+    UserWordProgress
+    |> where(
+      [p],
+      p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
+        not is_nil(p.due_at) and p.due_at <= ^now
+    )
+    |> order_by([p], asc: p.due_at, asc: p.id)
+    |> maybe_limit(opts[:limit])
+    |> preload(:dictionary_entry)
+    |> Repo.all()
+  end
+
+  @doc "Counts due words for a user. Accepts the same options as `due_words/2`."
+  @spec count_due_words(integer(), keyword()) :: non_neg_integer()
+  def count_due_words(user_id, opts \\ []) when is_integer(user_id) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+
+    Repo.one(
+      from p in UserWordProgress,
+        where:
+          p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
+            not is_nil(p.due_at) and p.due_at <= ^now,
+        select: count(p.id)
+    )
+  end
+
+  @doc """
+  Applies a flashcard rating to an existing progress struct using `SRS.review/3`
+  and persists the updated scheduling fields and status.
+
+  Options: `:now` (fixed timestamp for deterministic tests).
+  Returns `{:ok, progress}` or `{:error, changeset}`.
+  """
+  @spec update_srs(UserWordProgress.t(), SRS.rating() | String.t(), keyword()) ::
+          {:ok, UserWordProgress.t()} | {:error, Ecto.Changeset.t()}
+  def update_srs(%UserWordProgress{} = progress, rating, opts \\ []) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    result = SRS.review(progress, rating, now: now)
+
+    attrs =
+      Map.take(result, [
+        :interval_days,
+        :ease_factor,
+        :reps,
+        :lapses,
+        :due_at,
+        :last_reviewed_at,
+        :status
+      ])
+
+    progress
+    |> UserWordProgress.changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
+  Reviews a word for a user by rating (`:again`, `:hard`, `:good`, `:easy`).
+
+  Creates a progress row if the user has not seen the word yet, then applies
+  `update_srs/3`. Options: `:now`.
+  """
+  @spec review_word(integer(), integer(), SRS.rating() | String.t(), keyword()) ::
+          {:ok, UserWordProgress.t()} | {:error, Ecto.Changeset.t()}
+  def review_word(user_id, dictionary_entry_id, rating, opts \\ [])
+      when is_integer(user_id) and is_integer(dictionary_entry_id) do
+    with {:ok, progress} <- get_or_create_progress(user_id, dictionary_entry_id) do
+      update_srs(progress, rating, opts)
+    end
+  end
+
+  ## Helpers
+
+  defp get_or_create_progress(user_id, dictionary_entry_id) do
+    case Repo.get_by(UserWordProgress,
+           user_id: user_id,
+           dictionary_entry_id: dictionary_entry_id
+         ) do
+      %UserWordProgress{} = progress ->
+        {:ok, progress}
+
+      nil ->
+        %UserWordProgress{user_id: user_id, dictionary_entry_id: dictionary_entry_id}
+        |> UserWordProgress.changeset(%{})
+        |> ensure_exists(:user_id, User, user_id)
+        |> ensure_exists(:dictionary_entry_id, DictionaryEntry, dictionary_entry_id)
+        |> Repo.insert()
+    end
+  end
+
+  # SQLite foreign key errors do not carry the constraint name, so referenced
+  # rows are validated before insert/update to return changeset errors.
+  defp ensure_exists(changeset, _field, _schema, _id) when not changeset.valid?, do: changeset
+
+  defp ensure_exists(changeset, field, schema, id) do
+    if is_nil(id) or is_nil(Repo.get(schema, id)) do
+      Ecto.Changeset.add_error(changeset, field, "does not exist")
+    else
+      changeset
+    end
+  end
+
+  defp filter_hsk_level(query, nil), do: query
+
+  defp filter_hsk_level(query, level) when is_integer(level),
+    do: where(query, [d], d.hsk_level == ^level)
+
+  defp filter_hsk_level(query, level) when is_binary(level) do
+    case Integer.parse(level) do
+      {parsed, ""} -> where(query, [d], d.hsk_level == ^parsed)
+      _ -> where(query, false)
+    end
+  end
+
+  defp apply_limit_offset(query, opts) do
+    limit = Keyword.get(opts, :limit, 50)
+    offset = Keyword.get(opts, :offset, 0)
+
+    query
+    |> maybe_limit(limit)
+    |> then(fn q -> if offset > 0, do: offset(q, ^offset), else: q end)
+  end
+
+  defp maybe_limit(query, nil), do: query
+  defp maybe_limit(query, limit) when is_integer(limit) and limit >= 0, do: limit(query, ^limit)
+
+  defp filter_status(query, nil), do: where(query, [p], p.status != "new")
+  defp filter_status(query, :all), do: query
+
+  defp filter_status(query, statuses) when is_list(statuses) do
+    normalized = Enum.map(statuses, &normalize_status/1)
+    where(query, [p], p.status in ^normalized)
+  end
+
+  defp filter_status(query, status), do: where(query, [p], p.status == ^normalize_status(status))
+
+  defp normalize_status(status) when is_atom(status), do: Atom.to_string(status)
+  defp normalize_status(status) when is_binary(status), do: status
+  defp normalize_status(status), do: status
+
+  defp escape_like(value) do
+    value
+    |> String.replace("\\", "\\\\")
+    |> String.replace("%", "\\%")
+    |> String.replace("_", "\\_")
+  end
+
+  defp unique_error?(%Ecto.Changeset{errors: errors}) do
+    Enum.any?(errors, fn {_field, {_message, opts}} ->
+      Keyword.get(opts, :constraint) == :unique
+    end)
+  end
+
+  defp attr(attrs, key) when is_map(attrs) do
+    case Map.fetch(attrs, key) do
+      {:ok, value} -> value
+      :error -> Map.get(attrs, Atom.to_string(key))
+    end
+  end
+end

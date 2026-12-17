@@ -95,7 +95,9 @@ defmodule LanguageAppWeb.CoreComponents do
       <.button phx-click="go" variant="primary">Send!</.button>
       <.button navigate={~p"/"}>Home</.button>
   """
-  attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
+  attr :rest, :global,
+    include: ~w(href navigate patch method download name value disabled type form)
+
   attr :class, :any
   attr :variant, :string, values: ~w(primary)
   slot :inner_block, required: true
@@ -103,10 +105,14 @@ defmodule LanguageAppWeb.CoreComponents do
   def button(%{rest: rest} = assigns) do
     variants = %{"primary" => "btn-primary", nil => "btn-primary btn-soft"}
 
+    base_class = ["btn", Map.fetch!(variants, assigns[:variant])]
+
     assigns =
-      assign_new(assigns, :class, fn ->
-        ["btn", Map.fetch!(variants, assigns[:variant])]
-      end)
+      if assigns[:class] do
+        assign(assigns, :class, base_class ++ List.wrap(assigns[:class]))
+      else
+        assign(assigns, :class, base_class)
+      end
 
     if rest[:href] || rest[:navigate] || rest[:patch] do
       ~H"""

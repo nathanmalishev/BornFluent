@@ -48,3 +48,9 @@ npm-debug.log
 *.sqlite3-shm
 *.sqlite3-wal
 
+
+# Local uploads (development/test storage). Keep the directory itself and the
+# tracked seed assets (generated stories' audio + covers) under seed/.
+/priv/static/uploads/*
+!/priv/static/uploads/.gitkeep
+!/priv/static/uploads/seed/

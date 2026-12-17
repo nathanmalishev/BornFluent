@@ -6,7 +6,7 @@
 
 A mobile-first Mandarin Chinese graded-reading app. The learner browses illustrated stories graded by HSK level, reads and listens with synchronized word highlighting, saves vocabulary, and practices with flashcards. A later phase adds user-supplied custom stories (text/photo), AI conversation practice, and generated content at scale.
 
-**Current repo state:** Fresh Phoenix 1.8 / LiveView 1.2 scaffold (single `init` commit). Only the default page exists. Use a mobile-first design: dark/warm reading surface, HSK level pills, 2-column story cards, bottom navigation, and an audio player. The repo currently has no auth, no Oban, no AI/TTS integration, and uses SQLite via `ecto_sqlite3` (see §3, Database).
+**Current repo state:** The MVP is implemented (library, reader, vocabulary/flashcards, settings, account/auth, SQLite + Oban, content pipeline, and seeded stories). See `README.md` and `docs/MANUAL_VERIFICATION.md` for the current architecture and verification steps.
 
 **Language scope:** Mandarin Chinese, Simplified first. Tone colors are MVP; Traditional display is deferred to phase 2 (see §10).
 
@@ -24,7 +24,7 @@ A mobile-first Mandarin Chinese graded-reading app. The learner browses illustra
 - **Custom stories from text or photo:** user submits text or a photo of a lesson/vocabulary page; extract Chinese/English words (OCR + parsing); if too few words, ask the user to confirm an HSK level; generate a level-appropriate story that reuses supplied words with deliberate repetition; generate audio.
 - **Conversation practice:** a guardrailed AI speaking partner pre-prompted with the story and HSK level; streams/plays speech, respects level, gives gentle corrections. Consider pronunciation feedback (see §3).
 - **Bulk content generation:** HSK treemaps/curricula (words, phrases, communication styles, grammar), generated stories per level, audio, cover art.
-- **Monetization:** Not specified in the brief. Do not build billing until the owner defines it.
+- **Monetization:** not specified in the brief. Do not build billing until the owner defines it.
 
 ## 3. Technical decisions (recommended, with alternatives)
 
@@ -37,7 +37,7 @@ The owner's original preferences are noted where they differ. Do not blindly fol
 - **Background jobs:** Oban for LLM/TTS/OCR/audio generation, imports, and other slow work. Queues per external provider with concurrency limits, retries/backoff, and `unique` jobs for idempotent generation. Never run paid/slow API calls inside a LiveView process.
 - **Database (decided):** **SQLite** (`ecto_sqlite3`) + Oban SQLite (Oban ≥ 2.24; SQLite ≥ 3.37). WAL mode, busy timeout, foreign keys ON; separate git-ignored dev/test DB files; runtime `DATABASE_PATH` for production on a persistent volume. Single-node MVP; Postgres only as a future scaling option.
 - **Auth (decided):** username + password only; no email required for MVP and no email/password-reset flow initially. Use secure password hashing/session handling; dev email uses Swoosh Local if ever needed.
-- **Object storage (decided):** local `priv/static` / `priv/uploads` for development/fixtures; production uses **Cloudflare R2** (slightly cheaper than Tigris: $0.015/GB-month now, $0.0185/GB-month for new plans from Jan 2027, 10 GB free, $4.50/M Class A, $0.36/M Class B, free egress; Tigris is $0.02/GB-month, 5 GB free, free egress and mainly wins on Fly.io integration). Upload via presigned URL from client when user uploads are added. Keep audio/image URLs behind one storage module.
+- **Object storage (decided):** local `priv/static` / `priv/uploads` for development/fixtures; production uses **Cloudflare R2** (slightly cheaper than Tigris: $0.015/GB-month now, $0.0185/GB-month for new plans from Jan 2027, 10 GB free, $4.50/M Class A, $0.36/M Class B, free egress; Tigris is $0.02/GB-month, 5 GB free, free egress and mainly wins on Fly.io integration). **Bucket is private (owner decision):** never expose public objects; generate short-lived presigned GET URLs server-side for story audio/images and presigned PUT URLs for user uploads (TTL e.g. 15 min–1 hour, refreshed on page load). Do not depend on `R2_PUBLIC_BASE_URL`; keep storage access behind one storage module.
 - **Deployment (decided):** **Fly.io** with a persistent volume for SQLite and backups (e.g. Litestream to R2). App name remains placeholder `LanguageApp` until branding is chosen; domain TBD.
 
 ### Content data (HSK, dictionary, pinyin)

@@ -24,6 +24,13 @@ config :language_app, LanguageApp.Mailer, adapter: Swoosh.Adapters.Test
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 
+# Run Oban in manual mode during tests; jobs are inserted but not executed
+# automatically. Use Oban.Testing helpers (perform_job/2, assert_enqueued/1).
+config :language_app, Oban, testing: :manual
+
+# Keep password hashing fast in tests. Never use this value in production.
+config :pbkdf2_elixir, rounds: 1
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

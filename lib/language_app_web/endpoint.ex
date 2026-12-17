@@ -8,12 +8,26 @@ defmodule LanguageAppWeb.Endpoint do
     store: :cookie,
     key: "_language_app_key",
     signing_salt: "JdMj6cEG",
-    same_site: "Lax"
+    same_site: "Lax",
+    secure: Application.compile_env(:language_app, :secure_session_cookie, false)
   ]
 
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [connect_info: [session: @session_options]],
     longpoll: [connect_info: [session: @session_options]]
+
+  # Serve locally stored uploads (development/test storage adapter) at
+  # /uploads/*path. Plug.Static supports Range requests for audio playback and
+  # passes non-GET/HEAD requests through to the router (local PUT uploads).
+  #
+  # This plug MUST be declared before the root Plug.Static below: in dev the
+  # root plug has `raise_on_missing_only: true`, and it raises
+  # `Plug.Static.InvalidPathError` for any existing file under `priv/static`
+  # that is not in `only` (such as seeded `/uploads/seed/...` media).
+  plug Plug.Static,
+    at: "/uploads",
+    from: {:language_app, "priv/static/uploads"},
+    gzip: false
 
   # Serve at "/" the static files from "priv/static" directory.
   #

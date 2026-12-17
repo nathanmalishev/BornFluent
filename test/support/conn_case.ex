@@ -12,6 +12,15 @@ defmodule LanguageAppWeb.ConnCase do
   are reverted at the end of every test. The SQLite3 adapter
   does not support asynchronous tests with the SQL sandbox, so
   keep database tests synchronous (`async: false`, the default).
+
+  ## Auth helpers
+
+  `register_and_log_in_user/1` can be used in a `setup`:
+
+      setup :register_and_log_in_user
+
+  `log_in_user/2` stores a freshly generated session token in the test
+  connection's session so LiveView and controller tests run as that user.
   """
 
   use ExUnit.CaseTemplate
@@ -26,12 +35,58 @@ defmodule LanguageAppWeb.ConnCase do
       # Import conveniences for testing with connections
       import Plug.Conn
       import Phoenix.ConnTest
+      import Phoenix.LiveViewTest
       import LanguageAppWeb.ConnCase
+      import LanguageApp.Fixtures
+
+      use Oban.Testing, repo: LanguageApp.Repo, engine: Oban.Engines.Lite
     end
   end
 
   setup tags do
     LanguageApp.DataCase.setup_sandbox(tags)
+    # Auth rate limiting uses a shared ETS table; reset it between tests so
+    # unrelated auth tests do not trip limits from earlier cases.
+    LanguageApp.RateLimiter.reset()
+    LanguageApp.RateLimiter.reset_clock()
+
+    on_exit(fn ->
+      LanguageApp.RateLimiter.reset()
+      LanguageApp.RateLimiter.reset_clock()
+    end)
+
     {:ok, conn: Phoenix.ConnTest.build_conn()}
+  end
+
+  @doc """
+  Logs the given user into the conn by placing a real database session token in
+  the session. Returns the updated conn.
+  """
+  def log_in_user(conn, user) do
+    {token, _token_struct} = LanguageApp.Accounts.generate_user_session_token(user)
+
+    conn
+    |> Phoenix.ConnTest.init_test_session(%{})
+    |> Plug.Conn.put_session(:user_token, token)
+  end
+
+  @doc """
+  Creates a user fixture and logs them into the test connection.
+
+  Returns a map with `:conn`, `:user`, and `:scope` keys (merged into the test
+  context).
+  """
+  def register_and_log_in_user(%{conn: conn} = _context) do
+    user = LanguageApp.Fixtures.user_fixture()
+
+    %{
+      conn: log_in_user(conn, user),
+      user: user,
+      scope: LanguageApp.Accounts.Scope.for_user(user)
+    }
+  end
+
+  def register_and_log_in_user(context) when is_map(context) do
+    register_and_log_in_user(Map.put_new(context, :conn, Phoenix.ConnTest.build_conn()))
   end
 end

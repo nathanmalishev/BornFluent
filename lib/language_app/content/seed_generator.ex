@@ -1,0 +1,329 @@
+defmodule LanguageApp.Content.SeedGenerator do
+  @moduledoc """
+  Batch orchestrator behind `mix content.generate_stories`.
+
+  For each requested HSK level and story index, runs
+  `LanguageApp.Content.Pipeline.generate_story/2` for the real story (LLM +
+  deterministic validation + AI verifier + TTS + cover), persists it into the
+  database (`source: "seed"`), and saves the seed manifest
+  (`priv/repo/seed_data/stories.json`) after every successful story so partial
+  progress is never lost.
+
+  Idempotency:
+
+    * Without `force: true`, a level that already has `count` stories in the
+      manifest is skipped (no API calls); missing story slots are generated.
+    * With `force: true`, slots `1..count` for the requested levels are
+      regenerated. Slugs are stable (`hsk<level>-<index>`), so manifest entries,
+      storage keys and database rows are replaced in place.
+
+  Options:
+
+    * `:levels` - list of integers 1..9 (default `1..9`)
+    * `:count` - stories per level (default 1)
+    * `:force` - regenerate existing slots (default false)
+    * `:manifest_path` - manifest path (default `SeedManifest.default_path/0`)
+    * `:progress` - `fn message -> ... end` callback for progress output
+    * `:persist_db` - restore each story into the database (default true)
+    * `:save_manifest` - write manifest after each story (default true)
+    * `:auto_import_hsk` - import HSK automatically when dictionary is empty
+      (default true)
+    * `:pipeline_opts` - extra options passed to `Pipeline.generate_story/2`
+      (e.g. test adapters, concurrency)
+  """
+
+  alias LanguageApp.Content.{HskImport, Pipeline, SeedManifest, Tokenizer}
+  alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary.DictionaryEntry
+
+  @type result :: %{
+          manifest: map(),
+          manifest_path: String.t(),
+          results: [map()],
+          generated: non_neg_integer(),
+          skipped: non_neg_integer(),
+          failed: non_neg_integer()
+        }
+
+  @doc "Runs batch generation and returns a summary."
+  @spec generate(keyword()) :: result()
+  def generate(opts \\ []) do
+    levels = Keyword.get(opts, :levels, Enum.to_list(1..9))
+    count = Keyword.get(opts, :count, 1)
+    force = Keyword.get(opts, :force, false)
+    manifest_path = Keyword.get(opts, :manifest_path, SeedManifest.default_path())
+    progress = Keyword.get(opts, :progress, fn _ -> :ok end)
+    pipeline_opts = Keyword.get(opts, :pipeline_opts, [])
+
+    ensure_dictionary!(opts, progress)
+
+    index = Keyword.get_lazy(pipeline_opts, :dictionary_index, &Tokenizer.load_index/0)
+    entry_map = SeedManifest.dictionary_entry_map()
+    manifest = load_manifest!(manifest_path)
+
+    initial_stories = manifest["stories"] || []
+
+    {stories, results} =
+      Enum.reduce(levels, {initial_stories, []}, fn level, {stories_acc, results_acc} ->
+        generate_for_level(
+          level,
+          count,
+          force,
+          stories_acc,
+          results_acc,
+          manifest,
+          manifest_path,
+          entry_map,
+          pipeline_opts ++ [dictionary_index: index],
+          opts,
+          progress
+        )
+      end)
+
+    manifest = Map.put(manifest, "stories", stories)
+
+    if Keyword.get(opts, :save_manifest, true) do
+      SeedManifest.save!(manifest, manifest_path)
+    end
+
+    %{
+      manifest: manifest,
+      manifest_path: manifest_path,
+      results: results,
+      generated: Enum.count(results, &(&1.status == :generated)),
+      skipped: Enum.count(results, &(&1.status == :skipped)),
+      failed: Enum.count(results, &(&1.status == :failed))
+    }
+  end
+
+  ## Internal
+
+  defp generate_for_level(
+         level,
+         count,
+         force,
+         stories_acc,
+         results_acc,
+         manifest,
+         manifest_path,
+         entry_map,
+         pipeline_opts,
+         opts,
+         progress
+       ) do
+    existing = Enum.filter(stories_acc, &(story_int(&1, "hsk_level") == level))
+    existing_slugs = MapSet.new(existing, &story_str(&1, "slug"))
+
+    {stories_acc, results_acc, tasks} =
+      if not force and MapSet.size(existing_slugs) >= count do
+        results =
+          existing
+          |> Enum.sort_by(&story_str(&1, "slug"))
+          |> Enum.map(fn story ->
+            slug = story_str(story, "slug")
+            progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+            %{level: level, slug: slug, status: :skipped}
+          end)
+
+        {stories_acc, results_acc ++ results, []}
+      else
+        Enum.reduce(Enum.to_list(1..count), {stories_acc, results_acc, []}, fn index,
+                                                                               {stories, results,
+                                                                                tasks} ->
+          slug = "hsk#{level}-#{index}"
+
+          if not force and MapSet.member?(existing_slugs, slug) do
+            progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+            {stories, results ++ [%{level: level, slug: slug, status: :skipped}], tasks}
+          else
+            {stories, results, tasks ++ [%{level: level, slug: slug}]}
+          end
+        end)
+      end
+
+    if tasks == [] do
+      {stories_acc, results_acc}
+    else
+      story_concurrency = Keyword.get(opts, :story_concurrency, 1)
+      base_tts = Keyword.get(pipeline_opts, :tts_concurrency, 4)
+
+      per_story_tts =
+        if story_concurrency > 1 do
+          max(1, div(base_tts, story_concurrency))
+        else
+          base_tts
+        end
+
+      task_opts = Keyword.put(pipeline_opts, :tts_concurrency, per_story_tts)
+      index = Keyword.get(task_opts, :dictionary_index)
+
+      outcomes =
+        tasks
+        |> Task.async_stream(
+          fn %{level: task_level, slug: slug} ->
+            progress.("HSK #{task_level}: generating #{slug} ...")
+
+            story_opts =
+              task_opts
+              |> Keyword.put(:slug, slug)
+              |> Keyword.put(:dictionary_index, index)
+
+            Pipeline.generate_story(task_level, story_opts)
+          end,
+          max_concurrency: story_concurrency,
+          timeout: :infinity,
+          ordered: true
+        )
+        |> Enum.to_list()
+
+      tasks
+      |> Enum.zip(outcomes)
+      |> Enum.reduce({stories_acc, results_acc}, fn {task, outcome}, {stories, results} ->
+        level = task.level
+        slug = task.slug
+
+        result =
+          case outcome do
+            {:ok, pipeline_result} ->
+              pipeline_result
+
+            {:exit, reason} ->
+              {:error,
+               %{stage: :task_exit, reason: reason, attempts: [], errors: nil, verification: nil}}
+          end
+
+        case result do
+          {:ok, record} ->
+            record = Map.put(record, "slug", slug)
+
+            case persist_story(record, entry_map, opts) do
+              :ok ->
+                new_stories = replace_story(stories, record)
+
+                if Keyword.get(opts, :save_manifest, true) do
+                  SeedManifest.save!(Map.put(manifest, "stories", new_stories), manifest_path)
+                end
+
+                progress.(
+                  "HSK #{level}: generated #{slug} — \"#{record["title_zh"]}\" " <>
+                    "(#{length(record["chapters"])} chapters, score #{get_in(record, ["verification", "score"])})"
+                )
+
+                {new_stories,
+                 results ++
+                   [
+                     %{
+                       level: level,
+                       slug: slug,
+                       status: :generated,
+                       title_zh: record["title_zh"],
+                       attempts: get_in(record, ["generation", "attempts"]),
+                       score: get_in(record, ["verification", "score"])
+                     }
+                   ]}
+
+              {:error, reason} ->
+                progress.("HSK #{level}: FAILED to persist #{slug}: #{inspect(reason)}")
+
+                {stories,
+                 results ++
+                   [%{level: level, slug: slug, status: :failed, stage: :persist, reason: reason}]}
+            end
+
+          {:error, failure} ->
+            progress.(
+              "HSK #{level}: FAILED #{slug} at #{failure.stage}: #{format_failure(failure)}"
+            )
+
+            {stories, results ++ [%{level: level, slug: slug, status: :failed, failure: failure}]}
+        end
+      end)
+    end
+  end
+
+  defp persist_story(record, entry_map, opts) do
+    if Keyword.get(opts, :persist_db, true) do
+      try do
+        SeedManifest.restore_story(record, entry_map: entry_map)
+        :ok
+      rescue
+        error -> {:error, {:restore_failed, Exception.message(error)}}
+      end
+    else
+      :ok
+    end
+  end
+
+  defp replace_story(stories, record) do
+    slug = story_str(record, "slug")
+    level = story_int(record, "hsk_level")
+
+    filtered =
+      Enum.reject(stories, fn story ->
+        story_str(story, "slug") == slug and story_int(story, "hsk_level") == level
+      end)
+
+    SeedManifest.sort_stories(filtered ++ [record])
+  end
+
+  defp ensure_dictionary!(opts, progress) do
+    count = Repo.aggregate(DictionaryEntry, :count)
+
+    if count == 0 and Keyword.get(opts, :auto_import_hsk, true) do
+      progress.("Dictionary is empty; importing HSK vocabulary first ...")
+      report = HskImport.import_file!()
+
+      progress.(
+        "Imported #{report.unique_entries} unique HSK entries from #{report.source_records} records."
+      )
+    end
+
+    :ok
+  end
+
+  defp load_manifest!(path) do
+    case SeedManifest.load_or_empty(path) do
+      {:ok, manifest} -> manifest
+      {:error, reason} -> raise "could not load manifest #{path}: #{inspect(reason)}"
+    end
+  end
+
+  defp story_int(story, key) do
+    case story[key] do
+      value when is_integer(value) -> value
+      _ -> 0
+    end
+  end
+
+  defp story_str(story, key) do
+    case story[key] do
+      value when is_binary(value) -> value
+      _ -> nil
+    end
+  end
+
+  defp format_failure(failure) do
+    reason = inspect(Map.get(failure, :reason), limit: 8, printable_limit: 300)
+
+    errors =
+      case Map.get(failure, :errors) do
+        errors when is_list(errors) and errors != [] ->
+          details =
+            errors
+            |> Enum.take(5)
+            |> Enum.map(fn
+              %{message: message} -> message
+              %{description: description} -> description
+              other -> inspect(other, limit: 5)
+            end)
+            |> Enum.join(" | ")
+
+          " — " <> details
+
+        _ ->
+          ""
+      end
+
+    String.slice(reason <> errors, 0, 900)
+  end
+end

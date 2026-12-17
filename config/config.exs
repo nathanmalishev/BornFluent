@@ -19,6 +19,30 @@ config :language_app, LanguageApp.Repo,
   busy_timeout: 5000,
   foreign_keys: :on
 
+# Configure Oban with the SQLite3 (Lite) engine. The jobs table is created by
+# the migration in priv/repo/migrations. Queue concurrency is intentionally
+# conservative for the single-node SQLite MVP. Queues:
+#   * :default      - general/lightweight jobs
+#   * :content      - LLM story generation/import jobs
+#   * :audio        - TTS/audio generation jobs
+#   * :verification - AI verifier / validation jobs
+# In test, Oban runs with `testing: :manual` (see config/test.exs).
+config :language_app, Oban,
+  engine: Oban.Engines.Lite,
+  repo: LanguageApp.Repo,
+  queues: [default: 10, content: 5, audio: 5, verification: 3]
+
+# Object storage abstraction. Development and test use local disk under
+# priv/static/uploads; production is switched to Cloudflare R2 in
+# config/runtime.exs. The R2 bucket is private; URLs are short-lived presigned
+# URLs generated server-side.
+config :language_app, LanguageApp.Storage,
+  adapter: LanguageApp.Storage.Local,
+  local: [
+    root: Path.expand("../priv/static/uploads", __DIR__),
+    url_prefix: "/uploads"
+  ]
+
 # Configure the endpoint
 config :language_app, LanguageAppWeb.Endpoint,
   url: [host: "localhost"],
@@ -73,6 +97,20 @@ config :logger, :default_formatter,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
+
+# Filter sensitive values from logs/inspect output.
+config :phoenix, :filter_parameters, [
+  "password",
+  "password_confirmation",
+  "token",
+  "secret",
+  "key"
+]
+
+# Password hashing work factor. OWASP recommends at least 210,000 iterations
+# for PBKDF2-HMAC-SHA512. Production can override via PBKDF2_ROUNDS (see
+# config/runtime.exs); tests use rounds: 1 in config/test.exs for speed.
+config :pbkdf2_elixir, rounds: 210_000
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

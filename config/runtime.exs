@@ -1,5 +1,21 @@
 import Config
 
+# Load the untracked .env file (if present) for dev/test without overriding
+# variables that are already set in the real environment. Never load .env in
+# production: production secrets must come from real environment variables or
+# a secret manager. Never log the values: the file contains provider keys.
+if config_env() != :prod do
+  dotenv_path = Path.expand("../.env", __DIR__)
+
+  if File.exists?(dotenv_path) do
+    dotenv_path
+    |> Dotenvy.source!()
+    |> Enum.each(fn {key, value} ->
+      if is_nil(System.get_env(key)), do: System.put_env(key, value)
+    end)
+  end
+end
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration
@@ -41,6 +57,22 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
+  # Optional PBKDF2 work-factor override. It may be raised above the OWASP
+  # baseline but never lowered below 210,000 rounds.
+  case System.get_env("PBKDF2_ROUNDS") do
+    nil ->
+      :ok
+
+    value ->
+      case Integer.parse(String.trim(value)) do
+        {rounds, ""} when rounds >= 210_000 ->
+          config :pbkdf2_elixir, rounds: rounds
+
+        _ ->
+          raise "PBKDF2_ROUNDS must be an integer >= 210000, got: #{inspect(value)}"
+      end
+  end
+
   database_path = System.get_env("DATABASE_PATH") || Path.expand("language_app_prod.db")
   File.mkdir_p!(Path.dirname(database_path))
 
@@ -63,6 +95,34 @@ if config_env() == :prod do
   host = System.get_env("PHX_HOST") || "example.com"
 
   config :language_app, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
+
+  # Cloudflare R2 (private bucket) for production object storage. Presigned
+  # GET/PUT URLs are generated server-side; no public base URL is required.
+  r2_values = %{
+    "R2_ACCOUNT_ID" => System.get_env("R2_ACCOUNT_ID"),
+    "R2_BUCKET" => System.get_env("R2_BUCKET"),
+    "R2_ACCESS_KEY_ID" => System.get_env("R2_ACCESS_KEY_ID"),
+    "R2_SECRET_ACCESS_KEY" => System.get_env("R2_SECRET_ACCESS_KEY")
+  }
+
+  missing_r2 =
+    for {name, value} <- r2_values, value in [nil, ""], do: name
+
+  if missing_r2 != [] do
+    raise """
+    Missing production storage configuration: #{Enum.join(missing_r2, ", ")}.
+    Set the R2_* environment variables to use Cloudflare R2 for object storage.
+    """
+  end
+
+  config :language_app, LanguageApp.Storage,
+    adapter: LanguageApp.Storage.R2,
+    r2: [
+      account_id: r2_values["R2_ACCOUNT_ID"],
+      bucket: r2_values["R2_BUCKET"],
+      access_key_id: r2_values["R2_ACCESS_KEY_ID"],
+      secret_access_key: r2_values["R2_SECRET_ACCESS_KEY"]
+    ]
 
   config :language_app, LanguageAppWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],

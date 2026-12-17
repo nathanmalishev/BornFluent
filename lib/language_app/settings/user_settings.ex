@@ -1,0 +1,89 @@
+defmodule LanguageApp.Settings.UserSettings do
+  @moduledoc """
+  Per-user reader/display preferences.
+
+  Defaults:
+
+    * `pinyin_mode`: `"smart"` (allowed: `"off"`, `"smart"`, `"full"`)
+    * `show_english`: `false`
+    * `tone_colors`: `true`
+    * `theme`: `"dark"` (allowed: `"dark"`, `"light"`, `"warm"`)
+    * `font_size`: `"medium"` (allowed: `"small"`, `"medium"`, `"large"`, `"xlarge"`)
+    * `playback_speed`: `1.0` (float, 0.25 < speed <= 3.0)
+
+  There is one row per user (`user_id` is unique).
+  """
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  @pinyin_modes ~w(off smart full)
+  @themes ~w(dark light warm)
+  @font_sizes ~w(small medium large xlarge)
+  @defaults %{
+    pinyin_mode: "smart",
+    show_english: false,
+    tone_colors: true,
+    theme: "dark",
+    font_size: "medium",
+    playback_speed: 1.0
+  }
+
+  @type t :: %__MODULE__{}
+
+  schema "user_settings" do
+    belongs_to :user, LanguageApp.Accounts.User
+
+    field :pinyin_mode, :string, default: "smart"
+    field :show_english, :boolean, default: false
+    field :tone_colors, :boolean, default: true
+    field :theme, :string, default: "dark"
+    field :font_size, :string, default: "medium"
+    field :playback_speed, :float, default: 1.0
+
+    timestamps(type: :utc_datetime)
+  end
+
+  @doc "Allowed pinyin display modes."
+  def pinyin_modes, do: @pinyin_modes
+
+  @doc "Allowed theme names."
+  def themes, do: @themes
+
+  @doc "Allowed font sizes."
+  def font_sizes, do: @font_sizes
+
+  @doc "Map of default preference values."
+  def defaults, do: @defaults
+
+  @doc "Builds an unsaved settings struct with defaults for the given user id."
+  def default_for(user_id \\ nil), do: %__MODULE__{user_id: user_id}
+
+  @doc """
+  Changeset for user settings. `user_id` is set programmatically and is not
+  castable.
+  """
+  def changeset(settings, attrs) do
+    settings
+    |> cast(attrs, [
+      :pinyin_mode,
+      :show_english,
+      :tone_colors,
+      :theme,
+      :font_size,
+      :playback_speed
+    ])
+    |> validate_required([
+      :pinyin_mode,
+      :show_english,
+      :tone_colors,
+      :theme,
+      :font_size,
+      :playback_speed
+    ])
+    |> validate_inclusion(:pinyin_mode, @pinyin_modes)
+    |> validate_inclusion(:theme, @themes)
+    |> validate_inclusion(:font_size, @font_sizes)
+    |> validate_number(:playback_speed, greater_than: 0.25, less_than_or_equal_to: 3.0)
+    |> unique_constraint(:user_id)
+  end
+end

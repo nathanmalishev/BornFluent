@@ -8,6 +8,9 @@ import Config
 config :language_app, LanguageAppWeb.Endpoint,
   cache_static_manifest: "priv/static/cache_manifest.json"
 
+# Mark the session cookie Secure/HTTPS-only in production.
+config :language_app, secure_session_cookie: true
+
 # Force using SSL in production. This also sets the "strict-security-transport" header,
 # known as HSTS. If you have a health check endpoint, you may want to exclude it below.
 # Note `:force_ssl` is required to be set at compile-time.

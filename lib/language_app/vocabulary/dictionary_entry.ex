@@ -1,0 +1,67 @@
+defmodule LanguageApp.Vocabulary.DictionaryEntry do
+  @moduledoc """
+  A dictionary headword with pinyin, English definitions, and HSK grading.
+
+  `definitions` is stored as JSON text and exposed as an Elixir list/map via
+  `LanguageApp.Ecto.JSON`. A typical value is a list of gloss strings, e.g.
+  `["to eat", "food"]`; maps are also accepted so upstream importers can keep
+  structured senses.
+
+  Entries are unique on `[:simplified, :pinyin]` so polyphonic words can have
+  separate entries with distinct pinyin.
+  """
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  alias LanguageApp.Ecto.JSON
+
+  @type t :: %__MODULE__{}
+
+  schema "dictionary_entries" do
+    field :simplified, :string
+    field :traditional, :string
+    field :pinyin, :string, default: ""
+    field :definitions, JSON, default: []
+    field :hsk_level, :integer
+    field :pos, :string
+    field :frequency_rank, :integer
+
+    timestamps(type: :utc_datetime)
+  end
+
+  @doc """
+  Changeset for creating or updating a dictionary entry.
+
+  `hsk_level` is optional but when present must be an integer between 1 and 9
+  (discrete HSK 3.0 levels, no grouped bands).
+  """
+  def changeset(entry, attrs) do
+    entry
+    |> cast(attrs, [
+      :simplified,
+      :traditional,
+      :pinyin,
+      :definitions,
+      :hsk_level,
+      :pos,
+      :frequency_rank
+    ])
+    |> ensure_pinyin()
+    |> validate_required([:simplified])
+    |> validate_length(:simplified, min: 1, max: 16)
+    |> validate_length(:traditional, max: 16)
+    |> validate_length(:pinyin, max: 128)
+    |> validate_length(:pos, max: 32)
+    |> validate_number(:hsk_level, greater_than_or_equal_to: 1, less_than_or_equal_to: 9)
+    |> validate_number(:frequency_rank, greater_than_or_equal_to: 1)
+    |> unique_constraint(:simplified, name: :dictionary_entries_simplified_pinyin_index)
+  end
+
+  defp ensure_pinyin(changeset) do
+    if get_field(changeset, :pinyin) == nil do
+      put_change(changeset, :pinyin, "")
+    else
+      changeset
+    end
+  end
+end

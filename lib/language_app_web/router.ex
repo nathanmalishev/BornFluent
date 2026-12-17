@@ -1,6 +1,8 @@
 defmodule LanguageAppWeb.Router do
   use LanguageAppWeb, :router
 
+  import LanguageAppWeb.UserAuth
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -8,16 +10,53 @@ defmodule LanguageAppWeb.Router do
     plug :put_root_layout, html: {LanguageAppWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :fetch_current_scope_for_user
   end
 
   pipeline :api do
     plug :accepts, ["json"]
   end
 
+  # Auth pages: redirect already-authenticated users away.
+  scope "/", LanguageAppWeb do
+    pipe_through [:browser, :redirect_if_user_is_authenticated]
+
+    get "/users/register", UserRegistrationController, :new
+    post "/users/register", UserRegistrationController, :create
+    get "/users/log-in", UserSessionController, :new
+    post "/users/log-in", UserSessionController, :create
+  end
+
+  # Logout and local-dev uploads.
   scope "/", LanguageAppWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    delete "/users/log-out", UserSessionController, :delete
+    put "/uploads/*path", UploadController, :put
+  end
+
+  # Public LiveView pages (current_scope is assigned when signed in).
+  scope "/", LanguageAppWeb do
+    pipe_through :browser
+
+    live_session :current_user,
+      on_mount: [{LanguageAppWeb.UserAuth, :mount_current_scope}] do
+      live "/", LibraryLive, :index
+      live "/stories/:id", ReaderLive, :show
+    end
+  end
+
+  # Authenticated LiveView pages.
+  scope "/", LanguageAppWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :require_authenticated_user,
+      on_mount: [{LanguageAppWeb.UserAuth, :ensure_authenticated}] do
+      live "/vocab", VocabLive, :index
+      live "/vocab/review", FlashcardsLive, :review
+      live "/settings", SettingsLive, :edit
+      live "/account", AccountLive, :index
+    end
   end
 
   # Other scopes may use custom stacks.

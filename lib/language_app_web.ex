@@ -19,6 +19,27 @@ defmodule LanguageAppWeb do
 
   def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
 
+  @doc """
+  Returns the `current_scope` assign (a `LanguageApp.Accounts.Scope` struct or nil).
+
+  Use `current_user/1` when you only need the signed-in user struct.
+  """
+  def current_scope(assigns) when is_map(assigns), do: Map.get(assigns, :current_scope)
+
+  @doc """
+  Returns the signed-in `%LanguageApp.Accounts.User{}` or nil.
+
+  Reads `current_scope.user` first (Phoenix 1.8 convention) and falls back to
+  the `:current_user` assign. Works in layouts, LiveViews, and controller
+  templates.
+  """
+  def current_user(assigns) when is_map(assigns) do
+    case Map.get(assigns, :current_scope) do
+      %{user: %{} = user} -> user
+      _ -> Map.get(assigns, :current_user)
+    end
+  end
+
   def router do
     quote do
       use Phoenix.Router, helpers: false
@@ -84,12 +105,16 @@ defmodule LanguageAppWeb do
 
       # HTML escaping functionality
       import Phoenix.HTML
-      # Core UI components
+      # Core UI components (includes the `<.icon>` heroicons component)
       import LanguageAppWeb.CoreComponents
+
+      # Current scope/user helpers (current_scope/1, current_user/1)
+      import LanguageAppWeb, only: [current_scope: 1, current_user: 1]
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS
       alias LanguageAppWeb.Layouts
+      alias LanguageApp.Accounts.Scope
 
       # Routes generation with the ~p sigil
       unquote(verified_routes())

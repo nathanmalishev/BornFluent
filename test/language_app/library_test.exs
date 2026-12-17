@@ -1,0 +1,548 @@
+defmodule LanguageApp.LibraryTest do
+  use LanguageApp.DataCase
+
+  alias LanguageApp.Library
+  alias LanguageApp.Library.{Chapter, Sentence, Story, Token, UserStoryProgress}
+
+  describe "create_story/1 and story changeset" do
+    test "creates a draft story with defaults" do
+      assert {:ok, %Story{} = story} =
+               Library.create_story(%{title_zh: "你好", title_en: "Hello", hsk_level: 1})
+
+      assert story.status == "draft"
+      assert story.source == "seed"
+      assert story.verification_status == "pending"
+      assert story.published_at == nil
+    end
+
+    test "requires title_zh and hsk_level" do
+      assert {:error, changeset} = Library.create_story(%{})
+      errors = errors_on(changeset)
+      assert "can't be blank" in errors.title_zh
+      assert "can't be blank" in errors.hsk_level
+    end
+
+    test "validates discrete HSK level 1..9" do
+      for bad <- [0, 10, -1] do
+        assert {:error, changeset} =
+                 Library.create_story(%{title_zh: "测试", hsk_level: bad})
+
+        assert Map.has_key?(errors_on(changeset), :hsk_level)
+      end
+
+      for level <- 1..9 do
+        assert {:ok, story} =
+                 Library.create_story(%{title_zh: "测试", hsk_level: level})
+
+        assert story.hsk_level == level
+      end
+    end
+
+    test "validates status, source, and verification_status enums on the system changeset" do
+      assert {:error, cs} =
+               Library.system_create_story(%{title_zh: "x", hsk_level: 1, status: "archived"})
+
+      assert Map.has_key?(errors_on(cs), :status)
+
+      assert {:error, cs} =
+               Library.system_create_story(%{title_zh: "x", hsk_level: 1, source: "scraped"})
+
+      assert Map.has_key?(errors_on(cs), :source)
+
+      assert {:error, cs} =
+               Library.system_create_story(%{
+                 title_zh: "x",
+                 hsk_level: 1,
+                 verification_status: "maybe"
+               })
+
+      assert Map.has_key?(errors_on(cs), :verification_status)
+    end
+
+    test "generic create/update cannot mass-assign privileged publishing fields" do
+      assert {:ok, story} =
+               Library.create_story(%{
+                 title_zh: "安全",
+                 hsk_level: 1,
+                 status: "published",
+                 source: "custom",
+                 verification_status: "passed",
+                 verification_notes: "forged",
+                 verified_at: ~U[2026-01-01 00:00:00Z],
+                 published_at: ~U[2026-01-01 00:00:00Z]
+               })
+
+      assert story.status == "draft"
+      assert story.source == "seed"
+      assert story.verification_status == "pending"
+      assert story.verification_notes == nil
+      assert story.verified_at == nil
+      assert story.published_at == nil
+
+      assert {:ok, updated} =
+               Library.update_story(story, %{
+                 title_en: "Updated title",
+                 status: "published",
+                 verification_status: "passed",
+                 verified_at: ~U[2026-01-01 00:00:00Z],
+                 published_at: ~U[2026-01-01 00:00:00Z]
+               })
+
+      assert updated.title_en == "Updated title"
+      assert updated.status == "draft"
+      assert updated.verification_status == "pending"
+      assert updated.verified_at == nil
+      assert updated.published_at == nil
+    end
+
+    test "update_story/2 updates content fields only" do
+      story = story_fixture()
+
+      assert {:ok, updated} =
+               Library.update_story(story, %{
+                 title_en: "Updated title",
+                 description: "Updated description"
+               })
+
+      assert updated.title_en == "Updated title"
+      assert updated.description == "Updated description"
+      assert updated.verification_status == "pending"
+    end
+
+    test "record_verification/2 updates verification metadata only" do
+      story = story_fixture()
+
+      assert {:ok, updated} =
+               Library.record_verification(story, %{
+                 verification_status: "passed",
+                 verification_notes: "Looks good",
+                 verified_at: ~U[2026-01-01 00:00:00Z],
+                 status: "published",
+                 published_at: ~U[2026-01-01 00:00:00Z]
+               })
+
+      assert updated.verification_status == "passed"
+      assert updated.verification_notes == "Looks good"
+      assert updated.verified_at == ~U[2026-01-01 00:00:00Z]
+      assert updated.status == "draft"
+      assert updated.published_at == nil
+    end
+  end
+
+  describe "publish_story/1" do
+    test "publishes a draft and sets published_at" do
+      story = story_fixture()
+
+      assert {:ok, %Story{} = published} = Library.publish_story(story)
+      assert published.status == "published"
+      assert %DateTime{} = published.published_at
+    end
+
+    test "accepts a story id and returns :not_found for unknown ids" do
+      story = story_fixture()
+      assert {:ok, published} = Library.publish_story(story.id)
+      assert published.status == "published"
+      assert {:error, :not_found} = Library.publish_story(-1)
+    end
+
+    test "preserves an existing published_at timestamp" do
+      published_at = ~U[2026-01-01 00:00:00Z]
+      story = story_fixture(%{status: "published", published_at: published_at})
+      assert story.published_at == published_at
+
+      assert {:ok, republished} = Library.publish_story(story)
+      assert republished.published_at == published_at
+    end
+  end
+
+  describe "list_published_stories/1" do
+    test "returns only published stories with chapters preloaded in position order" do
+      draft = story_fixture(%{title_zh: "草稿", status: "draft"})
+
+      story =
+        story_fixture(%{title_zh: "已发布", hsk_level: 2, status: "published"})
+
+      chapter_two = chapter_fixture(story, %{position: 2})
+      chapter_one = chapter_fixture(story, %{position: 1})
+
+      stories = Library.list_published_stories()
+      assert Enum.map(stories, & &1.id) == [story.id]
+      refute Enum.any?(stories, &(&1.id == draft.id))
+
+      [loaded] = stories
+      assert Enum.map(loaded.chapters, & &1.id) == [chapter_one.id, chapter_two.id]
+    end
+
+    test "filters by discrete HSK level (integer or string)" do
+      level_one = story_fixture(%{hsk_level: 1, status: "published"})
+      level_two = story_fixture(%{hsk_level: 2, status: "published"})
+      draft_level_one = story_fixture(%{hsk_level: 1, status: "draft"})
+
+      assert Enum.map(Library.list_published_stories(1), & &1.id) == [level_one.id]
+      assert Enum.map(Library.list_published_stories("1"), & &1.id) == [level_one.id]
+      assert Enum.map(Library.list_published_stories(2), & &1.id) == [level_two.id]
+      assert Library.list_published_stories(3) == []
+      assert Library.list_published_stories("not-a-level") == []
+      refute Enum.any?(Library.list_published_stories(1), &(&1.id == draft_level_one.id))
+    end
+
+    test "orders by HSK level ascending" do
+      level_three = story_fixture(%{hsk_level: 3, status: "published"})
+      level_one = story_fixture(%{hsk_level: 1, status: "published"})
+      level_two = story_fixture(%{hsk_level: 2, status: "published"})
+
+      assert Enum.map(Library.list_published_stories(), & &1.id) == [
+               level_one.id,
+               level_two.id,
+               level_three.id
+             ]
+    end
+
+    test "returns an empty list when nothing is published" do
+      story_fixture(%{status: "draft"})
+      assert Library.list_published_stories() == []
+      assert Library.list_published_stories(1) == []
+    end
+  end
+
+  describe "list_hsk_levels/0" do
+    test "returns sorted distinct HSK levels present among published stories" do
+      story_fixture(%{hsk_level: 2, status: "published"})
+      story_fixture(%{hsk_level: 1, status: "published"})
+      story_fixture(%{hsk_level: 2, status: "published"})
+      story_fixture(%{hsk_level: 5, status: "draft"})
+
+      assert Library.list_hsk_levels() == [1, 2]
+    end
+
+    test "returns an empty list when there are no published stories" do
+      assert Library.list_hsk_levels() == []
+    end
+  end
+
+  describe "get_story/1 and content preloads" do
+    test "get_story/1 returns nil for missing ids and get_story!/1 raises" do
+      assert Library.get_story(-1) == nil
+      assert Library.get_story(nil) == nil
+      assert_raise Ecto.NoResultsError, fn -> Library.get_story!(-1) end
+    end
+
+    test "get_story_with_content/1 preloads chapters, sentences, tokens, and dictionary entries in order" do
+      story = story_fixture(%{title_zh: "有序的故事", status: "published"})
+
+      chapter_two = chapter_fixture(story, %{position: 1, title_en: "Second position name"})
+      chapter_one = chapter_fixture(story, %{position: 0, title_en: "First position name"})
+
+      sentence_two =
+        sentence_fixture(chapter_one, %{position: 1, zh_text: "第二句。", en_text: "Second."})
+
+      sentence_one =
+        sentence_fixture(chapter_one, %{position: 0, zh_text: "第一句。", en_text: "First."})
+
+      entry = dictionary_entry_fixture(%{simplified: "你好", pinyin: "nǐ hǎo", hsk_level: 1})
+
+      token_two =
+        token_fixture(sentence_one, %{
+          position: 1,
+          surface: "世界",
+          char_start: 2,
+          char_end: 4,
+          start_ms: 400,
+          end_ms: 800
+        })
+
+      token_one =
+        token_fixture(sentence_one, %{
+          position: 0,
+          surface: "你好",
+          dictionary_entry_id: entry.id,
+          hsk_level: 1,
+          char_start: 0,
+          char_end: 2,
+          start_ms: 0,
+          end_ms: 400
+        })
+
+      loaded = Library.get_story_with_content(story.id)
+
+      assert loaded.id == story.id
+      assert Enum.map(loaded.chapters, & &1.id) == [chapter_one.id, chapter_two.id]
+
+      [loaded_chapter_one, _] = loaded.chapters
+      assert Enum.map(loaded_chapter_one.sentences, & &1.id) == [sentence_one.id, sentence_two.id]
+
+      [loaded_sentence_one, _] = loaded_chapter_one.sentences
+      assert Enum.map(loaded_sentence_one.tokens, & &1.id) == [token_one.id, token_two.id]
+
+      [loaded_token_one, loaded_token_two] = loaded_sentence_one.tokens
+      assert loaded_token_one.dictionary_entry.id == entry.id
+      assert loaded_token_one.dictionary_entry.simplified == "你好"
+      assert loaded_token_one.dictionary_entry.hsk_level == 1
+      assert loaded_token_two.dictionary_entry == nil
+    end
+
+    test "get_story_with_content/1 returns nil for missing ids" do
+      assert Library.get_story_with_content(-1) == nil
+      assert Library.get_story_with_content(nil) == nil
+    end
+
+    test "get_published_story_with_content/1 hides drafts" do
+      draft = story_fixture(%{status: "draft"})
+      published = story_with_content_fixture()
+
+      assert Library.get_published_story_with_content(draft.id) == nil
+      assert Library.get_published_story_with_content(-1) == nil
+
+      loaded = Library.get_published_story_with_content(published.id)
+      assert loaded.id == published.id
+      assert length(loaded.chapters) == 1
+    end
+  end
+
+  describe "content schema constraints" do
+    setup do
+      story = story_fixture()
+      chapter = chapter_fixture(story, %{position: 0})
+      sentence = sentence_fixture(chapter, %{position: 0})
+      %{story: story, chapter: chapter, sentence: sentence}
+    end
+
+    test "chapters are unique per (story_id, position)", %{story: story} do
+      assert {:error, changeset} = Library.create_chapter(story.id, %{position: 0})
+      assert "has already been taken" in errors_on(changeset).position
+    end
+
+    test "chapters require a valid story (foreign key)", %{story: _story} do
+      assert {:error, changeset} = Library.create_chapter(-1, %{position: 0})
+      assert Map.has_key?(errors_on(changeset), :story_id)
+    end
+
+    test "chapters require position and reject negative positions", %{story: story} do
+      assert {:error, changeset} = Library.create_chapter(story.id, %{})
+      assert "can't be blank" in errors_on(changeset).position
+
+      assert {:error, changeset} = Library.create_chapter(story.id, %{position: -1})
+      assert Map.has_key?(errors_on(changeset), :position)
+    end
+
+    test "sentences are unique per (chapter_id, position)", %{chapter: chapter} do
+      assert {:error, changeset} = Library.create_sentence(chapter.id, %{position: 0})
+      assert "has already been taken" in errors_on(changeset).position
+    end
+
+    test "sentences validate audio range and FK", %{chapter: chapter} do
+      assert {:error, changeset} =
+               Library.create_sentence(chapter.id, %{
+                 position: 5,
+                 audio_start_ms: 500,
+                 audio_end_ms: 100
+               })
+
+      assert Map.has_key?(errors_on(changeset), :audio_end_ms)
+
+      assert {:error, changeset} =
+               Library.create_sentence(-1, %{position: 5})
+
+      assert Map.has_key?(errors_on(changeset), :chapter_id)
+    end
+
+    test "tokens are unique per (sentence_id, position)", %{sentence: sentence} do
+      token_fixture(sentence, %{position: 0})
+      assert {:error, changeset} = Library.create_token(sentence.id, %{position: 0, surface: "词"})
+      assert "has already been taken" in errors_on(changeset).position
+    end
+
+    test "tokens validate required fields, HSK level, and FKs", %{sentence: sentence} do
+      assert {:error, changeset} = Library.create_token(sentence.id, %{position: 1})
+      assert "can't be blank" in errors_on(changeset).surface
+
+      assert {:error, changeset} =
+               Library.create_token(sentence.id, %{position: 1, surface: "词", hsk_level: 10})
+
+      assert Map.has_key?(errors_on(changeset), :hsk_level)
+
+      assert {:error, changeset} =
+               Library.create_token(sentence.id, %{
+                 position: 1,
+                 surface: "词",
+                 dictionary_entry_id: -1
+               })
+
+      assert Map.has_key?(errors_on(changeset), :dictionary_entry_id)
+
+      assert {:error, changeset} = Library.create_token(-1, %{position: 1, surface: "词"})
+      assert Map.has_key?(errors_on(changeset), :sentence_id)
+    end
+
+    test "tokens allow nil dictionary_entry_id and nil HSK level", %{sentence: sentence} do
+      assert {:ok, %Token{} = token} =
+               Library.create_token(sentence.id, %{
+                 position: 3,
+                 surface: "张三",
+                 dictionary_entry_id: nil,
+                 hsk_level: nil
+               })
+
+      assert token.dictionary_entry_id == nil
+      assert token.hsk_level == nil
+    end
+
+    test "deleting a story cascades chapters, sentences, and tokens", %{
+      story: story,
+      sentence: sentence
+    } do
+      token = token_fixture(sentence)
+
+      Repo.delete!(story)
+
+      assert Repo.get(Story, story.id) == nil
+      assert Repo.all(Chapter) == []
+      assert Repo.all(Sentence) == []
+      assert Repo.get(Token, token.id) == nil
+    end
+
+    test "deleting a dictionary entry nullifies token references", %{sentence: sentence} do
+      entry = dictionary_entry_fixture()
+      token = token_fixture(sentence, %{dictionary_entry_id: entry.id})
+
+      Repo.delete!(entry)
+
+      assert Repo.get(Token, token.id).dictionary_entry_id == nil
+    end
+  end
+
+  describe "user story progress" do
+    setup do
+      %{user: user_fixture(), story: story_with_content_fixture()}
+    end
+
+    test "get_user_story_progress/2 returns nil when no progress exists", %{
+      user: user,
+      story: story
+    } do
+      assert Library.get_user_story_progress(user.id, story.id) == nil
+    end
+
+    test "update_user_story_progress/3 creates progress with defaults and preloads on read", %{
+      user: user,
+      story: story
+    } do
+      [chapter] = story.chapters
+      [sentence] = chapter.sentences
+
+      assert {:ok, %UserStoryProgress{} = progress} =
+               Library.update_user_story_progress(user.id, story.id, %{
+                 chapter_id: chapter.id,
+                 sentence_id: sentence.id,
+                 percent_complete: 42.5
+               })
+
+      assert progress.user_id == user.id
+      assert progress.story_id == story.id
+      assert progress.chapter_id == chapter.id
+      assert progress.sentence_id == sentence.id
+      assert progress.percent_complete == 42.5
+      assert %DateTime{} = progress.last_read_at
+      assert progress.completed_at == nil
+
+      loaded = Library.get_user_story_progress(user.id, story.id)
+      assert loaded.id == progress.id
+      assert loaded.chapter.id == chapter.id
+      assert loaded.sentence.id == sentence.id
+    end
+
+    test "update_user_story_progress/3 updates an existing row without duplicating", %{
+      user: user,
+      story: story
+    } do
+      {:ok, first} =
+        Library.update_user_story_progress(user.id, story.id, %{percent_complete: 10.0})
+
+      completed_at = ~U[2026-01-10 10:00:00Z]
+      last_read_at = ~U[2026-01-10 11:00:00Z]
+
+      assert {:ok, second} =
+               Library.update_user_story_progress(user.id, story.id, %{
+                 percent_complete: 100.0,
+                 completed_at: completed_at,
+                 last_read_at: last_read_at
+               })
+
+      assert second.id == first.id
+      assert second.percent_complete == 100.0
+      assert second.completed_at == completed_at
+      assert second.last_read_at == last_read_at
+      assert Repo.aggregate(UserStoryProgress, :count, :id) == 1
+    end
+
+    test "update_user_story_progress/3 validates percent_complete range", %{
+      user: user,
+      story: story
+    } do
+      assert {:error, changeset} =
+               Library.update_user_story_progress(user.id, story.id, %{percent_complete: 100.1})
+
+      assert Map.has_key?(errors_on(changeset), :percent_complete)
+
+      assert {:error, changeset} =
+               Library.update_user_story_progress(user.id, story.id, %{percent_complete: -0.1})
+
+      assert Map.has_key?(errors_on(changeset), :percent_complete)
+    end
+
+    test "update_user_story_progress/3 returns errors for invalid foreign keys", %{
+      user: user,
+      story: story
+    } do
+      assert {:error, changeset} =
+               Library.update_user_story_progress(-1, story.id, %{percent_complete: 5.0})
+
+      assert Map.has_key?(errors_on(changeset), :user_id)
+
+      assert {:error, changeset} =
+               Library.update_user_story_progress(user.id, -1, %{percent_complete: 5.0})
+
+      assert Map.has_key?(errors_on(changeset), :story_id)
+
+      assert {:error, changeset} =
+               Library.update_user_story_progress(user.id, story.id, %{chapter_id: -1})
+
+      assert Map.has_key?(errors_on(changeset), :chapter_id)
+    end
+
+    test "the database enforces unique (user_id, story_id)", %{user: user, story: story} do
+      {:ok, _} = Library.update_user_story_progress(user.id, story.id, %{percent_complete: 1.0})
+
+      duplicate =
+        %UserStoryProgress{user_id: user.id, story_id: story.id}
+        |> UserStoryProgress.changeset(%{})
+        |> Repo.insert()
+
+      assert {:error, changeset} = duplicate
+      assert "has already been taken" in errors_on(changeset).story_id
+    end
+
+    test "list_user_story_progress/1 lists with preloads ordered by last_read_at", %{
+      user: user,
+      story: story
+    } do
+      other_story = story_with_content_fixture()
+
+      {:ok, older} =
+        Library.update_user_story_progress(user.id, story.id, %{
+          percent_complete: 20.0,
+          last_read_at: ~U[2026-01-01 00:00:00Z]
+        })
+
+      {:ok, newer} =
+        Library.update_user_story_progress(user.id, other_story.id, %{
+          percent_complete: 50.0,
+          last_read_at: ~U[2026-01-02 00:00:00Z]
+        })
+
+      rows = Library.list_user_story_progress(user.id)
+      assert Enum.map(rows, & &1.id) == [newer.id, older.id]
+      assert Enum.all?(rows, &(&1.story != nil))
+    end
+  end
+end

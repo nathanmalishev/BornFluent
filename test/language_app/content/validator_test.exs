@@ -1,0 +1,224 @@
+defmodule LanguageApp.Content.ValidatorTest do
+  use ExUnit.Case, async: true
+
+  alias LanguageApp.Content.{Tokenizer, Validator}
+  alias LanguageApp.ContentFixtures
+
+  defp valid_story, do: ContentFixtures.valid_story()
+  defp index, do: ContentFixtures.valid_story_index()
+
+  defp update_sentence(story, chapter_idx, sentence_idx, fun) do
+    update_in(
+      story,
+      ["chapters", Access.at(chapter_idx), "sentences", Access.at(sentence_idx)],
+      fun
+    )
+  end
+
+  defp extra_index do
+    Tokenizer.build_index(
+      ContentFixtures.valid_story_entries() ++
+        [
+          ContentFixtures.entry(200, "公园", "gōngyuán", 2),
+          ContentFixtures.entry(201, "快乐", "kuàilè", 2),
+          ContentFixtures.entry(202, "咖啡", "kāfēi", 3)
+        ]
+    )
+  end
+
+  test "accepts the valid fixture story and reports stats/tokens" do
+    result = Validator.validate(valid_story(), 1, index())
+
+    assert result.valid?
+    assert result.errors == []
+    assert result.feedback == ""
+    assert result.stats.chapters == 3
+    assert result.stats.sentences == 12
+    assert result.stats.total_tokens > 24
+    assert result.stats.max_hsk_level == 1
+    assert result.stats.distinct_tokens > 10
+
+    assert [chapter1, chapter2, chapter3] = result.tokens
+    assert length(chapter1) == 4
+    assert length(chapter2) == 4
+    assert length(chapter3) == 4
+
+    [first_sentence_tokens | _] = chapter1
+    assert Enum.map(first_sentence_tokens, & &1.surface) == ["今天", "是", "星期", "三"]
+    assert Enum.map(first_sentence_tokens, & &1.position) == [0, 1, 2, 3]
+    assert Enum.all?(first_sentence_tokens, &(&1.hsk_level == 1))
+    assert Enum.all?(first_sentence_tokens, &is_integer(&1.char_start))
+  end
+
+  test "rejects missing required fields and non-object stories" do
+    story = Map.delete(valid_story(), "title_zh")
+    result = Validator.validate(story, 1, index())
+
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :missing_field and &1.path == "title_zh"))
+
+    result = Validator.validate("not a map", 1, index())
+    refute result.valid?
+    assert hd(result.errors).code == :invalid_schema
+  end
+
+  test "requires exactly 3 chapters and 4..6 sentences per chapter" do
+    story = update_in(valid_story(), ["chapters"], fn chapters -> Enum.take(chapters, 2) end)
+    result = Validator.validate(story, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_chapter_count))
+
+    too_few =
+      update_in(valid_story(), ["chapters", Access.at(0), "sentences"], fn sentences ->
+        Enum.take(sentences, 3)
+      end)
+
+    result = Validator.validate(too_few, 1, index())
+    refute result.valid?
+
+    assert Enum.any?(
+             result.errors,
+             &(&1.code == :invalid_sentence_count and &1.path == "chapters[0].sentences")
+           )
+
+    seven =
+      update_in(valid_story(), ["chapters", Access.at(0), "sentences"], fn sentences ->
+        sentences ++
+          [
+            ContentFixtures.sentence(
+              "我们今天去学校。",
+              "Wǒmen jīntiān qù xuéxiào.",
+              "We go to school today."
+            ),
+            ContentFixtures.sentence(
+              "明天见，老师！",
+              "Míngtiān jiàn, lǎoshī!",
+              "See you tomorrow, teacher!"
+            ),
+            ContentFixtures.sentence("我们喝茶。", "Wǒmen hē chá.", "We drink tea.")
+          ]
+      end)
+
+    result = Validator.validate(seven, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_sentence_count))
+  end
+
+  test "flags out-of-level words with the offending word and level in feedback" do
+    story =
+      update_sentence(valid_story(), 0, 0, fn sentence ->
+        %{
+          sentence
+          | "zh_text" => "今天，我去公园。",
+            "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
+            "en_text" => "Today, I go to the park."
+        }
+      end)
+
+    result = Validator.validate(story, 1, extra_index())
+
+    refute result.valid?
+
+    assert Enum.any?(
+             result.errors,
+             &(&1.code == :out_of_level and &1.path == "chapters[0].sentences[0]")
+           )
+
+    assert result.feedback =~ "公园"
+    assert result.feedback =~ "HSK 2"
+    assert result.feedback =~ "HSK 1"
+  end
+
+  test "allows words at or below the target level for higher levels" do
+    story =
+      update_sentence(valid_story(), 0, 0, fn sentence ->
+        %{
+          sentence
+          | "zh_text" => "今天，我去公园。",
+            "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
+            "en_text" => "Today, I go to the park."
+        }
+      end)
+
+    assert Validator.validate(story, 2, extra_index()).valid?
+    refute Validator.validate(story, 1, extra_index()).valid?
+  end
+
+  test "flags unknown tokens (names not in the dictionary)" do
+    story =
+      update_sentence(valid_story(), 0, 0, fn sentence ->
+        %{
+          sentence
+          | "zh_text" => "小宇在学校。",
+            "pinyin" => "Xiǎo Yǔ zài xuéxiào.",
+            "en_text" => "Xiaoyu is at school."
+        }
+      end)
+
+    result = Validator.validate(story, 1, index())
+
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :unknown_word and &1.message =~ "宇"))
+    assert result.feedback =~ "unknown word"
+  end
+
+  test "rejects empty or malformed pinyin and English translations" do
+    story =
+      valid_story()
+      |> update_sentence(0, 0, fn s -> %{s | "pinyin" => ""} end)
+      |> update_sentence(0, 1, fn s -> %{s | "en_text" => ""} end)
+      |> update_sentence(1, 0, fn s -> %{s | "pinyin" => "jīn tiān 是"} end)
+      |> update_sentence(1, 1, fn s -> %{s | "en_text" => "Hello 你好"} end)
+
+    result = Validator.validate(story, 1, index())
+    refute result.valid?
+
+    codes = Enum.map(result.errors, & &1.code)
+    assert Enum.count(codes, &(&1 == :invalid_pinyin)) == 2
+    assert Enum.count(codes, &(&1 == :invalid_en_text)) == 2
+  end
+
+  test "rejects latin letters/digits in zh_text and overlong sentences" do
+    story =
+      update_sentence(valid_story(), 0, 0, fn s ->
+        %{s | "zh_text" => "Hello今天。"}
+      end)
+
+    result = Validator.validate(story, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_chars))
+
+    long_text = String.duplicate("今天", 45) <> "。"
+    story = update_sentence(valid_story(), 0, 0, fn s -> %{s | "zh_text" => long_text} end)
+    result = Validator.validate(story, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :too_long_sentence))
+  end
+
+  test "enforces minimum tokens per sentence and per story" do
+    story = update_sentence(valid_story(), 0, 0, fn s -> %{s | "zh_text" => "好。"} end)
+    result = Validator.validate(story, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :too_few_tokens))
+
+    result = Validator.validate(valid_story(), 1, index(), min_tokens_total: 9999)
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :too_few_tokens_total))
+  end
+
+  test "reports schema errors for malformed chapters/sentences" do
+    story = valid_story() |> Map.put("chapters", ["not a map"])
+    result = Validator.validate(story, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_schema))
+
+    story =
+      update_in(valid_story(), ["chapters", Access.at(0), "sentences"], fn sentences ->
+        ["not a sentence" | tl(sentences)]
+      end)
+
+    result = Validator.validate(story, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_schema))
+  end
+end

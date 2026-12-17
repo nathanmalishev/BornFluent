@@ -1,0 +1,486 @@
+defmodule LanguageApp.Content.SeedManifest do
+  @moduledoc """
+  Reads, writes, and restores the seed story manifest
+  (`priv/repo/seed_data/stories.json`).
+
+  The manifest contains everything needed to restore seed content without
+  paid API calls: story metadata, chapters, sentences, tokens (with char
+  offsets and timings plus dictionary lookup keys), storage keys for audio and
+  cover assets, and verification metadata. `priv/repo/seeds.exs` imports HSK
+  first and then calls `restore!/2`.
+
+  ## Restoration semantics
+
+  Story records are matched to existing rows by `source: "seed"` and
+  `cover_image_url` (the stable `seed/covers/<slug>.svg` key), falling back to
+  `(hsk_level, title_zh)`. Existing chapters (and cascaded sentences/tokens)
+  are deleted and rebuilt from the manifest, so running restore repeatedly is
+  idempotent and keeps the story id stable. Tokens are linked to dictionary
+  entries by `(simplified, pinyin)`, so dictionary row ids need not match the
+  machine that generated the manifest.
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Library
+  alias LanguageApp.Library.{Chapter, Story}
+  alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary.DictionaryEntry
+
+  @default_path "priv/repo/seed_data/stories.json"
+  @schema_version 1
+
+  @doc "Default manifest path relative to the project root."
+  def default_path, do: @default_path
+
+  @doc "Manifest schema version."
+  def schema_version, do: @schema_version
+
+  @doc "Returns an empty manifest map with schema metadata."
+  @spec empty(map()) :: map()
+  def empty(meta \\ %{}) do
+    base = %{
+      "schema_version" => @schema_version,
+      "generator" => "mix content.generate_stories",
+      "generated_at" => DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601(),
+      "attribution" => LanguageApp.Content.HskImport.attribution_summary(),
+      "stories" => []
+    }
+
+    Map.merge(base, Map.new(meta))
+  end
+
+  @doc "Loads a manifest JSON file. Returns `{:ok, map}` or `{:error, reason}`."
+  @spec load(String.t()) :: {:ok, map()} | {:error, term()}
+  def load(path \\ @default_path) do
+    case File.read(path) do
+      {:ok, binary} ->
+        case Jason.decode(binary) do
+          {:ok, %{"stories" => stories} = manifest} when is_list(stories) ->
+            {:ok, manifest}
+
+          {:ok, _} ->
+            {:error, {:invalid_manifest, path}}
+
+          {:error, reason} ->
+            {:error, {:invalid_json, reason}}
+        end
+
+      {:error, :enoent} ->
+        {:error, :enoent}
+
+      {:error, reason} ->
+        {:error, {:file_read_failed, reason}}
+    end
+  end
+
+  @doc "Loads a manifest or returns an empty one when the file does not exist."
+  @spec load_or_empty(String.t()) :: {:ok, map()} | {:error, term()}
+  def load_or_empty(path \\ @default_path) do
+    case load(path) do
+      {:ok, manifest} -> {:ok, manifest}
+      {:error, :enoent} -> {:ok, empty()}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc "Loads a manifest, raising on error."
+  @spec load!(String.t()) :: map()
+  def load!(path \\ @default_path) do
+    case load(path) do
+      {:ok, manifest} -> manifest
+      {:error, reason} -> raise "could not load seed manifest #{path}: #{inspect(reason)}"
+    end
+  end
+
+  @doc """
+  Saves a manifest map to `path` (pretty JSON), creating parent directories.
+
+  Stories are sorted by `hsk_level` then `slug` for stable diffs. Top-level
+  metadata (story counts, attribution, generated_at) is refreshed.
+  """
+  @spec save!(map(), String.t()) :: :ok
+  def save!(manifest, path \\ @default_path) when is_map(manifest) do
+    manifest =
+      manifest
+      |> Map.put("schema_version", @schema_version)
+      |> Map.put(
+        "generated_at",
+        DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+      )
+      |> Map.put("stories", sort_stories(Map.get(manifest, "stories", [])))
+      |> Map.put("story_count", length(Map.get(manifest, "stories", [])))
+      |> Map.put("stories_by_level", count_by_level(Map.get(manifest, "stories", [])))
+
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, Jason.encode!(manifest, pretty: true) <> "\n")
+    :ok
+  end
+
+  @doc "Sorts stories deterministically by HSK level then slug."
+  def sort_stories(stories) when is_list(stories) do
+    Enum.sort_by(stories, fn story ->
+      {
+        story_int(story, "hsk_level", 0),
+        story_str(story, "slug")
+      }
+    end)
+  end
+
+  @doc "Counts stories per HSK level."
+  def count_by_level(stories) when is_list(stories) do
+    stories
+    |> Enum.reduce(%{}, fn story, acc ->
+      level = story_int(story, "hsk_level", 0)
+      Map.update(acc, Integer.to_string(level), 1, &(&1 + 1))
+    end)
+  end
+
+  @doc """
+  Restores all stories in a manifest into the database.
+
+  Accepts a manifest map or a path. Returns a summary map
+  `%{stories: n, chapters: n, sentences: n, tokens: n}`. Raises on missing
+  dictionary entries or changeset errors so seed failures are loud.
+  """
+  @spec restore!(map() | String.t(), keyword()) :: map()
+  def restore!(manifest_or_path, opts \\ [])
+
+  def restore!(path, opts) when is_binary(path) do
+    restore!(load!(path), opts)
+  end
+
+  def restore!(%{"stories" => stories}, opts) when is_list(stories) do
+    entry_map = Keyword.get_lazy(opts, :entry_map, &dictionary_entry_map/0)
+
+    stats =
+      Enum.reduce(stories, %{stories: 0, chapters: 0, sentences: 0, tokens: 0}, fn story, acc ->
+        restored = restore_story(story, entry_map: entry_map)
+        full = Library.get_story_with_content(restored.id)
+
+        chapters = length(full.chapters)
+        sentences = full.chapters |> Enum.map(&length(&1.sentences)) |> Enum.sum()
+
+        tokens =
+          full.chapters
+          |> Enum.flat_map(& &1.sentences)
+          |> Enum.map(&length(&1.tokens))
+          |> Enum.sum()
+
+        %{
+          stories: acc.stories + 1,
+          chapters: acc.chapters + chapters,
+          sentences: acc.sentences + sentences,
+          tokens: acc.tokens + tokens
+        }
+      end)
+
+    stats
+  end
+
+  def restore!(_other, _opts),
+    do: raise("invalid seed manifest: expected a map with a stories list")
+
+  @doc """
+  Restores (upserts) a single story manifest record inside a database
+  transaction. Returns the `%Story{}` struct (chapters not preloaded).
+
+  On any failure (missing dictionary entry, invalid changeset, etc.) the
+  transaction is rolled back so existing published content is left untouched,
+  and a descriptive `RuntimeError` is raised.
+  """
+  @spec restore_story(map(), keyword()) :: Story.t()
+  def restore_story(story, opts \\ []) when is_map(story) do
+    entry_map = Keyword.get_lazy(opts, :entry_map, &dictionary_entry_map/0)
+
+    case Repo.transaction(fn -> do_restore_story(story, entry_map) end) do
+      {:ok, story_struct} ->
+        story_struct
+
+      {:error, message} when is_binary(message) ->
+        raise message
+
+      {:error, reason} ->
+        raise "could not restore story: #{inspect(reason)}"
+    end
+  end
+
+  defp do_restore_story(story, entry_map) do
+    level = story_int(story, "hsk_level", 1)
+    title_zh = story_str(story, "title_zh")
+    cover_key = story_str(story, "cover_image_url")
+
+    attrs = %{
+      title_zh: title_zh,
+      title_en: story_str(story, "title_en"),
+      description: story_str(story, "description"),
+      hsk_level: level,
+      cover_image_url: if(cover_key == "", do: nil, else: cover_key),
+      status: story_str(story, "status", "published"),
+      source: "seed",
+      verification_status: story_str(story, "verification_status", "passed"),
+      verification_notes: story_str(story, "verification_notes"),
+      verified_at: parse_datetime(story_get(story, "verified_at")),
+      published_at: parse_datetime(story_get(story, "published_at"))
+    }
+
+    existing = find_existing_story(story, attrs)
+
+    story_struct =
+      case existing do
+        %Story{} = row ->
+          case Library.system_update_story(row, attrs) do
+            {:ok, updated} ->
+              updated
+
+            {:error, changeset} ->
+              Repo.rollback("could not update story #{title_zh}: #{inspect(changeset.errors)}")
+          end
+
+        nil ->
+          case Library.system_create_story(attrs) do
+            {:ok, created} ->
+              created
+
+            {:error, changeset} ->
+              Repo.rollback("could not create story #{title_zh}: #{inspect(changeset.errors)}")
+          end
+      end
+
+    # Rebuild children from scratch (idempotent): delete chapters cascades to
+    # sentences and tokens via foreign keys. All mutations happen inside the
+    # surrounding transaction so failures roll back to the previous state.
+    Repo.delete_all(from c in Chapter, where: c.story_id == ^story_struct.id)
+
+    chapters = story_get(story, "chapters") || []
+
+    chapters
+    |> Enum.with_index()
+    |> Enum.each(fn {chapter, chapter_idx} ->
+      position = map_get(chapter, "position", chapter_idx)
+
+      chapter_attrs = %{
+        position: position,
+        title_zh: map_str(chapter, "title_zh"),
+        title_en: map_str(chapter, "title_en"),
+        audio_url: map_nil_str(chapter, "audio_url"),
+        audio_duration_ms: map_get(chapter, "audio_duration_ms", nil)
+      }
+
+      chapter_struct =
+        case Library.create_chapter(story_struct.id, chapter_attrs) do
+          {:ok, created} ->
+            created
+
+          {:error, changeset} ->
+            Repo.rollback("could not create chapter #{position}: #{inspect(changeset.errors)}")
+        end
+
+      sentences = map_get(chapter, "sentences", []) || []
+
+      sentences
+      |> Enum.with_index()
+      |> Enum.each(fn {sentence, sentence_idx} ->
+        sentence_position = map_get(sentence, "position", sentence_idx)
+
+        sentence_attrs = %{
+          position: sentence_position,
+          zh_text: map_str(sentence, "zh_text"),
+          pinyin: map_str(sentence, "pinyin"),
+          en_text: map_str(sentence, "en_text"),
+          audio_url: map_nil_str(sentence, "audio_url"),
+          audio_start_ms: map_get(sentence, "audio_start_ms", nil),
+          audio_end_ms: map_get(sentence, "audio_end_ms", nil)
+        }
+
+        sentence_struct =
+          case Library.create_sentence(chapter_struct.id, sentence_attrs) do
+            {:ok, created} ->
+              created
+
+            {:error, changeset} ->
+              Repo.rollback(
+                "could not create sentence #{sentence_position}: #{inspect(changeset.errors)}"
+              )
+          end
+
+        tokens = map_get(sentence, "tokens", []) || []
+
+        tokens
+        |> Enum.with_index()
+        |> Enum.each(fn {token, token_idx} ->
+          token_position = map_get(token, "position", token_idx)
+          dictionary_entry_id = resolve_entry_id(token, entry_map)
+
+          token_attrs = %{
+            position: token_position,
+            surface: map_str(token, "surface"),
+            dictionary_entry_id: dictionary_entry_id,
+            pinyin: map_str(token, "pinyin"),
+            hsk_level: map_get(token, "hsk_level", nil),
+            char_start: map_get(token, "char_start", 0),
+            char_end: map_get(token, "char_end", 0),
+            start_ms: map_get(token, "start_ms", nil),
+            end_ms: map_get(token, "end_ms", nil)
+          }
+
+          case Library.create_token(sentence_struct.id, token_attrs) do
+            {:ok, _} ->
+              :ok
+
+            {:error, changeset} ->
+              Repo.rollback(
+                "could not create token #{token_position} in sentence #{sentence_position}: #{inspect(changeset.errors)}"
+              )
+          end
+        end)
+      end)
+    end)
+
+    story_struct
+  end
+
+  @doc "Builds a `%{ {simplified, pinyin} => id }` lookup from the database."
+  @spec dictionary_entry_map() :: %{{String.t(), String.t()} => integer()}
+  def dictionary_entry_map do
+    Repo.all(from d in DictionaryEntry, select: {d.simplified, d.pinyin, d.id})
+    |> Map.new(fn {simplified, pinyin, id} -> {{simplified, pinyin}, id} end)
+  end
+
+  ## Internal
+
+  defp find_existing_story(story, attrs) do
+    cover = attrs.cover_image_url
+
+    by_cover =
+      if is_binary(cover) and cover != "" do
+        Repo.get_by(Story, source: "seed", cover_image_url: cover)
+      end
+
+    _ = story
+
+    by_cover ||
+      Repo.get_by(Story,
+        source: "seed",
+        hsk_level: attrs.hsk_level,
+        title_zh: attrs.title_zh
+      )
+  end
+
+  defp resolve_entry_id(token, entry_map) do
+    simplified = map_get(token, "dictionary_simplified", nil)
+    pinyin = map_get(token, "dictionary_pinyin", nil)
+
+    cond do
+      is_binary(simplified) and is_binary(pinyin) ->
+        case Map.fetch(entry_map, {simplified, pinyin}) do
+          {:ok, id} ->
+            id
+
+          :error ->
+            Repo.rollback(
+              "dictionary entry not found for token #{inspect(simplified)} (#{inspect(pinyin)}); import HSK dictionary first (mix content.import_hsk)"
+            )
+        end
+
+      true ->
+        # Unknown token (dictionary_entry_id nil in manifest) - allowed by schema.
+        nil
+    end
+  end
+
+  defp parse_datetime(nil), do: nil
+
+  defp parse_datetime(value) when is_binary(value) do
+    case DateTime.from_iso8601(value) do
+      {:ok, dt, _offset} -> dt
+      {:error, _} -> nil
+    end
+  end
+
+  defp parse_datetime(%DateTime{} = dt), do: dt
+  defp parse_datetime(_), do: nil
+
+  defp story_int(story, key, default) do
+    case story_get(story, key) do
+      value when is_integer(value) ->
+        value
+
+      value when is_binary(value) ->
+        case Integer.parse(value) do
+          {int, _} -> int
+          :error -> default
+        end
+
+      _ ->
+        default
+    end
+  end
+
+  defp story_str(story, key, default \\ "") do
+    case story_get(story, key) do
+      value when is_binary(value) -> value
+      _ -> default
+    end
+  end
+
+  defp story_get(map, key) when is_map(map) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> Map.get(map, safe_atom(key))
+    end
+  end
+
+  defp map_get(map, key, default) when is_map(map) do
+    case Map.fetch(map, key) do
+      {:ok, nil} -> default
+      {:ok, value} -> value
+      :error -> Map.get(map, safe_atom(key), default)
+    end
+  end
+
+  defp map_str(map, key, default \\ "") do
+    case map_get(map, key, default) do
+      value when is_binary(value) -> value
+      _ -> default
+    end
+  end
+
+  defp map_nil_str(map, key) do
+    case map_get(map, key, nil) do
+      value when is_binary(value) and value != "" -> value
+      _ -> nil
+    end
+  end
+
+  defp safe_atom("title_zh"), do: :title_zh
+  defp safe_atom("title_en"), do: :title_en
+  defp safe_atom("description"), do: :description
+  defp safe_atom("hsk_level"), do: :hsk_level
+  defp safe_atom("cover_image_url"), do: :cover_image_url
+  defp safe_atom("status"), do: :status
+  defp safe_atom("verification_status"), do: :verification_status
+  defp safe_atom("verification_notes"), do: :verification_notes
+  defp safe_atom("verified_at"), do: :verified_at
+  defp safe_atom("published_at"), do: :published_at
+  defp safe_atom("slug"), do: :slug
+  defp safe_atom("chapters"), do: :chapters
+  defp safe_atom("sentences"), do: :sentences
+  defp safe_atom("tokens"), do: :tokens
+  defp safe_atom("position"), do: :position
+  defp safe_atom("audio_url"), do: :audio_url
+  defp safe_atom("audio_duration_ms"), do: :audio_duration_ms
+  defp safe_atom("zh_text"), do: :zh_text
+  defp safe_atom("pinyin"), do: :pinyin
+  defp safe_atom("en_text"), do: :en_text
+  defp safe_atom("audio_start_ms"), do: :audio_start_ms
+  defp safe_atom("audio_end_ms"), do: :audio_end_ms
+  defp safe_atom("surface"), do: :surface
+  defp safe_atom("dictionary_simplified"), do: :dictionary_simplified
+  defp safe_atom("dictionary_pinyin"), do: :dictionary_pinyin
+  defp safe_atom("char_start"), do: :char_start
+  defp safe_atom("char_end"), do: :char_end
+  defp safe_atom("start_ms"), do: :start_ms
+  defp safe_atom("end_ms"), do: :end_ms
+  defp safe_atom(_), do: nil
+end

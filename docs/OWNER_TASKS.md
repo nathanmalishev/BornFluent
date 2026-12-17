@@ -77,7 +77,7 @@ Recommended: **Cloudflare R2** (S3-compatible, zero egress).
    - `R2_ACCESS_KEY_ID=...`
    - `R2_SECRET_ACCESS_KEY=...`
    - `R2_BUCKET=...`
-   - `R2_PUBLIC_BASE_URL=...` (public bucket/custom domain)
+   - (private bucket — no public base URL needed; `R2_PUBLIC_BASE_URL` can be left blank/removed; the app will use presigned GET/PUT URLs)
 4. Alternatives: AWS S3 + CloudFront, Backblaze B2, or Tigris if deployed on Fly.io. For dev, local disk is fine and no account is needed.
 
 ### 2.5 Email (optional — auth is username/password only)

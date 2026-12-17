@@ -1,0 +1,179 @@
+defmodule LanguageApp.Accounts do
+  @moduledoc """
+  Accounts context: username/password registration, authentication, and
+  database-backed session tokens.
+
+  There is no email address, confirmation, or password recovery in the MVP.
+  Passwords are hashed with PBKDF2 (`pbkdf2_elixir`); see
+  `LanguageApp.Accounts.User`.
+
+  ## Session tokens
+
+  Logging in creates a random session token. The raw token is placed in the
+  signed session cookie (`:user_token`) while only its SHA-256 hash is stored in
+  `users_tokens`. Tokens expire after 14 days and can be revoked individually
+  by deleting the token (logout) or all at once for a user.
+
+  ## Examples
+
+      {:ok, user} = Accounts.register_user(%{"username" => "learner", "password" => "password123"})
+      {:ok, user} = Accounts.authenticate_user("learner", "password123")
+      {token, _} = Accounts.generate_user_session_token(user)
+      {^user, _} = Accounts.get_user_by_session_token(token)
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Accounts.{Scope, User, UserToken}
+  alias LanguageApp.Repo
+
+  @type session_token :: String.t()
+
+  ## Registration / users
+
+  @doc """
+  Registers a new user from a map with string or atom keys.
+
+  Accepted attributes: `username`, `password`, and optional
+  `password_confirmation`. Returns `{:ok, %User{}}` or `{:error, changeset}`.
+  """
+  @spec register_user(map() | keyword()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
+  def register_user(attrs) do
+    %User{}
+    |> User.registration_changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Returns a changeset for the registration form (no hashing or uniqueness query).
+  """
+  @spec change_user_registration(User.t(), map()) :: Ecto.Changeset.t()
+  def change_user_registration(%User{} = user \\ %User{}, attrs \\ %{}) do
+    User.registration_changeset(user, attrs, validate_unique: false, hash_password: false)
+  end
+
+  @doc """
+  Authenticates a user by username and password.
+
+  Returns `{:ok, user}` on success or `:error` for any failure (unknown
+  username, wrong password, or invalid input). The error does not distinguish
+  between an unknown username and a bad password.
+  """
+  @spec authenticate_user(String.t(), String.t()) :: {:ok, User.t()} | :error
+  def authenticate_user(username, password) when is_binary(username) and is_binary(password) do
+    user = get_user_by_username(username)
+
+    if User.valid_password?(user, password) do
+      {:ok, user}
+    else
+      :error
+    end
+  end
+
+  def authenticate_user(_, _) do
+    User.valid_password?(nil, "")
+    :error
+  end
+
+  @doc "Gets a user by integer id, or nil."
+  @spec get_user(integer() | term()) :: User.t() | nil
+  def get_user(id) when is_integer(id), do: Repo.get(User, id)
+  def get_user(_), do: nil
+
+  @doc "Gets a user by integer id, raising if not found."
+  @spec get_user!(integer()) :: User.t()
+  def get_user!(id), do: Repo.get!(User, id)
+
+  @doc """
+  Gets a user by username (case-insensitive, trimmed). Returns nil if unknown.
+  """
+  @spec get_user_by_username(String.t()) :: User.t() | nil
+  def get_user_by_username(username) when is_binary(username) do
+    Repo.get_by(User, username: username |> String.trim() |> String.downcase())
+  end
+
+  def get_user_by_username(_), do: nil
+
+  @doc "Lists all users ordered by id."
+  @spec list_users() :: [User.t()]
+  def list_users do
+    Repo.all(from u in User, order_by: u.id)
+  end
+
+  @doc """
+  Updates a user's username. Returns `{:ok, user}` or `{:error, changeset}`.
+  """
+  @spec update_username(User.t(), map()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
+  def update_username(%User{} = user, attrs) do
+    user
+    |> User.username_changeset(attrs)
+    |> Repo.update()
+  end
+
+  ## Session tokens
+
+  @doc """
+  Generates and persists a new session token for a user.
+
+  Returns `{cookie_token, %UserToken{}}`. The cookie token is what should be
+  stored in the session (`:user_token`); the database holds its hash.
+  """
+  @spec generate_user_session_token(User.t()) :: {session_token(), UserToken.t()}
+  def generate_user_session_token(%User{} = user) do
+    {cookie_token, token_struct} = UserToken.build_session_token(user)
+    token_struct = Repo.insert!(token_struct)
+    {cookie_token, token_struct}
+  end
+
+  @doc """
+  Looks up the user for a session token.
+
+  Returns `{user, token_inserted_at}` when the token exists, matches the
+  "session" context, and has not expired; otherwise `nil`.
+  """
+  @spec get_user_by_session_token(session_token() | term()) :: {User.t(), DateTime.t()} | nil
+  def get_user_by_session_token(token) when is_binary(token) do
+    with {:ok, query} <- UserToken.verify_session_token_query(token) do
+      Repo.one(query)
+    else
+      _ -> nil
+    end
+  end
+
+  def get_user_by_session_token(_), do: nil
+
+  @doc """
+  Deletes the session token matching the given cookie token. Idempotent.
+  """
+  @spec delete_user_session_token(session_token()) :: :ok
+  def delete_user_session_token(token) when is_binary(token) do
+    case Base.url_decode64(token, padding: false) do
+      {:ok, raw} ->
+        hashed_token = :crypto.hash(:sha256, raw)
+
+        Repo.delete_all(
+          from t in UserToken,
+            where: t.token == ^hashed_token and t.context == "session"
+        )
+
+        :ok
+
+      :error ->
+        :ok
+    end
+  end
+
+  def delete_user_session_token(_), do: :ok
+
+  @doc "Deletes all session tokens for a user (logs out all devices)."
+  @spec delete_all_user_session_tokens(integer()) :: :ok
+  def delete_all_user_session_tokens(user_id) when is_integer(user_id) do
+    Repo.delete_all(from t in UserToken, where: t.user_id == ^user_id and t.context == "session")
+
+    :ok
+  end
+
+  @doc "Builds a scope struct for a user or nil (see `LanguageApp.Accounts.Scope`)."
+  @spec scope_for_user(User.t() | nil) :: Scope.t() | nil
+  def scope_for_user(user), do: Scope.for_user(user)
+end

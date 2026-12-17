@@ -1,0 +1,167 @@
+defmodule LanguageAppWeb.SettingsLiveTest do
+  use LanguageAppWeb.ConnCase, async: false
+
+  alias LanguageApp.Settings
+
+  describe "signed out" do
+    test "redirects to the login page", %{conn: conn} do
+      assert redirected_to(get(conn, ~p"/settings")) == "/users/log-in"
+    end
+  end
+
+  describe "signed in" do
+    setup do
+      %{user: user_fixture()}
+    end
+
+    test "renders all preference controls with the user's current values", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      assert has_element?(view, "#settings-page")
+      assert has_element?(view, "#settings-form")
+      assert has_element?(view, "#settings-save")
+      assert has_element?(view, "#save-settings-button")
+      assert has_element?(view, "#traditional-note")
+
+      for id <- ~w(
+           pinyin-mode-off
+           pinyin-mode-smart
+           pinyin-mode-full
+           tone-colors-input
+           show-english-input
+           theme-dark
+           theme-warm
+           theme-light
+           font-size-small
+           font-size-medium
+           font-size-large
+           font-size-xlarge
+           playback-speed
+         ) do
+        assert has_element?(view, "##{id}"), "expected ##{id} to be rendered"
+      end
+
+      # Compatibility selects keep the form's named fields available.
+      assert has_element?(view, "#settings-form select[name='user_settings[theme]']")
+      assert has_element?(view, "#settings-form select[name='user_settings[font_size]']")
+      assert has_element?(view, "#settings-form select[name='user_settings[pinyin_mode]']")
+
+      assert has_element?(view, "#pinyin-mode-smart[aria-pressed='true']")
+      assert has_element?(view, "#theme-dark[aria-pressed='true']")
+      assert has_element?(view, "#font-size-medium[aria-pressed='true']")
+      assert has_element?(view, "#tone-colors-input[checked]")
+      refute has_element?(view, "#show-english-input[checked]")
+    end
+
+    test "selecting options updates the form, previews theme, and saves on submit", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view |> element("#theme-warm") |> render_click()
+      assert_push_event(view, "set-theme", %{theme: "warm"})
+      assert has_element?(view, "#theme-warm[aria-pressed='true']")
+      refute has_element?(view, "#theme-dark[aria-pressed='true']")
+      # Preview only until the user saves.
+      assert is_nil(Settings.get_user_settings(user.id).id)
+
+      view |> element("#font-size-large") |> render_click()
+      assert has_element?(view, "#font-size-large[aria-pressed='true']")
+
+      view |> element("#pinyin-mode-full") |> render_click()
+      assert has_element?(view, "#pinyin-mode-full[aria-pressed='true']")
+
+      view |> element("#playback-speed-preset-1-5") |> render_click()
+      assert has_element?(view, "#playback-speed[value='1.5']")
+
+      view |> form("#settings-form") |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert_push_event(view, "set-theme", %{theme: "warm"})
+
+      settings = Settings.get_user_settings(user.id)
+      assert settings.theme == "warm"
+      assert settings.font_size == "large"
+      assert settings.pinyin_mode == "full"
+      assert settings.playback_speed == 1.5
+    end
+
+    test "saving toggles and playback speed persists them", %{conn: conn, user: user} do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view
+      |> form("#settings-form",
+        user_settings: %{
+          "tone_colors" => "false",
+          "show_english" => "true",
+          "playback_speed" => "1.25",
+          "pinyin_mode" => "off",
+          "theme" => "light",
+          "font_size" => "xlarge"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert_push_event(view, "set-theme", %{theme: "light"})
+
+      settings = Settings.get_user_settings(user.id)
+      assert settings.tone_colors == false
+      assert settings.show_english == true
+      assert settings.playback_speed == 1.25
+      assert settings.pinyin_mode == "off"
+      assert settings.theme == "light"
+      assert settings.font_size == "xlarge"
+
+      # Reloading the page renders the persisted values as active.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+      assert has_element?(reloaded, "#theme-light[aria-pressed='true']")
+      assert has_element?(reloaded, "#font-size-xlarge[aria-pressed='true']")
+      assert has_element?(reloaded, "#pinyin-mode-off[aria-pressed='true']")
+      assert has_element?(reloaded, "#playback-speed[value='1.25']")
+    end
+
+    test "toggling checkboxes updates the form state before saving", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view
+      |> form("#settings-form",
+        user_settings: %{"tone_colors" => "false", "show_english" => "true"}
+      )
+      |> render_change()
+
+      refute has_element?(view, "#tone-colors-input[checked]")
+      assert has_element?(view, "#show-english-input[checked]")
+      assert is_nil(Settings.get_user_settings(user.id).id)
+
+      view |> form("#settings-form") |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      settings = Settings.get_user_settings(user.id)
+      assert settings.tone_colors == false
+      assert settings.show_english == true
+    end
+
+    test "invalid settings show validation errors and are not persisted", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view
+      |> form("#settings-form", user_settings: %{"playback_speed" => "99"})
+      |> render_submit()
+
+      assert has_element?(view, "#settings-form .text-error")
+      refute has_element?(view, "#flash-info")
+      assert is_nil(Settings.get_user_settings(user.id).id)
+    end
+  end
+end

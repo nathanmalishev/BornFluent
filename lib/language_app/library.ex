@@ -1,0 +1,450 @@
+defmodule LanguageApp.Library do
+  @moduledoc """
+  Library context: stories, chapters, sentences, tokens, and per-user reading
+  progress.
+
+  ## Reading content
+
+  `get_story_with_content/1` loads a story with all nested content in ordered
+  preloads:
+
+      %Story{
+        chapters: [
+          %Chapter{
+            sentences: [
+              %Sentence{tokens: [%Token{dictionary_entry: %DictionaryEntry{}}]}
+            ]
+          }
+        ]
+      }
+
+  Chapters are ordered by `position`, sentences by `position`, and tokens by
+  `position`. This is the single query path intended for the reader so that
+  templates never trigger N+1 queries.
+
+  Only `list_published_stories/1` and `list_hsk_levels/0` filter by
+  `status == "published"`; `get_story_with_content/1` returns drafts too so
+  content/admin tooling can inspect them. Callers displaying to learners should
+  use `get_published_story_with_content/1` or check `story.status`.
+
+  ## Reading progress
+
+  Reading progress is unique per `(user_id, story_id)` and can be read with
+  `get_user_story_progress/2`, listed with `list_user_story_progress/1`, and
+  created/updated with `update_user_story_progress/3`.
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Accounts.User
+
+  alias LanguageApp.Library.{
+    Chapter,
+    Sentence,
+    Story,
+    Token,
+    UserStoryProgress
+  }
+
+  alias LanguageApp.Repo
+
+  @type level :: 1..9
+
+  ## Stories
+
+  @doc """
+  Lists published stories, optionally filtered by discrete HSK level.
+
+  Each story has `chapters` preloaded in `position` order (useful for chapter
+  counts). Ordered by HSK level ascending, then most recently published first.
+
+  `level` may be an integer 1..9 or its string form; nil means all levels.
+  """
+  @spec list_published_stories(integer() | String.t() | nil) :: [Story.t()]
+  def list_published_stories(level \\ nil) do
+    chapters_query = from c in Chapter, order_by: c.position
+
+    Story
+    |> where([s], s.status == "published")
+    |> filter_hsk_level(level)
+    |> order_by([s], asc: s.hsk_level, desc_nulls_last: s.published_at, desc: s.id)
+    |> preload(chapters: ^chapters_query)
+    |> Repo.all()
+  end
+
+  @doc """
+  Returns the sorted distinct HSK levels (integers 1..9) present among
+  published stories. Empty list when there are no published stories.
+  """
+  @spec list_hsk_levels() :: [integer()]
+  def list_hsk_levels do
+    Repo.all(
+      from s in Story,
+        where: s.status == "published",
+        distinct: true,
+        select: s.hsk_level,
+        order_by: s.hsk_level
+    )
+  end
+
+  @doc "Gets a story by id, or nil."
+  @spec get_story(integer() | term()) :: Story.t() | nil
+  def get_story(id) when is_integer(id), do: Repo.get(Story, id)
+  def get_story(_), do: nil
+
+  @doc "Gets a story by id, raising if not found."
+  @spec get_story!(integer()) :: Story.t()
+  def get_story!(id), do: Repo.get!(Story, id)
+
+  @doc """
+  Loads a story and its full ordered content tree (chapters -> sentences ->
+  tokens -> dictionary entries).
+
+  Returns the story (regardless of status) or nil if no story has that id.
+  """
+  @spec get_story_with_content(integer() | term()) :: Story.t() | nil
+  def get_story_with_content(id) when is_integer(id) do
+    tokens_query = from t in Token, order_by: t.position, preload: [:dictionary_entry]
+    sentences_query = from s in Sentence, order_by: s.position, preload: [tokens: ^tokens_query]
+
+    chapters_query =
+      from c in Chapter, order_by: c.position, preload: [sentences: ^sentences_query]
+
+    Story
+    |> where([s], s.id == ^id)
+    |> preload(chapters: ^chapters_query)
+    |> Repo.one()
+  end
+
+  def get_story_with_content(_), do: nil
+
+  @doc """
+  Like `get_story_with_content/1` but only returns the story when its status is
+  `"published"`; returns nil for drafts/missing stories.
+  """
+  @spec get_published_story_with_content(integer() | term()) :: Story.t() | nil
+  def get_published_story_with_content(id) do
+    case get_story_with_content(id) do
+      %Story{status: "published"} = story -> story
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Creates a story with content fields only. Returns `{:ok, story}` or
+  `{:error, changeset}`.
+
+  Privileged lifecycle fields (`status`, `source`, `verification_status`,
+  `verification_notes`, `verified_at`, `published_at`) are ignored here; use
+  `system_create_story/1` from trusted content/seed flows, or
+  `publish_story/1` / `record_verification/2` to change lifecycle state.
+  """
+  @spec create_story(map() | keyword()) :: {:ok, Story.t()} | {:error, Ecto.Changeset.t()}
+  def create_story(attrs) do
+    %Story{}
+    |> Story.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Internal: creates a story including privileged lifecycle fields. Only for
+  trusted content pipeline, seed, and worker code — never pass user input.
+  """
+  @spec system_create_story(map() | keyword()) :: {:ok, Story.t()} | {:error, Ecto.Changeset.t()}
+  def system_create_story(attrs) do
+    %Story{}
+    |> Story.system_changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc "Updates a story's content fields. Returns `{:ok, story}` or `{:error, changeset}`."
+  @spec update_story(Story.t(), map()) :: {:ok, Story.t()} | {:error, Ecto.Changeset.t()}
+  def update_story(%Story{} = story, attrs) do
+    story
+    |> Story.changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
+  Internal: updates a story including privileged lifecycle fields. Only for
+  trusted content pipeline, seed, and worker code — never pass user input.
+  """
+  @spec system_update_story(Story.t(), map()) :: {:ok, Story.t()} | {:error, Ecto.Changeset.t()}
+  def system_update_story(%Story{} = story, attrs) do
+    story
+    |> Story.system_changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc "Returns a story changeset for forms."
+  @spec change_story(Story.t(), map()) :: Ecto.Changeset.t()
+  def change_story(%Story{} = story \\ %Story{}, attrs \\ %{}) do
+    Story.changeset(story, attrs)
+  end
+
+  @doc """
+  Records verification results (status, notes, timestamp) for a story.
+
+  Returns `{:ok, story}` or `{:error, changeset}`.
+  """
+  @spec record_verification(Story.t(), map()) ::
+          {:ok, Story.t()} | {:error, Ecto.Changeset.t()}
+  def record_verification(%Story{} = story, attrs) do
+    story
+    |> Story.verification_changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
+  Publishes a story (accepts a `%Story{}` or story id).
+
+  Sets `status` to `"published"` and sets `published_at` to now if it was not
+  already set. Returns `{:ok, story}`, `{:error, changeset}`, or
+  `{:error, :not_found}` when given an unknown id.
+  """
+  @spec publish_story(Story.t() | integer()) ::
+          {:ok, Story.t()} | {:error, Ecto.Changeset.t()} | {:error, :not_found}
+  def publish_story(%Story{} = story) do
+    attrs = %{status: "published", published_at: story.published_at || DateTime.utc_now()}
+
+    story
+    |> Story.publish_changeset(attrs)
+    |> Repo.update()
+  end
+
+  def publish_story(id) when is_integer(id) do
+    case Repo.get(Story, id) do
+      nil -> {:error, :not_found}
+      story -> publish_story(story)
+    end
+  end
+
+  ## Chapters
+
+  @doc "Creates a chapter for `story_id`. Returns `{:ok, chapter}` or `{:error, changeset}`."
+  @spec create_chapter(integer(), map()) :: {:ok, Chapter.t()} | {:error, Ecto.Changeset.t()}
+  def create_chapter(story_id, attrs) when is_integer(story_id) and is_map(attrs) do
+    %Chapter{story_id: story_id}
+    |> Chapter.changeset(attrs)
+    |> ensure_exists(:story_id, Story, story_id)
+    |> Repo.insert()
+  end
+
+  @doc "Updates a chapter."
+  @spec update_chapter(Chapter.t(), map()) :: {:ok, Chapter.t()} | {:error, Ecto.Changeset.t()}
+  def update_chapter(%Chapter{} = chapter, attrs),
+    do: chapter |> Chapter.changeset(attrs) |> Repo.update()
+
+  @doc "Returns a chapter changeset for forms."
+  def change_chapter(%Chapter{} = chapter \\ %Chapter{}, attrs \\ %{}),
+    do: Chapter.changeset(chapter, attrs)
+
+  @doc "Gets a chapter by id, or nil."
+  def get_chapter(id) when is_integer(id), do: Repo.get(Chapter, id)
+  def get_chapter(_), do: nil
+
+  ## Sentences
+
+  @doc "Creates a sentence for `chapter_id`. Returns `{:ok, sentence}` or `{:error, changeset}`."
+  @spec create_sentence(integer(), map()) :: {:ok, Sentence.t()} | {:error, Ecto.Changeset.t()}
+  def create_sentence(chapter_id, attrs) when is_integer(chapter_id) and is_map(attrs) do
+    %Sentence{chapter_id: chapter_id}
+    |> Sentence.changeset(attrs)
+    |> ensure_exists(:chapter_id, Chapter, chapter_id)
+    |> Repo.insert()
+  end
+
+  @doc "Updates a sentence."
+  @spec update_sentence(Sentence.t(), map()) ::
+          {:ok, Sentence.t()} | {:error, Ecto.Changeset.t()}
+  def update_sentence(%Sentence{} = sentence, attrs) do
+    sentence |> Sentence.changeset(attrs) |> Repo.update()
+  end
+
+  @doc "Returns a sentence changeset for forms."
+  def change_sentence(%Sentence{} = sentence \\ %Sentence{}, attrs \\ %{}),
+    do: Sentence.changeset(sentence, attrs)
+
+  @doc "Gets a sentence by id, or nil."
+  def get_sentence(id) when is_integer(id), do: Repo.get(Sentence, id)
+  def get_sentence(_), do: nil
+
+  ## Tokens
+
+  @doc "Creates a token for `sentence_id`. Returns `{:ok, token}` or `{:error, changeset}`."
+  @spec create_token(integer(), map()) :: {:ok, Token.t()} | {:error, Ecto.Changeset.t()}
+  def create_token(sentence_id, attrs) when is_integer(sentence_id) and is_map(attrs) do
+    %Token{sentence_id: sentence_id}
+    |> Token.changeset(attrs)
+    |> ensure_exists(:sentence_id, Sentence, sentence_id)
+    |> ensure_optional_exists(:dictionary_entry_id, LanguageApp.Vocabulary.DictionaryEntry)
+    |> Repo.insert()
+  end
+
+  @doc "Updates a token."
+  @spec update_token(Token.t(), map()) :: {:ok, Token.t()} | {:error, Ecto.Changeset.t()}
+  def update_token(%Token{} = token, attrs), do: token |> Token.changeset(attrs) |> Repo.update()
+
+  @doc "Returns a token changeset for forms."
+  def change_token(%Token{} = token \\ %Token{}, attrs \\ %{}), do: Token.changeset(token, attrs)
+
+  ## User story progress
+
+  @doc "Gets a user's progress for a story (with chapter/sentence preloaded), or nil."
+  @spec get_user_story_progress(integer(), integer()) :: UserStoryProgress.t() | nil
+  def get_user_story_progress(user_id, story_id)
+      when is_integer(user_id) and is_integer(story_id) do
+    Repo.one(
+      from p in UserStoryProgress,
+        where: p.user_id == ^user_id and p.story_id == ^story_id,
+        preload: [:chapter, :sentence]
+    )
+  end
+
+  @doc """
+  Lists all reading-progress rows for a user (newest `last_read_at` first),
+  with story/chapter/sentence preloaded.
+  """
+  @spec list_user_story_progress(integer()) :: [UserStoryProgress.t()]
+  def list_user_story_progress(user_id) when is_integer(user_id) do
+    Repo.all(
+      from p in UserStoryProgress,
+        where: p.user_id == ^user_id,
+        order_by: [desc: p.last_read_at, desc: p.updated_at, desc: p.id],
+        preload: [:story, :chapter, :sentence]
+    )
+  end
+
+  @doc """
+  Creates or updates a user's reading progress for a story.
+
+  `user_id` and `story_id` are set programmatically. Castable attributes:
+  `chapter_id`, `sentence_id`, `percent_complete` (0..100), `completed_at`, and
+  `last_read_at`. When `last_read_at` is not supplied it defaults to now.
+
+  Returns `{:ok, progress}` or `{:error, changeset}`.
+  """
+  @spec update_user_story_progress(integer(), integer(), map()) ::
+          {:ok, UserStoryProgress.t()} | {:error, Ecto.Changeset.t()}
+  def update_user_story_progress(user_id, story_id, attrs \\ %{})
+      when is_integer(user_id) and is_integer(story_id) and is_map(attrs) do
+    progress =
+      Repo.get_by(UserStoryProgress, user_id: user_id, story_id: story_id) ||
+        %UserStoryProgress{user_id: user_id, story_id: story_id}
+
+    attrs = put_default_last_read_at(attrs)
+
+    progress
+    |> UserStoryProgress.changeset(attrs)
+    |> ensure_exists(:user_id, User, user_id)
+    |> ensure_exists(:story_id, Story, story_id)
+    |> ensure_belongs(:chapter_id, Chapter, :story_id, story_id)
+    |> ensure_sentence_belongs_to_story(story_id)
+    |> Repo.insert_or_update()
+  end
+
+  @doc "Returns a changeset for reading progress."
+  @spec change_user_story_progress(UserStoryProgress.t(), map()) :: Ecto.Changeset.t()
+  def change_user_story_progress(
+        %UserStoryProgress{} = progress \\ %UserStoryProgress{},
+        attrs \\ %{}
+      ) do
+    UserStoryProgress.changeset(progress, attrs)
+  end
+
+  # SQLite reports foreign key violations without the constraint name, so
+  # `Ecto.Changeset.foreign_key_constraint/3` cannot map them to changeset
+  # errors. Context functions therefore validate referenced rows up front and
+  # return regular changeset errors.
+  defp ensure_exists(changeset, _field, _schema, _id) when not changeset.valid?, do: changeset
+
+  defp ensure_exists(changeset, field, schema, id) do
+    if is_nil(id) or is_nil(Repo.get(schema, id)) do
+      Ecto.Changeset.add_error(changeset, field, "does not exist")
+    else
+      changeset
+    end
+  end
+
+  defp ensure_optional_exists(changeset, _field, _schema) when not changeset.valid?, do: changeset
+
+  defp ensure_optional_exists(changeset, field, schema) do
+    case Ecto.Changeset.get_field(changeset, field) do
+      nil -> changeset
+      id -> ensure_exists(changeset, field, schema, id)
+    end
+  end
+
+  defp ensure_belongs(changeset, field, schema, parent_field, parent_id) do
+    if changeset.valid? do
+      case Ecto.Changeset.get_field(changeset, field) do
+        nil ->
+          changeset
+
+        id ->
+          case Repo.get(schema, id) do
+            nil ->
+              Ecto.Changeset.add_error(changeset, field, "does not exist")
+
+            record ->
+              if Map.get(record, parent_field) == parent_id do
+                changeset
+              else
+                Ecto.Changeset.add_error(changeset, field, "does not belong to this story")
+              end
+          end
+      end
+    else
+      changeset
+    end
+  end
+
+  defp ensure_sentence_belongs_to_story(changeset, story_id) do
+    if changeset.valid? do
+      case Ecto.Changeset.get_field(changeset, :sentence_id) do
+        nil ->
+          changeset
+
+        sentence_id ->
+          belongs? =
+            Repo.exists?(
+              from s in Sentence,
+                join: c in assoc(s, :chapter),
+                where: s.id == ^sentence_id and c.story_id == ^story_id
+            )
+
+          if belongs? do
+            changeset
+          else
+            Ecto.Changeset.add_error(
+              changeset,
+              :sentence_id,
+              "does not belong to this story or does not exist"
+            )
+          end
+      end
+    else
+      changeset
+    end
+  end
+
+  defp put_default_last_read_at(attrs) do
+    if Map.has_key?(attrs, :last_read_at) or Map.has_key?(attrs, "last_read_at") do
+      attrs
+    else
+      Map.put(attrs, :last_read_at, DateTime.utc_now())
+    end
+  end
+
+  defp filter_hsk_level(query, nil), do: query
+
+  defp filter_hsk_level(query, level) when is_integer(level),
+    do: where(query, [s], s.hsk_level == ^level)
+
+  defp filter_hsk_level(query, level) when is_binary(level) do
+    case Integer.parse(level) do
+      {parsed, ""} -> where(query, [s], s.hsk_level == ^parsed)
+      _ -> where(query, false)
+    end
+  end
+end
