@@ -18,6 +18,10 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
   @password "password1234"
 
+  defp signed_url_prefix(url) do
+    URI.parse(url).path <> "?"
+  end
+
   # Builds a published level-1 story with two chapters, three sentences, four
   # dictionary entries, and real seeded audio keys under priv/static/uploads.
   defp journey_story do
@@ -308,17 +312,19 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       # Audio controls expose data attributes and signed storage URLs.
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url='#{audio_url_1}'][data-has-audio='true'][data-playing='false'][data-sentence-id='#{sentence_one.id}'][data-sentence-start-ms='0']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_1)}'][data-has-audio='true'][data-playing='false'][data-sentence-id='#{sentence_one.id}'][data-sentence-start-ms='0']"
              )
 
-      assert has_element?(reader, "#reader-audio[src='#{audio_url_1}']")
+      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_1)}']")
       assert has_element?(reader, "#audio-play-button")
       assert has_element?(reader, "#audio-prev-button[disabled]")
       refute has_element?(reader, "#audio-next-button[disabled]")
       assert has_element?(reader, "#audio-progress")
       assert has_element?(reader, "#audio-speed-button")
       refute has_element?(reader, "#audio-missing")
-      assert audio_url_1 == "/uploads/seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+      audio_uri = URI.parse(audio_url_1)
+      assert audio_uri.path == "/uploads/seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+      assert audio_uri.query =~ "signature="
 
       # --- Reader: toggling display settings updates UI and persists ---
       assert has_element?(
@@ -416,10 +422,10 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url='#{audio_url_2}'][data-sentence-id='#{sentence_two.id}'][data-playing='true']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_2)}'][data-sentence-id='#{sentence_two.id}'][data-playing='true']"
              )
 
-      assert has_element?(reader, "#reader-audio[src='#{audio_url_2}']")
+      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_2)}']")
       assert reader |> element("#audio-sentence-label") |> render() =~ "2/2"
       progress = Library.get_user_story_progress(user.id, story.id)
       assert progress.sentence_id == sentence_two.id
@@ -449,10 +455,10 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url='#{audio_url_3}'][data-sentence-id='#{sentence_three.id}'][data-playing='false']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_3)}'][data-sentence-id='#{sentence_three.id}'][data-playing='false']"
              )
 
-      assert has_element?(reader, "#reader-audio[src='#{audio_url_3}']")
+      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_3)}']")
       assert has_element?(reader, "#audio-prev-button[disabled]")
       assert has_element?(reader, "#audio-next-button[disabled]")
       assert reader |> element("#audio-chapter-label") |> render() =~ "Chapter 2/2"
@@ -705,10 +711,10 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url='#{audio_url_1}'][data-has-audio='true'][data-playing='false']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_1)}'][data-has-audio='true'][data-playing='false']"
              )
 
-      assert has_element?(reader, "#reader-audio[src='#{audio_url_1}']")
+      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_1)}']")
 
       # Guest settings are session-only with a sign-in note.
       reader |> element("#reader-settings-button") |> render_click()
@@ -757,7 +763,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url='#{audio_url_3}'][data-sentence-id='#{sentence_three.id}']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_3)}'][data-sentence-id='#{sentence_three.id}']"
              )
 
       # Nothing persisted for guests.

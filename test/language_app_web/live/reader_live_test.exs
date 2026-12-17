@@ -559,10 +559,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#audio-player[data-audio-url='/uploads/audio/s1.mp3'][data-has-audio='true'][data-playing='false'][data-sentence-id='#{sentence_one.id}'][data-sentence-start-ms='0']"
+               "#audio-player[data-audio-url^='/uploads/audio/s1.mp3?'][data-has-audio='true'][data-playing='false'][data-sentence-id='#{sentence_one.id}'][data-sentence-start-ms='0']"
              )
 
-      assert has_element?(view, "#reader-audio[src='/uploads/audio/s1.mp3']")
+      assert has_element?(view, "#reader-audio[src^='/uploads/audio/s1.mp3?']")
       refute has_element?(view, "#audio-missing")
       assert has_element?(view, "#audio-play-button")
       refute has_element?(view, "#audio-play-button[disabled]")
@@ -583,7 +583,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#audio-player[data-audio-url='/uploads/audio/s2.mp3'][data-sentence-id='#{sentence_two.id}'][data-playing='true']"
+               "#audio-player[data-audio-url^='/uploads/audio/s2.mp3?'][data-sentence-id='#{sentence_two.id}'][data-playing='true']"
              )
 
       assert view |> element("#audio-sentence-label") |> render() =~ "2/2"
@@ -658,10 +658,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#audio-player[data-audio-url='/uploads/audio/chapter-one.mp3'][data-sentence-start-ms='1000']"
+               "#audio-player[data-audio-url^='/uploads/audio/chapter-one.mp3?'][data-sentence-start-ms='1000']"
              )
 
-      assert has_element?(view, "#reader-audio[src='/uploads/audio/chapter-one.mp3']")
+      assert has_element?(view, "#reader-audio[src^='/uploads/audio/chapter-one.mp3?']")
       assert view |> element("#audio-time-total") |> render() =~ "0:02"
       refute has_element?(view, "#audio-missing")
     end

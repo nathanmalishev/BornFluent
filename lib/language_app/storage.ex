@@ -5,9 +5,10 @@ defmodule LanguageApp.Storage do
 
   The adapter is selected with `config :language_app, LanguageApp.Storage,
   adapter: Module`. Development and test use `LanguageApp.Storage.Local`
-  (files on disk under `priv/static/uploads`, served at `/uploads/...`).
-  Production uses `LanguageApp.Storage.R2` (Cloudflare R2, private bucket,
-  short-lived presigned URLs).
+  (files on disk under `priv/static/uploads`, served through short-lived
+  HMAC-signed `/uploads/...?expires=...&signature=...` URLs). Production uses
+  `LanguageApp.Storage.R2` (Cloudflare R2, private bucket, short-lived
+  SigV4 presigned URLs).
 
   All keys are relative object keys such as `"covers/hsk1-hello.jpg"` or
   `"audio/story-12/chapter-1.mp3"`. Keys must not start with `/` or contain
@@ -16,10 +17,10 @@ defmodule LanguageApp.Storage do
   ## API
 
     * `signed_get_url(key, opts \\\\ [])` - returns a URL a browser can GET
-      (local path in dev/test; SigV4 presigned URL in production).
+      (HMAC-signed local URL in dev/test; SigV4 presigned URL in production).
     * `signed_put_url(key, opts \\\\ [])` - returns a URL that accepts a PUT for
-      direct uploads (local upload endpoint in dev/test; presigned PUT URL in
-      production).
+      direct uploads (signed local upload endpoint in dev/test; presigned PUT
+      URL in production).
     * `put(key, binary, content_type \\\\ "application/octet-stream")` -
       server-side upload. Returns `{:ok, key}` or `{:error, reason}`.
     * `delete(key)` - deletes an object. Idempotent: deleting a missing object
@@ -29,7 +30,8 @@ defmodule LanguageApp.Storage do
 
     * `:expires_in` - presigned URL lifetime in seconds (default 3600).
     * `:now` - `DateTime` used for signing (for deterministic tests).
-    * `:content_type` - content type to sign into a presigned PUT URL (R2).
+    * `:content_type` - content type to sign into a presigned PUT URL (R2 and
+      local adapter).
   """
 
   @type key :: String.t()

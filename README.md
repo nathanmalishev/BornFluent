@@ -13,7 +13,7 @@ The repo currently ships the MVP with **18 seeded stories** (2 per HSK level 1�
 - **Settings (`/settings`)**: persisted reader/display preferences per user.
 - **Account (`/account`)**: username/password registration, login, logout, protected routes, and learning stats.
 - **Content**: offline HSK 3.0 import and seed-manifest restore; DeepSeek story generation, deterministic validation, independent AI verification, Azure Speech TTS with word timings, and deterministic SVG covers.
-- **Storage**: local disk in dev/test; Cloudflare R2 private bucket with SigV4 presigned GET/PUT URLs in production.
+- **Storage**: signed local URLs in dev/test; Cloudflare R2 private bucket with SigV4 presigned GET/PUT URLs in production.
 
 ## Stack and decisions
 
@@ -23,7 +23,7 @@ The repo currently ships the MVP with **18 seeded stories** (2 per HSK level 1�
 - **HSK grading**: discrete HSK 3.0 levels 1–9 (no grouped bands, no HSK 0). The official combined HSK 7–9 list is split deterministically by frequency into 7/8/9; see [`priv/data/README.md`](priv/data/README.md).
 - **Content providers**: DeepSeek for generation and independent AI verification; Azure AI Speech (`zh-CN-XiaoxiaoNeural`, via `scripts/azure_tts_timing.py`) for MP3 + word-boundary timings. Both sit behind behaviours with fakes used in tests.
 - **Content review**: fully automated (deterministic validator + independent AI verifier); no human review gate. See [`docs/CONTENT.md`](docs/CONTENT.md).
-- **Storage**: local `/uploads` files in dev/test; private R2 bucket with short-lived presigned URLs in production. No public bucket URL is used.
+- **Storage**: short-lived HMAC-signed `/uploads/...` URLs in dev/test; private R2 bucket with short-lived SigV4 presigned URLs in production. No public bucket URL is used; uploads are never served as unauthenticated static files.
 - **Deployment target**: Fly.io with a persistent volume for SQLite and backups to R2. Deployment files are not included in this repo yet.
 - **Language display**: Simplified Chinese only; Traditional display and other extended features are deferred to phase 2.
 
@@ -39,7 +39,7 @@ mix phx.server  # http://localhost:4000
 `mix setup` seeds offline from committed fixtures — no `.env`, API keys, or network calls are needed:
 
 1. Imports `priv/data/hsk_words.json` into `dictionary_entries` (11,092 source records → 11,008 unique entries).
-2. Restores the 18 seed stories from `priv/repo/seed_data/stories.json`; audio and covers live under `priv/static/uploads/seed/` and are served at `/uploads/seed/...`.
+2. Restores the 18 seed stories from `priv/repo/seed_data/stories.json`; audio and covers live under `priv/static/uploads/seed/` and are served through short-lived signed `/uploads/seed/...` URLs.
 
 To reset the local database and re-seed (destructive for local dev data):
 
@@ -83,6 +83,7 @@ Values are never committed or documented here. A local `.env` is git-ignored and
 **Test only**
 
 - `MIX_TEST_PARTITION`
+- `R2_LIVE_TEST` (set to `1` to run the opt-in live R2 integration test; requires real `R2_*` credentials)
 
 The production runtime requires the four `R2_*` variables and raises on boot if any are missing; the bucket is private and there is no `R2_PUBLIC_BASE_URL` configuration. See [`docs/OWNER_TASKS.md`](docs/OWNER_TASKS.md) for owner account setup.
 
@@ -108,13 +109,16 @@ mix format --check-formatted # formatting check
 mix precommit                # compile --warnings-as-errors, deps.unlock --unused, format, test
 ```
 
-`mix test` uses the git-ignored SQLite test database `language_app_test.db` and does not call real LLM/TTS/storage APIs. Note that `mix precommit` runs `format` and `deps.unlock --unused`, so it may modify files in the working tree.
+`mix test` uses the git-ignored SQLite test database `language_app_test.db` and does not call real LLM/TTS/storage APIs. The live R2 integration test is excluded by default; run it explicitly with `R2_LIVE_TEST=1` and real `R2_*` credentials for a live private bucket (see below). Note that `mix precommit` runs `format` and `deps.unlock --unused`, so it may modify files in the working tree.
 
 Useful focused checks:
 
 ```bash
 mix test test/language_app/storage_test.exs test/language_app/storage/r2_test.exs test/language_app/storage/sig_v4_test.exs
 mix test test/mix/tasks/content_tasks_test.exs
+
+# Opt-in live R2 bucket check (real credentials required; not run by default)
+R2_LIVE_TEST=1 mix test test/language_app/storage/r2_live_test.exs
 ```
 
 For browser-based verification, browser/DOM hints, expected content counts, and known limitations, see [`docs/MANUAL_VERIFICATION.md`](docs/MANUAL_VERIFICATION.md).
@@ -124,7 +128,7 @@ For browser-based verification, browser/DOM hints, expected content counts, and 
 - Traditional Chinese display, user-supplied custom stories (text/photo import/OCR), AI conversation practice, and monetization are not implemented.
 - No content-admin UI exists; seed generation runs via mix tasks, and Oban workers for generation/audio/verification are implemented and tested but not exposed through a UI.
 - Stories are verified automatically, not by a native-speaker/human reviewer; occasional issues can remain (spot-check content periodically).
-- Local dev storage uses unauthenticated `/uploads/...` files; production R2 presigned URLs require real credentials and have not been exercised against a live bucket in this repo.
+- Local dev/test storage uses HMAC-signed short-lived `/uploads/...` GET/PUT URLs (unauthenticated or expired URLs are rejected). Production R2 presigned URLs require real credentials; an opt-in live integration test exists (`R2_LIVE_TEST=1 mix test test/language_app/storage/r2_live_test.exs`) but still requires an operator-supplied live private bucket to run.
 - Audio playback and highlighting sync must be verified in a real browser, especially on iOS Safari (gesture/autoplay restrictions).
 - No password-reset/email flow, no PWA/offline app shell, and no in-app attribution/licensing screen yet (notices are in [`priv/data/ATTRIBUTION.md`](priv/data/ATTRIBUTION.md)).
 
