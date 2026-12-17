@@ -42,7 +42,7 @@ defmodule LanguageApp.Content.Validator do
   so the pipeline can retry with precise feedback.
   """
 
-  alias LanguageApp.Content.Tokenizer
+  alias LanguageApp.Content.{Cast, Tokenizer}
 
   @chapter_count 3
   @min_sentences 4
@@ -166,6 +166,7 @@ defmodule LanguageApp.Content.Validator do
     min_tokens_total = Keyword.get(opts, :min_tokens_total, @min_tokens_total)
 
     {errors, chapters} = validate_story_fields(story, errors)
+    errors = validate_narrator_gender(errors, fetch(story, "narrator_gender"))
     {errors, characters} = validate_characters(fetch(story, "characters"), level, index, errors)
 
     {errors, chapters_tokens, total_sentences, all_tokens, speakers} =
@@ -353,24 +354,33 @@ defmodule LanguageApp.Content.Validator do
       |> Enum.with_index()
       |> Enum.reduce({errors, []}, fn {character, idx}, {errs, acc} ->
         path = "characters[#{idx}]"
+        {name, gender, object?} = character_entry(character)
 
-        if not is_binary(character) or String.trim(character) == "" do
-          {add_error(errs, :invalid_character, path, "character must be a non-empty string"), acc}
-        else
-          name = String.trim(character)
-          {errs, valid?} = validate_character_name(errs, name, path, level, index)
+        cond do
+          not is_binary(name) or String.trim(name) == "" ->
+            {add_error(
+               errs,
+               :invalid_character,
+               path,
+               "character must be a non-empty string or an object with name and gender"
+             ), acc}
 
-          cond do
-            not valid? ->
-              {errs, acc}
+          true ->
+            name = String.trim(name)
+            {errs, valid?} = validate_character_name(errs, name, path, level, index)
+            errs = validate_character_gender(errs, name, gender, object?, path)
 
-            name in acc ->
-              {add_error(errs, :duplicate_character, path, "duplicate character \"#{name}\""),
-               acc}
+            cond do
+              not valid? ->
+                {errs, acc}
 
-            true ->
-              {errs, acc ++ [name]}
-          end
+              name in acc ->
+                {add_error(errs, :duplicate_character, path, "duplicate character \"#{name}\""),
+                 acc}
+
+              true ->
+                {errs, acc ++ [name]}
+            end
         end
       end)
 
@@ -384,6 +394,66 @@ defmodule LanguageApp.Content.Validator do
        "characters",
        "characters must be a list, got: #{inspect(other, limit: 10)}"
      ), []}
+  end
+
+  defp character_entry(value) when is_binary(value), do: {value, nil, false}
+
+  defp character_entry(%{} = entry) do
+    name =
+      fetch(entry, "name") || fetch(entry, "character") || fetch(entry, "role")
+
+    {name, fetch(entry, "gender"), true}
+  end
+
+  defp character_entry(_), do: {nil, nil, false}
+
+  defp validate_character_gender(errors, _name, _gender, false, _path), do: errors
+
+  defp validate_character_gender(errors, name, gender, true, path) do
+    normalized =
+      case Cast.normalize_gender(gender) do
+        nil -> nil
+        value -> Atom.to_string(value)
+      end
+
+    cond do
+      is_nil(normalized) ->
+        add_error(
+          errors,
+          :invalid_character_gender,
+          path <> ".gender",
+          "character \"#{name}\" must have gender \"male\" or \"female\""
+        )
+
+      true ->
+        case Cast.gender_for_role(name) do
+          expected when is_binary(expected) and expected != normalized ->
+            add_error(
+              errors,
+              :character_gender_mismatch,
+              path <> ".gender",
+              "character \"#{name}\" is #{expected} from its role noun, but gender is \"#{normalized}\""
+            )
+
+          _ ->
+            errors
+        end
+    end
+  end
+
+  defp validate_narrator_gender(errors, nil), do: errors
+
+  defp validate_narrator_gender(errors, gender) do
+    if Cast.normalize_gender(gender) do
+      errors
+    else
+      add_error(
+        errors,
+        :invalid_narrator_gender,
+        "narrator_gender",
+        "narrator_gender must be \"male\" or \"female\""
+      )
+    end
   end
 
   defp validate_character_name(errors, name, path, level, index) do
@@ -685,5 +755,11 @@ defmodule LanguageApp.Content.Validator do
   defp safe_atom("title_zh"), do: :title_zh
   defp safe_atom("title_en"), do: :title_en
   defp safe_atom("description"), do: :description
+  defp safe_atom("characters"), do: :characters
+  defp safe_atom("name"), do: :name
+  defp safe_atom("character"), do: :character
+  defp safe_atom("role"), do: :role
+  defp safe_atom("gender"), do: :gender
+  defp safe_atom("narrator_gender"), do: :narrator_gender
   defp safe_atom(_), do: nil
 end

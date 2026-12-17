@@ -14,6 +14,23 @@ defmodule LanguageApp.Content.SpeechTest do
       assert Speech.script_path(script: "/tmp/custom.py") == "/tmp/custom.py"
     end
 
+    test "classifies voices by gender and filters the pool by gender" do
+      assert Speech.voice_gender("zh-CN-XiaoxiaoNeural") == :female
+      assert Speech.voice_gender("zh-CN-YunxiNeural") == :male
+      assert Speech.voice_gender("unknown-voice") == nil
+      assert Speech.normalize_gender("Male") == :male
+      assert Speech.normalize_gender("female") == :female
+      assert Speech.normalize_gender("other") == nil
+
+      female = Speech.voices(:female)
+      male = Speech.voices(:male)
+      assert "zh-CN-XiaoxiaoNeural" in female
+      assert "zh-CN-YunxiNeural" in male
+      assert Enum.all?(female, &(Speech.voice_gender(&1) == :female))
+      assert Enum.all?(male, &(Speech.voice_gender(&1) == :male))
+      assert Enum.sort(female ++ male) == Enum.sort(Speech.voices())
+    end
+
     test "offers a curated Mandarin voice pool and picks randomly per story" do
       voices = Speech.voices()
       assert length(voices) > 1

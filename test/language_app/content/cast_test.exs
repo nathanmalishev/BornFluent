@@ -79,4 +79,79 @@ defmodule LanguageApp.Content.CastTest do
              }
     end
   end
+
+  describe "gender-aware cast" do
+    test "normalizes character objects, narrator_gender and explicit genders" do
+      cast =
+        Cast.normalize(%{
+          "characters" => [
+            %{"name" => "爸爸", "gender" => "male"},
+            %{"name" => "老师", "gender" => "female"}
+          ],
+          "narrator_gender" => "male"
+        })
+
+      assert cast["characters"] == ["爸爸", "老师"]
+      assert cast["genders"] == %{"爸爸" => "male", "老师" => "female", "narrator" => "male"}
+      assert Cast.gender(cast, "爸爸") == "male"
+      assert Cast.gender(cast, "老师") == "female"
+      assert Cast.gender(cast, "narrator") == "male"
+
+      assert Cast.character_entries(cast) == [
+               %{"name" => "爸爸", "gender" => "male"},
+               %{"name" => "老师", "gender" => "female"}
+             ]
+    end
+
+    test "infers fixed-gender roles for legacy casts and reports neutral roles as unknown" do
+      cast = %{"characters" => ["妈妈", "爸爸", "老师"], "voices" => %{}}
+
+      assert Cast.gender(cast, "妈妈") == "female"
+      assert Cast.gender(cast, "爸爸") == "male"
+      assert Cast.gender(cast, "老师") == nil
+      assert Cast.gender_for_role("爷爷") == "male"
+      assert Cast.gender_for_role("奶奶") == "female"
+      assert Cast.gender_for_role("医生") == nil
+    end
+
+    test "assigns matching-gender voices to gendered characters and narrator" do
+      cast = %{
+        "characters" => [
+          %{"name" => "爸爸", "gender" => "male"},
+          %{"name" => "妈妈", "gender" => "female"},
+          %{"name" => "老师", "gender" => "male"}
+        ],
+        "narrator_gender" => "female",
+        "voices" => %{}
+      }
+
+      assigned = Cast.assign_voices(cast)
+      voices = assigned["voices"]
+
+      assert Speech.voice_gender(voices["爸爸"]) == :male
+      assert Speech.voice_gender(voices["老师"]) == :male
+      assert Speech.voice_gender(voices["妈妈"]) == :female
+      assert Speech.voice_gender(voices["narrator"]) == :female
+      assert length(Enum.uniq(Map.values(voices))) == 4
+    end
+
+    test "replaces a legacy wrong-gender voice with a matching-gender voice" do
+      cast = %{
+        "characters" => ["妈妈", "爸爸"],
+        "voices" => %{
+          "narrator" => "zh-CN-XiaoxiaoNeural",
+          "妈妈" => "zh-CN-YunjianNeural",
+          "爸爸" => "zh-CN-YunxiNeural"
+        }
+      }
+
+      assigned = Cast.assign_voices(cast)
+      voices = assigned["voices"]
+
+      assert voices["narrator"] == "zh-CN-XiaoxiaoNeural"
+      assert voices["爸爸"] == "zh-CN-YunxiNeural"
+      assert Speech.voice_gender(voices["妈妈"]) == :female
+      refute voices["妈妈"] == "zh-CN-YunjianNeural"
+    end
+  end
 end

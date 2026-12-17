@@ -1350,6 +1350,7 @@ defmodule LanguageApp.Content.Pipeline do
       "title_zh" => trim_value(fetch(story, "title_zh")),
       "title_en" => trim_value(fetch(story, "title_en")),
       "description" => trim_value(fetch(story, "description")),
+      "narrator_gender" => sanitize_gender(fetch(story, "narrator_gender")),
       "characters" => sanitize_characters(fetch(story, "characters")),
       "chapters" => chapters
     }
@@ -1357,12 +1358,37 @@ defmodule LanguageApp.Content.Pipeline do
 
   defp sanitize_characters(characters) when is_list(characters) do
     Enum.map(characters, fn
-      value when is_binary(value) -> String.trim(value)
-      other -> other
+      value when is_binary(value) ->
+        String.trim(value)
+
+      %{} = character ->
+        name =
+          fetch(character, "name") || fetch(character, "character") ||
+            fetch(character, "role")
+
+        gender = sanitize_gender(fetch(character, "gender"))
+
+        if is_binary(name) do
+          %{"name" => String.trim(name), "gender" => gender}
+        else
+          character
+        end
+
+      other ->
+        other
     end)
   end
 
   defp sanitize_characters(other), do: other
+
+  defp sanitize_gender(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> String.downcase(trimmed)
+    end
+  end
+
+  defp sanitize_gender(_), do: nil
 
   defp sanitize_chapter(chapter) when is_map(chapter) do
     sentences = fetch(chapter, "sentences")
@@ -1496,6 +1522,7 @@ defmodule LanguageApp.Content.Pipeline do
   defp initial_cast(story_or_record) do
     Cast.normalize(%{
       "characters" => get_any(story_or_record, "characters") || [],
+      "narrator_gender" => get_any(story_or_record, "narrator_gender"),
       "voices" => %{}
     })
   end
@@ -1574,6 +1601,12 @@ defmodule LanguageApp.Content.Pipeline do
   defp safe_atom("title_zh"), do: :title_zh
   defp safe_atom("title_en"), do: :title_en
   defp safe_atom("description"), do: :description
+  defp safe_atom("characters"), do: :characters
+  defp safe_atom("name"), do: :name
+  defp safe_atom("character"), do: :character
+  defp safe_atom("role"), do: :role
+  defp safe_atom("gender"), do: :gender
+  defp safe_atom("narrator_gender"), do: :narrator_gender
   defp safe_atom("chapters"), do: :chapters
   defp safe_atom("sentences"), do: :sentences
   defp safe_atom("zh_text"), do: :zh_text
