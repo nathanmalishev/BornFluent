@@ -93,7 +93,7 @@ Filter checks:
 
 Continue/progress checks (signed in):
 
-- [ ] Open any story, switch to chapter 2 (and optionally play/next a sentence), then return to `/`.
+- [ ] Open any story, switch to chapter 2 (and optionally play chapter audio or step through words), then return to `/`.
 - [ ] That card shows `#story-continue-<id>` ("Continue"), `#story-progress-<id>` (role `progressbar`, `aria-valuenow` > 0), `#story-progress-label-<id>` with a percentage, and `#story-meta-<id>` showing the saved chapter position (e.g. `Chapter 2 of 3`).
 - [ ] Stories without progress still show `3 chapters` and no Continue badge.
 - [ ] Filtering by HSK preserves Continue state.
@@ -108,8 +108,11 @@ Open a story from the Library (e.g. HSK 1 "我的家"). Use a story with audio (
 - [ ] `#reader-page` renders with `#reader-top-bar`, `#reader-back-link[href='/']`, `#reader-progress-label` = `1/3`, `#reader-settings-button` ("Aa"), `#reader-story-title`, `#reader-story-title-en`, and `#reader-story-title` shows the Chinese title.
 - [ ] Default data attributes on `#reader-page`: `data-pinyin-mode="smart"`, `data-show-english="false"`, `data-tone-colors="true"`, `data-theme="dark"`, `data-font-size="medium"`, `data-playback-speed="1.0"`.
 - [ ] `#chapter-tabs` contains 3 tabs `#chapter-tab-<chapter_id>`; the active one has `aria-selected="true"`. `#reader-chapter-position` says `Chapter 1 / 3`; `#reader-chapter-title` shows the chapter title.
-- [ ] `#reader-sentences` contains `#sentence-<sentence_id>` blocks; tokenized words are `#token-<token_id>` buttons. No `#sentence-<id>-en` is shown while Show English is off.
-- [ ] Click another chapter tab: `aria-selected`/`aria-current` move, `#reader-progress-label` (e.g. `2/3`) and `#reader-chapter-position` update, and the sentence list changes. Progress is saved for signed-in users (see below).
+- [ ] `#chapter-tabs` is horizontally scrollable with touch swipe/snap (`touch-pan-x`, `overflow-x-auto`, `snap-x`; tabs have `snap-start`) and uses the `.ChapterTabs` hook so the active tab scrolls into view.
+- [ ] Visible controls `#chapter-prev-button` and `#chapter-next-button` (aria-labels `Previous chapter` / `Next chapter`) sit near the tabs; prev is disabled on chapter 1 and next is disabled on the last chapter.
+- [ ] `#reader-content` has the `.ChapterSwipe` hook (`touch-pan-y`) for horizontal swipe chapter switching without blocking vertical scrolling or word taps.
+- [ ] `#reader-sentences` contains `#sentence-<sentence_id>` blocks; tokenized words are `#token-<token_id>` buttons with chapter-absolute `data-start-ms`/`data-end-ms`, 1-based `data-word-index`, and `data-sentence-id`. No `#sentence-<id>-en` is shown while Show English is off.
+- [ ] Click another chapter tab, tap `#chapter-next-button` / `#chapter-prev-button`, or swipe left/right on `#reader-content`: `aria-selected`/`aria-current` move, `#reader-progress-label` (e.g. `2/3`) and `#reader-chapter-position` update, the sentence list changes, playback stops, and the new chapter starts at its first sentence. Progress is saved for signed-in users (see below).
 
 ### Display settings sheet
 
@@ -136,26 +139,28 @@ Tap any token `#token-<id>` (a Chinese word inside a sentence).
 - [ ] **Guest**: definitions still show, but instead of mark buttons `#word-sheet-sign-in` and `#word-sheet-sign-in-link[href='/users/log-in']` appear.
 - [ ] Fallback with no dictionary entry: signed-in users would see `#word-sheet-no-entry`; an empty definitions list shows `#word-sheet-no-definition`. (Seeded stories validate all tokens to dictionary entries, so this is an edge-case fallback.)
 
-### Audio player, speed, and highlighting sync
+### Audio player, word timer, speed, and highlighting sync
 
-The sticky player `#audio-player` appears above the bottom nav (`#bottom-nav`) whenever the chapter has sentences.
+The sticky player `#audio-player` appears above the bottom nav (`#bottom-nav`) whenever the chapter has sentences. It plays the **whole chapter MP3** (not sentence clips); sentence `audio_start_ms`/`audio_end_ms` and token timings are converted to chapter-absolute offsets.
 
-- [ ] `#audio-player` has `data-has-audio="true"` and `data-sentence-id` set to the current sentence; `#reader-audio` has a signed local `src` like `/uploads/seed/audio/<slug>/chapter-1/sentence-1.mp3?expires=...&signature=...`.
-- [ ] Controls render: `#audio-play-button`, `#audio-prev-button` (disabled on first sentence), `#audio-next-button` (disabled on last sentence), `#audio-speed-button`, `#audio-progress`, `#audio-progress-fill`, `#audio-time-current`, `#audio-time-total`, `#audio-chapter-label` (`Chapter 1/3`), `#audio-sentence-label` (`1/<count>`).
-- [ ] Tap `#audio-play-button`: audio is audible, `#audio-player[data-playing="true"]`, button aria-label switches to "Pause audio", `#audio-time-current` and `#audio-progress-fill` advance, and `#audio-play-button` toggles back to pause.
-- [ ] While playing, the spoken token in the current sentence gets `data-active="true"` (highlighted background/ring) in sync with the audio. Verify across several words and at least one multi-syllable word.
-- [ ] Let a sentence finish: it auto-advances to the next sentence and keeps playing; on the last sentence of the chapter it stops (`data-playing="false"`).
-- [ ] Tap `#audio-next-button` / `#audio-prev-button`: current sentence block (`#sentence-<id>` with `data-current="true"`), `#audio-player[data-sentence-id]`, `#audio-sentence-label`, and audio `src` update; playback state follows the controls. Clicking any sentence block `#sentence-<id>` also selects and plays that sentence when audio exists.
+- [ ] `#audio-player` exposes `data-audio-url` (the signed chapter URL, e.g. `/uploads/seed/audio/<slug>/chapter-1.mp3?expires=...&signature=...`), `data-chapter-id`, `data-chapter-index`, `data-chapter-count`, `data-has-audio="true"`, `data-playing`, `data-speed`, `data-seek-ms`, `data-seek-request`, and `data-duration-ms`; `#reader-audio` has `src` set to the same chapter MP3.
+- [ ] Controls render: `#audio-play-button`, `#audio-prev-10-button` (aria-label `Back 10 words`, with a `10` above the arrow), `#audio-prev-button` (aria-label `Previous word`), `#audio-next-button` (aria-label `Next word`), `#audio-next-10-button` (aria-label `Forward 10 words`, with a `10` above the arrow), `#audio-speed-button`, `#audio-progress` (aria-label `Seek by word`), `#audio-progress-fill`, `#audio-chapter-label` (`Chapter 1/3`), word timer `#audio-word-label` with `#audio-word-current` and `#audio-word-total`, and `#audio-current-word` showing the current word surface. There are no second-based `#audio-time-current`/`#audio-time-total` labels and no per-sentence audio label.
+- [ ] Tap `#audio-play-button`: audio is audible, `#audio-player[data-playing="true"]`, button aria-label switches to "Pause audio", and `#audio-play-button` toggles back to pause. The word timer and progress fill advance word-by-word as the chapter plays.
+- [ ] While playing, the spoken token anywhere in the chapter gets `data-active="true"` (highlighted background/ring) in sync with the chapter audio; the previous token's highlight is removed. Verify across sentence boundaries and at least one multi-syllable word, and re-read `#audio-current-word`.
+- [ ] Tap `#audio-next-button` / `#audio-prev-button`: they step 1 word forward/back (if partway into the current word, prev returns to that word's start; otherwise it goes to the previous word's start). Tap `#audio-next-10-button` / `#audio-prev-10-button` on the outside: they jump 10 words forward/back (clamped to the first/last word). All four are disabled at word/timeline boundaries and when there is no timed audio.
+- [ ] Let the chapter audio finish: it auto-advances to the next chapter (new signed chapter URL and sentences/tokens load, `#audio-player[data-chapter-index]` increments, `data-playing` stays `"true"`, current sentence resets to the first sentence, and playback starts from 0) and persists progress. On the last chapter it stops (`data-playing="false"`), marks the story 100% complete, and sets `completed_at`.
+- [ ] Clicking/tapping any sentence block `#sentence-<id>` seeks the chapter audio to that sentence's `audio_start_ms` and plays (`#audio-player[data-seek-ms]` updates and `data-seek-request` increments without reloading the chapter URL); the current sentence block gets `data-current="true"`.
+- [ ] As playback crosses into a different sentence, the current sentence highlight/progress updates via a throttled `sentence_changed` event without reloading the audio source.
 - [ ] Tap `#audio-speed-button`: speed cycles `0.5 → 0.75 → 1 → 1.25 → 1.5 → 2 → 0.5`; button label, `#audio-player[data-speed]`, and `#reader-page[data-playback-speed]` update, and playback rate changes audibly. Signed-in changes persist after reload.
-- [ ] Click/tap `#audio-progress`: playback seeks within the current sentence and time/fill update. `#audio-time-total` shows the current sentence duration.
-- [ ] If a sentence has no audio (not the case for seeded stories; e.g. after generating incomplete content), `#audio-player[data-has-audio="false"]`, `#audio-missing` appears, and play/prev/next are disabled.
+- [ ] Click/tap `#audio-progress`: playback snaps to the word at that position (word-based seeking, not arbitrary seconds) and `#audio-progress-fill`, `#audio-word-current`, and `#audio-current-word` update.
+- [ ] If a chapter has no audio (not the case for seeded stories; e.g. after generating incomplete content), `#audio-player[data-has-audio="false"]`, `#audio-missing` appears with "Audio isn't available for this chapter.", and play/prev/next/progress are disabled. If a chapter has no timed words, the word total is `0` and word controls are disabled/no-op.
 
-**iOS/Safari caveat:** iOS blocks audio before a user gesture. The `.ReaderAudio` hook attempts to unlock `<audio>` on the first pointer/touch gesture (muted play), then plays on the play toggle. If audio does not start on first tap, tap `#audio-play-button` again; check the device silent switch/volume and test on a real iPhone/Safari if possible. Backgrounding, phone calls, or lock screens can pause audio; return to the app and tap play. Automated tests only assert markup/data attributes/hook wiring, not audible playback.
+**iOS/Safari caveat:** iOS blocks audio before a user gesture. The `.ReaderAudio` hook attempts to unlock `<audio>` on the first pointer/touch gesture (muted play) without resetting the current position, then plays on the play toggle. If audio does not start on first tap (including after an automatic next-chapter advance), tap `#audio-play-button` again; check the device silent switch/volume and test on a real iPhone/Safari if possible. Backgrounding, phone calls, or lock screens can pause audio; return to the app and tap play. Verify horizontal chapter swipe, tab scrolling, and word-by-word audio sync in a real browser/mobile device. Automated tests only assert markup/data attributes/LiveView events/hook wiring, not audible playback.
 
 ### Reading progress persistence
 
-- [ ] **Signed in**: opening `/stories/:id` creates/updates progress. Selecting chapters/sentences and playing updates the saved position; library card shows Continue/progress; reopening the story resumes at the saved chapter and sentence (`#reader-page[data-chapter-id]`/`data-sentence-id`, active chapter tab).
-- [ ] Navigating to the final sentence of the story marks it completed (`percent_complete = 100`, `completed_at` set); Account stats reflect completed vs in-progress.
+- [ ] **Signed in**: opening `/stories/:id` creates/updates progress. Selecting chapters, tapping sentences, stepping/playing words, and auto-advancing chapters update the saved position (including when the active timed token enters a new sentence); library card shows Continue/progress; reopening the story resumes at the saved chapter and sentence (`#reader-page[data-chapter-id]`/`data-sentence-id`, active chapter tab).
+- [ ] Playing to the end of the final chapter (or navigating to the final sentence) marks the story completed (`percent_complete = 100`, `completed_at` set); Account stats reflect completed vs in-progress.
 - [ ] **Guest**: reading/audio works, but no progress is written; reload starts at chapter 1/sentence 1, Library has no Continue state, and Account/Vocab routes redirect to login.
 - [ ] Opening a missing or draft story URL (e.g. `/stories/999999`) redirects to `/` with flash "Story not found." (this is an error path, not seeded).
 
@@ -219,7 +224,7 @@ Requires login. From the bottom nav or `/account` quick link.
 - [ ] Signed-in users visiting `/users/log-in` or `/users/register` are redirected to `/`.
 - [ ] Auth pages (`/users/log-in`, `/users/register`) hide `#bottom-nav` and still render `#flash-group`.
 - [ ] `/account` renders `#account-page`, `#account-avatar`, `#account-username`, `#account-member-since`, stats `#account-words-saved`, `#account-words-known`, `#account-stories-completed`, `#account-stories-in-progress`, quick links `#account-vocab-link` and `#account-settings-link`, and `#logout-form` with `#logout-button`.
-- [ ] Stats update after activity: marking words updates saved/known; opening a story creates an in-progress record; reaching the final sentence marks it completed (moves from In progress to Stories completed). Note: opening a story while signed in counts as "In progress" even before audio is played.
+- [ ] Stats update after activity: marking words updates saved/known; opening a story creates an in-progress record; reaching the final sentence/end of the final chapter marks it completed (moves from In progress to Stories completed). Note: opening a story while signed in counts as "In progress" even before audio is played.
 - [ ] Click `#logout-button`: log out, redirect to `/` with flash "Logged out successfully.", `#nav-account` links to `/users/log-in`, Library no longer shows Continue, and protected routes redirect to login again.
 - [ ] Register/login again: existing progress, vocabulary, and settings are still there (per-user SQLite persistence).
 
@@ -241,7 +246,7 @@ Run from repo root.
 
 ### Test and format checks
 
-- [ ] `mix test` — currently **365 tests, 0 failures**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
+- [ ] `mix test` — currently **376 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
 - [ ] `mix format --check-formatted` — exits 0.
 - [ ] `mix precommit` — runs `compile --warnings-as-errors`, `deps.unlock --unused`, `format`, and `test`. Note this alias **writes** formatted files and may modify `mix.lock`; don't run it if you need an untouched working tree.
 
@@ -280,7 +285,7 @@ sqlite3 'file:language_app_dev.db?mode=ro' \
 ```
 
 - [ ] `mix content.generate_stories --levels 1-9 --count 2` (without `--force`) with the current manifest reports `generated: 0`, `skipped: 18`, `failed: 0` and makes no provider calls. Do not pass `--force` unless you intend to spend API calls and have keys configured.
-- [ ] Seed asset counts: 18 SVG covers under `priv/static/uploads/seed/covers/`, 54 chapter MP3s and 316 sentence MP3s under `priv/static/uploads/seed/audio/`.
+- [ ] Seed asset counts: 18 SVG covers under `priv/static/uploads/seed/covers/`, 54 chapter MP3s (played by the reader) and 316 legacy sentence MP3s under `priv/static/uploads/seed/audio/`.
 
 ### Storage / R2 presign checks
 
@@ -321,7 +326,7 @@ SIGNED=$(mix run -e 'IO.puts(LanguageApp.Storage.signed_get_url("seed/covers/hsk
 curl -sI "http://localhost:4000${SIGNED}" | head -n 1
 # expected: HTTP/... 200 OK
 
-SIGNED_AUDIO=$(mix run -e 'IO.puts(LanguageApp.Storage.signed_get_url("seed/audio/hsk1-1/chapter-1/sentence-1.mp3"))')
+SIGNED_AUDIO=$(mix run -e 'IO.puts(LanguageApp.Storage.signed_get_url("seed/audio/hsk1-1/chapter-1.mp3"))')
 curl -sI -H 'Range: bytes=0-1' "http://localhost:4000${SIGNED_AUDIO}" | grep -E 'HTTP/|Content-Type|Content-Range'
 # expected: 206 Partial Content (or 200 with audio/mpeg), with Content-Range for the range request
 ```
@@ -334,7 +339,7 @@ curl -sI -H 'Range: bytes=0-1' "http://localhost:4000${SIGNED_AUDIO}" | grep -E 
 - **Monetization/billing**: out of scope for MVP; no paywall or "free stories" counter.
 - **Automated verification only**: no human/native-speaker review gate. `verification_status: "passed"` means deterministic validation + independent AI verifier passed (score/notes stored); spot-check story quality and audio periodically. Do not label content as human-reviewed.
 - **R2 local vs production**: dev/test uses HMAC-signed short-lived `/uploads/...` URLs under `priv/static/uploads` (never unauthenticated static files); production uses private R2 SigV4 presigned URLs requiring real `R2_*` credentials. The opt-in `R2_LIVE_TEST=1` integration test exercises a live private bucket but needs operator-supplied credentials. Deployment configuration (`Dockerfile`, `fly.toml`, release scripts, CI) is committed; see `docs/DEPLOYMENT.md`. `R2_PUBLIC_BASE_URL` is unused.
-- **Audio sync browser check**: automated tests verify player markup, data attributes, LiveView playback state, and progress persistence, but cannot verify audible audio, word-highlight timing, or iOS Safari gesture/autoplay behavior. Verify manually, especially on iOS Safari.
+- **Audio sync browser check**: automated tests verify player markup, data attributes, LiveView events, and progress persistence, but cannot verify audible audio, whole-chapter word-highlight timing, touch swipe/tab scroll behavior, or iOS Safari gesture/autoplay behavior. Verify manually, especially on iOS Safari.
 - **No content admin UI**: Oban workers for generation/audio/verification exist and are tested, but there is no UI to submit or manage generated stories; seed content is restored from the manifest.
 - **No in-app attribution/licensing screen**: CC-CEDICT/HSK attribution notices exist in `priv/data/ATTRIBUTION.md` and must be surfaced in the product before public launch (CC BY-SA 4.0 requires attribution and share-alike for derived dictionary data).
 - **Auth scope**: username + password only; no email, password reset, or account recovery flows.

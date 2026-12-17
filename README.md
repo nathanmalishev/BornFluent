@@ -12,7 +12,7 @@ The repository ships with a complete, self-contained demo: **18 stories** (2 per
 ## Highlights
 
 - **Library (`/`)**: filter stories by discrete HSK level 1–9, browse covers and chapter counts, and resume reading progress.
-- **Immersive reader (`/stories/:id`)**: chapter tabs, pinyin off/smart/full, English translations, tone colors, adjustable font size, dark/light/warm themes, playback speed, tappable words with definitions and HSK badges, and sentence-by-sentence audio with synchronized word highlighting.
+- **Immersive reader (`/stories/:id`)**: chapter tabs with prev/next buttons and horizontal swipe; pinyin off/smart/full; English translations; tone colors; adjustable font size; dark/light/warm themes; playback speed; tappable words with definitions and HSK badges; whole-chapter audio player with play/pause, 1-word and 10-word stepping arrows, word-based progress seeking, automatic next-chapter playback, and synchronized word highlighting across the chapter.
 - **Vocabulary (`/vocab`)**: saved-word statistics, due-word summaries, status filters, search by Hanzi/pinyin/English, and learning/known/needs-practice tracking.
 - **Flashcards (`/vocab/review`)**: up to 50 due words per session with Again/Hard/Good/Easy spaced repetition.
 - **Accounts (`/users/register`, `/users/log-in`)**: username + password authentication with protected progress, vocabulary, settings, and account pages.

@@ -20,7 +20,14 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
   defp basic_story do
     story = published_story()
-    chapter = chapter_fixture(story, %{title_zh: "第一章", title_en: "Breakfast"})
+
+    chapter =
+      chapter_fixture(story, %{
+        title_zh: "第一章",
+        title_en: "Breakfast",
+        audio_url: "audio/hello.mp3",
+        audio_duration_ms: 2000
+      })
 
     entry1 =
       dictionary_entry_fixture(%{
@@ -481,10 +488,134 @@ defmodule LanguageAppWeb.ReaderLiveTest do
     end
   end
 
+  describe "chapter switching controls" do
+    test "renders previous/next chapter buttons, disables boundaries, and switches chapters resetting playback",
+         %{conn: conn} do
+      user = user_fixture()
+      story = published_story()
+      chapter_one = chapter_fixture(story, %{title_en: "First", audio_url: "audio/ch1.mp3"})
+      chapter_two = chapter_fixture(story, %{title_en: "Second", audio_url: "audio/ch2.mp3"})
+      chapter_three = chapter_fixture(story, %{title_en: "Third", audio_url: "audio/ch3.mp3"})
+
+      sentence_one =
+        sentence_fixture(chapter_one, %{
+          zh_text: "一。",
+          audio_start_ms: 0,
+          audio_end_ms: 1000
+        })
+
+      sentence_two =
+        sentence_fixture(chapter_two, %{
+          zh_text: "二。",
+          audio_start_ms: 0,
+          audio_end_ms: 1000
+        })
+
+      sentence_two_b =
+        sentence_fixture(chapter_two, %{
+          zh_text: "二二。",
+          audio_start_ms: 1000,
+          audio_end_ms: 2000
+        })
+
+      sentence_three =
+        sentence_fixture(chapter_three, %{
+          zh_text: "三。",
+          audio_start_ms: 0,
+          audio_end_ms: 1000
+        })
+
+      for sentence <- [sentence_one, sentence_two, sentence_two_b, sentence_three] do
+        token_fixture(sentence, %{
+          position: 0,
+          surface: String.first(sentence.zh_text),
+          char_start: 0,
+          char_end: 1,
+          start_ms: 0,
+          end_ms: 400
+        })
+      end
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(
+               view,
+               "#chapter-prev-button[disabled][aria-label='Previous chapter']"
+             )
+
+      assert has_element?(view, "#chapter-next-button[aria-label='Next chapter']")
+      refute has_element?(view, "#chapter-next-button[disabled]")
+
+      # Manual chapter switching stops playback and resets to the first sentence.
+      view |> element("#audio-play-button") |> render_click()
+      assert has_element?(view, "#audio-player[data-playing='true']")
+
+      view |> element("#chapter-next-button") |> render_click()
+
+      assert has_element?(view, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
+      assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
+      refute has_element?(view, "#sentence-#{sentence_one.id}")
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_two.id}'][data-audio-url^='/uploads/audio/ch2.mp3?'][data-playing='false'][data-seek-ms='0']"
+             )
+
+      assert has_element?(view, "#chapter-prev-button:not([disabled])")
+      refute has_element?(view, "#chapter-next-button[disabled]")
+
+      # prev_chapter / next_chapter events switch chapters and ignore boundaries.
+      view |> render_hook("next_chapter", %{})
+
+      assert has_element?(view, "#chapter-tab-#{chapter_three.id}[aria-selected='true']")
+      assert has_element?(view, "#chapter-next-button[disabled]")
+      assert has_element?(view, "#chapter-prev-button:not([disabled])")
+
+      view |> render_hook("next_chapter", %{})
+      assert has_element?(view, "#chapter-tab-#{chapter_three.id}[aria-selected='true']")
+
+      view |> render_hook("prev_chapter", %{})
+      assert has_element?(view, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
+
+      view |> render_hook("prev_chapter", %{})
+      assert has_element?(view, "#chapter-tab-#{chapter_one.id}[aria-selected='true']")
+      assert has_element?(view, "#chapter-prev-button[disabled]")
+
+      view |> render_hook("prev_chapter", %{})
+      assert has_element?(view, "#chapter-tab-#{chapter_one.id}[aria-selected='true']")
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter_one.id
+      assert progress.sentence_id == sentence_one.id
+    end
+
+    test "renders swipe and horizontally scrollable snap tab hooks", %{conn: conn} do
+      %{story: story} = basic_story()
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-content[phx-hook$='ChapterSwipe']")
+      assert has_element?(view, "#reader-content.touch-pan-y")
+      assert has_element?(view, "#chapter-tabs[phx-hook$='ChapterTabs']")
+
+      tabs_html = view |> element("#chapter-tabs") |> render()
+      assert tabs_html =~ "touch-pan-x"
+      assert tabs_html =~ "overflow-x-auto"
+      assert tabs_html =~ "snap-x"
+      assert tabs_html =~ "snap-start"
+    end
+  end
+
   describe "audio player" do
     setup do
       story = published_story()
-      chapter = chapter_fixture(story, %{title_zh: "第一章", title_en: "Chapter One"})
+
+      chapter =
+        chapter_fixture(story, %{
+          title_zh: "第一章",
+          title_en: "Chapter One",
+          audio_url: "audio/chapter-one.mp3",
+          audio_duration_ms: 4000
+        })
 
       entry =
         dictionary_entry_fixture(%{
@@ -499,8 +630,8 @@ defmodule LanguageAppWeb.ReaderLiveTest do
           zh_text: "早上好。",
           en_text: "Good morning.",
           audio_url: "audio/s1.mp3",
-          audio_start_ms: 0,
-          audio_end_ms: 2000
+          audio_start_ms: 1000,
+          audio_end_ms: 2500
         })
 
       sentence_two =
@@ -508,8 +639,8 @@ defmodule LanguageAppWeb.ReaderLiveTest do
           zh_text: "吃早饭。",
           en_text: "Eat breakfast.",
           audio_url: "audio/s2.mp3",
-          audio_start_ms: 0,
-          audio_end_ms: 1500
+          audio_start_ms: 2500,
+          audio_end_ms: 4000
         })
 
       token_one =
@@ -547,126 +678,184 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       }
     end
 
-    test "exposes server-rendered controls, signed audio URL, timings, and updates progress on play",
-         %{
-           conn: conn,
-           story: story,
-           sentence_one: sentence_one,
-           sentence_two: sentence_two
-         } do
+    test "exposes chapter audio, absolute timings, word timeline, and play/sentence seeking", %{
+      conn: conn,
+      story: story,
+      chapter: chapter,
+      sentence_one: sentence_one,
+      sentence_two: sentence_two,
+      token_one: token_one,
+      token_two: token_two
+    } do
       user = user_fixture()
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
       assert has_element?(
                view,
-               "#audio-player[data-audio-url^='/uploads/audio/s1.mp3?'][data-has-audio='true'][data-playing='false'][data-sentence-id='#{sentence_one.id}'][data-sentence-start-ms='0']"
+               "#audio-player[data-audio-url^='/uploads/audio/chapter-one.mp3?'][data-chapter-id='#{chapter.id}'][data-chapter-index='0'][data-chapter-count='1'][data-has-audio='true'][data-playing='false'][data-seek-ms='0'][data-seek-request='0'][data-duration-ms='4000'][data-speed='1.0']"
              )
 
-      assert has_element?(view, "#reader-audio[src^='/uploads/audio/s1.mp3?']")
+      assert has_element?(view, "#reader-audio[src^='/uploads/audio/chapter-one.mp3?']")
       refute has_element?(view, "#audio-missing")
       assert has_element?(view, "#audio-play-button")
       refute has_element?(view, "#audio-play-button[disabled]")
-      assert has_element?(view, "#audio-prev-button[disabled]")
+
+      assert has_element?(view, "#audio-prev-button[aria-label='Previous word']")
+      assert has_element?(view, "#audio-next-button[aria-label='Next word']")
+      assert has_element?(view, "#audio-prev-10-button[aria-label='Back 10 words']")
+      assert has_element?(view, "#audio-next-10-button[aria-label='Forward 10 words']")
+      refute has_element?(view, "#audio-prev-button[disabled]")
       refute has_element?(view, "#audio-next-button[disabled]")
-      assert view |> element("#audio-sentence-label") |> render() =~ "1/2"
+      refute has_element?(view, "#audio-prev-10-button[disabled]")
+      refute has_element?(view, "#audio-next-10-button[disabled]")
+      assert view |> element("#audio-prev-10-button") |> render() =~ "10"
+      assert view |> element("#audio-next-10-button") |> render() =~ "10"
+
+      assert has_element?(view, "#audio-progress[aria-label='Seek by word']")
+      refute has_element?(view, "#audio-progress[disabled]")
+
       assert view |> element("#audio-chapter-label") |> render() =~ "Chapter 1/1"
-      assert view |> element("#audio-time-total") |> render() =~ "0:02"
-      assert has_element?(view, "#audio-progress")
+      assert has_element?(view, "#audio-word-label")
+      assert view |> element("#audio-word-current") |> render() =~ "1"
+      assert view |> element("#audio-word-total") |> render() =~ "2"
+      assert view |> element("#audio-current-word") |> render() =~ "早上"
 
-      # Playing toggles state and persists reading progress.
-      view |> element("#audio-play-button") |> render_click()
-      assert has_element?(view, "#audio-player[data-playing='true']")
-      assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_one.id
+      refute has_element?(view, "#audio-time-current")
+      refute has_element?(view, "#audio-time-total")
+      refute has_element?(view, "#audio-sentence-label")
 
-      # Next sentence updates URL and persists the new position.
-      view |> element("#audio-next-button") |> render_click()
+      # Sentence and token timings are chapter-absolute (nonzero sentence offsets).
+      assert has_element?(
+               view,
+               "#sentence-#{sentence_one.id}[data-start-ms='1000'][data-end-ms='2500']"
+             )
 
       assert has_element?(
                view,
-               "#audio-player[data-audio-url^='/uploads/audio/s2.mp3?'][data-sentence-id='#{sentence_two.id}'][data-playing='true']"
+               "#sentence-#{sentence_two.id}[data-start-ms='2500'][data-end-ms='4000']"
              )
 
-      assert view |> element("#audio-sentence-label") |> render() =~ "2/2"
-      assert view |> element("#audio-time-total") |> render() =~ "0:01"
-      assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_two.id
-      refute has_element?(view, "#audio-next-button:not([disabled])")
+      assert has_element?(
+               view,
+               "#token-#{token_one.id}[data-token-id='#{token_one.id}'][data-start-ms='1000'][data-end-ms='1600'][data-word-index='1'][data-sentence-id='#{sentence_one.id}']"
+             )
 
-      # Previous sentence returns to the first sentence.
-      view |> element("#audio-prev-button") |> render_click()
-      assert has_element?(view, "#audio-player[data-sentence-id='#{sentence_one.id}']")
+      assert has_element?(
+               view,
+               "#token-#{token_two.id}[data-token-id='#{token_two.id}'][data-start-ms='2600'][data-end-ms='3000'][data-word-index='2'][data-sentence-id='#{sentence_two.id}']"
+             )
+
+      # Play/pause toggles state and persists reading progress.
+      view |> element("#audio-play-button") |> render_click()
+      assert has_element?(view, "#audio-player[data-playing='true']")
+
       assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_one.id
 
-      # Clicking a sentence selects and plays it.
+      # Clicking a sentence seeks within the single chapter audio and plays it.
       view |> element("#sentence-#{sentence_two.id}") |> render_click()
 
       assert has_element?(
                view,
-               "#audio-player[data-sentence-id='#{sentence_two.id}'][data-playing='true']"
+               "#audio-player[data-audio-url^='/uploads/audio/chapter-one.mp3?'][data-playing='true'][data-seek-ms='2500'][data-seek-request='1']"
              )
 
-      # audio_ended advances to the next sentence while playing.
-      view |> element("#audio-prev-button") |> render_click()
-      view |> render_hook("audio_ended", %{"sentence_id" => sentence_one.id})
+      assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
+      assert has_element?(view, "#reader-audio[src^='/uploads/audio/chapter-one.mp3?']")
+      assert view |> element("#audio-word-current") |> render() =~ "2"
+      assert view |> element("#audio-current-word") |> render() =~ "吃"
 
-      assert has_element?(
-               view,
-               "#audio-player[data-sentence-id='#{sentence_two.id}'][data-playing='true']"
-             )
-
-      # audio_ended on the last sentence stops playback.
-      view |> render_hook("audio_ended", %{"sentence_id" => sentence_two.id})
-      assert has_element?(view, "#audio-player[data-playing='false']")
-
-      # Stale audio_ended events for another sentence are ignored.
-      view |> render_hook("audio_ended", %{"sentence_id" => sentence_one.id})
-
-      assert has_element?(
-               view,
-               "#audio-player[data-sentence-id='#{sentence_two.id}'][data-playing='false']"
-             )
-
-      # toggle_play restarts and persists progress.
-      view |> render_hook("toggle_play", %{})
-      assert has_element?(view, "#audio-player[data-playing='true']")
       assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_two.id
+
+      view |> element("#sentence-#{sentence_one.id}") |> render_click()
+
+      assert has_element?(
+               view,
+               "#audio-player[data-playing='true'][data-seek-ms='1000'][data-seek-request='2']"
+             )
+
+      assert view |> element("#audio-word-current") |> render() =~ "1"
+      assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_one.id
     end
 
-    test "resolves chapter audio fallback with sentence offsets", %{conn: conn} do
+    test "computes sentence end fallback and excludes untimed tokens from the word timeline", %{
+      conn: conn
+    } do
       story = published_story()
-      chapter = chapter_fixture(story, %{audio_url: "audio/chapter-one.mp3"})
+
+      chapter =
+        chapter_fixture(story, %{
+          audio_url: "audio/chapter-fallback.mp3",
+          audio_duration_ms: 3000
+        })
 
       sentence =
         sentence_fixture(chapter, %{
-          zh_text: "你好。",
-          en_text: "Hello.",
-          audio_url: nil,
+          zh_text: "你好世界",
           audio_start_ms: 1000,
-          audio_end_ms: 3000
+          audio_end_ms: nil
         })
 
-      token_fixture(sentence, %{
-        position: 0,
-        surface: "你好",
-        pinyin: "nǐ hǎo",
-        char_start: 0,
-        char_end: 2,
-        start_ms: 0,
-        end_ms: 800
-      })
+      timed_one =
+        token_fixture(sentence, %{
+          position: 0,
+          surface: "你好",
+          char_start: 0,
+          char_end: 2,
+          start_ms: 0,
+          end_ms: 400
+        })
+
+      untimed =
+        token_fixture(sentence, %{
+          position: 1,
+          surface: "世",
+          char_start: 2,
+          char_end: 3,
+          start_ms: nil,
+          end_ms: nil
+        })
+
+      timed_two =
+        token_fixture(sentence, %{
+          position: 2,
+          surface: "界",
+          char_start: 3,
+          char_end: 4,
+          start_ms: 500,
+          end_ms: 900
+        })
 
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
       assert has_element?(
                view,
-               "#audio-player[data-audio-url^='/uploads/audio/chapter-one.mp3?'][data-sentence-start-ms='1000']"
+               "#sentence-#{sentence.id}[data-start-ms='1000'][data-end-ms='1900']"
              )
 
-      assert has_element?(view, "#reader-audio[src^='/uploads/audio/chapter-one.mp3?']")
-      assert view |> element("#audio-time-total") |> render() =~ "0:02"
-      refute has_element?(view, "#audio-missing")
+      assert has_element?(
+               view,
+               "#token-#{timed_one.id}[data-start-ms='1000'][data-end-ms='1400'][data-word-index='1']"
+             )
+
+      assert has_element?(
+               view,
+               "#token-#{timed_two.id}[data-start-ms='1500'][data-end-ms='1900'][data-word-index='2']"
+             )
+
+      refute has_element?(view, "#token-#{untimed.id}[data-start-ms]")
+      refute has_element?(view, "#token-#{untimed.id}[data-end-ms]")
+      refute has_element?(view, "#token-#{untimed.id}[data-word-index]")
+
+      assert view |> element("#audio-word-total") |> render() =~ "2"
+
+      assert has_element?(
+               view,
+               "#audio-player[data-audio-url^='/uploads/audio/chapter-fallback.mp3?'][data-duration-ms='3000']"
+             )
     end
 
-    test "handles missing audio with disabled controls and a message", %{conn: conn} do
+    test "handles missing chapter audio with disabled controls and a message even when sentence clips exist",
+         %{conn: conn} do
       story = published_story()
       chapter = chapter_fixture(story)
 
@@ -674,9 +863,9 @@ defmodule LanguageAppWeb.ReaderLiveTest do
         sentence_fixture(chapter, %{
           zh_text: "没有声音。",
           en_text: "No sound.",
-          audio_url: nil,
-          audio_start_ms: nil,
-          audio_end_ms: nil
+          audio_url: "audio/sentence-only.mp3",
+          audio_start_ms: 0,
+          audio_end_ms: 300
         })
 
       token_fixture(sentence, %{
@@ -692,15 +881,310 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
       assert has_element?(view, "#audio-missing")
-      assert has_element?(view, "#audio-player[data-has-audio='false']")
+
+      assert has_element?(
+               view,
+               "#audio-missing",
+               "Audio isn't available for this chapter."
+             )
+
+      assert has_element?(
+               view,
+               "#audio-player[data-has-audio='false'][data-audio-url='']"
+             )
+
       assert has_element?(view, "#audio-play-button[disabled]")
       assert has_element?(view, "#audio-prev-button[disabled]")
       assert has_element?(view, "#audio-next-button[disabled]")
+      assert has_element?(view, "#audio-prev-10-button[disabled]")
+      assert has_element?(view, "#audio-next-10-button[disabled]")
+      assert has_element?(view, "#audio-progress[disabled]")
       refute has_element?(view, "#reader-audio[src]")
 
-      # toggle_play is a no-op without audio.
+      # toggle_play and play_sentence are no-ops without chapter audio.
       view |> render_hook("toggle_play", %{})
       assert has_element?(view, "#audio-player[data-playing='false']")
+
+      view |> element("#sentence-#{sentence.id}") |> render_click()
+      assert has_element?(view, "#audio-player[data-playing='false']")
+    end
+
+    test "handles a chapter with no timed tokens with zero words and disabled word controls", %{
+      conn: conn
+    } do
+      story = published_story()
+
+      chapter =
+        chapter_fixture(story, %{
+          audio_url: "audio/no-timings.mp3",
+          audio_duration_ms: 1000
+        })
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "你好。",
+          audio_start_ms: 0,
+          audio_end_ms: 1000
+        })
+
+      token =
+        token_fixture(sentence, %{
+          position: 0,
+          surface: "你好",
+          char_start: 0,
+          char_end: 2,
+          start_ms: nil,
+          end_ms: nil
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(
+               view,
+               "#audio-player[data-has-audio='true'][data-audio-url^='/uploads/audio/no-timings.mp3?']"
+             )
+
+      assert view |> element("#audio-word-current") |> render() =~ "0"
+      assert view |> element("#audio-word-total") |> render() =~ "0"
+      assert view |> element("#audio-current-word") |> render() =~ "—"
+      refute has_element?(view, "#audio-play-button[disabled]")
+      assert has_element?(view, "#audio-prev-button[disabled]")
+      assert has_element?(view, "#audio-next-button[disabled]")
+      assert has_element?(view, "#audio-prev-10-button[disabled]")
+      assert has_element?(view, "#audio-next-10-button[disabled]")
+      assert has_element?(view, "#audio-progress[disabled]")
+      refute has_element?(view, "#token-#{token.id}[data-start-ms]")
+      refute has_element?(view, "#token-#{token.id}[data-word-index]")
+    end
+
+    test "audio_ended auto-advances to the next chapter, ignores stale chapters, and stops at the last chapter",
+         %{conn: conn} do
+      user = user_fixture()
+      story = published_story()
+
+      chapter_one =
+        chapter_fixture(story, %{
+          title_en: "First",
+          audio_url: "audio/c1.mp3",
+          audio_duration_ms: 2000
+        })
+
+      chapter_two =
+        chapter_fixture(story, %{
+          title_en: "Second",
+          audio_url: "audio/c2.mp3",
+          audio_duration_ms: 3000
+        })
+
+      sentence_one =
+        sentence_fixture(chapter_one, %{
+          zh_text: "第一句。",
+          audio_start_ms: 0,
+          audio_end_ms: 2000
+        })
+
+      sentence_two =
+        sentence_fixture(chapter_two, %{
+          zh_text: "第二句。",
+          audio_start_ms: 500,
+          audio_end_ms: 1500
+        })
+
+      sentence_three =
+        sentence_fixture(chapter_two, %{
+          zh_text: "第三句。",
+          audio_start_ms: 1500,
+          audio_end_ms: 3000
+        })
+
+      token_fixture(sentence_one, %{
+        position: 0,
+        surface: "第一",
+        char_start: 0,
+        char_end: 2,
+        start_ms: 0,
+        end_ms: 500
+      })
+
+      token_two =
+        token_fixture(sentence_two, %{
+          position: 0,
+          surface: "第二",
+          char_start: 0,
+          char_end: 2,
+          start_ms: 0,
+          end_ms: 400
+        })
+
+      token_three =
+        token_fixture(sentence_three, %{
+          position: 0,
+          surface: "第三",
+          char_start: 0,
+          char_end: 2,
+          start_ms: 100,
+          end_ms: 600
+        })
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      view |> element("#audio-play-button") |> render_click()
+
+      assert has_element?(
+               view,
+               "#audio-player[data-playing='true'][data-audio-url^='/uploads/audio/c1.mp3?']"
+             )
+
+      # Stale chapter end events are ignored.
+      view |> render_hook("audio_ended", %{"chapter_id" => to_string(chapter_two.id)})
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_one.id}'][data-playing='true']"
+             )
+
+      # End of chapter 1 auto-advances to chapter 2 and keeps playing from the start.
+      view |> render_hook("audio_ended", %{"chapter_id" => to_string(chapter_one.id)})
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_two.id}'][data-chapter-index='1'][data-audio-url^='/uploads/audio/c2.mp3?'][data-playing='true'][data-seek-ms='0']"
+             )
+
+      assert has_element?(view, "#reader-audio[src^='/uploads/audio/c2.mp3?']")
+      assert has_element?(view, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
+      assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
+      refute has_element?(view, "#sentence-#{sentence_one.id}")
+
+      assert has_element?(
+               view,
+               "#token-#{token_two.id}[data-start-ms='500'][data-end-ms='900'][data-word-index='1']"
+             )
+
+      assert view |> element("#audio-word-total") |> render() =~ "2"
+      assert view |> element("#audio-word-current") |> render() =~ "1"
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter_two.id
+      assert progress.sentence_id == sentence_two.id
+      assert progress.percent_complete == 66.7
+
+      # End of the last chapter stops playback and persists 100% completion.
+      view |> render_hook("audio_ended", %{"chapter_id" => to_string(chapter_two.id)})
+
+      assert has_element?(
+               view,
+               "#audio-player[data-playing='false'][data-chapter-id='#{chapter_two.id}']"
+             )
+
+      assert has_element?(view, "#sentence-#{sentence_three.id}[data-current='true']")
+
+      assert has_element?(
+               view,
+               "#token-#{token_three.id}[data-start-ms='1600'][data-end-ms='2100'][data-word-index='2']"
+             )
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter_two.id
+      assert progress.sentence_id == sentence_three.id
+      assert progress.percent_complete == 100.0
+      assert %DateTime{} = progress.completed_at
+
+      # Stale chapter events are still ignored after moving on.
+      view |> render_hook("audio_ended", %{"chapter_id" => to_string(chapter_one.id)})
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_two.id}'][data-playing='false']"
+             )
+    end
+
+    test "sentence_changed updates current sentence and progress without reloading chapter audio",
+         %{
+           conn: conn
+         } do
+      user = user_fixture()
+      story = published_story()
+
+      chapter =
+        chapter_fixture(story, %{
+          audio_url: "audio/chapter-sync.mp3",
+          audio_duration_ms: 3000
+        })
+
+      sentence_one =
+        sentence_fixture(chapter, %{
+          zh_text: "第一句。",
+          audio_start_ms: 0,
+          audio_end_ms: 1500
+        })
+
+      sentence_two =
+        sentence_fixture(chapter, %{
+          zh_text: "第二句。",
+          audio_start_ms: 1500,
+          audio_end_ms: 3000
+        })
+
+      token_fixture(sentence_one, %{
+        position: 0,
+        surface: "第一",
+        char_start: 0,
+        char_end: 2,
+        start_ms: 0,
+        end_ms: 500
+      })
+
+      token_fixture(sentence_two, %{
+        position: 0,
+        surface: "第二",
+        char_start: 0,
+        char_end: 2,
+        start_ms: 0,
+        end_ms: 500
+      })
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      view |> element("#audio-play-button") |> render_click()
+
+      assert has_element?(
+               view,
+               "#audio-player[data-audio-url^='/uploads/audio/chapter-sync.mp3?'][data-playing='true'][data-seek-ms='0'][data-seek-request='0']"
+             )
+
+      view
+      |> render_hook("sentence_changed", %{
+        "chapter_id" => to_string(chapter.id),
+        "sentence_id" => to_string(sentence_two.id)
+      })
+
+      assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
+      refute has_element?(view, "#sentence-#{sentence_one.id}[data-current='true']")
+      assert has_element?(view, "#reader-page[data-sentence-id='#{sentence_two.id}']")
+
+      assert has_element?(
+               view,
+               "#audio-player[data-audio-url^='/uploads/audio/chapter-sync.mp3?'][data-playing='true'][data-seek-ms='0'][data-seek-request='0']"
+             )
+
+      assert has_element?(view, "#reader-audio[src^='/uploads/audio/chapter-sync.mp3?']")
+      assert view |> element("#audio-word-current") |> render() =~ "2"
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter.id
+      assert progress.sentence_id == sentence_two.id
+      assert progress.percent_complete == 100.0
+
+      # Stale chapter sentence_changed events are ignored.
+      view
+      |> render_hook("sentence_changed", %{
+        "chapter_id" => "999999",
+        "sentence_id" => to_string(sentence_one.id)
+      })
+
+      assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
+      assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_two.id
     end
   end
 end
