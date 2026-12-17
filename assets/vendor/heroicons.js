@@ -19,8 +19,24 @@ module.exports = plugin(function({matchComponents, theme}) {
   })
   matchComponents({
     "hero": ({name, fullPath}) => {
-      let content = fs.readFileSync(fullPath).toString().replace(/\r?\n|\r/g, "")
-      content = encodeURIComponent(content)
+      // Minify the SVG and only percent-encode characters that are unsafe in
+      // a quoted data URI. encodeURIComponent() inflated the CSS ~2x because it
+      // escaped slashes, colons, quotes, commas, etc.
+      let content = fs
+        .readFileSync(fullPath, "utf8")
+        .replace(/\r?\n|\r/g, "")
+        .replace(/\s{2,}/g, " ")
+        .replace(/>\s+</g, "><")
+        .replace(/\s*\/>/g, "/>")
+        .replace(/\s*>/g, ">")
+        .replace(/aria-hidden="true"/g, "")
+        .replace(/\sdata-slot="icon"/g, "")
+        .replace(/"/g, "'")
+        .replace(/%(?!20|23|3C|3E)/g, "%25")
+        .replace(/#/g, "%23")
+        .replace(/</g, "%3C")
+        .replace(/>/g, "%3E")
+        .replace(/ /g, "%20")
       let size = theme("spacing.6")
       if (name.endsWith("-mini")) {
         size = theme("spacing.5")
@@ -28,7 +44,7 @@ module.exports = plugin(function({matchComponents, theme}) {
         size = theme("spacing.4")
       }
       return {
-        [`--hero-${name}`]: `url('data:image/svg+xml;utf8,${content}')`,
+        [`--hero-${name}`]: `url("data:image/svg+xml;utf8,${content}")`,
         "-webkit-mask": `var(--hero-${name})`,
         "mask": `var(--hero-${name})`,
         "mask-repeat": "no-repeat",

@@ -1,0 +1,59 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} hide_nav={false}>
+  <article id="terms-page" class="space-y-6 py-2">
+    <header class="space-y-1">
+      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        {gettext("Legal")}
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">{gettext("Terms of Use")}</h1>
+      <p class="text-xs text-base-content/55">{gettext("Last updated")}: {@effective_date}</p>
+    </header>
+
+    <section class="space-y-3 text-sm leading-relaxed text-base-content/80">
+      <h2 class="text-base font-semibold text-base-content">{gettext("Using BornFluent")}</h2>
+      <p>
+        {gettext(
+          "BornFluent is a Mandarin graded reader for personal study. By creating an account or using the app, you agree to these terms and to keep your login credentials private."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Accounts")}</h2>
+      <p>
+        {gettext(
+          "You are responsible for activity under your account. Do not impersonate others, abuse the service, attempt to disrupt it, or access data that does not belong to you."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Learning content")}</h2>
+      <p>
+        {gettext(
+          "Stories, translations, audio, and exercises are provided for language-learning purposes. Some content is generated with AI and automatically checked; it may still contain errors or omissions. The service is provided “as is” without warranties of accuracy or fitness for a particular purpose."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Third-party and open-data attribution")}
+      </h2>
+      <p>
+        {gettext(
+          "Vocabulary data includes CC-CEDICT (CC BY-SA) and HSK word lists (MIT). Any redistribution of derived vocabulary data must preserve the applicable attribution and share-alike terms."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Changes and termination")}
+      </h2>
+      <p>
+        {gettext(
+          "We may update, suspend, or discontinue parts of the service, and may update these terms by posting a revised version with a new date. Continued use after changes means you accept the updated terms."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Liability")}</h2>
+      <p>
+        {gettext(
+          "To the extent permitted by law, the site operator is not liable for indirect or consequential losses arising from use of the app or reliance on its content."
+        )}
+      </p>
+    </section>
+  </article>
+</Layouts.app>

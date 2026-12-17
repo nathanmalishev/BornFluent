@@ -74,6 +74,22 @@ defmodule LanguageAppWeb.Layouts do
         ]}
       >
         {render_slot(@inner_block)}
+
+        <footer
+          id="site-footer"
+          class="mt-10 flex flex-col items-center gap-1 border-t border-base-300/60 py-4 text-center text-xs text-base-content/45"
+        >
+          <div class="flex items-center gap-3">
+            <.link navigate={~p"/privacy"} class="transition-colors hover:text-base-content">
+              {gettext("Privacy")}
+            </.link>
+            <span aria-hidden="true">·</span>
+            <.link navigate={~p"/terms"} class="transition-colors hover:text-base-content">
+              {gettext("Terms")}
+            </.link>
+          </div>
+          <p>{gettext("BornFluent · Mandarin graded reader")}</p>
+        </footer>
       </main>
 
       <nav
@@ -131,6 +147,84 @@ defmodule LanguageAppWeb.Layouts do
         };
       </script>
     </div>
+    """
+  end
+
+  @default_description "BornFluent is a Mandarin graded reader: HSK 1–9 stories with synchronized audio, tap-to-look-up words, and spaced-repetition vocabulary review."
+
+  @doc "Default meta description used when a page does not assign `:page_description`."
+  def default_description, do: @default_description
+
+  @doc "JSON-LD structured data for the BornFluent website."
+  def default_json_ld do
+    %{
+      "@context" => "https://schema.org",
+      "@type" => "WebSite",
+      "name" => "BornFluent",
+      "alternateName" => "BornFluent Mandarin Graded Reader",
+      "url" => url(~p"/"),
+      "description" => @default_description,
+      "inLanguage" => "en"
+    }
+  end
+
+  @doc """
+  Encodes a map as safe JSON for an inline JSON-LD script tag.
+  """
+  def json_ld(data) when is_map(data) do
+    data
+    |> Jason.encode!()
+    |> String.replace("<", "\\u003c")
+    |> Phoenix.HTML.raw()
+  end
+
+  @doc """
+  Renders the BornFluent brand lockup: the rising-reader mark and wordmark.
+
+  ## Options
+
+    * `:size` - `:sm` (compact header use) or `:lg` (auth pages)
+    * `:tagline` - show "Mandarin Graded Reader" under the wordmark (defaults
+      to `true` for `:lg` and `false` for `:sm`)
+    * `:navigate` - optional LiveView path; wraps the lockup in a link when set
+  """
+  attr :id, :string, default: "brand"
+  attr :size, :atom, values: [:sm, :lg], default: :sm
+  attr :tagline, :boolean, default: nil
+  attr :navigate, :string, default: nil
+  attr :class, :any, default: nil
+
+  def brand(assigns) do
+    assigns =
+      assigns
+      |> assign(
+        :tagline,
+        if(is_nil(assigns.tagline), do: assigns.size == :lg, else: assigns.tagline)
+      )
+      |> assign(:mark_class, if(assigns.size == :lg, do: "size-14", else: "size-7"))
+      |> assign(:word_class, if(assigns.size == :lg, do: "text-4xl", else: "text-xl"))
+
+    ~H"""
+    <span class={["inline-flex items-center gap-2.5", @class]}>
+      <img
+        src={~p"/images/logo-mark.svg"}
+        alt=""
+        width={if(@size == :lg, do: "56", else: "28")}
+        height={if(@size == :lg, do: "56", else: "28")}
+        class={["shrink-0 rounded-[22%] shadow-sm", @mark_class]}
+      />
+      <span class="flex min-w-0 flex-col leading-none">
+        <span class={["font-serif tracking-tight text-base-content", @word_class]}>
+          <span class="font-semibold">Born</span><span class="font-bold text-primary">Fluent</span>
+        </span>
+        <span
+          :if={@tagline}
+          class="mt-2 text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-base-content/55"
+        >
+          Mandarin Graded Reader
+        </span>
+      </span>
+    </span>
     """
   end
 

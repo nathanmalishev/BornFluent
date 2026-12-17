@@ -25,6 +25,11 @@ defmodule LanguageAppWeb.LibraryLive do
     socket =
       socket
       |> assign(:page_title, gettext("Library"))
+      |> assign(
+        :page_description,
+        "BornFluent helps you read Mandarin Chinese with free stories graded HSK 1–9, synchronized audio, pinyin, tap-to-look-up words, and spaced-repetition vocabulary review."
+      )
+      |> assign(:canonical_url, url(~p"/"))
       |> assign(:levels, levels)
       |> assign(:selected_level, nil)
       |> assign(:progress_by_story, progress_by_story)
@@ -194,9 +199,13 @@ defmodule LanguageAppWeb.LibraryLive do
       <div id="library-page" class="space-y-5 py-1">
         <header id="library-header" class="flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <p class="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
-              {gettext("读故事 · Graded reading")}
-            </p>
+            <div class="flex items-center gap-2">
+              <Layouts.brand id="library-brand" size={:sm} />
+              <span class="h-3.5 w-px shrink-0 bg-base-content/20"></span>
+              <p class="truncate text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
+                {gettext("读故事")}
+              </p>
+            </div>
             <h1 class="mt-1 truncate text-2xl font-semibold tracking-tight">
               <%= if @current_user do %>
                 <span id="library-greeting">{gettext("你好")}，{@current_user.username}</span>
@@ -281,6 +290,7 @@ defmodule LanguageAppWeb.LibraryLive do
                     src={card.cover_url}
                     alt=""
                     loading="lazy"
+                    decoding="async"
                     class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                   />
                 <% else %>

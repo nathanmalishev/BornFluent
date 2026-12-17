@@ -9,12 +9,27 @@ defmodule LanguageAppWeb.Router do
     plug :fetch_live_flash
     plug :put_root_layout, html: {LanguageAppWeb.Layouts, :root}
     plug :protect_from_forgery
-    plug :put_secure_browser_headers
+
+    plug :put_secure_browser_headers, %{
+      "permissions-policy" => "camera=(), microphone=(), geolocation=()"
+    }
+
     plug :fetch_current_scope_for_user
   end
 
   pipeline :api do
     plug :accepts, ["json"]
+  end
+
+  # SEO, health, and crawler endpoints.
+  scope "/", LanguageAppWeb do
+    pipe_through :browser
+
+    get "/robots.txt", SitemapController, :robots
+    get "/sitemap.xml", SitemapController, :sitemap
+    get "/health", HealthController, :show
+    get "/privacy", LegalController, :privacy
+    get "/terms", LegalController, :terms
   end
 
   # Auth pages: redirect already-authenticated users away.

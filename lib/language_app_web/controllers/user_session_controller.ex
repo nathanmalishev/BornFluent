@@ -12,6 +12,10 @@ defmodule LanguageAppWeb.UserSessionController do
   @login_username_limit 5
   @rate_limit_message "Too many attempts. Please try again later."
 
+  plug :put_noindex
+
+  defp put_noindex(conn, _opts), do: assign(conn, :noindex, true)
+
   def new(conn, _params) do
     form = Phoenix.Component.to_form(%{"username" => ""}, as: :user)
     render(conn, :new, form: form, page_title: "Log in")

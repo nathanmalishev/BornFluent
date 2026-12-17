@@ -44,6 +44,68 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
+  defp story_page_title(story) do
+    base =
+      [story.title_en, story.title_zh]
+      |> Enum.reject(&(&1 in [nil, ""]))
+      |> Enum.join(" · ")
+
+    base = if base == "", do: gettext("Reader"), else: base
+    "#{base} · HSK #{story.hsk_level}"
+  end
+
+  defp story_page_description(story) do
+    description =
+      case story.description do
+        text when is_binary(text) -> String.trim(text)
+        _ -> ""
+      end
+
+    if description != "" do
+      String.slice(description, 0, 160)
+    else
+      title = story.title_en || story.title_zh || gettext("Mandarin story")
+
+      "Read #{title} — a graded Mandarin story at HSK level #{story.hsk_level} with synchronized audio, pinyin, and tap-to-look-up vocabulary."
+    end
+  end
+
+  defp story_json_ld(story, canonical_url, description) do
+    data = %{
+      "@context" => "https://schema.org",
+      "@type" => "LearningResource",
+      "name" => story.title_en || story.title_zh,
+      "description" => description,
+      "inLanguage" => "zh-CN",
+      "learningResourceType" => "Graded reader",
+      "educationalLevel" => "HSK #{story.hsk_level}",
+      "url" => canonical_url,
+      "mainEntityOfPage" => canonical_url,
+      "image" => url(~p"/images/og-image.png"),
+      "isPartOf" => %{"@type" => "WebSite", "name" => "BornFluent", "url" => url(~p"/")},
+      "publisher" => %{
+        "@type" => "Organization",
+        "name" => "BornFluent",
+        "url" => url(~p"/")
+      }
+    }
+
+    data =
+      if story.title_zh in [nil, ""] do
+        data
+      else
+        Map.put(data, "alternateName", story.title_zh)
+      end
+
+    case story.published_at do
+      %DateTime{} = published_at ->
+        Map.put(data, "datePublished", DateTime.to_iso8601(published_at))
+
+      _ ->
+        data
+    end
+  end
+
   defp redirect_missing(socket) do
     socket =
       socket
@@ -64,9 +126,16 @@ defmodule LanguageAppWeb.ReaderLive do
     sentences = if chapter, do: build_sentence_views(chapter), else: []
     sentence_index = initial_sentence_index(sentences, progress)
 
+    canonical_url = url(~p"/stories/#{story.id}")
+    description = story_page_description(story)
+
     socket =
       socket
-      |> assign(:page_title, story.title_zh || gettext("Reader"))
+      |> assign(:page_title, story_page_title(story))
+      |> assign(:page_description, description)
+      |> assign(:canonical_url, canonical_url)
+      |> assign(:og_type, "article")
+      |> assign(:json_ld, story_json_ld(story, canonical_url, description))
       |> assign(:story, story)
       |> assign(:chapters, chapters)
       |> assign(:chapter, chapter)

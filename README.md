@@ -88,7 +88,9 @@ Required by the production release:
 - `R2_ACCESS_KEY_ID`
 - `R2_SECRET_ACCESS_KEY`
 
-Production requires all four `R2_*` variables and refuses to boot if any are missing. The R2 bucket is private; there is no `R2_PUBLIC_BASE_URL` configuration.
+Production requires all four `R2_*` variables and refuses to boot if any are missing. The R2 bucket is private; there is no `R2_PUBLIC_BASE_URL` configuration. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full Fly.io launch checklist.
+
+For local development, copy `.env.example` to `.env` and fill in values as needed (never commit `.env`).
 
 ### Test-only
 
@@ -159,7 +161,7 @@ scripts/                   Azure TTS timing helper
 
 ## Deployment
 
-The repository includes a production-ready Docker/Fly.io setup (`fly.toml`, `Dockerfile`, and `rel/overlays/bin/*`). The reference app is deployed at [bornfluent.fly.dev](https://bornfluent.fly.dev) with SQLite on a persistent Fly volume mounted at `/data` and media in a private R2 bucket.
+The repository includes a production-ready Docker/Fly.io setup (`fly.toml`, `Dockerfile`, and `rel/overlays/bin/*`). The reference app is deployed at [bornfluent.fly.dev](https://bornfluent.fly.dev) with SQLite on a persistent Fly volume mounted at `/data` and media in a private R2 bucket. Fly health checks use `GET /health`, which verifies SQLite connectivity. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full checklist.
 
 To self-host on Fly.io:
 
@@ -199,7 +201,7 @@ For security issues (especially credential leaks or auth/storage bugs), report t
 - Stories and audio are verified automatically, not by a human/native-speaker reviewer; spot-check content periodically.
 - Local dev/test storage uses HMAC-signed short-lived URLs; production R2 requires real credentials and can be verified with the opt-in `R2_LIVE_TEST=1` integration test against a live private bucket.
 - Audio playback and word-highlighting synchronization require a real browser check, especially on iOS Safari (autoplay/gesture restrictions).
-- No password-reset/email flow, PWA/offline app shell, or in-app attribution/licensing screen yet.
+- No password-reset/email flow, offline app shell, or in-app attribution/licensing screen yet; installable icons/manifest metadata are included.
 - Several seed story English titles repeat across HSK levels; identify stories by Chinese title, HSK level, or id.
 
 ## License and attribution
@@ -218,6 +220,7 @@ The CC-CEDICT attribution and license notice must be surfaced in any application
 ## Documentation
 
 - [Manual verification guide](docs/MANUAL_VERIFICATION.md) — browser walkthrough, DOM checks, and storage/deployment smoke checks
+- [Deployment guide](docs/DEPLOYMENT.md) — Fly.io setup, secrets, R2 seeding, backups, and launch checklist
 - [Content pipeline and licensing](docs/CONTENT.md) — seed data, generation, validation, verification, and audio timing contracts
 - [Maintainer setup checklist](docs/OWNER_TASKS.md) — provider accounts, deployment setup, and project decisions
 - [HSK vocabulary data notes](priv/data/README.md)
