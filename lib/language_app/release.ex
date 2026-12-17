@@ -140,6 +140,10 @@ defmodule LanguageApp.Release do
   defp load_app do
     # Many platforms require SSL when connecting to the database
     Application.ensure_all_started(:ssl)
+    # `release eval` does not start dependency applications. Req needs its
+    # application (Req.Application) running so the `Req.Finch` pool registry
+    # exists before `SeedAssets.sync!/1` issues R2 HEAD/PUT requests.
+    Application.ensure_all_started(:req)
     Application.ensure_loaded(@app)
   end
 end
