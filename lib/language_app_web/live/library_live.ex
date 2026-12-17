@@ -237,6 +237,26 @@ defmodule LanguageAppWeb.LibraryLive do
           <% end %>
         </header>
 
+        <div class="flex flex-wrap gap-2">
+          <.link
+            id="library-community-link"
+            navigate={~p"/community"}
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/50 px-3.5 py-2 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
+          >
+            <.icon name="hero-users" class="size-4" />
+            {gettext("Community")}
+          </.link>
+          <.link
+            :if={@current_user}
+            id="library-custom-link"
+            navigate={~p"/custom"}
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+          >
+            <.icon name="hero-sparkles" class="size-4" />
+            {gettext("Create story")}
+          </.link>
+        </div>
+
         <nav
           id="hsk-filters"
           aria-label={gettext("Filter by HSK level")}

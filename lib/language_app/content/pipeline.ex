@@ -42,8 +42,11 @@ defmodule LanguageApp.Content.Pipeline do
   * Each story has a cast (narrator + up to 3 HSK role-noun characters) and a
     persisted voice map. Every sentence is synthesized with its speaker's
     voice (`sentence.speaker`), so a character sounds the same throughout the
-    story while stories vary. Pin a single voice with `speech_opts[:voice]` or
-    `AZURE_SPEECH_VOICE` to opt out of multi-voice assignment.
+    story while stories vary. Custom stories pass `speech_opts[:main_voice]`
+    for the narrator; character voices are chosen randomly with
+    gender-appropriate preferences. Pin a single voice with
+    `speech_opts[:voice]` or `AZURE_SPEECH_VOICE` to opt out of multi-voice
+    assignment.
 
   ## Options
 
@@ -56,8 +59,17 @@ defmodule LanguageApp.Content.Pipeline do
     * `:speech` - Speech adapter module override
     * `:speech_opts` - extra options passed to Speech
     * `:tts_concurrency` - TTS parallelism (default 4)
-    * `:target_words` - custom-story target vocabulary (future use)
+    * `:target_words` - custom-story learner word pool (used as context, not
+      all words are required)
+    * `:preferred_words` - optional preferred vocabulary from the learner's
+      known/learning words
+    * `:custom_title` - optional learner-chosen story title applied verbatim to
+      the matching title field
+    * `:story_prompt` - optional learner-written story prompt/premise
+    * `:story_format` - `"story"` (single narrator) or `"dialogue"
+      (multi-voice dialogue)
     * `:source` - story source, default `"seed"`
+    * `:author_id` - optional user id for user-submitted custom stories
     * `:allowed_words` / `:prompt_word_limit` / `:prompt_word_max_level` -
       control the vocabulary list embedded in the generation prompt
     * `:min_tokens_total` / `:max_out_of_level_tokens` / `:max_level_delta` -
@@ -77,6 +89,7 @@ defmodule LanguageApp.Content.Pipeline do
     Verifier
   }
 
+  alias LanguageApp.CustomStories
   alias LanguageApp.Library
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
   alias LanguageApp.Repo
@@ -167,7 +180,11 @@ defmodule LanguageApp.Content.Pipeline do
         allowed_words: allowed_words_for(level, index, opts),
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
-        target_words: Keyword.get(opts, :target_words) || []
+        target_words: Keyword.get(opts, :target_words) || [],
+        preferred_words: Keyword.get(opts, :preferred_words) || [],
+        custom_title: Keyword.get(opts, :custom_title),
+        story_prompt: Keyword.get(opts, :story_prompt),
+        story_format: Keyword.get(opts, :story_format)
       ]
 
     verifier_opts =
@@ -178,7 +195,11 @@ defmodule LanguageApp.Content.Pipeline do
         ]
 
     validator_opts =
-      Keyword.take(opts, [:min_tokens_total, :max_out_of_level_tokens, :max_level_delta])
+      Keyword.take(opts, [
+        :min_tokens_total,
+        :max_out_of_level_tokens,
+        :max_level_delta
+      ])
 
     attempt_loop(
       level,
@@ -218,11 +239,19 @@ defmodule LanguageApp.Content.Pipeline do
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
         target_words: Keyword.get(opts, :target_words) || [],
+        preferred_words: Keyword.get(opts, :preferred_words) || [],
+        custom_title: Keyword.get(opts, :custom_title),
+        story_prompt: Keyword.get(opts, :story_prompt),
+        story_format: Keyword.get(opts, :story_format),
         avoid_words: Keyword.get(opts, :avoid_words) || []
       ]
 
     validator_opts =
-      Keyword.take(opts, [:min_tokens_total, :max_out_of_level_tokens, :max_level_delta])
+      Keyword.take(opts, [
+        :min_tokens_total,
+        :max_out_of_level_tokens,
+        :max_level_delta
+      ])
 
     draft_loop(
       level,
@@ -266,6 +295,7 @@ defmodule LanguageApp.Content.Pipeline do
       cover_image_url: cover_key,
       status: "draft",
       source: Keyword.get(opts, :source, "generated"),
+      author_id: Keyword.get(opts, :author_id),
       verification_status: "pending",
       verification_notes: nil,
       verified_at: nil,
@@ -561,13 +591,21 @@ defmodule LanguageApp.Content.Pipeline do
       %Story{verification_status: "passed", verified_at: %DateTime{}} = story ->
         cond do
           story.status == "published" ->
+            maybe_mark_custom_published(story)
             {:ok, story}
 
           not audio_complete?(story) ->
             {:ok, story}
 
           true ->
-            Library.publish_story(story)
+            case Library.publish_story(story) do
+              {:ok, published} = ok ->
+                maybe_mark_custom_published(published)
+                ok
+
+              other ->
+                other
+            end
         end
 
       %Story{} = story ->
@@ -576,6 +614,12 @@ defmodule LanguageApp.Content.Pipeline do
   end
 
   defp present_string?(value), do: is_binary(value) and value != ""
+
+  defp maybe_mark_custom_published(%Story{source: "custom"} = story) do
+    CustomStories.mark_published_for_story(story)
+  end
+
+  defp maybe_mark_custom_published(_story), do: :ok
 
   ## Audio attachment
 
@@ -769,7 +813,11 @@ defmodule LanguageApp.Content.Pipeline do
 
     case DeepSeek.generate_story(level, deepseek_opts ++ prompt_opts) do
       {:ok, raw_story} ->
-        story = sanitize_story(raw_story)
+        story =
+          raw_story
+          |> sanitize_story()
+          |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
+
         validation = Validator.validate(story, level, index, validator_opts)
 
         if validation.valid? do
@@ -949,7 +997,11 @@ defmodule LanguageApp.Content.Pipeline do
 
     case DeepSeek.generate_story(level, deepseek_opts ++ prompt_opts) do
       {:ok, raw_story} ->
-        story = sanitize_story(raw_story)
+        story =
+          raw_story
+          |> sanitize_story()
+          |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
+
         validation = Validator.validate(story, level, index, validator_opts)
 
         if validation.valid? do
@@ -1118,7 +1170,11 @@ defmodule LanguageApp.Content.Pipeline do
 
     case DeepSeek.generate_story(level, deepseek_opts ++ prompt_opts) do
       {:ok, raw_story} ->
-        story = sanitize_story(raw_story)
+        story =
+          raw_story
+          |> sanitize_story()
+          |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
+
         validation = Validator.validate(story, level, index, validator_opts)
 
         if validation.valid? do
@@ -1312,6 +1368,38 @@ defmodule LanguageApp.Content.Pipeline do
   end
 
   ## Sanitizing generated JSON
+
+  @doc """
+  Applies a learner-supplied custom title verbatim to the matching title fields.
+
+  Han-containing titles override `title_zh`; Latin-containing titles override
+  `title_en`. If a title is mixed, both fields get the provided title. When
+  the custom title is nil/blank the sanitized story is returned unchanged.
+  """
+  @spec apply_custom_title(term(), String.t() | nil) :: term()
+  def apply_custom_title(story, title) when is_map(story) and is_binary(title) do
+    trimmed = String.trim(title)
+
+    if trimmed == "" do
+      story
+    else
+      has_han? = Regex.match?(~r/\p{Han}/u, trimmed)
+      has_latin? = Regex.match?(~r/[A-Za-z]/, trimmed)
+
+      cond do
+        has_han? and has_latin? ->
+          story |> Map.put("title_zh", trimmed) |> Map.put("title_en", trimmed)
+
+        has_han? ->
+          Map.put(story, "title_zh", trimmed)
+
+        true ->
+          Map.put(story, "title_en", trimmed)
+      end
+    end
+  end
+
+  def apply_custom_title(story, _title), do: story
 
   @doc """
   Trims string fields and keeps the expected keys in a JSON-friendly shape.

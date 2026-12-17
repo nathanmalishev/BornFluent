@@ -1,0 +1,694 @@
+defmodule LanguageApp.CustomStories do
+  @moduledoc """
+  Custom stories created by learners from their own word lists.
+
+  A learner submits a story kind (`prompt`, `word_list`, or `known_words`), a
+  format (`story` or `dialogue`), plus details and generation settings
+  (`hsk_level`, `vocab_preference`, `voice`).
+  The request is persisted as a `LanguageApp.CustomStories.Request`
+  (`status: "queued"`) and the caller enqueues
+  `LanguageApp.Content.Workers.GenerateStoryWorker` with the request id on the
+  Oban `:content` queue.
+
+  The worker runs the normal draft -> audio -> verification pipeline with
+  `source: "custom"` and `author_id` set. When verification and audio both pass
+  the story is auto-published, appears in the community browser
+  (`list_community_stories/1`), and the request transitions to `"published"`.
+  Permanent generation/verification failures mark the request `"failed"` with
+  notes in `error`.
+
+  ## Settings
+
+    * `hsk_level` - target HSK level 1..9. Submitted words must be at or below
+      this level (otherwise the form returns a clear error).
+    * `vocab_preference` - `"level"` (default) or `"my_words"`.
+      `"my_words"` includes the user's saved words (known, learning, and needs
+      practice) as preferred vocabulary in the generation prompt
+      (`preferred_words/3`).
+    * `voice` - Azure voice id from `LanguageApp.Content.Speech.voices/0`,
+      applied to every sentence. Missing/invalid values fall back to the
+      default voice via `Speech.resolve_voice/1`.
+
+  ## Examples
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "kind" => "word_list",
+          "format" => "story",
+          "word_list" => "你好，学习，朋友",
+          "hsk_level" => 2,
+          "vocab_preference" => "my_words",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        })
+
+      %{"request_id" => request.id}
+      |> LanguageApp.Content.Workers.GenerateStoryWorker.new()
+      |> Oban.insert()
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Accounts.User
+  alias LanguageApp.Content.Speech
+  alias LanguageApp.CustomStories.{Request, Vote, WordPool}
+  alias LanguageApp.Library.{Chapter, Story}
+  alias LanguageApp.Repo
+  alias LanguageApp.Terms
+  alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
+
+  @default_vocab_preference "level"
+  @max_preferred_words 60
+  @max_error_length 2000
+
+  @doc "Delegates to `LanguageApp.Content.Speech.resolve_voice/1`."
+  defdelegate resolve_voice(voice), to: Speech
+
+  @type community_story :: %{
+          story: Story.t(),
+          author_username: String.t() | nil,
+          word_list: [String.t()],
+          upvotes_count: non_neg_integer(),
+          upvoted?: boolean()
+        }
+
+  ## Requests
+
+  @doc """
+  Returns a user-facing changeset for a custom-story request form.
+  """
+  @spec change_request(Request.t(), map()) :: Ecto.Changeset.t()
+  def change_request(request \\ %Request{}, attrs \\ %{}) do
+    attrs = normalize_attrs(attrs)
+    Request.changeset(request, attrs)
+  end
+
+  @doc """
+  Creates a queued custom-story request for `user_id`.
+
+  Normalizes the submitted word list (splitting on whitespace/punctuation and
+  de-duplicating), validates that every word exists in the HSK dictionary, and
+  validates the voice/vocabulary preference. Word count is unlimited and words
+  above the chosen HSK level are accepted as part of the word pool (see
+  `hsk_level_hint/2` for a non-blocking level suggestion).
+
+  Returns `{:ok, %Request{}}` or `{:error, changeset}`.
+  """
+  @spec create_request(integer(), map()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
+  def create_request(user_id, attrs)
+      when is_integer(user_id) and is_map(attrs) do
+    attrs =
+      attrs
+      |> normalize_attrs()
+      |> Map.put_new("kind", "word_list")
+      |> Map.put_new("format", "story")
+      |> Map.put_new("vocab_preference", @default_vocab_preference)
+      |> Map.put_new("voice", Speech.voice([]))
+      |> Map.put_new("word_list", [])
+
+    %Request{user_id: user_id}
+    |> Request.changeset(attrs)
+    |> ensure_user_exists(user_id)
+    |> ensure_terms_accepted(user_id)
+    |> ensure_known_words_available(user_id)
+    |> Repo.insert()
+  end
+
+  @doc "Gets a request by id, or nil."
+  @spec get_request(integer() | term()) :: Request.t() | nil
+  def get_request(id) when is_integer(id), do: Repo.get(Request, id)
+  def get_request(_), do: nil
+
+  @doc "Gets the request linked to a generated story, or nil."
+  @spec get_request_by_story_id(integer() | term()) :: Request.t() | nil
+  def get_request_by_story_id(story_id) when is_integer(story_id) do
+    Repo.one(
+      from r in Request,
+        where: r.story_id == ^story_id,
+        order_by: [desc: r.updated_at, desc: r.id],
+        limit: 1
+    )
+  end
+
+  def get_request_by_story_id(_), do: nil
+
+  @doc """
+  Lists a user's custom-story requests (newest first) with the linked story
+  preloaded when present.
+  """
+  @spec list_user_requests(integer(), keyword()) :: [Request.t()]
+  def list_user_requests(user_id, opts \\ []) when is_integer(user_id) do
+    limit = Keyword.get(opts, :limit, 10)
+
+    Repo.all(
+      from r in Request,
+        where: r.user_id == ^user_id,
+        order_by: [desc: r.inserted_at, desc: r.id],
+        limit: ^limit,
+        preload: [:story]
+    )
+  end
+
+  @doc "Marks a request as actively processing and clears prior error notes."
+  @spec mark_processing(Request.t()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
+  def mark_processing(%Request{} = request) do
+    update_status(request, "processing", %{error: nil})
+  end
+
+  @doc "Links the request to its latest generated draft while staying processing."
+  @spec attach_story(Request.t(), integer()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
+  def attach_story(%Request{} = request, story_id) when is_integer(story_id) do
+    update_status(request, "processing", %{story_id: story_id, error: nil})
+  end
+
+  @doc "Marks a request failed with bounded error notes."
+  @spec mark_failed(Request.t() | Story.t(), term()) ::
+          {:ok, Request.t()} | {:error, Ecto.Changeset.t()} | :ok
+  def mark_failed(%Request{} = request, notes) do
+    update_status(request, "failed", %{error: truncate(notes)})
+  end
+
+  def mark_failed(%Story{} = story, notes) do
+    mark_failed_for_story(story, notes)
+  end
+
+  @doc "Marks the request linked to a story as published (idempotent)."
+  @spec mark_published_for_story(Story.t()) :: :ok
+  def mark_published_for_story(%Story{} = story) do
+    case get_request_by_story_id(story.id) do
+      nil ->
+        :ok
+
+      %Request{status: "published"} ->
+        :ok
+
+      %Request{} = request ->
+        _ = update_status(request, "published", %{story_id: story.id, error: nil})
+        :ok
+    end
+  end
+
+  @doc "Marks the request linked to a story as failed with notes."
+  @spec mark_failed_for_story(Story.t(), term()) :: :ok
+  def mark_failed_for_story(%Story{} = story, notes) do
+    case get_request_by_story_id(story.id) do
+      nil ->
+        :ok
+
+      %Request{} = request ->
+        _ = mark_failed(request, notes)
+        :ok
+    end
+  end
+
+  ## Word-list / preference helpers
+
+  @doc """
+  Parses raw word-list input (string separated by whitespace/commas/newlines,
+  or a list) into a de-duplicated list of Han-word strings.
+  """
+  @spec parse_word_list(term()) :: [String.t()]
+  def parse_word_list(input), do: WordPool.parse(input)
+
+  @doc """
+  Returns a non-blocking suggestion when a submitted word list contains words
+  above the selected HSK level.
+
+  Returns `nil` when no words are above the selected level, otherwise:
+
+      %{
+        selected_level: 1,
+        suggested_level: 5,
+        above_words: ["\u90bb\u5c45"],
+        above_count: 1
+      }
+  """
+  @spec hsk_level_hint(term(), term()) :: map() | nil
+  def hsk_level_hint(word_list, selected_level) do
+    words = parse_word_list(word_list)
+    selected_level = parse_hsk_level(selected_level)
+
+    if words == [] or is_nil(selected_level) do
+      nil
+    else
+      levels = WordPool.levels_by_word(words)
+
+      above_words =
+        Enum.filter(words, fn word ->
+          word_level = Map.get(levels, word)
+          is_integer(word_level) and word_level > selected_level
+        end)
+
+      max_level =
+        levels
+        |> Map.values()
+        |> Enum.filter(&is_integer/1)
+        |> Enum.max(fn -> nil end)
+
+      if is_integer(max_level) and max_level > selected_level do
+        %{
+          selected_level: selected_level,
+          suggested_level: max_level,
+          above_words: above_words,
+          above_count: length(above_words)
+        }
+      end
+    end
+  end
+
+  @doc """
+  Returns all words the user marked `known` at or below `level`, ordered by
+  frequency then form. Used by `kind: "known_words"` custom stories.
+  """
+  @spec known_words(integer(), 1..9) :: [String.t()]
+  def known_words(user_id, level) when is_integer(user_id) and level in 1..9 do
+    Repo.all(
+      from p in UserWordProgress,
+        join: d in DictionaryEntry,
+        on: d.id == p.dictionary_entry_id,
+        where:
+          p.user_id == ^user_id and p.status == "known" and not is_nil(d.hsk_level) and
+            d.hsk_level <= ^level,
+        distinct: true,
+        order_by: [asc_nulls_last: d.frequency_rank, asc: d.simplified],
+        select: d.simplified
+    )
+  end
+
+  @doc """
+  Returns up to 60 preferred words from the user's saved vocabulary for the
+  chosen `vocab_preference` and HSK `level`.
+
+    * `"my_words"` - words from the user's word list with status `"known"`,
+      `"learning"`, or `"needs_practice"`
+    * `"level"` / anything else - `[]`
+
+  Legacy `"known"`/`"learning"` values from older requests are treated like
+  `"my_words"`.
+  """
+  @spec preferred_words(integer(), term(), 1..9) :: [String.t()]
+  def preferred_words(user_id, preference, level)
+      when is_integer(user_id) and level in 1..9 do
+    statuses =
+      case preference do
+        value when value in ["my_words", "known", "learning"] ->
+          ["known", "learning", "needs_practice"]
+
+        _ ->
+          nil
+      end
+
+    case statuses do
+      nil ->
+        []
+
+      statuses ->
+        Repo.all(
+          from p in UserWordProgress,
+            join: d in DictionaryEntry,
+            on: d.id == p.dictionary_entry_id,
+            where:
+              p.user_id == ^user_id and p.status in ^statuses and not is_nil(d.hsk_level) and
+                d.hsk_level <= ^level,
+            distinct: true,
+            order_by: [desc: p.updated_at, desc: p.id],
+            limit: ^@max_preferred_words,
+            select: d.simplified
+        )
+    end
+  end
+
+  ## Community browser
+
+  @doc """
+  Lists published community stories (user-generated, `source: "custom"`),
+  newest published first, optionally filtered by discrete HSK level.
+
+  Each entry is `%{story: %Story{}, author_username: String.t() | nil,
+  word_list: [String.t()], upvotes_count: integer,
+  upvoted?: boolean}` with `story.chapters` preloaded in position order.
+
+  Options:
+
+    * `:viewer_id` - user id used to set `upvoted?` for each story
+  """
+  @spec list_community_stories(integer() | String.t() | nil, keyword()) :: [community_story()]
+  def list_community_stories(level \\ nil, opts \\ []) do
+    chapters_query = from c in Chapter, order_by: c.position
+
+    stories =
+      Story
+      |> where([s], s.status == "published" and s.source == "custom")
+      |> filter_hsk_level(level)
+      |> order_by([s], desc_nulls_last: s.published_at, desc: s.id)
+      |> preload([:author, chapters: ^chapters_query])
+      |> Repo.all()
+
+    story_ids = Enum.map(stories, & &1.id)
+    word_lists_by_story = word_lists_by_story_id(story_ids)
+    counts_by_story = upvote_counts_by_story_id(story_ids)
+    upvoted_story_ids = upvoted_story_ids(story_ids, Keyword.get(opts, :viewer_id))
+
+    Enum.map(stories, fn story ->
+      %{
+        story: story,
+        author_username: story.author && story.author.username,
+        word_list: Map.get(word_lists_by_story, story.id, []),
+        upvotes_count: Map.get(counts_by_story, story.id, 0),
+        upvoted?: MapSet.member?(upvoted_story_ids, story.id)
+      }
+    end)
+  end
+
+  @doc """
+  Returns sorted distinct HSK levels present among published community stories.
+  """
+  @spec list_community_hsk_levels() :: [integer()]
+  def list_community_hsk_levels do
+    Repo.all(
+      from s in Story,
+        where: s.status == "published" and s.source == "custom",
+        distinct: true,
+        select: s.hsk_level,
+        order_by: s.hsk_level
+    )
+  end
+
+  ## Story upvotes
+
+  @doc "Returns the number of upvotes for a story."
+  @spec upvotes_count(integer()) :: non_neg_integer()
+  def upvotes_count(story_id) when is_integer(story_id) do
+    Repo.one(
+      from v in Vote,
+        where: v.story_id == ^story_id,
+        select: count(v.id)
+    )
+  end
+
+  @doc "True when `user_id` has upvoted `story_id`."
+  @spec upvoted?(integer(), integer() | nil) :: boolean()
+  def upvoted?(story_id, user_id) when is_integer(story_id) and is_integer(user_id) do
+    Repo.exists?(
+      from v in Vote,
+        where: v.story_id == ^story_id and v.user_id == ^user_id
+    )
+  end
+
+  def upvoted?(_story_id, _user_id), do: false
+
+  @doc """
+  Adds an upvote for `user_id` on a published custom story, or removes it if it
+  already exists.
+
+  Returns `{:ok, %{upvoted?: boolean(), upvotes_count: integer()}}` or
+  `{:error, reason}` when the story is missing/not votable or the user does not
+  exist.
+  """
+  @spec toggle_upvote(integer(), integer()) ::
+          {:ok, %{upvoted?: boolean(), upvotes_count: non_neg_integer()}} | {:error, term()}
+  def toggle_upvote(story_id, user_id) when is_integer(story_id) and is_integer(user_id) do
+    with {:ok, _story} <- fetch_votable_story(story_id),
+         {:ok, _user} <- fetch_existing_user(user_id) do
+      result =
+        Repo.transaction(fn ->
+          case Repo.get_by(Vote, story_id: story_id, user_id: user_id) do
+            nil ->
+              case %Vote{}
+                   |> Vote.changeset(%{story_id: story_id, user_id: user_id})
+                   |> Repo.insert() do
+                {:ok, _vote} -> true
+                {:error, changeset} -> Repo.rollback({:vote_create_failed, changeset})
+              end
+
+            %Vote{} = vote ->
+              case Repo.delete(vote) do
+                {:ok, _vote} -> false
+                {:error, changeset} -> Repo.rollback({:vote_delete_failed, changeset})
+              end
+          end
+        end)
+
+      case result do
+        {:ok, upvoted?} ->
+          broadcast_community()
+          {:ok, %{upvoted?: upvoted?, upvotes_count: upvotes_count(story_id)}}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+  def toggle_upvote(_story_id, _user_id), do: {:error, :invalid_input}
+
+  @doc "Subscribe a process to updates for a user's custom requests."
+  @spec subscribe_user(integer()) :: :ok
+  def subscribe_user(user_id) when is_integer(user_id) do
+    Phoenix.PubSub.subscribe(LanguageApp.PubSub, "custom_requests:user:#{user_id}")
+  end
+
+  @doc "Subscribe a process to community story publish updates."
+  @spec subscribe_community() :: :ok
+  def subscribe_community do
+    Phoenix.PubSub.subscribe(LanguageApp.PubSub, "community_stories")
+  end
+
+  ## Internal
+
+  defp update_status(%Request{} = request, status, attrs) do
+    attrs = Map.put(attrs, :status, status)
+
+    case request |> Request.internal_changeset(attrs) |> Repo.update() do
+      {:ok, updated} ->
+        broadcast_request(updated)
+        if status == "published", do: broadcast_community()
+        {:ok, updated}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
+  end
+
+  defp broadcast_request(%Request{} = request) do
+    Phoenix.PubSub.broadcast(
+      LanguageApp.PubSub,
+      "custom_requests:user:#{request.user_id}",
+      {:custom_request_updated, request}
+    )
+  end
+
+  defp broadcast_community do
+    Phoenix.PubSub.broadcast(
+      LanguageApp.PubSub,
+      "community_stories",
+      {:community_stories_updated}
+    )
+  end
+
+  defp fetch_votable_story(story_id) do
+    case Repo.get(Story, story_id) do
+      %Story{status: "published", source: "custom"} = story -> {:ok, story}
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp fetch_existing_user(user_id) do
+    case Repo.get(User, user_id) do
+      %User{} = user -> {:ok, user}
+      _ -> {:error, :user_not_found}
+    end
+  end
+
+  defp upvote_counts_by_story_id([]), do: %{}
+
+  defp upvote_counts_by_story_id(story_ids) do
+    Repo.all(
+      from v in Vote,
+        where: v.story_id in ^story_ids,
+        group_by: v.story_id,
+        select: {v.story_id, count(v.id)}
+    )
+    |> Map.new()
+  end
+
+  defp upvoted_story_ids(_story_ids, nil), do: MapSet.new()
+
+  defp upvoted_story_ids(story_ids, user_id) when is_integer(user_id) do
+    Repo.all(
+      from v in Vote,
+        where: v.story_id in ^story_ids and v.user_id == ^user_id,
+        select: v.story_id
+    )
+    |> MapSet.new()
+  end
+
+  defp parse_hsk_level(level) when is_integer(level) and level in 1..9, do: level
+
+  defp parse_hsk_level(level) when is_binary(level) do
+    case Integer.parse(String.trim(level)) do
+      {parsed, ""} when parsed in 1..9 -> parsed
+      _ -> nil
+    end
+  end
+
+  defp parse_hsk_level(_level), do: nil
+
+  defp word_lists_by_story_id([]), do: %{}
+
+  defp word_lists_by_story_id(story_ids) do
+    Repo.all(
+      from r in Request,
+        where: r.story_id in ^story_ids,
+        order_by: [desc: r.updated_at, desc: r.id]
+    )
+    |> Enum.uniq_by(& &1.story_id)
+    |> Map.new(fn request -> {request.story_id, request.word_list || []} end)
+  end
+
+  defp normalize_attrs(attrs) when is_map(attrs) do
+    [
+      "kind",
+      "format",
+      "prompt",
+      "title",
+      "hsk_level",
+      "vocab_preference",
+      "voice",
+      "word_list"
+    ]
+    |> Enum.reduce(%{}, fn key, acc ->
+      case fetch_attr(attrs, key) do
+        {:ok, value} -> Map.put(acc, key, normalize_attr(key, value))
+        :error -> acc
+      end
+    end)
+  end
+
+  defp normalize_attrs(_), do: %{}
+
+  defp normalize_attr("title", value), do: trim_blank(value)
+
+  defp normalize_attr("prompt", value), do: trim_blank(value)
+
+  defp normalize_attr("kind", value), do: trim_blank(value) || "word_list"
+
+  defp normalize_attr("format", value), do: trim_blank(value) || "story"
+
+  defp normalize_attr("word_list", value), do: parse_word_list(value)
+
+  defp normalize_attr("vocab_preference", value) do
+    case trim_blank(value) do
+      nil -> @default_vocab_preference
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_attr("voice", value) do
+    case trim_blank(value) do
+      nil -> Speech.voice([])
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_attr("hsk_level", value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {int, _} -> int
+      :error -> nil
+    end
+  end
+
+  defp normalize_attr(_key, value), do: value
+
+  defp fetch_attr(attrs, key) do
+    cond do
+      Map.has_key?(attrs, key) -> {:ok, Map.get(attrs, key)}
+      Map.has_key?(attrs, attr_atom(key)) -> {:ok, Map.get(attrs, attr_atom(key))}
+      true -> :error
+    end
+  end
+
+  defp attr_atom("kind"), do: :kind
+  defp attr_atom("format"), do: :format
+  defp attr_atom("prompt"), do: :prompt
+  defp attr_atom("title"), do: :title
+  defp attr_atom("hsk_level"), do: :hsk_level
+  defp attr_atom("vocab_preference"), do: :vocab_preference
+  defp attr_atom("voice"), do: :voice
+  defp attr_atom("word_list"), do: :word_list
+
+  defp trim_blank(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp trim_blank(_), do: nil
+
+  defp truncate(value) when is_binary(value) do
+    if String.length(value) > @max_error_length do
+      String.slice(value, 0, @max_error_length)
+    else
+      value
+    end
+  end
+
+  defp truncate(value), do: value |> inspect(limit: 50) |> truncate()
+
+  defp ensure_user_exists(%Ecto.Changeset{valid?: false} = changeset, _user_id), do: changeset
+
+  defp ensure_user_exists(changeset, user_id) do
+    if Repo.get(User, user_id) do
+      changeset
+    else
+      Ecto.Changeset.add_error(changeset, :user_id, "does not exist")
+    end
+  end
+
+  defp ensure_terms_accepted(%Ecto.Changeset{valid?: false} = changeset, _user_id), do: changeset
+
+  defp ensure_terms_accepted(changeset, user_id) do
+    if Terms.user_accepted?(Repo.get(User, user_id)) do
+      changeset
+    else
+      Ecto.Changeset.add_error(
+        changeset,
+        :terms_accepted,
+        "must accept the Terms of Service before generating a custom story"
+      )
+    end
+  end
+
+  defp ensure_known_words_available(%Ecto.Changeset{valid?: false} = changeset, _user_id),
+    do: changeset
+
+  defp ensure_known_words_available(changeset, user_id) do
+    if Ecto.Changeset.get_field(changeset, :kind) == "known_words" do
+      level = Ecto.Changeset.get_field(changeset, :hsk_level)
+
+      if is_integer(level) and known_words(user_id, level) != [] do
+        changeset
+      else
+        Ecto.Changeset.add_error(
+          changeset,
+          :kind,
+          "you need at least one known word at or below HSK #{level} — mark words as known first"
+        )
+      end
+    else
+      changeset
+    end
+  end
+
+  defp filter_hsk_level(query, nil), do: query
+
+  defp filter_hsk_level(query, level) when is_integer(level),
+    do: where(query, [s], s.hsk_level == ^level)
+
+  defp filter_hsk_level(query, level) when is_binary(level) do
+    case Integer.parse(level) do
+      {parsed, ""} -> where(query, [s], s.hsk_level == ^parsed)
+      _ -> where(query, false)
+    end
+  end
+end

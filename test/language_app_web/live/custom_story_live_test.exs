@@ -1,0 +1,456 @@
+defmodule LanguageAppWeb.CustomStoryLiveTest do
+  use LanguageAppWeb.ConnCase, async: false
+
+  alias LanguageApp.{Accounts, CustomStories, Library, Vocabulary}
+  alias LanguageApp.Content.Workers.{GenerateAudioWorker, GenerateStoryWorker, VerifyStoryWorker}
+  alias LanguageApp.ContentFixtures
+
+  setup do
+    ContentFixtures.insert_test_dictionary!()
+    %{user: user_fixture()}
+  end
+
+  defp accept_terms!(user) do
+    {:ok, user} = Accounts.accept_terms(user)
+    user
+  end
+
+  defp open_kind(view, kind) do
+    view |> element("#custom-kind-#{kind}") |> render_click()
+    view
+  end
+
+  describe "signed out" do
+    test "redirects to the login page", %{conn: conn} do
+      assert redirected_to(get(conn, ~p"/custom")) == "/users/log-in"
+    end
+  end
+
+  describe "signed in" do
+    test "step 1 offers three story kinds and step 2 has word list details", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      assert has_element?(view, "#custom-story-page")
+      assert has_element?(view, "#custom-brand[href='/']")
+      assert has_element?(view, "#custom-kind-step")
+      assert has_element?(view, "#custom-kind-prompt")
+      assert has_element?(view, "#custom-kind-word_list")
+      assert has_element?(view, "#custom-kind-known_words")
+      assert has_element?(view, "#custom-community-link[href='/community']")
+      refute has_element?(view, "#custom-story-form")
+
+      open_kind(view, "word_list")
+
+      assert has_element?(view, "#custom-details-step")
+      assert has_element?(view, "#custom-details-back")
+      assert has_element?(view, "#custom-story-form")
+      assert has_element?(view, "#custom-story-title")
+      assert has_element?(view, "#custom-word-list")
+      assert has_element?(view, "#custom-hsk-level")
+      assert has_element?(view, "#custom-voice")
+      assert has_element?(view, "#custom-story-submit")
+
+      for pref <- ~w(level my_words) do
+        assert has_element?(view, "#custom-vocab-preference-#{pref}")
+      end
+
+      refute has_element?(view, "#custom-vocab-preference-known")
+      refute has_element?(view, "#custom-vocab-preference-learning")
+      assert has_element?(view, "#custom-vocab-preference-level[checked]")
+      assert has_element?(view, "#custom-format-story[checked]")
+      assert has_element?(view, "#custom-format-dialogue")
+      assert view |> element("#custom-story-form") |> render() =~ "Story / Dialogue"
+      assert view |> element("#custom-story-form") |> render() =~ "Main voice"
+      assert has_element?(view, "#custom-voice option[value='zh-CN-XiaoxiaoNeural']")
+      assert has_element?(view, "#custom-voice option[value='zh-CN-YunxiNeural']")
+      assert has_element?(view, "#custom-hsk-level option[value='1']")
+      assert has_element?(view, "#custom-hsk-level option[value='9']")
+    end
+
+    test "details back button returns to the story kind step", %{conn: conn, user: user} do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "prompt")
+
+      assert has_element?(view, "#custom-details-step")
+      assert has_element?(view, "#custom-story-prompt")
+      refute has_element?(view, "#custom-word-list")
+
+      view |> element("#custom-details-back") |> render_click()
+
+      assert has_element?(view, "#custom-kind-step")
+      refute has_element?(view, "#custom-details-step")
+    end
+
+    test "requires accepting the custom-story terms before showing the wizard", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      assert has_element?(view, "#custom-terms-gate")
+      assert has_element?(view, "#custom-terms-form")
+      assert has_element?(view, "#custom-terms-checkbox[required]")
+      assert has_element?(view, "#custom-terms-link[href='/terms#custom-stories']")
+      refute has_element?(view, "#custom-kind-step")
+      refute has_element?(view, "#custom-story-form")
+      refute Accounts.terms_accepted?(Accounts.get_user(user.id))
+
+      # Forged submit event is rejected while unaccepted.
+      render_submit(view, "submit", %{
+        "custom_story" => %{
+          "word_list" => "学校",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      })
+
+      assert has_element?(view, "#flash-error")
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+
+      # Submitting without the checkbox ticked keeps the gate closed.
+      render_submit(view, "accept_terms", %{})
+      assert has_element?(view, "#flash-error")
+      assert has_element?(view, "#custom-terms-gate")
+      refute Accounts.terms_accepted?(Accounts.get_user(user.id))
+
+      view |> form("#custom-terms-form", %{"terms_accepted" => "true"}) |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert has_element?(view, "#custom-kind-step")
+      refute has_element?(view, "#custom-story-form")
+      refute has_element?(view, "#custom-terms-gate")
+      assert Accounts.terms_accepted?(Accounts.get_user(user.id))
+    end
+
+    test "submitting a valid word list queues an Oban job and shows the request on step 3",
+         %{conn: conn, user: user} do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "word_list")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "title" => "My School Day",
+          "format" => "dialogue",
+          "word_list" => "学校，老师\n学校",
+          "hsk_level" => "1",
+          "vocab_preference" => "my_words",
+          "voice" => "zh-CN-YunxiNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert has_element?(view, "#custom-stories-step")
+      refute has_element?(view, "#custom-story-form")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.kind == "word_list"
+      assert request.format == "dialogue"
+      assert request.title == "My School Day"
+      assert request.status == "queued"
+      assert request.hsk_level == 1
+      assert request.vocab_preference == "my_words"
+      assert request.voice == "zh-CN-YunxiNeural"
+      assert request.word_list == ["学校", "老师"]
+
+      assert_enqueued(worker: GenerateStoryWorker, args: %{"request_id" => request.id})
+      [job] = all_enqueued(worker: GenerateStoryWorker)
+      assert job.queue == "content"
+      assert job.max_attempts == 3
+
+      assert has_element?(view, "#custom-request-#{request.id}")
+      assert has_element?(view, "#custom-request-status-#{request.id}", "Queued")
+      assert has_element?(view, "#custom-request-title-#{request.id}", "My School Day")
+      assert has_element?(view, "#custom-request-#{request.id}", "Dialogue")
+      assert view |> element("#custom-request-#{request.id}") |> render() =~ "学校"
+    end
+
+    test "submitting a prompt request queues generation and create another returns to step 1",
+         %{conn: conn, user: user} do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "prompt")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "title" => "Lost in Beijing",
+          "prompt" => "A student gets lost in Beijing and makes a new friend.",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert has_element?(view, "#custom-stories-step")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.kind == "prompt"
+      assert request.prompt == "A student gets lost in Beijing and makes a new friend."
+      assert request.title == "Lost in Beijing"
+      assert request.word_list == []
+
+      assert_enqueued(worker: GenerateStoryWorker, args: %{"request_id" => request.id})
+
+      assert has_element?(view, "#custom-request-#{request.id}")
+      assert has_element?(view, "#custom-request-prompt-#{request.id}")
+      assert view |> element("#custom-request-prompt-#{request.id}") |> render() =~ "Beijing"
+
+      view |> element("#custom-create-another") |> render_click()
+      assert has_element?(view, "#custom-kind-step")
+    end
+
+    test "known word list only shows known words and submits a known_words request", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+
+      entry = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "known_words")
+
+      assert has_element?(view, "#custom-known-words-info")
+      assert view |> element("#custom-known-words-info") |> render() =~ "1 known word"
+      refute has_element?(view, "#custom-word-list")
+      refute has_element?(view, "#custom-story-prompt")
+      refute has_element?(view, "#custom-vocab-preference-level")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "title" => "My Known Words Story",
+          "hsk_level" => "1",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.kind == "known_words"
+      assert request.word_list == []
+      assert request.title == "My Known Words Story"
+
+      assert_enqueued(worker: GenerateStoryWorker, args: %{"request_id" => request.id})
+    end
+
+    test "known word list only warns when the user has no known words", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "known_words")
+
+      assert view |> element("#custom-known-words-info") |> render() =~
+               "have any known words at HSK 3 or below"
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "hsk_level" => "1",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#custom-kind-error")
+      assert CustomStories.list_user_requests(user.id) == []
+    end
+
+    test "accepts colloquial phrases that tokenize into known HSK words", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "word_list")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "word_list" => "对了，会话",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      refute has_element?(view, "#custom-story-form .text-error")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.word_list == ["对了", "会话"]
+      assert request.hsk_level == 1
+    end
+
+    test "shows validation errors and does not queue anything for invalid input", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "word_list")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "word_list" => "火星词",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#custom-story-form .text-error")
+      assert view |> element("#custom-story-form") |> render() =~ "火星词"
+
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+      assert all_enqueued(worker: GenerateAudioWorker) == []
+      assert all_enqueued(worker: VerifyStoryWorker) == []
+    end
+
+    test "allows words above the selected HSK level with a non-blocking suggestion", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "word_list")
+
+      params = %{
+        "word_list" => "咖啡",
+        "hsk_level" => "1",
+        "vocab_preference" => "level",
+        "voice" => "zh-CN-XiaoxiaoNeural"
+      }
+
+      view |> form("#custom-story-form", custom_story: params) |> render_change()
+
+      assert has_element?(view, "#custom-hsk-suggestion")
+
+      suggestion = view |> element("#custom-hsk-suggestion") |> render()
+      assert suggestion =~ "HSK 3"
+      assert suggestion =~ "咖啡"
+      assert suggestion =~ "will use fewer"
+
+      view |> form("#custom-story-form", custom_story: params) |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.word_list == ["咖啡"]
+      assert request.hsk_level == 1
+    end
+
+    test "shows published requests with a link to the story", %{conn: conn, user: user} do
+      user = accept_terms!(user)
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "word_list" => "学校 老师",
+          "hsk_level" => 1,
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        })
+
+      story =
+        story_fixture(%{
+          title_en: "My Community Story",
+          title_zh: "我的社区故事",
+          status: "published",
+          source: "custom",
+          author_id: user.id
+        })
+
+      {:ok, _} = CustomStories.attach_story(request, story.id)
+      CustomStories.mark_published_for_story(story)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      view |> element("#custom-view-stories") |> render_click()
+
+      assert has_element?(view, "#custom-stories-step")
+      assert has_element?(view, "#custom-request-#{request.id}")
+      assert has_element?(view, "#custom-request-status-#{request.id}", "Published")
+
+      assert has_element?(
+               view,
+               "#custom-request-link-#{request.id}[href='/stories/#{story.id}']"
+             )
+
+      assert view |> element("#custom-request-link-#{request.id}") |> render() =~
+               "My Community Story"
+    end
+
+    test "updates request status live over PubSub", %{conn: conn, user: user} do
+      user = accept_terms!(user)
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "word_list" => "学校",
+          "hsk_level" => 1,
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        })
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      view |> element("#custom-view-stories") |> render_click()
+      assert has_element?(view, "#custom-request-status-#{request.id}", "Queued")
+
+      {:ok, _} = CustomStories.mark_processing(request)
+
+      assert has_element?(view, "#custom-request-status-#{request.id}", "Generating")
+    end
+  end
+
+  test "a published custom story is readable in the reader but hidden from the curated library" do
+    user = accept_terms!(user_fixture())
+
+    {:ok, request} =
+      CustomStories.create_request(user.id, %{
+        "word_list" => "学校",
+        "hsk_level" => 1,
+        "voice" => "zh-CN-XiaoxiaoNeural"
+      })
+
+    story =
+      story_fixture(%{
+        title_en: "Hidden From Library",
+        status: "published",
+        source: "custom",
+        author_id: user.id
+      })
+
+    {:ok, _} = CustomStories.attach_story(request, story.id)
+    CustomStories.mark_published_for_story(story)
+
+    assert Library.get_published_story_with_content(story.id).id == story.id
+    refute Enum.any?(Library.list_published_stories(), &(&1.id == story.id))
+  end
+end

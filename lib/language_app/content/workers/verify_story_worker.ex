@@ -37,6 +37,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
 
   alias LanguageApp.Content.{Cast, Pipeline, Tokenizer, Validator, Verifier}
   alias LanguageApp.Content.Workers.GenerateStoryWorker
+  alias LanguageApp.CustomStories
   alias LanguageApp.Library
 
   @max_regenerations 2
@@ -136,21 +137,24 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
   end
 
   defp handle_verification_failure(story, updated, attempt, notes, args, score) do
-    can_regenerate? = story.source == "generated" and attempt < @max_regenerations
+    can_regenerate? = story.source in ["generated", "custom"] and attempt < @max_regenerations
 
     if can_regenerate? do
       next_attempt = attempt + 1
       base_slug = base_slug(args, story)
       next_slug = "#{base_slug}-r#{next_attempt}"
 
-      regen_args = %{
-        "hsk_level" => story.hsk_level,
-        "slug" => next_slug,
-        "base_slug" => base_slug,
-        "key_prefix" => args["key_prefix"] || "seed",
-        "regeneration_attempt" => next_attempt,
-        "feedback" => String.slice(notes, 0, 2000)
-      }
+      regen_args =
+        %{
+          "hsk_level" => story.hsk_level,
+          "slug" => next_slug,
+          "base_slug" => base_slug,
+          "key_prefix" => args["key_prefix"] || default_key_prefix(story),
+          "regeneration_attempt" => next_attempt,
+          "feedback" => String.slice(notes, 0, 2000)
+        }
+        |> maybe_put("request_id", args["request_id"])
+        |> maybe_put("voice", args["voice"])
 
       enqueue_regeneration(regen_args)
 
@@ -164,7 +168,11 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
          regeneration_attempt: next_attempt
        }}
     else
-      maybe_append_limit_note(story, updated)
+      updated = maybe_append_limit_note(story, updated)
+
+      if updated.source == "custom" do
+        CustomStories.mark_failed_for_story(updated, updated.verification_notes || notes)
+      end
 
       {:ok,
        %{
@@ -179,7 +187,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
   end
 
   defp maybe_append_limit_note(story, updated) do
-    if story.source == "generated" do
+    if story.source in ["generated", "custom"] do
       notes = String.trim(to_string(updated.verification_notes || ""))
 
       notes =
@@ -187,18 +195,24 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
           do: @regeneration_limit_note,
           else: notes <> "\n" <> @regeneration_limit_note
 
-      _ =
-        Library.record_verification(updated, %{
-          verification_status: updated.verification_status,
-          verification_notes: notes,
-          verified_at: updated.verified_at
-        })
-
-      :ok
+      case Library.record_verification(updated, %{
+             verification_status: updated.verification_status,
+             verification_notes: notes,
+             verified_at: updated.verified_at
+           }) do
+        {:ok, saved} -> saved
+        {:error, _} -> updated
+      end
     else
-      :ok
+      updated
     end
   end
+
+  defp default_key_prefix(%{source: "custom"}), do: "custom"
+  defp default_key_prefix(_story), do: "seed"
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp enqueue_regeneration(args) do
     case args |> GenerateStoryWorker.new() |> Oban.insert() do

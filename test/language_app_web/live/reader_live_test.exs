@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.ReaderLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  alias LanguageApp.{Library, Repo, Settings, Vocabulary}
+  alias LanguageApp.{Accounts, CustomStories, Library, Repo, Settings, Vocabulary}
   alias LanguageApp.Settings.UserSettings
 
   defp published_story(attrs \\ %{}) do
@@ -18,8 +18,8 @@ defmodule LanguageAppWeb.ReaderLiveTest do
     )
   end
 
-  defp basic_story do
-    story = published_story()
+  defp basic_story(attrs \\ %{}) do
+    story = published_story(attrs)
 
     chapter =
       chapter_fixture(story, %{
@@ -260,6 +260,96 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       {:ok, chapter_view, _html} = live(conn, ~p"/stories/#{story.id}")
       assert has_element?(chapter_view, "#reader-empty-chapter-body")
       refute has_element?(chapter_view, "#audio-player")
+    end
+  end
+
+  describe "custom story terms gate" do
+    test "guests must accept the terms before reading or listening to a custom story", %{
+      conn: conn
+    } do
+      %{story: story} = basic_story(%{source: "custom"})
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-terms-gate")
+      assert has_element?(view, "#reader-terms-form[action='/terms/accept']")
+      assert has_element?(view, "#reader-terms-checkbox[required]")
+      assert has_element?(view, "#reader-terms-link[href='/terms#custom-stories']")
+      refute has_element?(view, "#reader-content")
+      refute has_element?(view, "#audio-player")
+
+      conn =
+        post(conn, ~p"/terms/accept", %{
+          "terms_accepted" => "true",
+          "return_to" => "/stories/#{story.id}"
+        })
+
+      assert redirected_to(conn) == "/stories/#{story.id}"
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-content")
+      assert has_element?(view, "#audio-player")
+      refute has_element?(view, "#reader-terms-gate")
+    end
+
+    test "signed-in users accept terms inline and then see the custom story", %{
+      conn: conn
+    } do
+      user = user_fixture()
+      %{story: story} = basic_story(%{source: "custom"})
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-terms-gate")
+      assert has_element?(view, "#reader-terms-form[phx-submit='accept_terms']")
+      refute has_element?(view, "#reader-content")
+      refute has_element?(view, "#audio-player")
+      refute Accounts.terms_accepted?(Accounts.get_user(user.id))
+
+      view |> form("#reader-terms-form", %{"terms_accepted" => "true"}) |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert has_element?(view, "#reader-content")
+      assert has_element?(view, "#audio-player")
+      refute has_element?(view, "#reader-terms-gate")
+      assert Accounts.terms_accepted?(Accounts.get_user(user.id))
+    end
+
+    test "signed-in accepted users can upvote a custom story from the reader", %{
+      conn: conn
+    } do
+      user = user_fixture()
+      {:ok, user} = Accounts.accept_terms(user)
+      %{story: story} = basic_story(%{source: "custom"})
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-upvote-button[aria-pressed='false']")
+      assert has_element?(view, "#reader-upvote-count", "0")
+
+      view |> element("#reader-upvote-button") |> render_click()
+
+      assert has_element?(view, "#reader-upvote-button[aria-pressed='true']")
+      assert has_element?(view, "#reader-upvote-count", "1")
+      assert CustomStories.upvoted?(story.id, user.id)
+
+      view |> element("#reader-upvote-button") |> render_click()
+
+      assert has_element?(view, "#reader-upvote-button[aria-pressed='false']")
+      assert has_element?(view, "#reader-upvote-count", "0")
+      refute CustomStories.upvoted?(story.id, user.id)
+    end
+
+    test "seed stories do not show the custom terms gate or upvote button", %{conn: conn} do
+      %{story: story} = basic_story()
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      refute has_element?(view, "#reader-terms-gate")
+      refute has_element?(view, "#reader-upvote-button")
+      assert has_element?(view, "#reader-content")
+      assert has_element?(view, "#audio-player")
     end
   end
 
