@@ -20,10 +20,38 @@ defmodule LanguageAppWeb.Admin.UserLive do
         redirect_missing(socket)
 
       user_id ->
-        case Admin.get_user_detail(user_id) do
-          nil -> redirect_missing(socket)
-          detail -> mount_detail(detail, socket)
-        end
+        {:ok,
+         socket
+         |> assign(:page_title, "User · Admin")
+         |> assign(:noindex, true)
+         |> assign(:user_id, user_id)
+         |> stream_configure(:story_progress, dom_id: &"story-progress-#{&1.id}")
+         |> stream_configure(:words, dom_id: &"word-progress-#{&1.id}")}
+    end
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    detail =
+      Admin.get_user_detail(socket.assigns.user_id,
+        story_page: params["story_page"],
+        word_page: params["word_page"]
+      )
+
+    case detail do
+      nil ->
+        {:noreply,
+         socket
+         |> put_flash(:error, gettext("User not found."))
+         |> redirect(to: AdminRoutes.path("/users"))}
+
+      detail ->
+        {:noreply,
+         socket
+         |> assign(:page_title, "#{detail.user.username} · Admin")
+         |> assign(:detail, detail)
+         |> stream(:story_progress, detail.story_progress.entries, reset: true)
+         |> stream(:words, detail.words.entries, reset: true)}
     end
   end
 
@@ -34,16 +62,15 @@ defmodule LanguageAppWeb.Admin.UserLive do
      |> redirect(to: AdminRoutes.path("/users"))}
   end
 
-  defp mount_detail(detail, socket) do
-    {:ok,
-     socket
-     |> assign(:page_title, "#{detail.user.username} · Admin")
-     |> assign(:noindex, true)
-     |> assign(:detail, detail)
-     |> stream_configure(:story_progress, dom_id: &"story-progress-#{&1.id}")
-     |> stream(:story_progress, detail.story_progress, reset: true)
-     |> stream_configure(:words, dom_id: &"word-progress-#{&1.id}")
-     |> stream(:words, detail.words, reset: true)}
+  defp detail_page_path(_detail, story_page, word_page)
+       when story_page < 1 or word_page < 1,
+       do: nil
+
+  defp detail_page_path(detail, story_page, word_page) do
+    AdminRoutes.path("/users/#{detail.user.id}",
+      story_page: if(story_page > 1, do: story_page),
+      word_page: if(word_page > 1, do: word_page)
+    )
   end
 
   defp parse_id(id) when is_binary(id) do
@@ -214,6 +241,30 @@ defmodule LanguageAppWeb.Admin.UserLive do
                 </tr>
               </tbody>
             </table>
+            <.admin_pagination
+              id="admin-user-story-progress-pagination"
+              page={@detail.story_progress.page}
+              total_pages={@detail.story_progress.total_pages}
+              total_count={@detail.story_progress.total_count}
+              prev_href={
+                if @detail.story_progress.page > 1 do
+                  detail_page_path(
+                    @detail,
+                    @detail.story_progress.page - 1,
+                    @detail.words.page
+                  )
+                end
+              }
+              next_href={
+                if @detail.story_progress.page < @detail.story_progress.total_pages do
+                  detail_page_path(
+                    @detail,
+                    @detail.story_progress.page + 1,
+                    @detail.words.page
+                  )
+                end
+              }
+            />
           </div>
         </section>
 
@@ -264,6 +315,30 @@ defmodule LanguageAppWeb.Admin.UserLive do
                 </tr>
               </tbody>
             </table>
+            <.admin_pagination
+              id="admin-user-words-pagination"
+              page={@detail.words.page}
+              total_pages={@detail.words.total_pages}
+              total_count={@detail.words.total_count}
+              prev_href={
+                if @detail.words.page > 1 do
+                  detail_page_path(
+                    @detail,
+                    @detail.story_progress.page,
+                    @detail.words.page - 1
+                  )
+                end
+              }
+              next_href={
+                if @detail.words.page < @detail.words.total_pages do
+                  detail_page_path(
+                    @detail,
+                    @detail.story_progress.page,
+                    @detail.words.page + 1
+                  )
+                end
+              }
+            />
           </div>
         </section>
 

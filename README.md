@@ -81,7 +81,7 @@ Required only for `mix content.generate_stories` / `mix content.publish`:
 - `ADMIN_USERNAME` / `ADMIN_PASSWORD` — required HTTP Basic Auth credentials. When either is missing or blank, admin requests are denied with 401.
 - `ADMIN_USERNAMES` (optional) — comma-separated allowlist of signed-in usernames allowed into the portal. When blank, any signed-in user can access it (recommended for local development only).
 
-The portal at `/<ADMIN_PREFIX>` is protected by HTTP Basic Auth and a signed-in account, then shows an overview dashboard, a user directory with per-user reading/vocabulary detail, an Oban jobs page, and (when `dev_routes` is enabled) embedded LiveDashboard and Swoosh mailbox views with the admin navigation kept alongside.
+The portal at `/<ADMIN_PREFIX>` is protected by HTTP Basic Auth and a signed-in account, then shows an overview dashboard, a user directory with per-user reading/vocabulary detail, the official Oban Web dashboard embedded at `/<ADMIN_PREFIX>/oban`, and (when `dev_routes` is enabled) embedded LiveDashboard and Swoosh mailbox views with the admin navigation kept alongside.
 
 ### Production runtime
 
@@ -300,7 +300,7 @@ For security issues (especially credential leaks or auth/storage bugs), report t
 ## Roadmap and known limitations
 
 - Traditional Chinese display, user-submitted custom stories (text/photo import/OCR), AI conversation/pronunciation practice, and monetization are not implemented.
-- The admin portal supports inspecting users, learning activity, and Oban jobs (plus embedded dev tools in development); seed generation and content publishing still run via mix tasks (`mix content.publish` / `mix content.generate_stories`).
+- The admin portal supports inspecting users, learning activity, and Oban Web jobs/metrics (plus embedded dev tools in development); seed generation and content publishing still run via mix tasks (`mix content.publish` / `mix content.generate_stories`).
 - Boot sync only adds missing seed stories; updating the content of an already-seeded story in production is not automated (it is skipped to preserve existing progress). Use a deliberate maintenance/migration path if live story content must change, and do not rely on `--force` to update production stories.
 - Stories and audio are verified automatically, not by a human/native-speaker reviewer; spot-check content periodically.
 - Local dev/test storage uses HMAC-signed short-lived URLs; production R2 requires real credentials and can be verified with the opt-in `R2_LIVE_TEST=1` integration test against a live private bucket.

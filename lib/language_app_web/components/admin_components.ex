@@ -72,7 +72,7 @@ defmodule LanguageAppWeb.AdminComponents do
     operations = [
       %{
         id: :oban,
-        label: "Oban Jobs",
+        label: "Oban Dashboard",
         icon: "hero-cog-6-tooth",
         href: AdminRoutes.path("/oban"),
         active: active == :oban
@@ -294,6 +294,70 @@ defmodule LanguageAppWeb.AdminComponents do
     """
   end
 
+  attr :id, :string, required: true
+  attr :page, :integer, required: true
+  attr :total_pages, :integer, required: true
+  attr :total_count, :integer, required: true
+  attr :prev_href, :string, default: nil
+  attr :next_href, :string, default: nil
+
+  @doc "Renders pagination summary and previous/next controls for an admin table."
+  def admin_pagination(assigns) do
+    ~H"""
+    <nav
+      id={@id}
+      aria-label={gettext("Pagination")}
+      class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300/70 px-4 py-3 text-xs text-base-content/55"
+    >
+      <p id={"#{@id}-summary"}>
+        {gettext("Page %{page} of %{pages}", page: @page, pages: @total_pages)}
+        <span aria-hidden="true">·</span>
+        {gettext("%{count} total", count: @total_count)}
+      </p>
+      <div class="flex items-center gap-1.5">
+        <.link
+          :if={@prev_href}
+          id={"#{@id}-prev"}
+          patch={@prev_href}
+          rel="prev"
+          class="inline-flex items-center gap-1 rounded-lg border border-base-300/70 px-2.5 py-1.5 font-medium text-base-content/70 transition-colors hover:border-primary/35 hover:text-base-content"
+        >
+          <.icon name="hero-chevron-left" class="size-3.5" />
+          {gettext("Previous")}
+        </.link>
+        <span
+          :if={is_nil(@prev_href)}
+          id={"#{@id}-prev-disabled"}
+          aria-disabled="true"
+          class="inline-flex items-center gap-1 rounded-lg border border-base-300/50 px-2.5 py-1.5 font-medium text-base-content/30"
+        >
+          <.icon name="hero-chevron-left" class="size-3.5" />
+          {gettext("Previous")}
+        </span>
+        <.link
+          :if={@next_href}
+          id={"#{@id}-next"}
+          patch={@next_href}
+          rel="next"
+          class="inline-flex items-center gap-1 rounded-lg border border-base-300/70 px-2.5 py-1.5 font-medium text-base-content/70 transition-colors hover:border-primary/35 hover:text-base-content"
+        >
+          {gettext("Next")}
+          <.icon name="hero-chevron-right" class="size-3.5" />
+        </.link>
+        <span
+          :if={is_nil(@next_href)}
+          id={"#{@id}-next-disabled"}
+          aria-disabled="true"
+          class="inline-flex items-center gap-1 rounded-lg border border-base-300/50 px-2.5 py-1.5 font-medium text-base-content/30"
+        >
+          {gettext("Next")}
+          <.icon name="hero-chevron-right" class="size-3.5" />
+        </span>
+      </div>
+    </nav>
+    """
+  end
+
   @doc "Formats a UTC datetime for display in admin tables."
   def format_datetime(nil), do: "—"
 
@@ -337,43 +401,9 @@ defmodule LanguageAppWeb.AdminComponents do
   def oban_state_tone("cancelled"), do: :error
   def oban_state_tone(_), do: :neutral
 
-  @doc "Renders job args as a compact truncated JSON snippet."
-  def job_args(%{} = args) do
-    case Jason.encode(args) do
-      {:ok, json} -> truncate(json, 120)
-      _ -> "—"
-    end
-  rescue
-    _ -> "—"
-  end
-
-  def job_args(args) when is_binary(args), do: truncate(args, 120)
-  def job_args(_), do: "—"
-
-  @doc "Extracts the most recent Oban error message, if any."
-  def job_error(%{errors: errors}) when is_list(errors) and errors != [] do
-    last = List.last(errors)
-
-    case last do
-      %{"error" => error} when is_binary(error) -> truncate(error, 140)
-      %{error: error} when is_binary(error) -> truncate(error, 140)
-      other -> truncate(inspect(other), 140)
-    end
-  end
-
-  def job_error(_), do: "—"
-
   defp badge_tone_class(:success), do: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
   defp badge_tone_class(:warning), do: "bg-amber-500/10 text-amber-700 dark:text-amber-300"
   defp badge_tone_class(:error), do: "bg-error/10 text-error"
   defp badge_tone_class(:info), do: "bg-sky-500/10 text-sky-700 dark:text-sky-300"
   defp badge_tone_class(_), do: "bg-base-300/60 text-base-content/60"
-
-  defp truncate(value, max) do
-    if String.length(value) > max do
-      String.slice(value, 0, max) <> "…"
-    else
-      value
-    end
-  end
 end

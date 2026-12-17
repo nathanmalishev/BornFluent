@@ -45,7 +45,8 @@ defmodule LanguageApp.AdminTest do
 
     {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
 
-    rows = Admin.list_users_with_stats()
+    page = Admin.list_users_with_stats()
+    rows = page.entries
     row = Enum.find(rows, &(&1.id == user.id))
     other_row = Enum.find(rows, &(&1.id == other.id))
 
@@ -55,6 +56,31 @@ defmodule LanguageApp.AdminTest do
     assert row.words_known == 1
     assert other_row.stories_started == 0
     assert other_row.words_saved == 0
+    assert page.total_count == 2
+    assert page.page == 1
+    assert page.total_pages == 1
+  end
+
+  test "list_users_with_stats paginates and clamps out-of-range pages", %{user: _user} do
+    for i <- 1..3, do: user_fixture(%{username: "paged_user_#{i}"})
+
+    page1 = Admin.list_users_with_stats(page: 1, per_page: 2)
+    page2 = Admin.list_users_with_stats(page: 2, per_page: 2)
+    page99 = Admin.list_users_with_stats(page: 99, per_page: 2)
+    fallback = Admin.list_users_with_stats(page: "bogus", per_page: 2)
+
+    assert page1.total_count == 4
+    assert page1.total_pages == 2
+    assert length(page1.entries) == 2
+    assert length(page2.entries) == 2
+    assert page2.page == 2
+    assert page99.page == 2
+    assert fallback.page == 1
+
+    assert page1.entries
+           |> Enum.map(& &1.id)
+           |> MapSet.new()
+           |> MapSet.disjoint?(page2.entries |> Enum.map(& &1.id) |> MapSet.new())
   end
 
   test "get_user_detail includes account, reading, vocabulary, and settings", %{user: user} do
@@ -79,28 +105,46 @@ defmodule LanguageApp.AdminTest do
     assert detail.stats.stories_completed == 1
     assert detail.stats.words_saved == 1
     assert detail.stats.words_learning == 1
-    assert [%{id: progress_id}] = detail.story_progress
+    assert [%{id: progress_id}] = detail.story_progress.entries
     assert progress_id == progress.id
-    assert [%{id: word_id}] = detail.words
+    assert [%{id: word_id}] = detail.words.entries
     assert word_id == word.id
     assert detail.settings.theme == "dark"
 
     assert Admin.get_user_detail(-1) == nil
   end
 
-  test "list_oban_jobs filters by state and queue and supports retry/cancel" do
-    assert {:ok, job} = %{"value" => 7} |> TestWorker.new() |> Oban.insert()
+  test "get_user_detail paginates reading progress and vocabulary tables", %{user: user} do
+    stories =
+      for _ <- 1..3 do
+        story_fixture(%{status: "published", hsk_level: 1})
+      end
 
-    assert [%{id: id}] = Admin.list_oban_jobs(state: "available", queue: "default")
-    assert id == job.id
-    assert Admin.list_oban_jobs(state: "completed") == []
-    assert Admin.list_oban_jobs(queue: "content") == []
-    assert Admin.list_oban_jobs(state: "bogus") |> Enum.map(& &1.id) == [job.id]
+    entries = for _ <- 1..3, do: dictionary_entry_fixture()
 
-    assert :ok = Admin.cancel_oban_job(job.id)
-    assert [%{state: "cancelled"}] = Admin.list_oban_jobs(state: "cancelled")
+    for story <- stories do
+      {:ok, _} = Library.update_user_story_progress(user.id, story.id, %{percent_complete: 50.0})
+    end
 
-    assert :ok = Admin.retry_oban_job(job.id)
-    assert [%{state: "available"}] = Admin.list_oban_jobs(state: "available")
+    for entry <- entries do
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+    end
+
+    detail =
+      Admin.get_user_detail(user.id, story_page: 2, word_page: 2, per_page: 2)
+
+    assert detail.story_progress.page == 2
+    assert detail.story_progress.total_count == 3
+    assert detail.story_progress.total_pages == 2
+    assert length(detail.story_progress.entries) == 1
+
+    assert detail.words.page == 2
+    assert detail.words.total_count == 3
+    assert detail.words.total_pages == 2
+    assert length(detail.words.entries) == 1
+
+    assert detail.stats.stories_started == 3
+    assert detail.stats.words_saved == 3
+    assert detail.stats.words_learning == 3
   end
 end

@@ -48,4 +48,27 @@ defmodule LanguageAppWeb.AdminRoutes do
 
     "/" <> prefix() <> suffix
   end
+
+  @doc """
+  Builds an admin path with a query string.
+
+  Parameters with `nil` or empty values are omitted.
+
+  ## Examples
+
+      iex> LanguageAppWeb.AdminRoutes.path("/users", page: 2)
+      "/admin/users?page=2"
+  """
+  @spec path(String.t(), Enumerable.t()) :: String.t()
+  def path(suffix, params) do
+    query =
+      params
+      |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
+      |> URI.encode_query()
+
+    case query do
+      "" -> path(suffix)
+      query -> path(suffix) <> "?" <> query
+    end
+  end
 end
