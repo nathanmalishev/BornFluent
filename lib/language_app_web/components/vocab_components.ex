@@ -55,6 +55,14 @@ defmodule LanguageAppWeb.VocabComponents do
             <.icon name="hero-arrow-path" class="size-3.5" />
             {interval_label(@progress)}
           </span>
+          <span
+            :if={category_name(@progress)}
+            id={"vocab-category-#{@entry.id}"}
+            class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[0.65rem] font-semibold text-violet-700 dark:text-violet-300"
+          >
+            <.icon name="hero-folder" class="size-3" />
+            {category_name(@progress)}
+          </span>
         </div>
         <div class="flex items-center gap-1.5">
           <button
@@ -204,6 +212,9 @@ defmodule LanguageAppWeb.VocabComponents do
       :erlang.float_to_binary(rounded, decimals: 1)
     end
   end
+
+  defp category_name(%{category: %{name: name}}) when is_binary(name), do: name
+  defp category_name(_progress), do: nil
 
   defp definition_text(text) when is_binary(text), do: String.trim(text)
 
