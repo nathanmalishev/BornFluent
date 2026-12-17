@@ -113,6 +113,21 @@ defmodule LanguageApp.Accounts do
   ## Session tokens
 
   @doc """
+  Records the timestamp of a successful login for the user.
+
+  Called from `LanguageAppWeb.UserAuth.log_in_user/3`; updates only
+  `last_login_at` so `updated_at` continues to reflect account changes.
+  """
+  @spec record_login(User.t()) :: :ok
+  def record_login(%User{id: id}) when is_integer(id) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    Repo.update_all(from(u in User, where: u.id == ^id), set: [last_login_at: now])
+
+    :ok
+  end
+
+  @doc """
   Generates and persists a new session token for a user.
 
   Returns `{cookie_token, %UserToken{}}`. The cookie token is what should be

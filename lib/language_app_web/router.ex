@@ -82,6 +82,31 @@ defmodule LanguageAppWeb.Router do
     end
   end
 
+  # Admin portal. The public URL prefix is configured at runtime via
+  # ADMIN_PREFIX; the dynamic :admin_prefix segment plus AdminPrefix plug
+  # validate it against config, and links use LanguageAppWeb.AdminRoutes.path/1.
+  scope "/", LanguageAppWeb.Admin do
+    pipe_through [
+      LanguageAppWeb.AdminPrefix,
+      LanguageAppWeb.AdminBasicAuth,
+      :browser,
+      :require_admin_user
+    ]
+
+    live_session :admin,
+      on_mount: [
+        {LanguageAppWeb.AdminAuth, :ensure_admin_prefix},
+        {LanguageAppWeb.UserAuth, :ensure_authenticated},
+        {LanguageAppWeb.AdminAuth, :ensure_admin}
+      ] do
+      live "/:admin_prefix", DashboardLive, :index
+      live "/:admin_prefix/users", UsersLive, :index
+      live "/:admin_prefix/users/:id", UserLive, :show
+      live "/:admin_prefix/oban", ObanLive, :index
+      live "/:admin_prefix/tools/:tool", ToolsLive, :show
+    end
+  end
+
   # Other scopes may use custom stacks.
   # scope "/api", LanguageAppWeb do
   #   pipe_through :api

@@ -40,6 +40,7 @@ defmodule LanguageAppWeb.UserAuth do
   @spec log_in_user(Plug.Conn.t(), Accounts.User.t(), map()) :: Plug.Conn.t()
   def log_in_user(conn, %Accounts.User{} = user, _params \\ %{}) do
     user_return_to = get_session(conn, :user_return_to)
+    Accounts.record_login(user)
     {token, _token_struct} = Accounts.generate_user_session_token(user)
 
     conn
@@ -99,6 +100,34 @@ defmodule LanguageAppWeb.UserAuth do
       |> maybe_store_return_to()
       |> redirect(to: ~p"/users/log-in")
       |> halt()
+    end
+  end
+
+  @doc """
+  Plug: requires an authenticated admin user.
+
+  Signed-out requests redirect to the login page (preserving the return path).
+  Signed-in users who are not on the optional `:admin_usernames` allowlist get
+  a 404 so the admin portal's existence is not disclosed.
+  """
+  @spec require_admin_user(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
+  def require_admin_user(conn, _opts) do
+    case conn.assigns[:current_user] do
+      nil ->
+        conn
+        |> put_flash(:error, "You must log in to access this page.")
+        |> maybe_store_return_to()
+        |> redirect(to: ~p"/users/log-in")
+        |> halt()
+
+      user ->
+        if LanguageAppWeb.AdminAuth.admin?(user) do
+          conn
+        else
+          conn
+          |> send_resp(:not_found, "Not Found")
+          |> halt()
+        end
     end
   end
 

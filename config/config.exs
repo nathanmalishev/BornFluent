@@ -11,6 +11,13 @@ config :language_app,
   ecto_repos: [LanguageApp.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# Admin portal defaults. All values are overridden at runtime from
+# ADMIN_PREFIX, ADMIN_USERNAMES, ADMIN_USERNAME, and ADMIN_PASSWORD in
+# config/runtime.exs.
+config :language_app, :admin_prefix, "admin"
+config :language_app, :admin_usernames, []
+config :language_app, :admin_basic_auth, nil
+
 # Shared SQLite settings for all environments. The database file path is
 # configured per environment in config/dev.exs, config/test.exs, and via
 # DATABASE_PATH in config/runtime.exs.
