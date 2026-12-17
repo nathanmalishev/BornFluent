@@ -17,9 +17,6 @@ env:
   MIX_ENV: test
   ELIXIR_VERSION: "1.19.4"
   OTP_VERSION: "27.2"
-  # This repository uses Git's SHA-256 object format; actions/checkout runs
-  # `git init` without --object-format, so default it explicitly.
-  GIT_DEFAULT_HASH: sha256
 
 jobs:
   quality:
@@ -27,6 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        env:
+          # This repository uses Git's SHA-256 object format, but other git
+          # repositories fetched later (Mix git deps) are SHA-1.
+          GIT_DEFAULT_HASH: sha256
 
       - uses: erlef/setup-beam@v1
         with:
@@ -71,6 +72,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
 
       - uses: erlef/setup-beam@v1
         with:
