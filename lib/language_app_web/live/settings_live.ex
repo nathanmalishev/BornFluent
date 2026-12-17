@@ -3,8 +3,8 @@ defmodule LanguageAppWeb.SettingsLive do
   Settings (`/settings`), requires authentication.
 
   Polished mobile-first preferences screen over `LanguageApp.Settings`:
-  pinyin mode, English visibility, tone colors, theme, font size, and playback
-  speed. Option chips update the form state (and preview the theme via the
+  pinyin mode, English visibility, tone colors, theme, font size, playback
+  speed, and shadow-reading pauses. Option chips update the form state (and preview the theme via the
   `set-theme` event); the explicit Save button persists via
   `LanguageApp.Settings.update_user_settings/2`, flashes a confirmation, and
   pushes `set-theme` so the layout updates immediately.
@@ -16,7 +16,7 @@ defmodule LanguageAppWeb.SettingsLive do
   alias LanguageApp.Settings
 
   @themes ~w(dark light warm)
-  @preference_fields ~w(pinyin_mode theme font_size playback_speed)
+  @preference_fields ~w(pinyin_mode theme font_size playback_speed shadow_pause_seconds)
 
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user
@@ -32,7 +32,8 @@ defmodule LanguageAppWeb.SettingsLive do
      |> assign(:pinyin_options, pinyin_options())
      |> assign(:theme_options, theme_options())
      |> assign(:font_size_options, font_size_options())
-     |> assign(:speed_presets, speed_presets())}
+     |> assign(:speed_presets, speed_presets())
+     |> assign(:shadow_pause_presets, shadow_pause_presets())}
   end
 
   def handle_event("validate", %{"user_settings" => params}, socket) do
@@ -126,7 +127,9 @@ defmodule LanguageAppWeb.SettingsLive do
       "font_size" => settings.font_size,
       "playback_speed" => settings.playback_speed,
       "auto_scroll" => settings.auto_scroll,
-      "continuous_reading" => settings.continuous_reading
+      "continuous_reading" => settings.continuous_reading,
+      "shadow_reading" => settings.shadow_reading,
+      "shadow_pause_seconds" => settings.shadow_pause_seconds
     }
   end
 
@@ -191,6 +194,16 @@ defmodule LanguageAppWeb.SettingsLive do
         value: value,
         label: speed_label(value),
         id: "playback-speed-preset-" <> String.replace(value, ".", "-")
+      }
+    end
+  end
+
+  defp shadow_pause_presets do
+    for value <- ["2.0", "3.0", "5.0", "8.0"] do
+      %{
+        value: value,
+        label: pause_label(value),
+        id: "shadow-pause-preset-" <> String.replace(value, ".", "-")
       }
     end
   end
@@ -420,7 +433,7 @@ defmodule LanguageAppWeb.SettingsLive do
                 {gettext("Playback")}
               </h2>
               <p class="text-xs text-base-content/55">
-                {gettext("Control the narration speed used in the story reader.")}
+                {gettext("Control narration speed and shadow-reading pauses in the story reader.")}
               </p>
             </div>
 
@@ -459,6 +472,58 @@ defmodule LanguageAppWeb.SettingsLive do
                 inputmode="decimal"
                 class="w-full input bg-base-100/60 font-medium tabular-nums"
               />
+
+              <div class="space-y-3 border-t border-base-300/60 pt-4">
+                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
+                  <.input
+                    field={@form[:shadow_reading]}
+                    type="checkbox"
+                    id="shadow-reading-input"
+                    label={gettext("Shadow reading")}
+                    class="toggle toggle-primary"
+                  />
+                  <p class="text-xs leading-relaxed text-base-content/55">
+                    {gettext("Pause after each sentence so you can read it aloud.")}
+                  </p>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <p class="text-sm font-medium">{gettext("Pause after each sentence")}</p>
+                      <p class="text-xs text-base-content/55">
+                        {gettext("How long the player waits before continuing.")}
+                      </p>
+                    </div>
+                    <span class="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
+                      {pause_label(@form[:shadow_pause_seconds].value)}
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-4 gap-2">
+                    <.option_chip
+                      :for={preset <- @shadow_pause_presets}
+                      id={preset.id}
+                      field="shadow_pause_seconds"
+                      value={preset.value}
+                      label={preset.label}
+                      active={pause_active?(@form[:shadow_pause_seconds].value, preset.value)}
+                    />
+                  </div>
+
+                  <.input
+                    field={@form[:shadow_pause_seconds]}
+                    type="number"
+                    id="shadow-pause-seconds"
+                    label={gettext("Custom pause (1–30 seconds)")}
+                    min="1"
+                    max="30"
+                    step="0.5"
+                    inputmode="decimal"
+                    class="w-full input bg-base-100/60 font-medium tabular-nums"
+                  />
+                </div>
+              </div>
             </div>
           </section>
 

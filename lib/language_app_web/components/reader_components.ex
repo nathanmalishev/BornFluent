@@ -824,6 +824,73 @@ defmodule LanguageAppWeb.ReaderComponents do
             </div>
           </section>
 
+          <section class="space-y-3">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <h3 class="text-sm font-medium">{gettext("Shadow reading")}</h3>
+                <p class="text-xs text-base-content/50">
+                  {gettext("Pause after each sentence so you can say it aloud")}
+                </p>
+              </div>
+              <button
+                type="button"
+                id="shadow-reading-toggle"
+                role="switch"
+                aria-checked={to_string(@settings.shadow_reading)}
+                aria-label={gettext("Shadow reading")}
+                phx-click={
+                  toggle_setting_js("shadow-reading-toggle", "data-shadow-reading", "#audio-player")
+                }
+                phx-value-field="shadow_reading"
+                phx-value-setting="toggle"
+                class={toggle_class(@settings.shadow_reading)}
+              >
+                <span class={toggle_knob_class(@settings.shadow_reading)}></span>
+              </button>
+            </div>
+
+            <div :if={@settings.shadow_reading} id="shadow-pause-controls" class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="shadow-pause-seconds" class="text-xs font-medium text-base-content/65">
+                  {gettext("Pause length")}
+                </label>
+                <span id="settings-shadow-pause-label" class="text-xs font-semibold text-primary">
+                  {ReaderHelpers.format_pause_seconds(@settings.shadow_pause_seconds)}
+                </span>
+              </div>
+              <div
+                class="flex flex-wrap gap-1.5"
+                role="group"
+                aria-label={gettext("Pause after each sentence")}
+              >
+                <button
+                  :for={seconds <- [2.0, 3.0, 5.0, 8.0]}
+                  type="button"
+                  id={"shadow-pause-option-#{pause_id(seconds)}"}
+                  phx-click={shadow_pause_option_js("shadow-pause-option-#{pause_id(seconds)}")}
+                  phx-value-seconds={seconds}
+                  aria-pressed={to_string(speed_close?(@settings.shadow_pause_seconds, seconds))}
+                  class={pill_class(speed_close?(@settings.shadow_pause_seconds, seconds))}
+                >
+                  {ReaderHelpers.format_speed(seconds)}s
+                </button>
+              </div>
+              <input
+                type="number"
+                id="shadow-pause-seconds"
+                name="seconds"
+                value={ReaderHelpers.format_speed(@settings.shadow_pause_seconds)}
+                min="1"
+                max="30"
+                step="0.5"
+                inputmode="decimal"
+                phx-change="set_shadow_pause"
+                aria-label={gettext("Custom pause in seconds")}
+                class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
+              />
+            </div>
+          </section>
+
           <p
             :if={!@signed_in?}
             id="reader-settings-guest-note"
@@ -877,6 +944,8 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-seek-ms={@seek_ms}
       data-seek-request={@seek_request}
       data-auto-scroll={to_string(@settings.auto_scroll)}
+      data-shadow-reading={to_string(@settings.shadow_reading)}
+      data-shadow-pause-seconds={@settings.shadow_pause_seconds}
       data-duration-ms={@duration_ms}
       class="fixed inset-x-0 bottom-[max(0.4rem,env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-2xl px-2.5 sm:px-5"
     >
@@ -956,8 +1025,14 @@ defmodule LanguageAppWeb.ReaderComponents do
 
         <div class="mt-2">
           <div class="flex items-center justify-between gap-2 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-base-content/50">
-            <span id="audio-chapter-label" class="truncate">
-              {gettext("Chapter")} {@chapter_index + 1}/{@chapter_count}
+            <span class="flex min-w-0 items-center gap-1.5">
+              <span id="audio-chapter-label" class="truncate">
+                {gettext("Chapter")} {@chapter_index + 1}/{@chapter_count}
+              </span>
+              <span
+                id="audio-shadow-status"
+                class="hidden shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide text-primary"
+              ></span>
             </span>
             <span id="audio-word-label" class="shrink-0 tabular-nums"><span id="audio-word-current">{@current_word_index}</span>
             / <span id="audio-word-total">{@word_count}</span></span>
@@ -1020,6 +1095,14 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.sentenceTimer = null;
           this.pendingSeekMs = null;
           this.userSeeked = false;
+          this.sentences = [];
+          this.lastShadowMs = null;
+          this.shadowPaused = false;
+          this.shadowPausedSentenceId = null;
+          this.shadowDurationMs = 0;
+          this.shadowPauseEndsAt = 0;
+          this.shadowResumeTimer = null;
+          this.shadowCountdownTimer = null;
 
           this.unlock = () => {
             if (!this.audio || this.unlocked) return;
@@ -1051,10 +1134,12 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.onDocGesture = () => this.unlock();
           this.onTimeUpdate = () => this.updatePlaybackUI();
           this.onPlay = () => {
+            this.lastShadowMs = this.currentTimeMs();
             this.scheduleFrame();
             this.updatePlaybackUI();
           };
           this.onPause = () => {
+            this.lastShadowMs = null;
             this.stopFrame();
             this.updatePlaybackUI();
           };
@@ -1089,6 +1174,7 @@ defmodule LanguageAppWeb.ReaderComponents do
 
         destroyed() {
           this.stopFrame();
+          this.cancelShadowPause(false);
           this.cancelSentencePush();
           this.el.removeEventListener("pointerdown", this.onFirstGesture);
           this.el.removeEventListener("touchstart", this.onFirstGesture);
@@ -1110,12 +1196,14 @@ defmodule LanguageAppWeb.ReaderComponents do
           if (playButton) {
             if (playButton.disabled) return;
             if (this.el.dataset.playing === "true") {
+              this.cancelShadowPause(false);
               this.audio.pause();
             } else if (this.currentUrl) {
               this.endedPushed = false;
               this.seekToken = (this.seekToken || 0) + 1;
               if (this.audio.ended) {
                 try { this.audio.currentTime = 0; } catch (_e) {}
+                this.resetShadowPause();
               }
               const promise = this.audio.play();
               if (promise && promise.catch) promise.catch(() => {});
@@ -1175,6 +1263,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           const speed = parseFloat(data.speed || "1") || 1;
           const seekRequest = parseInt(data.seekRequest || "0", 10) || 0;
           const seekMs = parseInt(data.seekMs || "0", 10) || 0;
+          const shadowEnabled = data.shadowReading === "true";
           const urlChanged = this.currentUrl !== url || this.currentChapterId !== chapterId;
 
           if (urlChanged) {
@@ -1186,6 +1275,8 @@ defmodule LanguageAppWeb.ReaderComponents do
             this.clearActive();
             this.lastAutoScrolledToken = null;
             this.cancelSentencePush();
+            this.resetShadowPause();
+            this.shadowPausedSentenceId = null;
             this.lastSeekRequest = seekRequest;
 
             if (url) {
@@ -1208,6 +1299,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           }
 
           this.refreshTimeline();
+          this.refreshSentences();
 
           const serverSentenceId = this.serverSentenceId();
           if (urlChanged) {
@@ -1229,11 +1321,16 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.audio.playbackRate = speed;
           this.audio.defaultPlaybackRate = speed;
 
+          if (this.shadowPaused && (!shadowEnabled || !playing)) {
+            this.cancelShadowPause(false);
+          }
+
           const wasPlaying = this.lastPlaying === true;
           this.lastPlaying = playing;
           if (playing && !wasPlaying) {
             this.endedPushed = false;
             this.lastAutoScrolledToken = null;
+            this.lastShadowMs = null;
           }
 
           if (playing && url) {
@@ -1244,11 +1341,19 @@ defmodule LanguageAppWeb.ReaderComponents do
                 (isFinite(duration) && duration > 0 && this.audio.currentTime >= duration - 0.05)
               ) {
                 try { this.audio.currentTime = 0; } catch (_e) {}
+                this.resetShadowPause();
+                this.shadowPausedSentenceId = null;
               }
             }
-            const promise = this.audio.play();
-            if (promise && promise.catch) promise.catch(() => {});
+            if (this.shadowPaused) {
+              this.rescheduleShadowPause();
+              this.renderShadowStatus();
+            } else {
+              const promise = this.audio.play();
+              if (promise && promise.catch) promise.catch(() => {});
+            }
           } else {
+            this.cancelShadowPause(false);
             this.audio.pause();
           }
 
@@ -1258,6 +1363,8 @@ defmodule LanguageAppWeb.ReaderComponents do
         applySeek(ms) {
           if (!this.audio) return;
           this.endedPushed = false;
+          this.resetShadowPause();
+          this.shadowPausedSentenceId = null;
           this.seekToken = (this.seekToken || 0) + 1;
           try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
         },
@@ -1342,6 +1449,33 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.updateWordTotal();
         },
 
+        refreshSentences() {
+          const root = document.getElementById("reader-content");
+          if (!root) {
+            this.sentences = [];
+            return;
+          }
+
+          const nodes = Array.from(root.querySelectorAll("[data-sentence-id][data-position]"));
+          const sentences = [];
+          const seen = new Set();
+
+          nodes.forEach((el) => {
+            const id = el.dataset.sentenceId || "";
+            if (!id || seen.has(id)) return;
+
+            const start = parseInt(el.dataset.startMs || "", 10);
+            const end = parseInt(el.dataset.endMs || "", 10);
+            if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+
+            seen.add(id);
+            sentences.push({id: id, startMs: start, endMs: end});
+          });
+
+          sentences.sort((a, b) => (a.startMs - b.startMs) || (a.endMs - b.endMs));
+          this.sentences = sentences;
+        },
+
         updateWordTotal() {
           const totalEl = this.el.querySelector("#audio-word-total");
           if (!totalEl) return;
@@ -1371,9 +1505,180 @@ defmodule LanguageAppWeb.ReaderComponents do
           return idx;
         },
 
+        shadowPauseSeconds() {
+          const seconds = parseFloat(this.el.dataset.shadowPauseSeconds || "3");
+          return Number.isFinite(seconds) && seconds > 0 ? seconds : 3;
+        },
+
+        maybeShadowPause(ms) {
+          if (!this.audio || this.audio.paused) return false;
+          if (this.el.dataset.shadowReading !== "true") {
+            this.lastShadowMs = ms;
+            return false;
+          }
+          if (this.shadowPaused) return false;
+          if (this.sentences.length === 0) {
+            this.lastShadowMs = ms;
+            return false;
+          }
+
+          const previous = this.lastShadowMs;
+          this.lastShadowMs = ms;
+          if (previous === null || previous === undefined) return false;
+          if (ms < previous) return false;
+
+          for (const sentence of this.sentences) {
+            if (sentence.endMs > previous && sentence.endMs <= ms) {
+              if (this.shadowPausedSentenceId === sentence.id) continue;
+              this.startShadowPause(sentence);
+              return true;
+            }
+          }
+
+          return false;
+        },
+
+        startShadowPause(sentence) {
+          if (!this.audio) return;
+          this.shadowPaused = true;
+          this.shadowPausedSentenceId = sentence.id;
+          this.lastShadowMs = null;
+          this.stopFrame();
+
+          const pauseAtMs = Math.max(sentence.startMs || 0, sentence.endMs - 1);
+          try { this.audio.currentTime = pauseAtMs / 1000; } catch (_e) {}
+          this.audio.pause();
+
+          const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
+          this.shadowDurationMs = durationMs;
+          this.shadowPauseEndsAt = Date.now() + durationMs;
+          if (this.shadowResumeTimer) window.clearTimeout(this.shadowResumeTimer);
+          this.shadowResumeTimer = window.setTimeout(() => {
+            this.shadowResumeTimer = null;
+            this.finishShadowPause();
+          }, durationMs);
+
+          this.startShadowCountdown();
+          this.updatePlaybackUI(true);
+        },
+
+        finishShadowPause() {
+          if (this.shadowResumeTimer) {
+            window.clearTimeout(this.shadowResumeTimer);
+            this.shadowResumeTimer = null;
+          }
+          if (this.shadowCountdownTimer) {
+            window.clearInterval(this.shadowCountdownTimer);
+            this.shadowCountdownTimer = null;
+          }
+          this.hideShadowStatus();
+          this.shadowPaused = false;
+
+          if (!this.audio) return;
+          if (this.el.dataset.playing === "true" && this.el.dataset.shadowReading === "true") {
+            this.lastShadowMs = this.currentTimeMs();
+            const promise = this.audio.play();
+            if (promise && promise.catch) promise.catch(() => {});
+          }
+        },
+
+        cancelShadowPause(resume) {
+          if (this.shadowResumeTimer) {
+            window.clearTimeout(this.shadowResumeTimer);
+            this.shadowResumeTimer = null;
+          }
+          if (this.shadowCountdownTimer) {
+            window.clearInterval(this.shadowCountdownTimer);
+            this.shadowCountdownTimer = null;
+          }
+          this.hideShadowStatus();
+          this.shadowPaused = false;
+
+          if (resume && this.audio && this.el.dataset.playing === "true") {
+            this.lastShadowMs = this.currentTimeMs();
+            const promise = this.audio.play();
+            if (promise && promise.catch) promise.catch(() => {});
+          }
+        },
+
+        resetShadowPause() {
+          this.cancelShadowPause(false);
+          this.shadowPausedSentenceId = null;
+          this.lastShadowMs = null;
+          this.shadowDurationMs = 0;
+          this.shadowPauseEndsAt = 0;
+        },
+
+        rescheduleShadowPause() {
+          if (!this.shadowPaused) return;
+          const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
+          if (durationMs === this.shadowDurationMs) return;
+
+          const now = Date.now();
+          const elapsed = Math.max(
+            0,
+            this.shadowDurationMs - Math.max(0, this.shadowPauseEndsAt - now)
+          );
+          const remaining = Math.max(0, durationMs - elapsed);
+
+          if (this.shadowResumeTimer) {
+            window.clearTimeout(this.shadowResumeTimer);
+            this.shadowResumeTimer = null;
+          }
+
+          this.shadowDurationMs = durationMs;
+          this.shadowPauseEndsAt = now + remaining;
+
+          if (remaining <= 0) {
+            this.finishShadowPause();
+            return;
+          }
+
+          this.shadowResumeTimer = window.setTimeout(() => {
+            this.shadowResumeTimer = null;
+            this.finishShadowPause();
+          }, remaining);
+          this.startShadowCountdown();
+        },
+
+        startShadowCountdown() {
+          if (this.shadowCountdownTimer) {
+            window.clearInterval(this.shadowCountdownTimer);
+            this.shadowCountdownTimer = null;
+          }
+          this.renderShadowStatus();
+          this.shadowCountdownTimer = window.setInterval(() => {
+            if (!this.shadowPaused) return;
+            this.renderShadowStatus();
+          }, 200);
+        },
+
+        renderShadowStatus() {
+          const el = this.el.querySelector("#audio-shadow-status");
+          if (!el) return;
+          if (!this.shadowPaused) {
+            el.classList.add("hidden");
+            el.textContent = "";
+            return;
+          }
+
+          const remainingMs = Math.max(0, this.shadowPauseEndsAt - Date.now());
+          const seconds = Math.max(1, Math.ceil(remainingMs / 1000));
+          el.textContent = `Repeat · ${seconds}s`;
+          el.classList.remove("hidden");
+        },
+
+        hideShadowStatus() {
+          const el = this.el.querySelector("#audio-shadow-status");
+          if (!el) return;
+          el.classList.add("hidden");
+          el.textContent = "";
+        },
+
         updatePlaybackUI(force) {
           if (!this.audio) return;
           const ms = this.currentTimeMs();
+          if (this.maybeShadowPause(ms)) return;
           const idx = this.indexForTime(ms);
 
           if (idx < 0) {
@@ -1626,6 +1931,13 @@ defmodule LanguageAppWeb.ReaderComponents do
     |> JS.push("set_speed")
   end
 
+  defp shadow_pause_option_js(active_id) do
+    [2.0, 3.0, 5.0, 8.0]
+    |> Enum.map(&"shadow-pause-option-#{pause_id(&1)}")
+    |> select_option_js(active_id, @pill_active_classes, @pill_inactive_classes)
+    |> JS.push("set_shadow_pause")
+  end
+
   defp toggle_setting_js(button_id, page_attr, extra_target \\ nil) do
     js =
       JS.toggle_class(@toggle_button_state_classes, to: "##{button_id}")
@@ -1697,6 +2009,11 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp speed_id(1.25), do: "1-25"
   defp speed_id(1.5), do: "1-5"
   defp speed_id(2.0), do: "2-0"
+
+  defp pause_id(2.0), do: "2"
+  defp pause_id(3.0), do: "3"
+  defp pause_id(5.0), do: "5"
+  defp pause_id(8.0), do: "8"
 
   defp speed_close?(a, b) when is_number(a) and is_number(b), do: abs(a - b) < 0.001
   defp speed_close?(_, _), do: false

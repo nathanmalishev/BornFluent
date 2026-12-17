@@ -34,6 +34,12 @@ defmodule LanguageAppWeb.SettingsLiveTest do
            show-english-input
            auto-scroll-input
            continuous-reading-input
+           shadow-reading-input
+           shadow-pause-seconds
+           shadow-pause-preset-2-0
+           shadow-pause-preset-3-0
+           shadow-pause-preset-5-0
+           shadow-pause-preset-8-0
            theme-dark
            theme-warm
            theme-light
@@ -58,6 +64,9 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(view, "#auto-scroll-input[checked]")
       refute has_element?(view, "#show-english-input[checked]")
       refute has_element?(view, "#continuous-reading-input[checked]")
+      refute has_element?(view, "#shadow-reading-input[checked]")
+      assert has_element?(view, "#shadow-pause-seconds[value='3.0']")
+      assert has_element?(view, "#shadow-pause-preset-3-0[aria-pressed='true']")
 
       # Avoid `phx-value-value`: LiveView's JS extractMeta overwrites it with
       # the button's native (empty) `value` property before pushing the event.
@@ -87,6 +96,10 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       view |> element("#playback-speed-preset-1-5") |> render_click()
       assert has_element?(view, "#playback-speed[value='1.5']")
 
+      view |> element("#shadow-pause-preset-5-0") |> render_click()
+      assert has_element?(view, "#shadow-pause-seconds[value='5.0']")
+      assert has_element?(view, "#shadow-pause-preset-5-0[aria-pressed='true']")
+
       view |> form("#settings-form") |> render_submit()
 
       assert has_element?(view, "#flash-info")
@@ -97,6 +110,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert settings.font_size == "large"
       assert settings.pinyin_mode == "full"
       assert settings.playback_speed == 1.5
+      assert settings.shadow_pause_seconds == 5.0
     end
 
     test "saving toggles and playback speed persists them", %{conn: conn, user: user} do
@@ -112,7 +126,9 @@ defmodule LanguageAppWeb.SettingsLiveTest do
           "theme" => "light",
           "font_size" => "xlarge",
           "auto_scroll" => "false",
-          "continuous_reading" => "true"
+          "continuous_reading" => "true",
+          "shadow_reading" => "true",
+          "shadow_pause_seconds" => "7.5"
         }
       )
       |> render_submit()
@@ -129,6 +145,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert settings.font_size == "xlarge"
       assert settings.auto_scroll == false
       assert settings.continuous_reading == true
+      assert settings.shadow_reading == true
+      assert settings.shadow_pause_seconds == 7.5
 
       # Reloading the page renders the persisted values as active.
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/settings")
@@ -137,6 +155,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(reloaded, "#pinyin-mode-off[aria-pressed='true']")
       assert has_element?(reloaded, "#playback-speed[value='1.25']")
       assert has_element?(reloaded, "#continuous-reading-input[checked]")
+      assert has_element?(reloaded, "#shadow-reading-input[checked]")
+      assert has_element?(reloaded, "#shadow-pause-seconds[value='7.5']")
     end
 
     test "toggling checkboxes updates the form state before saving", %{
@@ -209,6 +229,21 @@ defmodule LanguageAppWeb.SettingsLiveTest do
 
       view
       |> form("#settings-form", user_settings: %{"playback_speed" => "99"})
+      |> render_submit()
+
+      assert has_element?(view, "#settings-form .text-error")
+      refute has_element?(view, "#flash-info")
+      assert is_nil(Settings.get_user_settings(user.id).id)
+    end
+
+    test "invalid shadow pause shows a validation error and is not persisted", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view
+      |> form("#settings-form", user_settings: %{"shadow_pause_seconds" => "99"})
       |> render_submit()
 
       assert has_element?(view, "#settings-form .text-error")

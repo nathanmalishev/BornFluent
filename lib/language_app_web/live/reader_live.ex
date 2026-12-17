@@ -7,7 +7,7 @@ defmodule LanguageAppWeb.ReaderLive do
   sentences (grapheme offsets into `sentence.zh_text`), and provides:
 
     * display settings (pinyin mode, English, tone colors, font size, theme,
-      playback speed) persisted through `LanguageApp.Settings` when signed in
+      playback speed, shadow reading) persisted through `LanguageApp.Settings` when signed in
     * a word bottom sheet with definitions and `Vocabulary.mark_word/3`
     * reading-progress persistence via
       `Library.update_user_story_progress/3`
@@ -34,7 +34,8 @@ defmodule LanguageAppWeb.ReaderLive do
     "tone_colors" => :tone_colors,
     "show_english" => :show_english,
     "auto_scroll" => :auto_scroll,
-    "continuous_reading" => :continuous_reading
+    "continuous_reading" => :continuous_reading,
+    "shadow_reading" => :shadow_reading
   }
 
   ## Mount
@@ -207,6 +208,15 @@ defmodule LanguageAppWeb.ReaderLive do
     case ReaderHelpers.parse_speed(speed) do
       nil -> {:noreply, socket}
       speed -> {:noreply, apply_setting(socket, {:playback_speed, speed})}
+    end
+  end
+
+  def handle_event("set_shadow_pause", params, socket) when is_map(params) do
+    value = params["value"] || params["seconds"] || params["shadow_pause_seconds"]
+
+    case ReaderHelpers.parse_pause_seconds(value) do
+      nil -> {:noreply, socket}
+      seconds -> {:noreply, apply_setting(socket, {:shadow_pause_seconds, seconds})}
     end
   end
 
@@ -435,6 +445,13 @@ defmodule LanguageAppWeb.ReaderLive do
     case ReaderHelpers.parse_speed(value) do
       nil -> :error
       speed -> {:ok, {:playback_speed, speed}}
+    end
+  end
+
+  defp coerce_setting("shadow_pause_seconds", value) do
+    case ReaderHelpers.parse_pause_seconds(value) do
+      nil -> :error
+      seconds -> {:ok, {:shadow_pause_seconds, seconds}}
     end
   end
 
@@ -912,6 +929,8 @@ defmodule LanguageAppWeb.ReaderLive do
         data-playback-speed={@settings.playback_speed}
         data-auto-scroll={to_string(@settings.auto_scroll)}
         data-continuous-reading={to_string(@settings.continuous_reading)}
+        data-shadow-reading={to_string(@settings.shadow_reading)}
+        data-shadow-pause-seconds={@settings.shadow_pause_seconds}
         data-chapter-id={@chapter && @chapter.id}
         data-sentence-id={@current_sentence && @current_sentence.id}
       >
