@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="我给妈妈做饭 — HSK 3">
+  <title>我给妈妈做饭 — HSK 3</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF4EA"/>
+      <stop offset="100%" stop-color="#F8D8C8"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FCD4BE" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#FCD4BE" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="paperDots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.1" fill="#E8D5C0" opacity="0.55"/>
+      <circle cx="16" cy="14" r="0.9" fill="#E8D5C0" opacity="0.4"/>
+    </pattern>
+  </defs>
+
+  <rect width="960" height="600" fill="url(#sky)"/>
+  <rect width="960" height="600" fill="url(#paperDots)" opacity="0.65"/>
+
+  <!-- hand-drawn stitched frame -->
+  <g fill="none" stroke="#3A2B23" stroke-opacity="0.28" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="10 12">
+    <rect x="28" y="28" width="904" height="544" rx="34" transform="rotate(-0.35 480 300)"/>
+  </g>
+  <g fill="none" stroke="#B6503C" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round">
+    <path d="M52 74 C 96 62, 150 66, 196 76" stroke-dasharray="1 9"/>
+  </g>
+
+  <!-- sun -->
+  <circle cx="660" cy="158" r="128" fill="url(#sunGlow)"/>
+  <circle cx="660" cy="158" r="58" fill="#EE9B78"/>
+  <g fill="none" stroke="#EE9B78" stroke-width="4" stroke-linecap="round" opacity="0.75">
+    <path d="M576 158 h-16"/>
+    <path d="M744 158 h16"/>
+    <path d="M660 74 v-16"/>
+    <path d="M718 100 l12 -12"/>
+    <path d="M602 100 l-12 -12"/>
+  </g>
+
+  <!-- clouds -->
+  <g fill="#FFFDF8" opacity="0.9">
+    <path d="M290 118 q 18 -26 46 -18 q 14 -26 46 -14 q 26 -4 34 20 q 22 4 18 22 h-144 q -6 -10 0 -10 z"/>
+    <path d="M615 92 q 14 -22 38 -14 q 12 -20 38 -10 q 20 -4 26 16 q 18 2 14 18 h-116 z" opacity="0.75"/>
+  </g>
+
+  <!-- birds -->
+  <g fill="none" stroke="#3A2B23" stroke-width="3" stroke-linecap="round" opacity="0.55">
+    <path d="M375 196 q 12 -12 24 0 q 12 -12 24 0"/>
+    <path d="M447 174 q 9 -9 18 0 q 9 -9 18 0"/>
+  </g>
+
+  <!-- rolling hills (layered) -->
+  <path d="M0 420 C 120 382, 220 400, 340 404 C 470 362, 590 350, 700 396 C 800 434, 890 388, 960 404 L960 600 L0 600 Z" fill="#E3BE9E" opacity="0.9"/>
+  <path d="M0 468 C 130 430, 240 480, 360 462 C 500 440, 610 486, 740 458 C 840 436, 900 462, 960 450 L960 600 L0 600 Z" fill="#C08F6F" opacity="0.92"/>
+  <path d="M0 528 C 150 498, 290 542, 440 520 C 590 498, 720 542, 960 508 L960 600 L0 600 Z" fill="#89987B"/>
+
+  <!-- little house -->
+  <g transform="translate(708 438) rotate(-1 40 40)">
+    <rect x="0" y="34" width="82" height="58" rx="5" fill="#FFF7EC" stroke="#3A2B23" stroke-width="3"/>
+    <path d="M-10 36 L41 -2 L94 36 Z" fill="#B6503C" stroke="#3A2B23" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="30" y="58" width="24" height="34" rx="4" fill="#C08F6F" stroke="#3A2B23" stroke-width="2.5"/>
+    <rect x="9" y="49" width="18" height="18" rx="3" fill="#FCD4BE" stroke="#3A2B23" stroke-width="2.5"/>
+    <path d="M64 14 q 6 -18 18 -22" fill="none" stroke="#3A2B23" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+  </g>
+
+  <!-- tree -->
+  <g transform="translate(202 458)">
+    <rect x="-5" y="10" width="10" height="52" rx="4" fill="#7A5A44"/>
+    <path d="M0 -42 q -34 8 -30 36 q 2 22 30 26 q 28 -4 30 -26 q 4 -28 -30 -36 z" fill="#6F8F6A" stroke="#3A2B23" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M0 -42 v 72 M-18 -10 q 10 -8 18 0 M18 -20 q -10 -6 -18 2" fill="none" stroke="#3A2B23" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+  </g>
+
+  <!-- foreground flowers / grass -->
+  <g fill="none" stroke="#3A2B23" stroke-width="2.5" stroke-linecap="round" opacity="0.45">
+    <path d="M120 574 q 8 -18 16 0 M146 580 q 6 -14 12 0 M804 566 q 8 -18 16 0 M834 574 q 6 -14 12 0"/>
+  </g>
+  <g fill="#EE9B78" opacity="0.85">
+    <circle cx="152" cy="556" r="5"/>
+    <circle cx="828" cy="548" r="5"/>
+    <circle cx="214" cy="568" r="4"/>
+  </g>
+
+  <!-- HSK level pill -->
+  <g transform="translate(64 58)">
+    <rect x="0" y="0" width="146" height="50" rx="25" fill="#FFF8EE" stroke="#B6503C" stroke-width="3"/>
+    <text x="73" y="33" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="23" font-weight="700" fill="#B6503C" letter-spacing="0.5">HSK 3</text>
+  </g>
+
+  <!-- title card -->
+  <g transform="translate(64 74) rotate(-1.2 300 200)">
+    <rect x="-14" y="-14" width="560" height="250" rx="28" fill="#FFFDF7" opacity="0.86"/>
+    <rect x="-14" y="-14" width="560" height="250" rx="28" fill="none" stroke="#3A2B23" stroke-opacity="0.16" stroke-width="2.5" stroke-dasharray="8 9"/>
+    <text x="0" y="78" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-size="70" font-weight="700" fill="#3A2B23">
+      我给妈妈做饭
+    </text>
+    <text x="4" y="201" font-family="ui-serif, Georgia, 'Times New Roman', serif" font-size="27" font-style="italic" fill="#B6503C">I Cook for Mom</text>
+  </g>
+
+  <!-- decorative brush stroke -->
+  <path d="M70 548 C 240 534, 420 560, 620 542 C 700 535, 770 546, 840 538" fill="none" stroke="#3A2B23" stroke-width="3" stroke-linecap="round" opacity="0.22" stroke-dasharray="18 14"/>
+</svg>
