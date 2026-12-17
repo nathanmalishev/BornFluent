@@ -252,7 +252,7 @@ Run from repo root.
 
 ### Test and format checks
 
-- [ ] `mix test` — currently **406 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
+- [ ] `mix test` — currently **424 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
 - [ ] `mix format --check-formatted` — exits 0.
 - [ ] `mix precommit` — runs `compile --warnings-as-errors`, `deps.unlock --unused`, `format`, and `test`. Note this alias **writes** formatted files and may modify `mix.lock`; don't run it if you need an untouched working tree.
 

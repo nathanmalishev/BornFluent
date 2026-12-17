@@ -71,9 +71,23 @@ defmodule LanguageAppWeb.SeoTest do
     end
   end
 
-  describe "health endpoint" do
-    test "returns ok when the database is reachable", %{conn: conn} do
-      assert conn |> get(~p"/health") |> text_response(200) == "ok"
+  describe "health endpoints" do
+    test "GET /health returns ok plus the app version header when the database is reachable",
+         %{conn: conn} do
+      conn = get(conn, ~p"/health")
+
+      assert text_response(conn, 200) == "ok"
+      assert get_resp_header(conn, "x-app-version") == [LanguageApp.version()]
+    end
+
+    test "GET /ping returns status and the current app version", %{conn: conn} do
+      version = LanguageApp.version()
+      assert version =~ ~r/^\d+\.\d+\.\d+$/
+
+      assert conn |> get(~p"/ping") |> json_response(200) == %{
+               "status" => "ok",
+               "version" => version
+             }
     end
   end
 

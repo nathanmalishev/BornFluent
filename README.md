@@ -232,7 +232,7 @@ scripts/                   Azure TTS timing helper
 
 ## Deployment
 
-The repository includes a production-ready Docker/Fly.io setup (`fly.toml`, `Dockerfile`, and `rel/overlays/bin/*`). The reference app is deployed at [bornfluent.fly.dev](https://bornfluent.fly.dev) with SQLite on a persistent Fly volume mounted at `/data` and media in a private R2 bucket. Fly health checks use `GET /health`, which verifies SQLite connectivity. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full checklist.
+The repository includes a production-ready Docker/Fly.io setup (`fly.toml`, `Dockerfile`, and `rel/overlays/bin/*`). The reference app is deployed at [bornfluent.fly.dev](https://bornfluent.fly.dev) with SQLite on a persistent Fly volume mounted at `/data` and media in a private R2 bucket. Fly health checks use `GET /health`, which verifies SQLite connectivity; `GET /ping` returns JSON with the runtime app version, and both responses include an `X-App-Version` header. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full checklist.
 
 To self-host on Fly.io:
 
@@ -258,6 +258,23 @@ Update `app`, `primary_region`, and `PHX_HOST` in `fly.toml` for your deployment
 The SQLite database lives on the persistent Fly volume (`/data`), so users and progress persist across deploys. Take/verify volume snapshots or backups (e.g. Litestream to R2) before major deploys or migrations; never destroy the volume. `mix content.publish` defaults to deploying `--app bornfluent`; self-hosters can run `mix content.publish --no-deploy` and deploy to their own app name with their own `fly deploy` command.
 
 The release image does not copy `scripts/` or install Python, so content generation tasks are intended to run locally or in CI, not inside the web container.
+
+### Versioning and releases
+
+The CI workflow (`.github/workflows/ci.yml`) includes a `release` job that runs after the quality and test jobs pass on every push/merge to `main`:
+
+1. Runs `mix version.bump` to increment the patch version in `mix.exs` (use `mix version.bump --part minor` or `--part major` locally for larger bumps).
+2. Commits the bump as `chore(release): vX.Y.Z [skip ci]`.
+3. Creates and pushes the git tag `vX.Y.Z` for that release.
+
+The runtime version comes from the OTP application release, so `GET /ping` returns it live:
+
+```bash
+curl -s https://bornfluent.fly.dev/ping
+# {"status":"ok","version":"0.1.1"}
+```
+
+`GET /health` keeps the lightweight plain-text `ok`/`unavailable` response for Fly health checks and includes the same `X-App-Version` header. The release job uses the workflow's `contents: write` permission; if branch protection blocks direct pushes to `main`, allow GitHub Actions or configure a release app token.
 
 ## Contributing
 

@@ -1,25 +1,47 @@
 defmodule LanguageAppWeb.HealthController do
   @moduledoc """
-  Lightweight health check (`GET /health`) for load balancers / Fly.io checks.
+  Lightweight health checks for load balancers / Fly.io checks.
 
-  Verifies the application can query the SQLite database. Excluded from
-  `force_ssl` so internal HTTP checks work.
+    * `GET /health` returns plain `"ok"` / `"unavailable"` and verifies SQLite.
+    * `GET /ping` returns JSON `{"status": "ok", "version": "x.y.z"}` and also
+      verifies SQLite so it can be used as a versioned health check.
+
+  Both endpoints include the `X-App-Version` response header and are excluded
+  from `force_ssl` so internal HTTP checks work.
   """
   use LanguageAppWeb, :controller
 
   alias LanguageApp.Repo
 
   def show(conn, _params) do
+    version = LanguageApp.version()
+
     case check_database() do
       :ok ->
         conn
+        |> put_resp_header("x-app-version", version)
         |> put_resp_content_type("text/plain")
         |> send_resp(200, "ok")
 
       :error ->
         conn
+        |> put_resp_header("x-app-version", version)
         |> put_resp_content_type("text/plain")
         |> send_resp(503, "unavailable")
+    end
+  end
+
+  def ping(conn, _params) do
+    version = LanguageApp.version()
+
+    case check_database() do
+      :ok ->
+        json(conn, %{status: "ok", version: version})
+
+      :error ->
+        conn
+        |> put_status(503)
+        |> json(%{status: "unavailable", version: version})
     end
   end
 
