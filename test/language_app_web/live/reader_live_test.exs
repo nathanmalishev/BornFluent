@@ -92,6 +92,68 @@ defmodule LanguageAppWeb.ReaderLiveTest do
     }
   end
 
+  defp two_chapter_story do
+    story = published_story()
+
+    chapter_one =
+      chapter_fixture(story, %{
+        title_zh: "第一章",
+        title_en: "First",
+        audio_url: "audio/stream-1.mp3",
+        audio_duration_ms: 2000
+      })
+
+    chapter_two =
+      chapter_fixture(story, %{
+        title_zh: "第二章",
+        title_en: "Second",
+        audio_url: "audio/stream-2.mp3",
+        audio_duration_ms: 1500
+      })
+
+    sentence_one =
+      sentence_fixture(chapter_one, %{
+        zh_text: "第一句。",
+        en_text: "First sentence.",
+        audio_start_ms: 0,
+        audio_end_ms: 2000
+      })
+
+    sentence_two =
+      sentence_fixture(chapter_two, %{
+        zh_text: "第二句。",
+        en_text: "Second sentence.",
+        audio_start_ms: 500,
+        audio_end_ms: 1500
+      })
+
+    token_fixture(sentence_one, %{
+      position: 0,
+      surface: "第一",
+      char_start: 0,
+      char_end: 2,
+      start_ms: 0,
+      end_ms: 600
+    })
+
+    token_fixture(sentence_two, %{
+      position: 0,
+      surface: "第二",
+      char_start: 0,
+      char_end: 2,
+      start_ms: 0,
+      end_ms: 500
+    })
+
+    %{
+      story: story,
+      chapter_one: chapter_one,
+      chapter_two: chapter_two,
+      sentence_one: sentence_one,
+      sentence_two: sentence_two
+    }
+  end
+
   describe "mounting and access" do
     test "redirects missing stories to the library with a flash", %{conn: conn} do
       assert {:error, {:redirect, %{to: "/", flash: flash}}} = live(conn, ~p"/stories/999999")
@@ -1221,6 +1283,142 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
       assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_two.id
+    end
+  end
+
+  describe "continuous reading" do
+    test "toggles from the reader settings sheet, persists the preference, and shows all chapters",
+         %{conn: conn} do
+      user = user_fixture()
+
+      %{
+        story: story,
+        chapter_one: chapter_one,
+        chapter_two: chapter_two,
+        sentence_one: sentence_one,
+        sentence_two: sentence_two
+      } = two_chapter_story()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      refute has_element?(view, "#sentence-#{sentence_two.id}")
+      assert has_element?(view, "#chapter-tabs")
+
+      view |> element("#reader-settings-button") |> render_click()
+
+      assert has_element?(view, "#continuous-reading-toggle[aria-checked='false']")
+      view |> element("#continuous-reading-toggle") |> render_click()
+
+      assert has_element?(view, "#reader-page[data-continuous-reading='true']")
+      assert Settings.get_user_settings(user.id).continuous_reading == true
+      assert has_element?(view, "#continuous-reading-toggle[aria-checked='true']")
+
+      assert has_element?(view, "#sentence-#{sentence_one.id}")
+      assert has_element?(view, "#sentence-#{sentence_two.id}")
+      assert has_element?(view, "#reader-chapter-#{chapter_one.id}")
+      assert has_element?(view, "#reader-chapter-#{chapter_two.id}")
+      assert has_element?(view, "#reader-chapter-title-#{chapter_one.id}", "第一章")
+      assert has_element?(view, "#reader-chapter-title-#{chapter_two.id}", "第二章")
+      refute has_element?(view, "#chapter-tabs")
+      refute has_element?(view, "#chapter-prev-button")
+      refute has_element?(view, "#chapter-next-button")
+
+      view |> element("#reader-settings-close") |> render_click()
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_one.id}'][data-audio-url^='/uploads/audio/stream-1.mp3?']"
+             )
+
+      # Clicking a sentence in a later chapter switches the audio and keeps the whole story visible.
+      view |> element("#sentence-#{sentence_two.id}") |> render_click()
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_two.id}'][data-audio-url^='/uploads/audio/stream-2.mp3?'][data-playing='true'][data-seek-ms='500']"
+             )
+
+      assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
+      assert has_element?(view, "#sentence-#{sentence_one.id}")
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter_two.id
+      assert progress.sentence_id == sentence_two.id
+    end
+
+    test "audio runs through chapters on the same page and stops at the end", %{conn: conn} do
+      user = user_fixture()
+
+      %{
+        story: story,
+        chapter_one: chapter_one,
+        chapter_two: chapter_two,
+        sentence_one: sentence_one,
+        sentence_two: sentence_two
+      } = two_chapter_story()
+
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: true})
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-page[data-continuous-reading='true']")
+      assert has_element?(view, "#sentence-#{sentence_one.id}")
+      assert has_element?(view, "#sentence-#{sentence_two.id}")
+
+      view |> element("#audio-play-button") |> render_click()
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_one.id}'][data-playing='true']"
+             )
+
+      view |> render_hook("audio_ended", %{"chapter_id" => to_string(chapter_one.id)})
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_two.id}'][data-audio-url^='/uploads/audio/stream-2.mp3?'][data-chapter-index='1'][data-playing='true'][data-seek-ms='0']"
+             )
+
+      assert has_element?(view, "#sentence-#{sentence_two.id}[data-current='true']")
+      assert has_element?(view, "#sentence-#{sentence_one.id}")
+      assert has_element?(view, "#reader-chapter-#{chapter_one.id}")
+      assert has_element?(view, "#reader-chapter-#{chapter_two.id}")
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter_two.id
+      assert progress.sentence_id == sentence_two.id
+
+      view |> render_hook("audio_ended", %{"chapter_id" => to_string(chapter_two.id)})
+
+      assert has_element?(
+               view,
+               "#audio-player[data-chapter-id='#{chapter_two.id}'][data-playing='false']"
+             )
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.sentence_id == sentence_two.id
+      assert progress.percent_complete == 100.0
+      assert %DateTime{} = progress.completed_at
+    end
+
+    test "guests can toggle whole-story reading for the session without persisting", %{
+      conn: conn
+    } do
+      %{story: story, sentence_two: sentence_two} = two_chapter_story()
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      refute has_element?(view, "#sentence-#{sentence_two.id}")
+      view |> element("#reader-settings-button") |> render_click()
+      assert has_element?(view, "#continuous-reading-toggle[aria-checked='false']")
+
+      view |> element("#continuous-reading-toggle") |> render_click()
+
+      assert has_element?(view, "#reader-page[data-continuous-reading='true']")
+      assert has_element?(view, "#continuous-reading-toggle[aria-checked='true']")
+      assert has_element?(view, "#sentence-#{sentence_two.id}")
+      refute has_element?(view, "#chapter-tabs")
+      assert Repo.aggregate(UserSettings, :count, :id) == 0
     end
   end
 end

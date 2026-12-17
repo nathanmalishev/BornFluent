@@ -11,6 +11,8 @@ defmodule LanguageApp.Settings.UserSettings do
     * `font_size`: `"medium"` (allowed: `"small"`, `"medium"`, `"large"`, `"xlarge"`)
     * `playback_speed`: `1.0` (float, 0.25 < speed <= 3.0)
     * `auto_scroll`: `true` (follows the highlighted word during playback)
+    * `continuous_reading`: `false` (shows the whole story on one page instead of
+      a chapter at a time)
 
   There is one row per user (`user_id` is unique).
   """
@@ -27,7 +29,8 @@ defmodule LanguageApp.Settings.UserSettings do
     theme: "dark",
     font_size: "medium",
     playback_speed: 1.0,
-    auto_scroll: true
+    auto_scroll: true,
+    continuous_reading: false
   }
 
   @type t :: %__MODULE__{}
@@ -42,6 +45,7 @@ defmodule LanguageApp.Settings.UserSettings do
     field :font_size, :string, default: "medium"
     field :playback_speed, :float, default: 1.0
     field :auto_scroll, :boolean, default: true
+    field :continuous_reading, :boolean, default: false
 
     timestamps(type: :utc_datetime)
   end
@@ -74,7 +78,8 @@ defmodule LanguageApp.Settings.UserSettings do
       :theme,
       :font_size,
       :playback_speed,
-      :auto_scroll
+      :auto_scroll,
+      :continuous_reading
     ])
     |> validate_required([
       :pinyin_mode,
@@ -83,7 +88,8 @@ defmodule LanguageApp.Settings.UserSettings do
       :theme,
       :font_size,
       :playback_speed,
-      :auto_scroll
+      :auto_scroll,
+      :continuous_reading
     ])
     |> validate_inclusion(:pinyin_mode, @pinyin_modes)
     |> validate_inclusion(:theme, @themes)

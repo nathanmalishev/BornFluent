@@ -33,7 +33,8 @@ defmodule LanguageAppWeb.ReaderLive do
   @toggle_fields %{
     "tone_colors" => :tone_colors,
     "show_english" => :show_english,
-    "auto_scroll" => :auto_scroll
+    "auto_scroll" => :auto_scroll,
+    "continuous_reading" => :continuous_reading
   }
 
   ## Mount
@@ -130,8 +131,9 @@ defmodule LanguageAppWeb.ReaderLive do
     word_statuses = word_statuses_for(user)
     progress = if user, do: Library.get_user_story_progress(user.id, story.id)
 
+    chapter_sections = build_chapter_sections(chapters)
     {chapter, chapter_index} = initial_chapter(chapters, progress)
-    chapter_data = build_chapter_data(chapter)
+    chapter_data = Enum.at(chapter_sections, chapter_index) || build_chapter_data(nil)
     sentence_index = initial_sentence_index(chapter_data.sentences, progress)
 
     canonical_url = url(~p"/stories/#{story.id}")
@@ -146,6 +148,7 @@ defmodule LanguageAppWeb.ReaderLive do
       |> assign(:json_ld, story_json_ld(story, canonical_url, description))
       |> assign(:story, story)
       |> assign(:chapters, chapters)
+      |> assign(:chapter_sections, chapter_sections)
       |> assign(:chapter, chapter)
       |> assign(:chapter_index, chapter_index)
       |> assign(:chapter_count, length(chapters))
@@ -215,7 +218,7 @@ defmodule LanguageAppWeb.ReaderLive do
 
   def handle_event("select_token", %{"token-id" => token_id}, socket) do
     with id when is_integer(id) <- parse_integer(token_id),
-         %{} = token <- find_token(socket.assigns.sentences, id) do
+         %{} = token <- find_token(rendered_sentences(socket), id) do
       status = Map.get(socket.assigns.word_statuses, token.entry_id, "new")
 
       word_sheet = %{
@@ -268,12 +271,12 @@ defmodule LanguageAppWeb.ReaderLive do
 
   def handle_event("play_sentence", %{"sentence-id" => sentence_id}, socket) do
     with id when is_integer(id) <- parse_integer(sentence_id),
-         index when is_integer(index) <- sentence_index(socket.assigns.sentences, id) do
-      sentence = Enum.at(socket.assigns.sentences, index)
+         %{} = sentence <- find_rendered_sentence(socket, id) do
+      socket = select_play_sentence(socket, sentence)
+      sentence = socket.assigns.current_sentence
 
       socket =
         socket
-        |> assign_sentence(index, %{word_sheet: nil})
         |> assign(:playing?, socket.assigns.has_audio?)
         |> assign(:seek_ms, sentence.start_ms || 0)
         |> bump_seek_request()
@@ -420,6 +423,14 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
+  defp coerce_setting("continuous_reading", value) do
+    case ReaderHelpers.parse_boolean(value) do
+      true -> {:ok, {:continuous_reading, true}}
+      false -> {:ok, {:continuous_reading, false}}
+      nil -> :error
+    end
+  end
+
   defp coerce_setting("playback_speed", value) do
     case ReaderHelpers.parse_speed(value) do
       nil -> :error
@@ -474,20 +485,44 @@ defmodule LanguageAppWeb.ReaderLive do
   end
 
   defp switch_chapter(socket, index, playing?) do
-    chapters = socket.assigns.chapters
+    sections = socket.assigns.chapter_sections
 
-    if index >= 0 and index < length(chapters) do
-      chapter = Enum.at(chapters, index)
-      data = build_chapter_data(chapter)
+    if index >= 0 and index < length(sections) do
+      section = Enum.at(sections, index)
 
       socket
-      |> assign(:chapter, chapter)
+      |> assign(:chapter, section.chapter)
       |> assign(:chapter_index, index)
-      |> assign(:chapter_count, length(chapters))
-      |> assign_chapter_data(data, playing?: playing?, sentence_index: 0)
+      |> assign(:chapter_count, length(sections))
+      |> assign_chapter_data(section, playing?: playing?, sentence_index: 0)
       |> persist_progress()
     else
       socket
+    end
+  end
+
+  defp select_play_sentence(socket, sentence) do
+    if socket.assigns.settings.continuous_reading and
+         sentence.chapter_id != socket.assigns.chapter.id do
+      case Enum.find_index(socket.assigns.chapter_sections, &(&1.id == sentence.chapter_id)) do
+        nil ->
+          socket
+
+        chapter_index ->
+          section = Enum.at(socket.assigns.chapter_sections, chapter_index)
+          sentence_index = Enum.find_index(section.sentences, &(&1.id == sentence.id)) || 0
+
+          socket
+          |> assign(:chapter, section.chapter)
+          |> assign(:chapter_index, chapter_index)
+          |> assign(:chapter_count, length(socket.assigns.chapter_sections))
+          |> assign_chapter_data(section, playing?: false, sentence_index: sentence_index)
+      end
+    else
+      case sentence_index(socket.assigns.sentences, sentence.id) do
+        nil -> socket
+        index -> assign_sentence(socket, index, %{word_sheet: nil})
+      end
     end
   end
 
@@ -631,6 +666,16 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
+  defp build_chapter_sections(chapters) do
+    chapters
+    |> Enum.with_index()
+    |> Enum.map(fn {chapter, index} ->
+      chapter
+      |> build_chapter_data()
+      |> Map.merge(%{id: chapter.id, chapter: chapter, index: index})
+    end)
+  end
+
   defp build_chapter_data(nil) do
     %{
       sentences: [],
@@ -710,6 +755,7 @@ defmodule LanguageAppWeb.ReaderLive do
 
     %{
       id: sentence.id,
+      chapter_id: sentence.chapter_id,
       position: sentence.position,
       sentence_index: sentence_index,
       speaker: sentence.speaker || "narrator",
@@ -805,6 +851,18 @@ defmodule LanguageAppWeb.ReaderLive do
 
   defp resolve_audio_url(_key), do: nil
 
+  defp rendered_sentences(socket) do
+    if socket.assigns.settings.continuous_reading do
+      Enum.flat_map(socket.assigns.chapter_sections, & &1.sentences)
+    else
+      socket.assigns.sentences
+    end
+  end
+
+  defp find_rendered_sentence(socket, sentence_id) do
+    Enum.find(rendered_sentences(socket), &(&1.id == sentence_id))
+  end
+
   defp find_token(sentences, token_id) do
     Enum.find_value(sentences, fn sentence ->
       Enum.find(sentence.tokens, fn token -> token.id == token_id end)
@@ -846,6 +904,7 @@ defmodule LanguageAppWeb.ReaderLive do
         data-font-size={@settings.font_size}
         data-playback-speed={@settings.playback_speed}
         data-auto-scroll={to_string(@settings.auto_scroll)}
+        data-continuous-reading={to_string(@settings.continuous_reading)}
         data-chapter-id={@chapter && @chapter.id}
         data-sentence-id={@current_sentence && @current_sentence.id}
       >
@@ -893,52 +952,113 @@ defmodule LanguageAppWeb.ReaderLive do
               </p>
             </header>
 
-            <ReaderComponents.chapter_tabs
-              chapters={@chapters}
-              chapter_index={@chapter_index}
-              chapter_count={@chapter_count}
-            />
-
-            <div class="flex items-center gap-2 px-1">
-              <h2
-                id="reader-chapter-title"
-                class="font-cjk text-base font-semibold text-base-content/85"
-              >
-                {chapter_title(@chapter, @chapter_index)}
-              </h2>
-              <span
-                :if={@chapter.title_en not in [nil, ""]}
-                class="truncate text-xs text-base-content/45"
-              >
-                {@chapter.title_en}
-              </span>
-            </div>
-
-            <div
-              id="reader-content"
-              phx-hook=".ChapterSwipe"
-              class="touch-pan-y rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5"
-            >
-              <%= if @sentences == [] do %>
-                <div id="reader-empty-chapter-body" class="py-8 text-center">
-                  <p class="text-sm text-base-content/60">
-                    {gettext("This chapter has no sentences yet.")}
-                  </p>
+            <%= if @settings.continuous_reading do %>
+              <%= if Enum.all?(@chapter_sections, &(&1.sentences == [])) do %>
+                <div
+                  id="reader-content"
+                  class="rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5"
+                >
+                  <div id="reader-empty-chapter-body" class="py-8 text-center">
+                    <p class="text-sm text-base-content/60">
+                      {gettext("This chapter has no sentences yet.")}
+                    </p>
+                  </div>
                 </div>
               <% else %>
-                <ReaderComponents.sentence_list
-                  sentences={@sentences}
-                  current_sentence_id={@current_sentence && @current_sentence.id}
-                  settings={@settings}
-                  word_statuses={@word_statuses}
-                />
+                <div id="reader-content" class="space-y-6">
+                  <section
+                    :for={section <- @chapter_sections}
+                    id={"reader-chapter-#{section.id}"}
+                    data-chapter-id={section.id}
+                    class="space-y-3"
+                  >
+                    <header class="flex items-center gap-2 px-1">
+                      <h2
+                        id={"reader-chapter-title-#{section.id}"}
+                        class="font-cjk text-base font-semibold text-base-content/85"
+                      >
+                        {chapter_title(section.chapter, section.index)}
+                      </h2>
+                      <span
+                        :if={section.chapter.title_en not in [nil, ""]}
+                        class="truncate text-xs text-base-content/45"
+                      >
+                        {section.chapter.title_en}
+                      </span>
+                    </header>
+
+                    <div class="rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5">
+                      <%= if section.sentences == [] do %>
+                        <div class="py-8 text-center">
+                          <p class="text-sm text-base-content/60">
+                            {gettext("This chapter has no sentences yet.")}
+                          </p>
+                        </div>
+                      <% else %>
+                        <ReaderComponents.sentence_list
+                          id={"reader-sentences-#{section.id}"}
+                          sentences={section.sentences}
+                          current_sentence_id={@current_sentence && @current_sentence.id}
+                          settings={@settings}
+                          word_statuses={@word_statuses}
+                        />
+                      <% end %>
+                    </div>
+                  </section>
+                </div>
               <% end %>
-            </div>
+            <% else %>
+              <ReaderComponents.chapter_tabs
+                chapters={@chapters}
+                chapter_index={@chapter_index}
+                chapter_count={@chapter_count}
+              />
+
+              <div class="flex items-center gap-2 px-1">
+                <h2
+                  id="reader-chapter-title"
+                  class="font-cjk text-base font-semibold text-base-content/85"
+                >
+                  {chapter_title(@chapter, @chapter_index)}
+                </h2>
+                <span
+                  :if={@chapter.title_en not in [nil, ""]}
+                  class="truncate text-xs text-base-content/45"
+                >
+                  {@chapter.title_en}
+                </span>
+              </div>
+
+              <div
+                id="reader-content"
+                phx-hook=".ChapterSwipe"
+                class="touch-pan-y rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5"
+              >
+                <%= if @sentences == [] do %>
+                  <div id="reader-empty-chapter-body" class="py-8 text-center">
+                    <p class="text-sm text-base-content/60">
+                      {gettext("This chapter has no sentences yet.")}
+                    </p>
+                  </div>
+                <% else %>
+                  <ReaderComponents.sentence_list
+                    sentences={@sentences}
+                    current_sentence_id={@current_sentence && @current_sentence.id}
+                    settings={@settings}
+                    word_statuses={@word_statuses}
+                  />
+                <% end %>
+              </div>
+            <% end %>
         <% end %>
       </div>
 
       <ReaderComponents.audio_player
-        :if={@chapter && @sentences != []}
+        :if={
+          @chapter &&
+            (@sentences != [] or
+               (@settings.continuous_reading && Enum.any?(@chapter_sections, &(&1.sentences != []))))
+        }
         audio_url={@audio_url}
         has_audio?={@has_audio?}
         playing?={@playing?}

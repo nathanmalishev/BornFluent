@@ -125,7 +125,8 @@ defmodule LanguageAppWeb.SettingsLive do
       "theme" => settings.theme,
       "font_size" => settings.font_size,
       "playback_speed" => settings.playback_speed,
-      "auto_scroll" => settings.auto_scroll
+      "auto_scroll" => settings.auto_scroll,
+      "continuous_reading" => settings.continuous_reading
     }
   end
 
@@ -283,6 +284,20 @@ defmodule LanguageAppWeb.SettingsLive do
                   />
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext("Scroll the page to follow the highlighted word.")}
+                  </p>
+                </div>
+                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3 sm:col-span-2">
+                  <.input
+                    field={@form[:continuous_reading]}
+                    type="checkbox"
+                    id="continuous-reading-input"
+                    label={gettext("Read the whole story on one page")}
+                    class="toggle toggle-primary"
+                  />
+                  <p class="text-xs leading-relaxed text-base-content/55">
+                    {gettext(
+                      "Show all chapters together instead of one chapter at a time, and play the audio straight through."
+                    )}
                   </p>
                 </div>
               </div>
