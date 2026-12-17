@@ -8,6 +8,15 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
   regenerates the story's audio through `Pipeline.attach_audio/2` and writes
   keys/timings back with `Pipeline.save_audio_to_db/2`.
 
+  When `args["voice"]` is present, it is the selected voice. For custom
+  stories (`args["request_id"]` present) it is the narrator's **main voice**;
+  other character voices are chosen randomly with gender-appropriate
+  preferences via `LanguageApp.Content.Cast.assign_voices/2`. For legacy
+  callers without `request_id` it remains a single pinned voice for every
+  speaker. If speech synthesis fails for the selected voice it falls back once
+  to the default voice before returning a retryable error (Oban default
+  retries/backoff apply).
+
   Unique for `[story_id]` during a 24h period; `max_attempts: 3`.
   """
 
@@ -18,7 +27,7 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
 
   require Logger
 
-  alias LanguageApp.Content.{Cover, Pipeline}
+  alias LanguageApp.Content.{Cover, Pipeline, Speech}
   alias LanguageApp.Library
 
   @impl Oban.Worker
@@ -41,13 +50,20 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
           {:ok, %{story_id: story.id, skipped: true}}
         else
           record = ensure_cover(story, record, key_prefix)
+          speech_opts = speech_opts(args)
 
-          case Pipeline.attach_audio(record, key_prefix: key_prefix) do
-            {:ok, updated} ->
+          case attach_audio_with_fallback(record, key_prefix, speech_opts) do
+            {:ok, updated, used_fallback?} ->
               case Pipeline.save_audio_to_db(story.id, updated) do
                 {:ok, _story} ->
                   _ = Pipeline.maybe_publish(story.id)
-                  {:ok, %{story_id: story.id, skipped: false}}
+
+                  {:ok,
+                   %{
+                     story_id: story.id,
+                     skipped: false,
+                     fallback_voice: used_fallback?
+                   }}
 
                 {:error, reason} ->
                   {:error, {:save_audio_failed, reason}}
@@ -61,6 +77,79 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
   end
 
   ## Internal
+
+  defp speech_opts(args) do
+    case args["voice"] do
+      voice when is_binary(voice) and voice != "" ->
+        resolved = Speech.resolve_voice(voice)
+
+        if args["request_id"] do
+          [main_voice: resolved]
+        else
+          [voice: resolved]
+        end
+
+      _ ->
+        []
+    end
+  end
+
+  defp attach_audio_with_fallback(record, key_prefix, speech_opts) do
+    case Pipeline.attach_audio(record, key_prefix: key_prefix, speech_opts: speech_opts) do
+      {:ok, updated} ->
+        {:ok, updated, false}
+
+      {:error, failure} ->
+        if speech_failure?(failure) do
+          case fallback_speech_opts(speech_opts) do
+            {:ok, fallback_opts} ->
+              key = speech_voice_key(speech_opts)
+
+              Logger.warning(
+                "audio generation failed with voice #{inspect(Keyword.get(speech_opts, key))}; " <>
+                  "falling back to #{inspect(Keyword.get(fallback_opts, key))}"
+              )
+
+              case Pipeline.attach_audio(record,
+                     key_prefix: key_prefix,
+                     speech_opts: fallback_opts
+                   ) do
+                {:ok, updated} -> {:ok, updated, true}
+                {:error, fallback_failure} -> {:error, fallback_failure}
+              end
+
+            :no_fallback ->
+              {:error, failure}
+          end
+        else
+          {:error, failure}
+        end
+    end
+  end
+
+  defp speech_failure?(%{reason: {:speech_failed, _chapter, _sentence, _reason}}), do: true
+  defp speech_failure?(%{reason: {:tts_task_exited, _reason}}), do: true
+  defp speech_failure?(_), do: false
+
+  defp fallback_speech_opts(speech_opts) do
+    key = speech_voice_key(speech_opts)
+    current = if key, do: Keyword.get(speech_opts, key)
+    default = Speech.voice([])
+
+    if is_binary(current) and current != default do
+      {:ok, Keyword.put(speech_opts, key, default)}
+    else
+      :no_fallback
+    end
+  end
+
+  defp speech_voice_key(speech_opts) do
+    cond do
+      Keyword.has_key?(speech_opts, :main_voice) -> :main_voice
+      Keyword.has_key?(speech_opts, :voice) -> :voice
+      true -> nil
+    end
+  end
 
   defp ensure_cover(story, record, key_prefix) do
     if is_binary(story.cover_image_url) and story.cover_image_url != "" do

@@ -8,6 +8,7 @@ defmodule LanguageApp.Library.Story do
     * `hsk_level` - discrete HSK 3.0 level, integer 1..9 (required)
     * `status` - `"draft"` or `"published"`
     * `source` - `"seed"`, `"generated"`, or `"custom"`
+    * `author_id` - nullable user id for user-submitted custom stories
     * `verification_status` - `"pending"`, `"passed"`, or `"failed"`
     * `verification_notes`, `verified_at`, `published_at`
     * `cast` - optional map `%{"characters" => [...], "voices" => %{speaker => voice}}`
@@ -22,6 +23,7 @@ defmodule LanguageApp.Library.Story do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias LanguageApp.Accounts.User
   alias LanguageApp.Library.Chapter
 
   @statuses ~w(draft published)
@@ -31,6 +33,8 @@ defmodule LanguageApp.Library.Story do
   @type t :: %__MODULE__{}
 
   schema "stories" do
+    belongs_to :author, User
+
     field :title_zh, :string
     field :title_en, :string
     field :description, :string
@@ -60,6 +64,7 @@ defmodule LanguageApp.Library.Story do
 
   @content_fields [:title_zh, :title_en, :description, :hsk_level, :cover_image_url]
   @privileged_fields [
+    :author_id,
     :status,
     :source,
     :verification_status,
@@ -73,8 +78,8 @@ defmodule LanguageApp.Library.Story do
   Content changeset for creating or updating a story from generic input.
 
   Casts only content fields (`title_zh`, `title_en`, `description`, `hsk_level`,
-  `cover_image_url`). Publishing/verification/lifecycle fields (`status`,
-  `source`, `verification_status`, `verification_notes`, `verified_at`,
+  `cover_image_url`). Publishing/verification/lifecycle fields (`author_id`,
+  `status`, `source`, `verification_status`, `verification_notes`, `verified_at`,
   `published_at`) cannot be mass-assigned through this changeset; use
   `system_changeset/2`, `publish_changeset/2`, or `verification_changeset/2`
   from trusted server-side flows.

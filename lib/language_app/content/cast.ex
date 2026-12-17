@@ -24,8 +24,12 @@ defmodule LanguageApp.Content.Cast do
 
   Voice assignment rules:
 
-    * Pinned voice (`opts[:voice]` or non-blank `AZURE_SPEECH_VOICE`) is used
-      for every speaker (legacy single-voice behavior).
+    * Explicit pinned voice (`opts[:voice]`) or non-blank
+      `AZURE_SPEECH_VOICE` (when no `:main_voice` is given) is used for every
+      speaker (legacy single-voice behavior).
+    * `opts[:main_voice]` assigns the narrator's voice and picks gender-aware
+      character voices (female roles -> female voices, male roles -> male
+      voices, neutral roles from the remaining pool).
     * Existing voice assignments for speakers in the cast are preserved when
       they match the speaker's gender, so regenerating audio for a story keeps
       each character's voice. Wrong-gender legacy assignments are corrected.
@@ -57,6 +61,19 @@ defmodule LanguageApp.Content.Cast do
 
   @doc "Maximum number of speaking characters per story (plus narrator)."
   def max_characters, do: @max_characters
+
+  @doc """
+  Estimated gender for a character role noun as an atom (`:female`, `:male`,
+  or `:neutral` when the role does not imply a gender).
+  """
+  @spec role_gender(String.t() | term()) :: :female | :male | :neutral
+  def role_gender(role) do
+    case gender_for_role(role) do
+      "female" -> :female
+      "male" -> :male
+      _ -> :neutral
+    end
+  end
 
   @doc "Normalizes any cast-ish value into a cast map."
   @spec normalize(term()) :: %{String.t() => term()}
@@ -178,8 +195,9 @@ defmodule LanguageApp.Content.Cast do
 
   Existing voice assignments are preserved unless a voice is pinned via
   `opts[:voice]` / `AZURE_SPEECH_VOICE`, in which case every speaker uses that
-  voice. Assignments that contradict a speaker's gender are replaced with a
-  matching-gender voice.
+  voice. `opts[:main_voice]` pins the narrator while assigning gender-aware
+  character voices. Assignments that contradict a speaker's gender are
+  replaced with a matching-gender voice.
   """
   @spec assign_voices(map(), keyword()) :: %{String.t() => term()}
   def assign_voices(cast, opts \\ []) do
@@ -188,30 +206,80 @@ defmodule LanguageApp.Content.Cast do
     existing = Map.take(cast["voices"], needed)
 
     voices =
-      case Speech.pinned_voice(opts) do
-        pinned when is_binary(pinned) and pinned != "" ->
+      cond do
+        pinned = explicit_pinned_voice(opts) ->
           Map.new(needed, fn speaker -> {speaker, pinned} end)
 
-        _ ->
-          expected = Map.new(needed, fn speaker -> {speaker, gender(cast, speaker)} end)
+        main_voice = main_voice(opts) ->
+          assign_with_main_voice(cast, needed, existing, main_voice)
 
-          existing =
-            Enum.reduce(existing, %{}, fn {speaker, voice}, acc ->
-              if compatible_voice?(voice, Map.get(expected, speaker)) do
-                Map.put(acc, speaker, voice)
-              else
-                acc
-              end
-            end)
+        pinned = Speech.pinned_voice(opts) ->
+          Map.new(needed, fn speaker -> {speaker, pinned} end)
 
-          missing = Enum.reject(needed, &Map.has_key?(existing, &1))
-          assigned = assign_missing(missing, expected, Map.values(existing), Speech.voices())
-
-          Map.merge(existing, assigned)
+        true ->
+          assign_gender_aware(cast, needed, existing)
       end
 
     result = Map.put(cast, "voices", voices)
     if Map.has_key?(cast, "genders"), do: result, else: Map.delete(result, "genders")
+  end
+
+  defp assign_gender_aware(cast, needed, existing) do
+    expected = Map.new(needed, fn speaker -> {speaker, gender(cast, speaker)} end)
+
+    existing =
+      Enum.reduce(existing, %{}, fn {speaker, voice}, acc ->
+        if compatible_voice?(voice, Map.get(expected, speaker)) do
+          Map.put(acc, speaker, voice)
+        else
+          acc
+        end
+      end)
+
+    missing = Enum.reject(needed, &Map.has_key?(existing, &1))
+    assigned = assign_missing(missing, expected, Map.values(existing), Speech.voices())
+
+    Map.merge(existing, assigned)
+  end
+
+  defp assign_with_main_voice(cast, needed, existing, main_voice) do
+    expected = Map.new(needed, fn speaker -> {speaker, gender(cast, speaker)} end)
+
+    kept_characters =
+      existing
+      |> Enum.reject(fn {speaker, voice} -> speaker == @narrator or voice == main_voice end)
+      |> Enum.reduce(%{}, fn {speaker, voice}, acc ->
+        if compatible_voice?(voice, Map.get(expected, speaker)) do
+          Map.put(acc, speaker, voice)
+        else
+          acc
+        end
+      end)
+
+    missing =
+      needed
+      |> Enum.reject(&(&1 == @narrator or Map.has_key?(kept_characters, &1)))
+
+    used_voices = [main_voice | Map.values(kept_characters)]
+    assigned = assign_missing(missing, expected, used_voices, Speech.voices())
+
+    kept_characters
+    |> Map.merge(assigned)
+    |> Map.put(@narrator, main_voice)
+  end
+
+  defp explicit_pinned_voice(opts) do
+    case Keyword.get(opts, :voice) do
+      voice when is_binary(voice) and voice != "" -> voice
+      _ -> nil
+    end
+  end
+
+  defp main_voice(opts) do
+    case Keyword.get(opts, :main_voice) do
+      voice when is_binary(voice) and voice != "" -> Speech.resolve_voice(voice)
+      _ -> nil
+    end
   end
 
   @doc "Voice for `speaker` from a cast, falling back to the narrator voice."

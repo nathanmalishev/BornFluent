@@ -26,6 +26,7 @@ defmodule LanguageApp.Accounts do
 
   alias LanguageApp.Accounts.{Scope, User, UserToken}
   alias LanguageApp.Repo
+  alias LanguageApp.Terms
 
   @type session_token :: String.t()
 
@@ -109,6 +110,26 @@ defmodule LanguageApp.Accounts do
     |> User.username_changeset(attrs)
     |> Repo.update()
   end
+
+  @doc """
+  Records a user's acceptance of the current (or given) custom-story Terms of
+  Service version.
+
+  Returns `{:ok, %User{}}` or `{:error, changeset}`.
+  """
+  @spec accept_terms(User.t(), String.t()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
+  def accept_terms(%User{} = user, version \\ Terms.current_version()) when is_binary(version) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    user
+    |> User.terms_changeset(%{terms_accepted_at: now, terms_version: version})
+    |> Repo.update()
+  end
+
+  @doc "True when the user has accepted the current custom-story terms version."
+  @spec terms_accepted?(User.t() | nil) :: boolean()
+  def terms_accepted?(%User{} = user), do: Terms.user_accepted?(user)
+  def terms_accepted?(nil), do: false
 
   ## Session tokens
 

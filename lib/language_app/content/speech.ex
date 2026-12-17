@@ -100,6 +100,74 @@ defmodule LanguageApp.Content.Speech do
     pinned_voice(opts) || @default_voice
   end
 
+  @doc "Built-in default Mandarin voice."
+  @spec default_voice() :: String.t()
+  def default_voice, do: @default_voice
+
+  @doc """
+  True when `voice` is one of the configured candidate voices, the pinned
+  `AZURE_SPEECH_VOICE`, or the built-in default.
+  """
+  @spec valid_voice?(term()) :: boolean()
+  def valid_voice?(voice) when is_binary(voice) do
+    voice in [@default_voice, voice([]) | voices()]
+  end
+
+  def valid_voice?(_), do: false
+
+  @doc """
+  Resolves a requested voice, falling back to the default voice when the
+  value is blank or not available.
+  """
+  @spec resolve_voice(term()) :: String.t()
+  def resolve_voice(voice) when is_binary(voice) do
+    trimmed = String.trim(voice)
+
+    if valid_voice?(trimmed), do: trimmed, else: voice([])
+  end
+
+  def resolve_voice(_), do: voice([])
+
+  @doc "Human-friendly label for a voice id."
+  @spec voice_label(String.t()) :: String.t()
+  def voice_label(voice) when is_binary(voice) do
+    Map.get(
+      %{
+        "zh-CN-XiaoxiaoNeural" => "Xiaoxiao · warm female",
+        "zh-CN-XiaoyiNeural" => "Xiaoyi · bright female",
+        "zh-CN-XiaochenNeural" => "Xiaochen · calm female",
+        "zh-CN-XiaohanNeural" => "Xiaohan · gentle female",
+        "zh-CN-XiaomengNeural" => "Xiaomeng · clear female",
+        "zh-CN-XiaomoNeural" => "Xiaomo · expressive female",
+        "zh-CN-XiaoqiuNeural" => "Xiaoqiu · soft female",
+        "zh-CN-XiaoruiNeural" => "Xiaorui · mature female",
+        "zh-CN-XiaozhenNeural" => "Xiaozhen · friendly female",
+        "zh-CN-YunxiNeural" => "Yunxi · warm male",
+        "zh-CN-YunjianNeural" => "Yunjian · strong male",
+        "zh-CN-YunyangNeural" => "Yunyang · professional male"
+      },
+      voice,
+      voice
+    )
+  end
+
+  @doc "Select-friendly `{label, voice}` options for all available voices."
+  @spec voice_options() :: [{String.t(), String.t()}]
+  def voice_options do
+    voices()
+    |> then(fn list ->
+      if voice([]) in list, do: list, else: [voice([]) | list]
+    end)
+    |> Enum.uniq()
+    |> Enum.map(fn voice -> {voice_label(voice), voice} end)
+  end
+
+  @doc "Available voices for a gender, preserving voice list order."
+  @spec voices_for_gender(:female | :male) :: [String.t()]
+  def voices_for_gender(gender) when gender in [:female, :male] do
+    Enum.filter(voices(), &(voice_gender(&1) == gender))
+  end
+
   @doc """
   Candidate Mandarin voices for story narration.
 

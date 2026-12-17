@@ -23,9 +23,11 @@ defmodule LanguageApp.Library do
   templates never trigger N+1 queries.
 
   Only `list_published_stories/1` and `list_hsk_levels/0` filter by
-  `status == "published"`; `get_story_with_content/1` returns drafts too so
-  content/admin tooling can inspect them. Callers displaying to learners should
-  use `get_published_story_with_content/1` or check `story.status`.
+  `status == "published"` (and exclude user-generated `source: "custom"`
+  stories, which are listed by `LanguageApp.CustomStories` for the community
+  browser); `get_story_with_content/1` returns drafts too so content/admin
+  tooling can inspect them. Callers displaying to learners should use
+  `get_published_story_with_content/1` or check `story.status`.
 
   ## Reading progress
 
@@ -53,7 +55,8 @@ defmodule LanguageApp.Library do
   ## Stories
 
   @doc """
-  Lists published stories, optionally filtered by discrete HSK level.
+  Lists published library stories (excluding user-generated custom stories),
+  optionally filtered by discrete HSK level.
 
   Each story has `chapters` preloaded in `position` order (useful for chapter
   counts). Ordered by HSK level ascending, then most recently published first.
@@ -65,7 +68,7 @@ defmodule LanguageApp.Library do
     chapters_query = from c in Chapter, order_by: c.position
 
     Story
-    |> where([s], s.status == "published")
+    |> where([s], s.status == "published" and s.source != "custom")
     |> filter_hsk_level(level)
     |> order_by([s], asc: s.hsk_level, desc_nulls_last: s.published_at, desc: s.id)
     |> preload(chapters: ^chapters_query)
@@ -80,7 +83,7 @@ defmodule LanguageApp.Library do
   def list_hsk_levels do
     Repo.all(
       from s in Story,
-        where: s.status == "published",
+        where: s.status == "published" and s.source != "custom",
         distinct: true,
         select: s.hsk_level,
         order_by: s.hsk_level

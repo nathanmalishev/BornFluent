@@ -24,7 +24,7 @@ defmodule LanguageAppWeb.ReaderLive do
   """
   use LanguageAppWeb, :live_view
 
-  alias LanguageApp.{Library, Settings, Storage, Vocabulary}
+  alias LanguageApp.{Accounts, CustomStories, Library, Settings, Storage, Terms, Vocabulary}
   alias LanguageApp.Settings.UserSettings
   alias LanguageAppWeb.{ReaderComponents, ReaderHelpers}
 
@@ -41,7 +41,7 @@ defmodule LanguageAppWeb.ReaderLive do
   ## Mount
 
   @impl true
-  def mount(%{"id" => id}, _session, socket) do
+  def mount(%{"id" => id}, session, socket) do
     case parse_integer(id) do
       nil ->
         redirect_missing(socket)
@@ -49,7 +49,7 @@ defmodule LanguageAppWeb.ReaderLive do
       story_id ->
         case Library.get_published_story_with_content(story_id) do
           nil -> redirect_missing(socket)
-          story -> mount_story(story, socket)
+          story -> mount_story(story, socket, session)
         end
     end
   end
@@ -125,8 +125,12 @@ defmodule LanguageAppWeb.ReaderLive do
     {:ok, socket}
   end
 
-  defp mount_story(story, socket) do
+  defp mount_story(story, socket, session) do
     user = socket.assigns.current_user
+    custom_story? = story.source == "custom"
+    terms_accepted? = not custom_story? or Terms.accepted?(user, session)
+    upvotes_count = if custom_story?, do: CustomStories.upvotes_count(story.id), else: 0
+    upvoted? = custom_story? and CustomStories.upvoted?(story.id, user && user.id)
     chapters = story.chapters || []
     settings = settings_for(user)
     word_statuses = word_statuses_for(user)
@@ -148,6 +152,11 @@ defmodule LanguageAppWeb.ReaderLive do
       |> assign(:og_type, "article")
       |> assign(:json_ld, story_json_ld(story, canonical_url, description))
       |> assign(:story, story)
+      |> assign(:custom_story?, custom_story?)
+      |> assign(:terms_accepted?, terms_accepted?)
+      |> assign(:upvotes_count, upvotes_count)
+      |> assign(:upvoted?, upvoted?)
+      |> assign(:terms_return_to, ~p"/stories/#{story.id}")
       |> assign(:chapters, chapters)
       |> assign(:chapter_sections, chapter_sections)
       |> assign(:chapter, chapter)
@@ -178,6 +187,60 @@ defmodule LanguageAppWeb.ReaderLive do
   ## Events
 
   @impl true
+  def handle_event("accept_terms", params, socket) when is_map(params) do
+    case {socket.assigns.current_user, to_string(params["terms_accepted"])} do
+      {%{} = user, value} when value in ["true", "on", "1"] ->
+        case Accounts.accept_terms(user) do
+          {:ok, updated_user} ->
+            socket =
+              socket
+              |> assign(:current_user, updated_user)
+              |> assign(:terms_accepted?, true)
+              |> put_flash(:info, gettext("Terms of Service accepted."))
+
+            {:noreply, socket}
+
+          {:error, _changeset} ->
+            {:noreply,
+             put_flash(
+               socket,
+               :error,
+               gettext("Could not save your Terms of Service acceptance. Please try again.")
+             )}
+        end
+
+      {nil, _value} ->
+        {:noreply,
+         put_flash(socket, :error, gettext("Please sign in to accept the Terms of Service."))}
+
+      _ ->
+        {:noreply,
+         put_flash(socket, :error, gettext("You must agree to the Terms of Service to continue."))}
+    end
+  end
+
+  def handle_event("toggle_upvote", _params, socket) do
+    cond do
+      not socket.assigns.custom_story? or not socket.assigns.terms_accepted? ->
+        {:noreply, socket}
+
+      is_nil(socket.assigns.current_user) ->
+        {:noreply, put_flash(socket, :error, gettext("Sign in to upvote community stories."))}
+
+      true ->
+        case CustomStories.toggle_upvote(socket.assigns.story.id, socket.assigns.current_user.id) do
+          {:ok, %{upvoted?: upvoted?, upvotes_count: upvotes_count}} ->
+            {:noreply,
+             socket
+             |> assign(:upvoted?, upvoted?)
+             |> assign(:upvotes_count, upvotes_count)}
+
+          {:error, _reason} ->
+            {:noreply, put_flash(socket, :error, gettext("Could not update that upvote."))}
+        end
+    end
+  end
+
   def handle_event("open_settings", _params, socket) do
     {:noreply, assign(socket, :settings_open?, true)}
   end
@@ -280,33 +343,42 @@ defmodule LanguageAppWeb.ReaderLive do
   def handle_event("mark_word", _params, socket), do: {:noreply, socket}
 
   def handle_event("play_sentence", %{"sentence-id" => sentence_id}, socket) do
-    with id when is_integer(id) <- parse_integer(sentence_id),
-         %{} = sentence <- find_rendered_sentence(socket, id) do
-      socket = select_play_sentence(socket, sentence)
-      sentence = socket.assigns.current_sentence
-
-      socket =
-        socket
-        |> assign(:playing?, socket.assigns.has_audio?)
-        |> assign(:seek_ms, sentence.start_ms || 0)
-        |> bump_seek_request()
-        |> assign_word_for_sentence(sentence)
-        |> persist_progress()
-
+    if not socket.assigns.terms_accepted? do
       {:noreply, socket}
     else
-      _ -> {:noreply, socket}
+      with id when is_integer(id) <- parse_integer(sentence_id),
+           %{} = sentence <- find_rendered_sentence(socket, id) do
+        socket = select_play_sentence(socket, sentence)
+        sentence = socket.assigns.current_sentence
+
+        socket =
+          socket
+          |> assign(:playing?, socket.assigns.has_audio?)
+          |> assign(:seek_ms, sentence.start_ms || 0)
+          |> bump_seek_request()
+          |> assign_word_for_sentence(sentence)
+          |> persist_progress()
+
+        {:noreply, socket}
+      else
+        _ -> {:noreply, socket}
+      end
     end
   end
 
   def handle_event("toggle_play", _params, socket) do
-    if socket.assigns.has_audio? do
-      playing? = not socket.assigns.playing?
-      socket = assign(socket, :playing?, playing?)
-      socket = if playing?, do: persist_progress(socket), else: socket
-      {:noreply, socket}
-    else
-      {:noreply, socket}
+    cond do
+      not socket.assigns.terms_accepted? ->
+        {:noreply, socket}
+
+      socket.assigns.has_audio? ->
+        playing? = not socket.assigns.playing?
+        socket = assign(socket, :playing?, playing?)
+        socket = if playing?, do: persist_progress(socket), else: socket
+        {:noreply, socket}
+
+      true ->
+        {:noreply, socket}
     end
   end
 
@@ -940,136 +1012,269 @@ defmodule LanguageAppWeb.ReaderLive do
           show_chapter_nav={not @settings.continuous_reading}
         />
 
-        <%= cond do %>
-          <% @chapters == [] -> %>
-            <div
-              id="reader-empty-story"
-              class="rounded-2xl border border-dashed border-base-300 bg-base-200/40 px-5 py-10 text-center"
-            >
-              <.icon name="hero-book-open" class="mx-auto size-8 text-base-content/35" />
-              <p class="mt-3 text-sm text-base-content/65">
-                {gettext("This story doesn't have any chapters yet.")}
-              </p>
-              <.link
-                id="reader-empty-back-link"
-                navigate={~p"/"}
-                class="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-content"
-              >
-                {gettext("Back to Library")}
-              </.link>
-            </div>
-          <% is_nil(@chapter) -> %>
-            <div
-              id="reader-empty-chapter"
-              class="rounded-2xl border border-dashed border-base-300 bg-base-200/40 px-5 py-10 text-center"
-            >
-              <p class="text-sm text-base-content/65">{gettext("No chapters available.")}</p>
-            </div>
-          <% true -> %>
-            <%= if @settings.continuous_reading do %>
-              <%= if Enum.all?(@chapter_sections, &(&1.sentences == [])) do %>
-                <div
-                  id="reader-content"
-                  class="rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4"
-                >
-                  <div id="reader-empty-chapter-body" class="py-8 text-center">
-                    <p class="text-sm text-base-content/60">
-                      {gettext("This chapter has no sentences yet.")}
-                    </p>
-                  </div>
-                </div>
-              <% else %>
-                <div id="reader-content" class="space-y-4">
-                  <section
-                    :for={section <- @chapter_sections}
-                    id={"reader-chapter-#{section.id}"}
-                    data-chapter-id={section.id}
-                    class="space-y-1.5"
-                  >
-                    <header class="flex items-center gap-1.5 px-1">
-                      <h2
-                        id={"reader-chapter-title-#{section.id}"}
-                        class="truncate font-cjk text-sm font-semibold text-base-content/85"
-                      >
-                        {chapter_title(section.chapter, section.index)}
-                      </h2>
-                      <span
-                        :if={section.chapter.title_en not in [nil, ""]}
-                        class="truncate text-xs text-base-content/45"
-                      >
-                        {section.chapter.title_en}
-                      </span>
-                    </header>
+        <div :if={@terms_accepted? && @custom_story?} class="flex justify-end px-1">
+          <button
+            type="button"
+            id="reader-upvote-button"
+            phx-click="toggle_upvote"
+            aria-pressed={to_string(@upvoted?)}
+            aria-label={gettext("Upvote story")}
+            class={[
+              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-all duration-150 active:scale-95",
+              if(@upvoted?,
+                do: "border-primary/40 bg-primary/15 text-primary",
+                else:
+                  "border-base-300/70 bg-base-200/60 text-base-content/65 hover:border-primary/35 hover:text-primary"
+              )
+            ]}
+          >
+            <.icon
+              name={if(@upvoted?, do: "hero-arrow-up-solid", else: "hero-arrow-up")}
+              class="size-4"
+            />
+            <span id="reader-upvote-count" class="tabular-nums">{@upvotes_count}</span>
+          </button>
+        </div>
 
-                    <div class="rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4">
-                      <%= if section.sentences == [] do %>
-                        <div class="py-8 text-center">
-                          <p class="text-sm text-base-content/60">
-                            {gettext("This chapter has no sentences yet.")}
-                          </p>
-                        </div>
-                      <% else %>
-                        <ReaderComponents.sentence_list
-                          id={"reader-sentences-#{section.id}"}
-                          sentences={section.sentences}
-                          current_sentence_id={@current_sentence && @current_sentence.id}
-                          settings={@settings}
-                          word_statuses={@word_statuses}
-                        />
-                      <% end %>
-                    </div>
-                  </section>
-                </div>
-              <% end %>
-            <% else %>
-              <ReaderComponents.chapter_tabs
-                chapters={@chapters}
-                chapter_index={@chapter_index}
-                chapter_count={@chapter_count}
-              />
-
-              <div class="flex items-center gap-1.5 px-1">
-                <h2
-                  id="reader-chapter-title"
-                  class="truncate font-cjk text-sm font-semibold text-base-content/85"
-                >
-                  {chapter_title(@chapter, @chapter_index)}
-                </h2>
-                <span
-                  :if={@chapter.title_en not in [nil, ""]}
-                  class="truncate text-xs text-base-content/45"
-                >
-                  {@chapter.title_en}
-                </span>
-              </div>
-
+        <%= if @terms_accepted? do %>
+          <%= cond do %>
+            <% @chapters == [] -> %>
               <div
-                id="reader-content"
-                phx-hook=".ChapterSwipe"
-                class="touch-pan-y rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4"
+                id="reader-empty-story"
+                class="rounded-2xl border border-dashed border-base-300 bg-base-200/40 px-5 py-10 text-center"
               >
-                <%= if @sentences == [] do %>
-                  <div id="reader-empty-chapter-body" class="py-8 text-center">
-                    <p class="text-sm text-base-content/60">
-                      {gettext("This chapter has no sentences yet.")}
-                    </p>
+                <.icon name="hero-book-open" class="mx-auto size-8 text-base-content/35" />
+                <p class="mt-3 text-sm text-base-content/65">
+                  {gettext("This story doesn't have any chapters yet.")}
+                </p>
+                <.link
+                  id="reader-empty-back-link"
+                  navigate={~p"/"}
+                  class="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-content"
+                >
+                  {gettext("Back to Library")}
+                </.link>
+              </div>
+            <% is_nil(@chapter) -> %>
+              <div
+                id="reader-empty-chapter"
+                class="rounded-2xl border border-dashed border-base-300 bg-base-200/40 px-5 py-10 text-center"
+              >
+                <p class="text-sm text-base-content/65">{gettext("No chapters available.")}</p>
+              </div>
+            <% true -> %>
+              <%= if @settings.continuous_reading do %>
+                <%= if Enum.all?(@chapter_sections, &(&1.sentences == [])) do %>
+                  <div
+                    id="reader-content"
+                    class="rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4"
+                  >
+                    <div id="reader-empty-chapter-body" class="py-8 text-center">
+                      <p class="text-sm text-base-content/60">
+                        {gettext("This chapter has no sentences yet.")}
+                      </p>
+                    </div>
                   </div>
                 <% else %>
-                  <ReaderComponents.sentence_list
-                    sentences={@sentences}
-                    current_sentence_id={@current_sentence && @current_sentence.id}
-                    settings={@settings}
-                    word_statuses={@word_statuses}
-                  />
+                  <div id="reader-content" class="space-y-4">
+                    <section
+                      :for={section <- @chapter_sections}
+                      id={"reader-chapter-#{section.id}"}
+                      data-chapter-id={section.id}
+                      class="space-y-1.5"
+                    >
+                      <header class="flex items-center gap-1.5 px-1">
+                        <h2
+                          id={"reader-chapter-title-#{section.id}"}
+                          class="truncate font-cjk text-sm font-semibold text-base-content/85"
+                        >
+                          {chapter_title(section.chapter, section.index)}
+                        </h2>
+                        <span
+                          :if={section.chapter.title_en not in [nil, ""]}
+                          class="truncate text-xs text-base-content/45"
+                        >
+                          {section.chapter.title_en}
+                        </span>
+                      </header>
+
+                      <div class="rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4">
+                        <%= if section.sentences == [] do %>
+                          <div class="py-8 text-center">
+                            <p class="text-sm text-base-content/60">
+                              {gettext("This chapter has no sentences yet.")}
+                            </p>
+                          </div>
+                        <% else %>
+                          <ReaderComponents.sentence_list
+                            id={"reader-sentences-#{section.id}"}
+                            sentences={section.sentences}
+                            current_sentence_id={@current_sentence && @current_sentence.id}
+                            settings={@settings}
+                            word_statuses={@word_statuses}
+                          />
+                        <% end %>
+                      </div>
+                    </section>
+                  </div>
                 <% end %>
+              <% else %>
+                <ReaderComponents.chapter_tabs
+                  chapters={@chapters}
+                  chapter_index={@chapter_index}
+                  chapter_count={@chapter_count}
+                />
+
+                <div class="flex items-center gap-1.5 px-1">
+                  <h2
+                    id="reader-chapter-title"
+                    class="truncate font-cjk text-sm font-semibold text-base-content/85"
+                  >
+                    {chapter_title(@chapter, @chapter_index)}
+                  </h2>
+                  <span
+                    :if={@chapter.title_en not in [nil, ""]}
+                    class="truncate text-xs text-base-content/45"
+                  >
+                    {@chapter.title_en}
+                  </span>
+                </div>
+
+                <div
+                  id="reader-content"
+                  phx-hook=".ChapterSwipe"
+                  class="touch-pan-y rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4"
+                >
+                  <%= if @sentences == [] do %>
+                    <div id="reader-empty-chapter-body" class="py-8 text-center">
+                      <p class="text-sm text-base-content/60">
+                        {gettext("This chapter has no sentences yet.")}
+                      </p>
+                    </div>
+                  <% else %>
+                    <ReaderComponents.sentence_list
+                      sentences={@sentences}
+                      current_sentence_id={@current_sentence && @current_sentence.id}
+                      settings={@settings}
+                      word_statuses={@word_statuses}
+                    />
+                  <% end %>
+                </div>
+              <% end %>
+          <% end %>
+        <% else %>
+          <section
+            id="reader-terms-gate"
+            class="rounded-3xl border border-primary/25 bg-gradient-to-br from-primary/10 via-base-200/60 to-base-200/40 p-4 shadow-sm sm:p-5"
+          >
+            <div class="flex items-start gap-3">
+              <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <.icon name="hero-document-text" class="size-5" />
+              </span>
+              <div class="min-w-0 space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  {gettext("Community story")}
+                </p>
+                <h1 class="text-lg font-semibold tracking-tight">
+                  {gettext("Agree to the Terms of Service to read and listen")}
+                </h1>
+                <p class="text-sm leading-relaxed text-base-content/70">
+                  {gettext(
+                    "This is an AI-generated community story. Please review and accept the custom-story Terms of Service before reading or listening."
+                  )}
+                </p>
               </div>
-            <% end %>
+            </div>
+
+            <.form
+              :if={@signed_in?}
+              for={%{}}
+              id="reader-terms-form"
+              phx-submit="accept_terms"
+              class="mt-4 space-y-3 border-t border-base-300/60 pt-4"
+            >
+              <label class="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-base-content/80">
+                <input
+                  type="checkbox"
+                  id="reader-terms-checkbox"
+                  name="terms_accepted"
+                  value="true"
+                  required
+                  class="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                <span>
+                  {gettext("I have read and agree to the")}
+                  <.link
+                    id="reader-terms-link"
+                    href={~p"/terms#custom-stories"}
+                    target="_blank"
+                    rel="noopener"
+                    class="font-semibold text-primary underline underline-offset-2 hover:text-primary/80"
+                  >
+                    {gettext("Terms of Service, including the custom and community-generated story terms")}
+                  </.link>.
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                id="reader-terms-accept"
+                class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95 sm:w-auto"
+              >
+                <.icon name="hero-check" class="size-4" />
+                {gettext("Agree and continue")}
+              </button>
+            </.form>
+
+            <.form
+              :if={!@signed_in?}
+              for={%{}}
+              id="reader-terms-form"
+              action={~p"/terms/accept"}
+              method="post"
+              class="mt-4 space-y-3 border-t border-base-300/60 pt-4"
+            >
+              <input type="hidden" name="return_to" value={@terms_return_to} />
+
+              <label class="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-base-content/80">
+                <input
+                  type="checkbox"
+                  id="reader-terms-checkbox"
+                  name="terms_accepted"
+                  value="true"
+                  required
+                  class="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                <span>
+                  {gettext("I have read and agree to the")}
+                  <.link
+                    id="reader-terms-link"
+                    href={~p"/terms#custom-stories"}
+                    target="_blank"
+                    rel="noopener"
+                    class="font-semibold text-primary underline underline-offset-2 hover:text-primary/80"
+                  >
+                    {gettext("Terms of Service, including the custom and community-generated story terms")}
+                  </.link>.
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                id="reader-terms-accept"
+                class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95 sm:w-auto"
+              >
+                <.icon name="hero-check" class="size-4" />
+                {gettext("Agree and continue")}
+              </button>
+            </.form>
+          </section>
         <% end %>
       </div>
 
       <ReaderComponents.audio_player
         :if={
-          @chapter &&
+          @terms_accepted? && @chapter &&
             (@sentences != [] or
                (@settings.continuous_reading && Enum.any?(@chapter_sections, &(&1.sentences != []))))
         }

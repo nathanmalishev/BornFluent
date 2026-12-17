@@ -218,7 +218,11 @@ defmodule LanguageApp.ContentFixtures do
     for {simplified, pinyin, level} <- [
           {"公园", "gōngyuán", 2},
           {"咖啡", "kāfēi", 3},
-          {"邻居", "línjū", 5}
+          {"邻居", "línjū", 5},
+          {"对", "duì", 1},
+          {"了", "le", 1},
+          {"会", "huì", 1},
+          {"话", "huà", 1}
         ] do
       {:ok, _} =
         Vocabulary.create_dictionary_entry(%{
