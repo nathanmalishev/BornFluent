@@ -275,6 +275,13 @@ defmodule LanguageApp.Content.WorkersTest do
 
     story = Library.get_story_with_content(story_id)
     assert story.cast["characters"] == ["妈妈", "老师"]
+
+    assert story.cast["genders"] == %{
+             "narrator" => "female",
+             "妈妈" => "female",
+             "老师" => "male"
+           }
+
     assert story.cast["voices"] == %{}
 
     assert Enum.any?(
@@ -293,6 +300,9 @@ defmodule LanguageApp.Content.WorkersTest do
 
     assert Map.keys(voices) |> Enum.sort() == ["narrator", "妈妈", "老师"]
     assert length(Enum.uniq(Map.values(voices))) == 3
+    assert Speech.voice_gender(voices["narrator"]) == :female
+    assert Speech.voice_gender(voices["妈妈"]) == :female
+    assert Speech.voice_gender(voices["老师"]) == :male
 
     speaker_by_text =
       for chapter <- ContentFixtures.dialogue_story()["chapters"],

@@ -262,13 +262,18 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
         }
       end)
 
-    %{
+    payload = %{
       "title_zh" => story.title_zh,
       "title_en" => story.title_en,
       "description" => story.description,
-      "characters" => Cast.characters(story.cast),
+      "characters" => Cast.character_entries(story.cast),
       "chapters" => chapters
     }
+
+    case Cast.gender(story.cast, Cast.narrator()) do
+      gender when is_binary(gender) -> Map.put(payload, "narrator_gender", gender)
+      _ -> payload
+    end
   end
 
   defp parse_id(id) when is_integer(id), do: id

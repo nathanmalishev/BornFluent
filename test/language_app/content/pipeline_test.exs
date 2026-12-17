@@ -339,10 +339,19 @@ defmodule LanguageApp.Content.PipelineTest do
       cast = record["cast"]
       assert cast["characters"] == ["妈妈", "老师"]
 
+      assert cast["genders"] == %{
+               "narrator" => "female",
+               "妈妈" => "female",
+               "老师" => "male"
+             }
+
       voices = cast["voices"]
       assert Map.keys(voices) |> Enum.sort() == ["narrator", "妈妈", "老师"]
       assert length(Enum.uniq(Map.values(voices))) == 3
       assert Enum.all?(Map.values(voices), &(&1 in Speech.voices()))
+      assert Speech.voice_gender(voices["narrator"]) == :female
+      assert Speech.voice_gender(voices["妈妈"]) == :female
+      assert Speech.voice_gender(voices["老师"]) == :male
 
       speaker_by_text =
         for chapter <- ContentFixtures.dialogue_story()["chapters"],

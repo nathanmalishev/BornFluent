@@ -35,9 +35,11 @@ defmodule LanguageApp.Content.Speech do
 
   @default_voice "zh-CN-XiaoxiaoNeural"
 
-  # Curated adult Mandarin voices from Azure AI Speech. Child voices
+  # Curated adult Mandarin voices from Azure AI Speech, kept separate by
+  # gender so cast assignment can match roles (for example, 爸爸 must use a
+  # male voice and 妈妈 a female voice). Child voices
   # (Xiaoshuang/Xiaoyou/Yunxia) are intentionally left out of the pool.
-  @default_voices [
+  @female_voices [
     "zh-CN-XiaoxiaoNeural",
     "zh-CN-XiaoyiNeural",
     "zh-CN-XiaochenNeural",
@@ -46,11 +48,16 @@ defmodule LanguageApp.Content.Speech do
     "zh-CN-XiaomoNeural",
     "zh-CN-XiaoqiuNeural",
     "zh-CN-XiaoruiNeural",
-    "zh-CN-XiaozhenNeural",
+    "zh-CN-XiaozhenNeural"
+  ]
+
+  @male_voices [
     "zh-CN-YunxiNeural",
     "zh-CN-YunjianNeural",
     "zh-CN-YunyangNeural"
   ]
+
+  @default_voices @female_voices ++ @male_voices
 
   @type result :: %{
           audio: binary(),
@@ -107,6 +114,51 @@ defmodule LanguageApp.Content.Speech do
       voices -> voices
     end
   end
+
+  @doc """
+  Candidate voices filtered by gender (`:male`, `:female`, `"male"`,
+  `"female"`). Returns all voices when `gender` is nil/unknown or when the
+  configured pool contains no voice of that gender.
+  """
+  @spec voices(atom() | String.t() | nil) :: [String.t()]
+  def voices(gender) do
+    all = voices()
+
+    case normalize_gender(gender) do
+      nil ->
+        all
+
+      normalized ->
+        matching = Enum.filter(all, &(voice_gender(&1) == normalized))
+        if matching == [], do: all, else: matching
+    end
+  end
+
+  @doc "Returns the gender (`:male`/`:female`) of a known Azure voice, or nil."
+  @spec voice_gender(String.t() | nil) :: :male | :female | nil
+  def voice_gender(voice) when is_binary(voice) do
+    cond do
+      voice in @female_voices -> :female
+      voice in @male_voices -> :male
+      # Azure zh-CN naming convention: Xiao* voices are female, Yun* are male.
+      String.contains?(voice, "-Xiao") -> :female
+      String.contains?(voice, "-Yun") -> :male
+      true -> nil
+    end
+  end
+
+  def voice_gender(_), do: nil
+
+  @doc """
+  Normalizes a gender value to `:male`, `:female`, or nil.
+  """
+  @spec normalize_gender(term()) :: :male | :female | nil
+  def normalize_gender(value) when value in [:male, "male", "Male", "MALE", "m", "M"], do: :male
+
+  def normalize_gender(value) when value in [:female, "female", "Female", "FEMALE", "f", "F"],
+    do: :female
+
+  def normalize_gender(_), do: nil
 
   @doc """
   Resolves the voice for one story: `opts[:voice]`, then

@@ -6,6 +6,7 @@ defmodule LanguageApp.Content.Cast do
 
       %{
         "characters" => ["妈妈", "老师"],
+        "genders" => %{"narrator" => "female", "妈妈" => "female", "老师" => "male"},
         "voices" => %{
           "narrator" => "zh-CN-XiaoxiaoNeural",
           "妈妈" => "zh-CN-XiaoyiNeural",
@@ -14,6 +15,10 @@ defmodule LanguageApp.Content.Cast do
       }
 
   `"narrator"` is always implicit and never listed in `"characters"`.
+  `"genders"` records each speaker's gender (male/female) selected from the
+  story context; it is optional for legacy casts, where fixed-gender role
+  nouns (妈妈, 爸爸, 爷爷, 奶奶, ...) are inferred automatically.
+
   Characters are HSK role nouns (no proper names) validated by
   `LanguageApp.Content.Validator`.
 
@@ -21,15 +26,29 @@ defmodule LanguageApp.Content.Cast do
 
     * Pinned voice (`opts[:voice]` or non-blank `AZURE_SPEECH_VOICE`) is used
       for every speaker (legacy single-voice behavior).
-    * Existing voice assignments for speakers in the cast are preserved, so
-      regenerating audio for a story keeps each character's voice.
-    * Missing speakers get distinct random voices from `Speech.voices/0`.
+    * Existing voice assignments for speakers in the cast are preserved when
+      they match the speaker's gender, so regenerating audio for a story keeps
+      each character's voice. Wrong-gender legacy assignments are corrected.
+    * Missing speakers get distinct voices from the matching-gender pool in
+      `Speech.voices/1`; ambiguous genders fall back to any unused voice.
   """
 
   alias LanguageApp.Content.Speech
 
   @narrator "narrator"
   @max_characters 3
+
+  @male_roles ~w(
+    爸爸 父亲 祖父 爷爷 外公 姥爷 外祖父 哥哥 弟弟 儿子 丈夫 先生
+    叔叔 伯伯 舅舅 男孩 男生 男人 男子 男朋友 小伙子 男同学 男老师
+    老爸 老爹 新郎
+  )
+
+  @female_roles ~w(
+    妈妈 母亲 祖母 奶奶 外婆 姥姥 外祖母 姐姐 妹妹 女儿 妻子 太太
+    夫人 女士 阿姨 姑姑 舅妈 女孩 女生 女人 女子 女朋友 老妈 大娘
+    大婶 新娘
+  )
 
   @type t :: %{String.t() => term()}
 
@@ -39,14 +58,28 @@ defmodule LanguageApp.Content.Cast do
   @doc "Maximum number of speaking characters per story (plus narrator)."
   def max_characters, do: @max_characters
 
-  @doc "Normalizes any cast-ish value into `%{\"characters\" => [...], \"voices\" => %{...}}`."
+  @doc "Normalizes any cast-ish value into a cast map."
   @spec normalize(term()) :: %{String.t() => term()}
   def normalize(%{} = cast) do
-    characters =
+    {characters, character_genders} =
       cast
       |> Map.get("characters", Map.get(cast, :characters, []))
-      |> List.wrap()
-      |> Enum.filter(&is_binary/1)
+      |> normalize_characters()
+
+    explicit_genders =
+      cast
+      |> Map.get("genders", Map.get(cast, :genders, %{}))
+      |> normalize_genders()
+
+    narrator_gender =
+      cast
+      |> Map.get("narrator_gender", Map.get(cast, :narrator_gender))
+      |> normalize_gender_string()
+
+    genders =
+      character_genders
+      |> Map.merge(explicit_genders)
+      |> maybe_put_narrator_gender(narrator_gender)
 
     voices =
       cast
@@ -59,7 +92,9 @@ defmodule LanguageApp.Content.Cast do
           %{}
       end
 
-    %{"characters" => characters, "voices" => voices}
+    base = %{"characters" => characters, "voices" => voices}
+
+    if map_size(genders) > 0, do: Map.put(base, "genders", genders), else: base
   end
 
   def normalize(_), do: %{"characters" => [], "voices" => %{}}
@@ -78,6 +113,31 @@ defmodule LanguageApp.Content.Cast do
 
   def characters(_), do: []
 
+  @doc """
+  Returns character entries suitable for prompts/manifest JSON: each entry is
+  `%{"name" => name, "gender" => "male" | "female"}` when the gender is known,
+  otherwise the bare role-noun string (legacy casts).
+  """
+  @spec character_entries(map()) :: [String.t() | map()]
+  def character_entries(%{} = cast_or_story) do
+    cast =
+      case Map.get(cast_or_story, "cast") do
+        nil -> cast_or_story
+        value -> value
+      end
+
+    cast = normalize(cast)
+
+    Enum.map(cast["characters"], fn name ->
+      case Map.get(cast["genders"] || %{}, name) || gender_for_role(name) do
+        gender when is_binary(gender) -> %{"name" => name, "gender" => gender}
+        _ -> name
+      end
+    end)
+  end
+
+  def character_entries(_), do: []
+
   @doc "Returns the list of speaker labels for a cast (narrator first)."
   @spec speakers(map()) :: [String.t()]
   def speakers(cast) do
@@ -85,11 +145,41 @@ defmodule LanguageApp.Content.Cast do
   end
 
   @doc """
+  Returns the declared or role-inferred gender (`"male"` / `"female"`) for
+  `speaker`, or nil when unknown.
+  """
+  @spec gender(map(), String.t() | nil) :: String.t() | nil
+  def gender(cast, speaker) when is_binary(speaker) do
+    cast = normalize(cast)
+    Map.get(cast["genders"] || %{}, speaker) || gender_for_role(speaker)
+  end
+
+  def gender(_cast, _speaker), do: nil
+
+  @doc """
+  Returns the fixed gender (`"male"` / `"female"`) implied by a gendered role
+  noun (妈妈, 爸爸, 爷爷, 奶奶, ...), or nil for gender-neutral roles.
+  """
+  @spec gender_for_role(term()) :: String.t() | nil
+  def gender_for_role(role) when is_binary(role) do
+    role = String.trim(role)
+
+    cond do
+      role in @male_roles -> "male"
+      role in @female_roles -> "female"
+      true -> nil
+    end
+  end
+
+  def gender_for_role(_), do: nil
+
+  @doc """
   Returns an updated cast with a complete voice map for every speaker.
 
   Existing voice assignments are preserved unless a voice is pinned via
   `opts[:voice]` / `AZURE_SPEECH_VOICE`, in which case every speaker uses that
-  voice.
+  voice. Assignments that contradict a speaker's gender are replaced with a
+  matching-gender voice.
   """
   @spec assign_voices(map(), keyword()) :: %{String.t() => term()}
   def assign_voices(cast, opts \\ []) do
@@ -103,19 +193,25 @@ defmodule LanguageApp.Content.Cast do
           Map.new(needed, fn speaker -> {speaker, pinned} end)
 
         _ ->
+          expected = Map.new(needed, fn speaker -> {speaker, gender(cast, speaker)} end)
+
+          existing =
+            Enum.reduce(existing, %{}, fn {speaker, voice}, acc ->
+              if compatible_voice?(voice, Map.get(expected, speaker)) do
+                Map.put(acc, speaker, voice)
+              else
+                acc
+              end
+            end)
+
           missing = Enum.reject(needed, &Map.has_key?(existing, &1))
-
-          available =
-            Speech.voices()
-            |> Enum.reject(&(&1 in Map.values(existing)))
-            |> Enum.shuffle()
-
-          assigned = assign_missing(missing, available, Speech.voices())
+          assigned = assign_missing(missing, expected, Map.values(existing), Speech.voices())
 
           Map.merge(existing, assigned)
       end
 
-    %{"characters" => cast["characters"], "voices" => voices}
+    result = Map.put(cast, "voices", voices)
+    if Map.has_key?(cast, "genders"), do: result, else: Map.delete(result, "genders")
   end
 
   @doc "Voice for `speaker` from a cast, falling back to the narrator voice."
@@ -134,17 +230,127 @@ defmodule LanguageApp.Content.Cast do
 
   def member?(_cast, _speaker), do: false
 
-  defp assign_missing([], _available, _pool), do: %{}
+  defp normalize_characters(list) when is_list(list) do
+    {names, genders} =
+      Enum.reduce(list, {[], %{}}, fn entry, {names_acc, genders_acc} ->
+        case normalize_character_entry(entry) do
+          nil ->
+            {names_acc, genders_acc}
 
-  defp assign_missing(missing, available, pool) do
-    # Recycle the pool if a custom AZURE_SPEECH_VOICES list is smaller than
-    # the requested cast; normally there are always enough voices.
-    candidates = available ++ pool
+          {name, gender} when is_binary(name) and name != "" ->
+            genders_acc =
+              if is_binary(gender), do: Map.put(genders_acc, name, gender), else: genders_acc
 
-    missing
-    |> Enum.with_index()
-    |> Map.new(fn {speaker, idx} ->
-      {speaker, Enum.at(candidates, idx, Enum.at(pool, idx))}
+            {names_acc ++ [name], genders_acc}
+
+          _ ->
+            {names_acc, genders_acc}
+        end
+      end)
+
+    {names, genders}
+  end
+
+  defp normalize_characters(_), do: {[], %{}}
+
+  defp normalize_character_entry(value) when is_binary(value) do
+    {String.trim(value), nil}
+  end
+
+  defp normalize_character_entry(%{} = entry) do
+    name =
+      Map.get(entry, "name") || Map.get(entry, :name) ||
+        Map.get(entry, "character") || Map.get(entry, :character) ||
+        Map.get(entry, "role") || Map.get(entry, :role)
+
+    raw_gender =
+      Map.get(entry, "gender") || Map.get(entry, :gender)
+
+    gender =
+      case normalize_gender(raw_gender) do
+        nil -> nil
+        value -> Atom.to_string(value)
+      end
+
+    if is_binary(name), do: {String.trim(name), gender}, else: nil
+  end
+
+  defp normalize_character_entry(_), do: nil
+
+  defp normalize_genders(%{} = genders) do
+    Enum.reduce(genders, %{}, fn {speaker, gender}, acc ->
+      with true <- is_binary(speaker) or is_atom(speaker),
+           normalized when is_binary(normalized) <- normalize_gender_string(gender) do
+        Map.put(acc, to_string(speaker), normalized)
+      else
+        _ -> acc
+      end
     end)
+  end
+
+  defp normalize_genders(_), do: %{}
+
+  defp maybe_put_narrator_gender(genders, gender) when is_binary(gender) do
+    Map.put(genders, @narrator, gender)
+  end
+
+  defp maybe_put_narrator_gender(genders, _), do: genders
+
+  @doc "Normalizes a gender value to `:male`, `:female`, or nil."
+  @spec normalize_gender(term()) :: :male | :female | nil
+  def normalize_gender(value) do
+    Speech.normalize_gender(value)
+  end
+
+  defp normalize_gender_string(value) do
+    case normalize_gender(value) do
+      nil -> nil
+      gender -> Atom.to_string(gender)
+    end
+  end
+
+  defp compatible_voice?(voice, nil), do: is_binary(voice)
+
+  defp compatible_voice?(voice, expected) do
+    case Speech.voice_gender(voice) do
+      nil -> true
+      gender -> Atom.to_string(gender) == expected
+    end
+  end
+
+  defp assign_missing([], _expected, _used, _pool), do: %{}
+
+  defp assign_missing(missing, expected, used_voices, pool) do
+    {assigned, _used} =
+      Enum.reduce(missing, {%{}, MapSet.new(used_voices)}, fn speaker, {acc, used} ->
+        gender = Map.get(expected, speaker)
+        candidates = candidates_for(gender, pool, used)
+        voice = Enum.random(candidates)
+        {Map.put(acc, speaker, voice), MapSet.put(used, voice)}
+      end)
+
+    assigned
+  end
+
+  defp candidates_for(gender, pool, used) do
+    case Speech.normalize_gender(gender) do
+      nil ->
+        unused_or_all(pool, used)
+
+      normalized ->
+        same_gender = Enum.filter(pool, &(Speech.voice_gender(&1) == normalized))
+        available = Enum.reject(same_gender, &MapSet.member?(used, &1))
+
+        cond do
+          available != [] -> available
+          same_gender != [] -> same_gender
+          true -> unused_or_all(pool, used)
+        end
+    end
+  end
+
+  defp unused_or_all(pool, used) do
+    available = Enum.reject(pool, &MapSet.member?(used, &1))
+    if available == [], do: pool, else: available
   end
 end

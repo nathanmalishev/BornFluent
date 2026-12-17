@@ -130,7 +130,11 @@ defmodule LanguageApp.ContentFixtures do
   """
   def dialogue_story do
     valid_story()
-    |> Map.put("characters", ["妈妈", "老师"])
+    |> Map.put("narrator_gender", "female")
+    |> Map.put("characters", [
+      %{"name" => "妈妈", "gender" => "female"},
+      %{"name" => "老师", "gender" => "male"}
+    ])
     |> update_in(["chapters", Access.at(0), "sentences", Access.at(1)], fn _sentence ->
       sentence(
         "早上，我在家。",

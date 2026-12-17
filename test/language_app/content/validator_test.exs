@@ -289,6 +289,47 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert Enum.any?(result.errors, &(&1.code == :out_of_level_character))
   end
 
+  test "validates explicit character genders and narrator_gender from the story context" do
+    base = ContentFixtures.dialogue_story()
+    assert Validator.validate(base, 1, index()).valid?
+
+    wrong_role_gender =
+      base
+      |> Map.put("characters", [
+        %{"name" => "妈妈", "gender" => "male"},
+        %{"name" => "老师", "gender" => "male"}
+      ])
+
+    result = Validator.validate(wrong_role_gender, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :character_gender_mismatch))
+    assert result.feedback =~ "妈妈"
+
+    missing_gender =
+      base
+      |> Map.put("characters", [%{"name" => "妈妈"}, %{"name" => "老师", "gender" => "male"}])
+
+    result = Validator.validate(missing_gender, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_character_gender))
+
+    invalid_gender =
+      base
+      |> Map.put("characters", [
+        %{"name" => "妈妈", "gender" => "female"},
+        %{"name" => "老师", "gender" => "unspecified"}
+      ])
+
+    result = Validator.validate(invalid_gender, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_character_gender))
+
+    invalid_narrator = Map.put(base, "narrator_gender", "robot")
+    result = Validator.validate(invalid_narrator, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_narrator_gender))
+  end
+
   test "validates cast limits, duplicates, reserved narrator and character usage" do
     base = ContentFixtures.dialogue_story()
 

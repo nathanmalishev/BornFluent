@@ -116,6 +116,11 @@ defmodule LanguageApp.Content.DeepSeekTest do
       assert system =~ "characters"
       assert system =~ "\"speaker\""
       assert system =~ "role noun"
+      assert system =~ "GENDER FROM CONTEXT"
+      assert system =~ "narrator_gender"
+      assert system =~ ~s("gender": "female")
+      assert system =~ "爸爸"
+      assert system =~ "妈妈"
 
       assert user =~ "HSK 1"
       assert user =~ "今天、是"
@@ -152,6 +157,8 @@ defmodule LanguageApp.Content.DeepSeekTest do
       assert system =~ "\"passed\""
       assert system =~ "characters"
       assert system =~ "speaker"
+      assert system =~ "Gender consistency"
+      assert system =~ "narrator_gender"
 
       assert user =~ "HSK level 1"
       assert user =~ "total_tokens"
