@@ -1,5 +1,7 @@
 # Deployment — BornFluent on Fly.io
 
+**Live deployment:** [https://bornfluent.fly.dev](https://bornfluent.fly.dev)
+
 This repo includes production deployment files:
 
 - `Dockerfile` — multi-stage Elixir release build (assets built + digested, OTP release)

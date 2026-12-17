@@ -1,6 +1,9 @@
 # BornFluent
 
 [![CI](https://github.com/nathanmalishev/BornFluent/actions/workflows/ci.yml/badge.svg)](https://github.com/nathanmalishev/BornFluent/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/live%20demo-bornfluent.fly.dev-E85A2A)](https://bornfluent.fly.dev)
+
+**Try it live:** [https://bornfluent.fly.dev](https://bornfluent.fly.dev)
 
 BornFluent is an open-source, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
 
