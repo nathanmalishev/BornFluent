@@ -278,10 +278,15 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0']"
              )
 
       assert has_element?(view, "#audio-player[data-auto-scroll='true']")
+
+      assert has_element?(
+               view,
+               "#audio-player[data-shadow-reading='false'][data-shadow-pause-seconds='3.0']"
+             )
 
       # Smart pinyin: unknown word shows pinyin, known word hides it.
       assert view |> element("#token-#{token1.id}-pinyin") |> render() =~ "nǐ hǎo"
@@ -342,6 +347,38 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#auto-scroll-toggle[aria-checked='false']")
       assert Settings.get_user_settings(user.id).auto_scroll == false
 
+      # Shadow reading toggles on, reveals pause controls, and persists changes.
+      refute has_element?(view, "#shadow-pause-controls")
+      view |> element("#shadow-reading-toggle") |> render_click()
+      assert has_element?(view, "#reader-page[data-shadow-reading='true']")
+      assert has_element?(view, "#audio-player[data-shadow-reading='true']")
+      assert has_element?(view, "#shadow-reading-toggle[aria-checked='true']")
+      assert has_element?(view, "#shadow-pause-controls")
+      assert Settings.get_user_settings(user.id).shadow_reading == true
+
+      view |> element("#shadow-pause-option-5") |> render_click()
+      assert has_element?(view, "#reader-page[data-shadow-pause-seconds='5.0']")
+      assert has_element?(view, "#audio-player[data-shadow-pause-seconds='5.0']")
+      assert view |> element("#settings-shadow-pause-label") |> render() =~ "5s"
+      assert Settings.get_user_settings(user.id).shadow_pause_seconds == 5.0
+
+      view
+      |> element("#shadow-pause-seconds")
+      |> render_change(%{"value" => "7.5"})
+
+      assert has_element?(view, "#reader-page[data-shadow-pause-seconds='7.5']")
+      assert has_element?(view, "#audio-player[data-shadow-pause-seconds='7.5']")
+      assert view |> element("#settings-shadow-pause-label") |> render() =~ "7.5s"
+      assert Settings.get_user_settings(user.id).shadow_pause_seconds == 7.5
+
+      # Out-of-range custom pauses are ignored without persisting.
+      view
+      |> element("#shadow-pause-seconds")
+      |> render_change(%{"value" => "99"})
+
+      assert has_element?(view, "#reader-page[data-shadow-pause-seconds='7.5']")
+      assert Settings.get_user_settings(user.id).shadow_pause_seconds == 7.5
+
       # Theme update pushes set-theme to the layout hook and persists.
       view |> element("#theme-warm") |> render_click()
       assert has_element?(view, "#reader-page[data-theme='warm']")
@@ -374,6 +411,14 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       view |> element("#auto-scroll-toggle") |> render_click()
       assert has_element?(view, "#reader-page[data-auto-scroll='false']")
       assert has_element?(view, "#audio-player[data-auto-scroll='false']")
+
+      view |> element("#shadow-reading-toggle") |> render_click()
+      assert has_element?(view, "#reader-page[data-shadow-reading='true']")
+      assert has_element?(view, "#audio-player[data-shadow-reading='true']")
+
+      view |> element("#shadow-pause-option-8") |> render_click()
+      assert has_element?(view, "#reader-page[data-shadow-pause-seconds='8.0']")
+      assert has_element?(view, "#audio-player[data-shadow-pause-seconds='8.0']")
 
       assert Repo.aggregate(UserSettings, :count, :id) == 0
     end

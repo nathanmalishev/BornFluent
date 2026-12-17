@@ -14,6 +14,8 @@ defmodule LanguageApp.Settings.UserSettings do
     * `continuous_reading`: `false` (shows the whole story on one page instead of
       a chapter at a time)
     * `flashcard_mode`: `"read"` (allowed: `"read"`, `"listen"`, `"both"`)
+    * `shadow_reading`: `false` (pauses after each sentence for practice)
+    * `shadow_pause_seconds`: `3.0` (float, 1.0 <= seconds <= 30.0)
 
   There is one row per user (`user_id` is unique).
   """
@@ -33,7 +35,9 @@ defmodule LanguageApp.Settings.UserSettings do
     playback_speed: 1.0,
     auto_scroll: true,
     continuous_reading: false,
-    flashcard_mode: "read"
+    flashcard_mode: "read",
+    shadow_reading: false,
+    shadow_pause_seconds: 3.0
   }
 
   @type t :: %__MODULE__{}
@@ -50,6 +54,8 @@ defmodule LanguageApp.Settings.UserSettings do
     field :auto_scroll, :boolean, default: true
     field :continuous_reading, :boolean, default: false
     field :flashcard_mode, :string, default: "read"
+    field :shadow_reading, :boolean, default: false
+    field :shadow_pause_seconds, :float, default: 3.0
 
     timestamps(type: :utc_datetime)
   end
@@ -87,7 +93,9 @@ defmodule LanguageApp.Settings.UserSettings do
       :playback_speed,
       :auto_scroll,
       :continuous_reading,
-      :flashcard_mode
+      :flashcard_mode,
+      :shadow_reading,
+      :shadow_pause_seconds
     ])
     |> validate_required([
       :pinyin_mode,
@@ -98,13 +106,19 @@ defmodule LanguageApp.Settings.UserSettings do
       :playback_speed,
       :auto_scroll,
       :continuous_reading,
-      :flashcard_mode
+      :flashcard_mode,
+      :shadow_reading,
+      :shadow_pause_seconds
     ])
     |> validate_inclusion(:pinyin_mode, @pinyin_modes)
     |> validate_inclusion(:theme, @themes)
     |> validate_inclusion(:font_size, @font_sizes)
     |> validate_inclusion(:flashcard_mode, @flashcard_modes)
     |> validate_number(:playback_speed, greater_than: 0.25, less_than_or_equal_to: 3.0)
+    |> validate_number(:shadow_pause_seconds,
+      greater_than_or_equal_to: 1.0,
+      less_than_or_equal_to: 30.0
+    )
     |> unique_constraint(:user_id)
   end
 end

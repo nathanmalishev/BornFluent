@@ -296,6 +296,31 @@ defmodule LanguageAppWeb.ReaderHelpers do
   defp validate_speed(speed) when is_float(speed) and speed > 0.25 and speed <= 3.0, do: speed
   defp validate_speed(_), do: nil
 
+  @doc "Parses and validates a shadow-reading pause in seconds. Returns nil when invalid."
+  def parse_pause_seconds(value) when is_number(value),
+    do: validate_pause_seconds(value * 1.0)
+
+  def parse_pause_seconds(value) when is_binary(value) do
+    case Float.parse(String.trim(value)) do
+      {seconds, ""} -> validate_pause_seconds(seconds)
+      _ -> nil
+    end
+  end
+
+  def parse_pause_seconds(_), do: nil
+
+  defp validate_pause_seconds(seconds)
+       when is_float(seconds) and seconds >= 1.0 and seconds <= 30.0,
+       do: seconds
+
+  defp validate_pause_seconds(_), do: nil
+
+  @doc "Formats a shadow-reading pause in seconds, e.g. `3.0` -> `\"3s\"`."
+  def format_pause_seconds(seconds) when is_number(seconds),
+    do: format_speed(seconds) <> "s"
+
+  def format_pause_seconds(_), do: "3s"
+
   @doc "Parses a boolean preference value."
   def parse_boolean(value) when is_boolean(value), do: value
   def parse_boolean("true"), do: true

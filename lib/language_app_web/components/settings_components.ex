@@ -117,6 +117,30 @@ defmodule LanguageAppWeb.SettingsComponents do
     end
   end
 
+  @doc """
+  Returns true when a form value matches a shadow-reading pause preset within
+  a small float tolerance.
+  """
+  def pause_active?(current, preset), do: speed_active?(current, preset)
+
+  @doc "Formats a shadow-reading pause for display, e.g. `\"3.0\"` -> `\"3s\"`."
+  def pause_label(value) do
+    case parse_number(value) do
+      {:ok, number} ->
+        formatted =
+          if number == Float.round(number) do
+            Integer.to_string(trunc(number))
+          else
+            :erlang.float_to_binary(number, decimals: 2) |> String.trim_trailing("0")
+          end
+
+        formatted <> "s"
+
+      :error ->
+        "3s"
+    end
+  end
+
   defp parse_number(value) when is_number(value), do: {:ok, value * 1.0}
 
   defp parse_number(value) when is_binary(value) do
