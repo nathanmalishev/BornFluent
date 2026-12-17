@@ -26,6 +26,8 @@ defmodule LanguageAppWeb.Layouts do
   """
   use LanguageAppWeb, :html
 
+  import LanguageAppWeb.AdminComponents, only: [admin_sidebar: 1, admin_mobile_nav: 1]
+
   # Embed all files in layouts/* within this module.
   embed_templates "layouts/*"
 
@@ -58,6 +60,10 @@ defmodule LanguageAppWeb.Layouts do
 
   attr :main_class, :any, default: nil, doc: "override the default <main> classes"
 
+  attr :admin_nav, :atom,
+    default: nil,
+    doc: "render the admin shell with this active nav item (e.g. :dashboard, :users, :oban)"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -71,75 +77,92 @@ defmodule LanguageAppWeb.Layouts do
       |> assign(:account_active, active_nav == :account and not is_nil(user))
 
     ~H"""
-    <div class="flex min-h-dvh flex-col bg-base-100 text-base-content">
-      <main
-        id="main-content"
-        class={[
-          "mx-auto w-full max-w-2xl flex-1",
-          @main_class ||
-            [
-              "px-4 pt-5 sm:px-6",
-              if(@hide_nav, do: "pb-10", else: "pb-28")
-            ]
-        ]}
-      >
-        {render_slot(@inner_block)}
-
-        <footer
-          :if={!@hide_footer}
-          id="site-footer"
-          class="mt-10 flex flex-col items-center gap-1 border-t border-base-300/60 py-4 text-center text-xs text-base-content/45"
-        >
-          <div class="flex items-center gap-3">
-            <.link navigate={~p"/privacy"} class="transition-colors hover:text-base-content">
-              {gettext("Privacy")}
-            </.link>
-            <span aria-hidden="true">·</span>
-            <.link navigate={~p"/terms"} class="transition-colors hover:text-base-content">
-              {gettext("Terms")}
-            </.link>
+    <div class="min-h-dvh bg-base-100 text-base-content">
+      <%= if @admin_nav do %>
+        <div id="admin-shell" class="flex min-h-dvh">
+          <.admin_sidebar active={@admin_nav} />
+          <div class="flex min-w-0 flex-1 flex-col">
+            <.admin_mobile_nav active={@admin_nav} />
+            <main
+              id="main-content"
+              class={@main_class || "flex-1 px-5 py-6 sm:px-8"}
+            >
+              {render_slot(@inner_block)}
+            </main>
           </div>
-          <p>{gettext("BornFluent · Mandarin graded reader")}</p>
-        </footer>
-      </main>
-
-      <nav
-        :if={!@hide_nav}
-        id="bottom-nav"
-        aria-label={gettext("Primary navigation")}
-        class="fixed inset-x-0 bottom-0 z-30 border-t border-base-300/70 bg-base-100/90 backdrop-blur-md supports-[backdrop-filter]:bg-base-100/75"
-      >
-        <div class="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
-          <.nav_link
-            id="nav-library"
-            href={~p"/"}
-            icon="hero-book-open"
-            label={gettext("Library")}
-            active={@active_nav == :library}
-          />
-          <.nav_link
-            id="nav-vocab"
-            href={~p"/vocab"}
-            icon="hero-rectangle-stack"
-            label={gettext("Vocab")}
-            active={@active_nav == :vocab}
-          />
-          <.nav_link
-            id="nav-settings"
-            href={~p"/settings"}
-            icon="hero-adjustments-horizontal"
-            label={gettext("Settings")}
-            active={@active_nav == :settings}
-          />
-          <.nav_link
-            id="nav-account"
-            href={@account_path}
-            icon="hero-user-circle"
-            label={gettext("Account")}
-            active={@account_active}
-          />
         </div>
-      </nav>
+      <% else %>
+        <div class="flex min-h-dvh flex-col bg-base-100 text-base-content">
+          <main
+            id="main-content"
+            class={[
+              "mx-auto w-full max-w-2xl flex-1",
+              @main_class ||
+                [
+                  "px-4 pt-5 sm:px-6",
+                  if(@hide_nav, do: "pb-10", else: "pb-28")
+                ]
+            ]}
+          >
+            {render_slot(@inner_block)}
+
+            <footer
+              :if={!@hide_footer}
+              id="site-footer"
+              class="mt-10 flex flex-col items-center gap-1 border-t border-base-300/60 py-4 text-center text-xs text-base-content/45"
+            >
+              <div class="flex items-center gap-3">
+                <.link navigate={~p"/privacy"} class="transition-colors hover:text-base-content">
+                  {gettext("Privacy")}
+                </.link>
+                <span aria-hidden="true">·</span>
+                <.link navigate={~p"/terms"} class="transition-colors hover:text-base-content">
+                  {gettext("Terms")}
+                </.link>
+              </div>
+              <p>{gettext("BornFluent · Mandarin graded reader")}</p>
+            </footer>
+          </main>
+
+          <nav
+            :if={!@hide_nav}
+            id="bottom-nav"
+            aria-label={gettext("Primary navigation")}
+            class="fixed inset-x-0 bottom-0 z-30 border-t border-base-300/70 bg-base-100/90 backdrop-blur-md supports-[backdrop-filter]:bg-base-100/75"
+          >
+            <div class="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
+              <.nav_link
+                id="nav-library"
+                href={~p"/"}
+                icon="hero-book-open"
+                label={gettext("Library")}
+                active={@active_nav == :library}
+              />
+              <.nav_link
+                id="nav-vocab"
+                href={~p"/vocab"}
+                icon="hero-rectangle-stack"
+                label={gettext("Vocab")}
+                active={@active_nav == :vocab}
+              />
+              <.nav_link
+                id="nav-settings"
+                href={~p"/settings"}
+                icon="hero-adjustments-horizontal"
+                label={gettext("Settings")}
+                active={@active_nav == :settings}
+              />
+              <.nav_link
+                id="nav-account"
+                href={@account_path}
+                icon="hero-user-circle"
+                label={gettext("Account")}
+                active={@account_active}
+              />
+            </div>
+          </nav>
+        </div>
+      <% end %>
 
       <.flash_group flash={@flash} />
     </div>

@@ -16,6 +16,46 @@ if config_env() != :prod do
   end
 end
 
+# Admin portal configuration. ADMIN_PREFIX is the URL prefix for the portal
+# ("admin" by default). ADMIN_USERNAME and ADMIN_PASSWORD are required for the
+# portal's HTTP Basic Auth gate; when either is missing, admin requests are
+# rejected with 401. ADMIN_USERNAMES is an optional comma-separated allowlist
+# of signed-in usernames; when empty, any signed-in user may access the portal
+# (intended for local development only).
+admin_prefix =
+  case System.get_env("ADMIN_PREFIX") do
+    nil -> "admin"
+    value -> value |> String.trim() |> String.trim("/")
+  end
+
+admin_prefix = if admin_prefix == "", do: "admin", else: admin_prefix
+
+if String.contains?(admin_prefix, "/") do
+  raise "ADMIN_PREFIX must be a single URL path segment, got: #{inspect(admin_prefix)}"
+end
+
+config :language_app, :admin_prefix, admin_prefix
+
+admin_usernames =
+  (System.get_env("ADMIN_USERNAMES") || "")
+  |> String.split(",", trim: true)
+  |> Enum.map(&(&1 |> String.trim() |> String.downcase()))
+  |> Enum.reject(&(&1 == ""))
+
+config :language_app, :admin_usernames, admin_usernames
+
+admin_username = System.get_env("ADMIN_USERNAME")
+admin_password = System.get_env("ADMIN_PASSWORD")
+
+admin_basic_auth =
+  if admin_username not in [nil, ""] and admin_password not in [nil, ""] do
+    %{username: admin_username, password: admin_password}
+  else
+    nil
+  end
+
+config :language_app, :admin_basic_auth, admin_basic_auth
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration

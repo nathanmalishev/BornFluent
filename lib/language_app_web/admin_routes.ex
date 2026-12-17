@@ -1,0 +1,51 @@
+defmodule LanguageAppWeb.AdminRoutes do
+  @moduledoc """
+  Runtime URL helpers for the admin portal.
+
+  Admin routes are declared with a dynamic `/:admin_prefix` segment and the
+  `LanguageAppWeb.AdminPrefix` plug validates requests against the configured
+  `ADMIN_PREFIX` (from `config :language_app, :admin_prefix`). Use `path/1` for
+  all admin links so the public prefix stays runtime configurable.
+  """
+
+  @default_prefix "admin"
+
+  @doc "Returns the normalized admin URL prefix (without leading or trailing slashes)."
+  @spec prefix() :: String.t()
+  def prefix do
+    case Application.get_env(:language_app, :admin_prefix, @default_prefix) do
+      value when is_binary(value) ->
+        normalized = value |> String.trim() |> String.trim("/")
+        if normalized == "", do: @default_prefix, else: normalized
+
+      _ ->
+        @default_prefix
+    end
+  end
+
+  @doc "Returns the prefix split into path segments."
+  @spec segments() :: [String.t()]
+  def segments, do: String.split(prefix(), "/", trim: true)
+
+  @doc """
+  Builds an admin path from an optional suffix.
+
+  ## Examples
+
+      iex> LanguageAppWeb.AdminRoutes.path()
+      "/admin"
+      iex> LanguageAppWeb.AdminRoutes.path("/users/1")
+      "/admin/users/1"
+  """
+  @spec path(String.t()) :: String.t()
+  def path(suffix \\ "") do
+    suffix =
+      case suffix do
+        "" -> ""
+        "/" <> _ = value -> value
+        value -> "/" <> value
+      end
+
+    "/" <> prefix() <> suffix
+  end
+end

@@ -21,6 +21,7 @@ defmodule LanguageApp.Accounts.User do
     field :password, :string, virtual: true, redact: true
     field :password_confirmation, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
+    field :last_login_at, :utc_datetime
 
     has_many :tokens, LanguageApp.Accounts.UserToken
 
