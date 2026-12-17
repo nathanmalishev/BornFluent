@@ -1,7 +1,9 @@
 defmodule LanguageAppWeb.VocabLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
+  alias LanguageApp.Repo
   alias LanguageApp.Vocabulary
+  alias LanguageApp.Vocabulary.Category
 
   describe "signed out" do
     test "redirects to the login page", %{conn: conn} do
@@ -169,6 +171,128 @@ defmodule LanguageAppWeb.VocabLiveTest do
       view |> form("#vocab-search-form", %{"query" => ""}) |> render_change()
       assert has_element?(view, "#vocab-word-#{apple.id}")
       assert has_element?(view, "#vocab-word-#{book.id}")
+    end
+
+    test "mass imports comma-separated words into a new category", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+
+      refute has_element?(view, "#vocab-import-panel")
+      view |> element("#vocab-import-toggle") |> render_click()
+      assert has_element?(view, "#vocab-import-panel")
+      assert has_element?(view, "#vocab-import-form")
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{
+          "words" => "苹果, 香蕉，书",
+          "category_id" => "",
+          "new_category" => "Lesson 1"
+        }
+      })
+      |> render_submit()
+
+      assert has_element?(view, "#saved-count", "3")
+      assert Repo.get_by!(Category, user_id: user.id, name: "Lesson 1").name == "Lesson 1"
+
+      for word <- ["苹果", "香蕉", "书"] do
+        entry = Vocabulary.get_dictionary_entry_by_simplified(word)
+        assert entry
+        progress = Vocabulary.get_user_progress(user.id, entry.id)
+        assert progress.status == "learning"
+        assert progress.category.name == "Lesson 1"
+        assert has_element?(view, "#vocab-word-#{entry.id}")
+        assert has_element?(view, "#vocab-category-#{entry.id}", "Lesson 1")
+      end
+
+      assert has_element?(view, "#vocab-category-filter-form")
+      assert render(view) =~ "Imported 3 words into Lesson 1"
+    end
+
+    test "imports into an existing category and filters by category", %{
+      conn: conn,
+      user: user
+    } do
+      other = user_fixture()
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, _other_category} = Vocabulary.create_category(other.id, "Other")
+
+      apple = dictionary_entry_fixture(%{simplified: "苹果"})
+      train = dictionary_entry_fixture(%{simplified: "火车"})
+      book = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, book.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{
+          "words" => "苹果",
+          "category_id" => to_string(food.id),
+          "new_category" => ""
+        }
+      })
+      |> render_submit()
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{
+          "words" => "火车",
+          "category_id" => to_string(travel.id),
+          "new_category" => ""
+        }
+      })
+      |> render_submit()
+
+      assert Vocabulary.get_user_progress(user.id, apple.id).category_id == food.id
+      assert Vocabulary.get_user_progress(user.id, train.id).category_id == travel.id
+
+      view
+      |> form("#vocab-category-filter-form", %{
+        "category_filter" => %{"value" => to_string(food.id)}
+      })
+      |> render_change()
+
+      assert has_element?(view, "#vocab-word-#{apple.id}")
+      refute has_element?(view, "#vocab-word-#{train.id}")
+      refute has_element?(view, "#vocab-word-#{book.id}")
+
+      view
+      |> form("#vocab-category-filter-form", %{
+        "category_filter" => %{"value" => "uncategorized"}
+      })
+      |> render_change()
+
+      assert has_element?(view, "#vocab-word-#{book.id}")
+      refute has_element?(view, "#vocab-word-#{apple.id}")
+      refute has_element?(view, "#vocab-word-#{train.id}")
+
+      view
+      |> form("#vocab-category-filter-form", %{"category_filter" => %{"value" => "all"}})
+      |> render_change()
+
+      assert has_element?(view, "#vocab-word-#{apple.id}")
+      assert has_element?(view, "#vocab-word-#{train.id}")
+      assert has_element?(view, "#vocab-word-#{book.id}")
+    end
+
+    test "shows an error when importing an empty list", %{conn: conn, user: user} do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{"words" => " , ", "category_id" => "", "new_category" => ""}
+      })
+      |> render_submit()
+
+      assert has_element?(view, "#vocab-import-panel")
+      assert render(view) =~ "Enter at least one Chinese word separated by commas."
+      assert has_element?(view, "#saved-count", "0")
     end
 
     test "marks a word as known or needs practice from the list", %{conn: conn, user: user} do

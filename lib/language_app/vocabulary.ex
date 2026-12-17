@@ -26,9 +26,133 @@ defmodule LanguageApp.Vocabulary do
 
   alias LanguageApp.Accounts.User
   alias LanguageApp.Repo
-  alias LanguageApp.Vocabulary.{DictionaryEntry, SRS, UserWordProgress}
+  alias LanguageApp.Vocabulary.{Category, DictionaryEntry, SRS, UserWordProgress}
 
   @type progress_status :: String.t()
+
+  @max_import_words 500
+  @max_import_token_length 16
+
+  ## Categories
+
+  @doc "Lists a user's vocabulary categories, ordered by name."
+  @spec list_categories(integer()) :: [Category.t()]
+  def list_categories(user_id) when is_integer(user_id) do
+    Repo.all(
+      from c in Category,
+        where: c.user_id == ^user_id,
+        order_by: [asc: c.name, asc: c.id]
+    )
+  end
+
+  @doc "Gets a category owned by the user, or nil."
+  @spec get_category(integer(), integer() | term()) :: Category.t() | nil
+  def get_category(user_id, category_id)
+      when is_integer(user_id) and is_integer(category_id) do
+    Repo.get_by(Category, id: category_id, user_id: user_id)
+  end
+
+  def get_category(_user_id, _category_id), do: nil
+
+  @doc "Creates a category for a user. Returns `{:ok, category}` or `{:error, changeset}`."
+  @spec create_category(integer(), String.t()) ::
+          {:ok, Category.t()} | {:error, Ecto.Changeset.t()}
+  def create_category(user_id, name) when is_integer(user_id) do
+    %Category{user_id: user_id}
+    |> Category.changeset(%{name: name})
+    |> Repo.insert()
+  end
+
+  @doc "Returns a changeset for a category."
+  @spec change_category(Category.t(), map()) :: Ecto.Changeset.t()
+  def change_category(%Category{} = category, attrs \\ %{}) do
+    Category.changeset(category, attrs)
+  end
+
+  @doc """
+  Finds an existing category by trimmed name for the user, or creates it.
+
+  Returns `{:ok, category}` or `{:error, changeset}`.
+  """
+  @spec get_or_create_category(integer(), String.t()) ::
+          {:ok, Category.t()} | {:error, Ecto.Changeset.t()}
+  def get_or_create_category(user_id, name) when is_integer(user_id) do
+    trimmed = name |> to_string() |> String.trim()
+
+    case Repo.get_by(Category, user_id: user_id, name: trimmed) do
+      %Category{} = category ->
+        {:ok, category}
+
+      nil ->
+        case create_category(user_id, trimmed) do
+          {:ok, category} ->
+            {:ok, category}
+
+          {:error, changeset} ->
+            if unique_error?(changeset) do
+              case Repo.get_by(Category, user_id: user_id, name: trimmed) do
+                %Category{} = category -> {:ok, category}
+                nil -> {:error, changeset}
+              end
+            else
+              {:error, changeset}
+            end
+        end
+    end
+  end
+
+  @doc """
+  Mass-imports Chinese words into a user's vocabulary.
+
+  `input` is a comma-separated string (ASCII or full-width commas, `、`, or
+  newlines) or a list of words. Whitespace is trimmed and duplicates are
+  ignored. Each word is matched to an existing dictionary entry by simplified
+  form, or a new entry is created when none exists.
+
+  New words are saved as `"learning"` and become due immediately; existing
+  progress keeps its status and SRS schedule. When a category is supplied
+  (via `:category_id` owned by the user or `:category_name`), every imported
+  word is placed in that category.
+
+  Options:
+
+    * `:category_id` - existing category id owned by the user
+    * `:category_name` - category name to find or create
+    * `:status` - status for newly saved words (default `"learning"`)
+
+  Returns `{:ok, report}` where the report contains `:imported`,
+  `:created_entries`, `:invalid` (skipped tokens), and `:category`.
+  """
+  @spec import_words(integer(), String.t() | [String.t()], keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def import_words(user_id, input, opts \\ []) when is_integer(user_id) do
+    with {:ok, category} <- resolve_import_category(user_id, opts),
+         tokens = parse_import_tokens(input),
+         :ok <- validate_import_count(tokens),
+         :ok <- validate_import_presence(tokens) do
+      status = normalize_status(Keyword.get(opts, :status, "learning"))
+
+      Repo.transaction(fn ->
+        Enum.reduce(
+          tokens,
+          %{imported: 0, created_entries: 0, invalid: [], category: category},
+          fn token, report ->
+            case import_single_word(user_id, token, category, status) do
+              {:ok, created_entry?} ->
+                %{
+                  report
+                  | imported: report.imported + 1,
+                    created_entries: report.created_entries + if(created_entry?, do: 1, else: 0)
+                }
+
+              {:error, _reason} ->
+                %{report | invalid: report.invalid ++ [token]}
+            end
+          end
+        )
+      end)
+    end
+  end
 
   ## Dictionary entries
 
@@ -204,7 +328,7 @@ defmodule LanguageApp.Vocabulary do
       from p in UserWordProgress,
         where: p.user_id == ^user_id,
         order_by: [desc: p.updated_at, desc: p.id],
-        preload: [:dictionary_entry]
+        preload: [:dictionary_entry, :category]
     )
   end
 
@@ -217,7 +341,7 @@ defmodule LanguageApp.Vocabulary do
     Repo.one(
       from p in UserWordProgress,
         where: p.user_id == ^user_id and p.dictionary_entry_id == ^dictionary_entry_id,
-        preload: [:dictionary_entry]
+        preload: [:dictionary_entry, :category]
     )
   end
 
@@ -284,7 +408,7 @@ defmodule LanguageApp.Vocabulary do
     |> where([p], p.user_id == ^user_id)
     |> filter_status(opts[:status])
     |> order_by([p], desc: p.updated_at, desc: p.id)
-    |> preload(:dictionary_entry)
+    |> preload([:dictionary_entry, :category])
     |> Repo.all()
   end
 
@@ -399,6 +523,116 @@ defmodule LanguageApp.Vocabulary do
     else
       changeset
     end
+  end
+
+  defp resolve_import_category(user_id, opts) do
+    name = opts[:category_name] || opts[:category]
+    name = if is_binary(name), do: String.trim(name), else: nil
+
+    cond do
+      is_binary(name) and name != "" ->
+        get_or_create_category(user_id, name)
+
+      true ->
+        resolve_category_id(user_id, Keyword.get(opts, :category_id))
+    end
+  end
+
+  defp resolve_category_id(_user_id, id) when id in [nil, ""], do: {:ok, nil}
+
+  defp resolve_category_id(user_id, id) when is_integer(id) do
+    case get_category(user_id, id) do
+      %Category{} = category -> {:ok, category}
+      nil -> {:error, :invalid_category}
+    end
+  end
+
+  defp resolve_category_id(user_id, id) when is_binary(id) do
+    case Integer.parse(String.trim(id)) do
+      {parsed, ""} -> resolve_category_id(user_id, parsed)
+      _ -> {:error, :invalid_category}
+    end
+  end
+
+  defp resolve_category_id(_user_id, _id), do: {:error, :invalid_category}
+
+  defp parse_import_tokens(input) when is_binary(input) do
+    input
+    |> String.split(~r/[,，、\r\n]+/u)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+  end
+
+  defp parse_import_tokens(input) when is_list(input) do
+    input
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+  end
+
+  defp parse_import_tokens(_input), do: []
+
+  defp validate_import_presence([]), do: {:error, :empty}
+  defp validate_import_presence(_tokens), do: :ok
+
+  defp validate_import_count(tokens) do
+    if length(tokens) > @max_import_words, do: {:error, :too_many}, else: :ok
+  end
+
+  defp import_single_word(user_id, token, category, status) do
+    if valid_import_token?(token) do
+      with {:ok, entry, created_entry?} <- find_or_create_import_entry(token),
+           {:ok, progress} <- import_progress(user_id, entry.id, status),
+           {:ok, _progress} <- set_progress_category(progress, category) do
+        {:ok, created_entry?}
+      end
+    else
+      {:error, :invalid_token}
+    end
+  end
+
+  defp valid_import_token?(token) do
+    String.length(token) in 1..@max_import_token_length and
+      Regex.match?(~r/\p{Han}/u, token)
+  end
+
+  defp find_or_create_import_entry(token) do
+    case get_dictionary_entry_by_simplified(token) do
+      %DictionaryEntry{} = entry ->
+        {:ok, entry, false}
+
+      nil ->
+        case get_or_create_dictionary_entry(%{simplified: token, pinyin: ""}) do
+          {:ok, entry} -> {:ok, entry, true}
+          {:error, changeset} -> {:error, changeset}
+        end
+    end
+  end
+
+  defp import_progress(user_id, dictionary_entry_id, status) do
+    case Repo.get_by(UserWordProgress,
+           user_id: user_id,
+           dictionary_entry_id: dictionary_entry_id
+         ) do
+      nil ->
+        mark_word(user_id, dictionary_entry_id, status)
+
+      %UserWordProgress{status: "new"} ->
+        mark_word(user_id, dictionary_entry_id, status)
+
+      %UserWordProgress{} = progress ->
+        {:ok, progress}
+    end
+  end
+
+  defp set_progress_category(progress, nil), do: {:ok, progress}
+
+  defp set_progress_category(%UserWordProgress{} = progress, %Category{id: category_id}) do
+    progress
+    |> Ecto.Changeset.change(category_id: category_id)
+    |> Repo.update()
   end
 
   defp filter_hsk_level(query, nil), do: query

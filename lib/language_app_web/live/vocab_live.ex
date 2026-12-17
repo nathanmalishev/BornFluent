@@ -22,6 +22,9 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:noindex, true)
       |> assign(:filter, "all")
       |> assign(:query, "")
+      |> assign(:category_filter, "all")
+      |> assign(:import_open?, false)
+      |> assign(:import_form, import_form(%{}))
       |> load_vocab()
 
     {:ok, socket}
@@ -40,8 +43,94 @@ defmodule LanguageAppWeb.VocabLive do
   def handle_event("search", _params, socket), do: {:noreply, socket}
 
   def handle_event("reset_filters", _params, socket) do
-    {:noreply, load_vocab(socket, filter: "all", query: "")}
+    {:noreply, load_vocab(socket, filter: "all", query: "", category_filter: "all")}
   end
+
+  def handle_event(
+        "category_filter",
+        %{"category_filter" => %{"value" => value}},
+        socket
+      ) do
+    {:noreply, load_vocab(socket, category_filter: value)}
+  end
+
+  def handle_event("category_filter", _params, socket), do: {:noreply, socket}
+
+  def handle_event("toggle_import", _params, socket) do
+    {:noreply, assign(socket, :import_open?, not socket.assigns.import_open?)}
+  end
+
+  def handle_event("validate_import", %{"import" => params}, socket) when is_map(params) do
+    {:noreply, assign(socket, :import_form, import_form(params))}
+  end
+
+  def handle_event("validate_import", _params, socket), do: {:noreply, socket}
+
+  def handle_event("import_words", %{"import" => params}, socket) when is_map(params) do
+    user = socket.assigns.current_user
+    words = Map.get(params, "words", "")
+    new_category = params |> Map.get("new_category", "") |> to_string() |> String.trim()
+    category_id = normalize_optional_id(Map.get(params, "category_id"))
+
+    opts = [category_id: category_id, category_name: new_category]
+
+    case Vocabulary.import_words(user.id, words, opts) do
+      {:ok, %{imported: imported} = report} ->
+        socket =
+          socket
+          |> assign(:import_form, import_form(%{}))
+          |> load_vocab(filter: "all", query: "", category_filter: "all")
+
+        socket =
+          cond do
+            imported > 0 ->
+              put_flash(socket, :info, import_success_message(report))
+
+            report.invalid != [] ->
+              put_flash(
+                socket,
+                :error,
+                gettext(
+                  "No words were imported. Make sure each entry contains Chinese characters."
+                )
+              )
+
+            true ->
+              put_flash(socket, :error, gettext("No words were imported."))
+          end
+
+        {:noreply, socket}
+
+      {:error, :empty} ->
+        {:noreply,
+         socket
+         |> assign(:import_form, import_form(params))
+         |> put_flash(
+           :error,
+           gettext("Enter at least one Chinese word separated by commas.")
+         )}
+
+      {:error, :too_many} ->
+        {:noreply,
+         socket
+         |> assign(:import_form, import_form(params))
+         |> put_flash(:error, gettext("Import at most 500 words at a time."))}
+
+      {:error, :invalid_category} ->
+        {:noreply,
+         socket
+         |> assign(:import_form, import_form(params))
+         |> put_flash(:error, gettext("That category is not available. Please choose another."))}
+
+      {:error, _reason} ->
+        {:noreply,
+         socket
+         |> assign(:import_form, import_form(params))
+         |> put_flash(:error, gettext("Could not import those words. Please try again."))}
+    end
+  end
+
+  def handle_event("import_words", _params, socket), do: {:noreply, socket}
 
   def handle_event("mark_word", %{"entry-id" => entry_id, "status" => status}, socket)
       when status in ["known", "needs_practice", "learning"] do
@@ -61,7 +150,13 @@ defmodule LanguageAppWeb.VocabLive do
     filter = Keyword.get(opts, :filter, socket.assigns.filter)
     query = Keyword.get(opts, :query, socket.assigns.query)
 
+    category_filter =
+      opts
+      |> Keyword.get(:category_filter, Map.get(socket.assigns, :category_filter, "all"))
+      |> normalize_category_filter()
+
     all = Vocabulary.list_saved_words(user.id, status: :all)
+    categories = Vocabulary.list_categories(user.id)
 
     counts = %{
       all: length(all),
@@ -74,16 +169,102 @@ defmodule LanguageAppWeb.VocabLive do
       all
       |> Enum.filter(&matches_filter?(&1, filter))
       |> Enum.filter(&matches_query?(&1, query))
+      |> Enum.filter(&matches_category?(&1, category_filter))
 
     socket
     |> assign(:filter, filter)
     |> assign(:query, query)
+    |> assign(:category_filter, category_filter)
+    |> assign(:categories, categories)
     |> assign(:search_form, to_form(%{"query" => query}))
+    |> assign(:category_filter_form, to_form(%{"value" => category_filter}, as: :category_filter))
     |> assign(:due_count, Vocabulary.count_due_words(user.id))
     |> assign(:counts, counts)
     |> assign(:words_empty?, words == [])
     |> assign(:has_saved_words?, counts.all > 0)
     |> stream(:words, words, reset: true, dom_id: &word_dom_id/1)
+  end
+
+  defp import_form(params) do
+    defaults = %{"words" => "", "category_id" => "", "new_category" => ""}
+    values = Map.merge(defaults, Map.take(params, ["words", "category_id", "new_category"]))
+    to_form(values, as: :import)
+  end
+
+  defp normalize_optional_id(nil), do: nil
+  defp normalize_optional_id(""), do: nil
+
+  defp normalize_optional_id(value) when is_integer(value), do: value
+
+  defp normalize_optional_id(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {parsed, ""} -> parsed
+      _ -> nil
+    end
+  end
+
+  defp normalize_optional_id(_value), do: nil
+
+  defp normalize_category_filter(value) when is_integer(value), do: to_string(value)
+
+  defp normalize_category_filter(value) when is_binary(value) do
+    trimmed = String.trim(value)
+
+    cond do
+      trimmed in ["", "all"] ->
+        "all"
+
+      trimmed == "uncategorized" ->
+        "uncategorized"
+
+      true ->
+        case Integer.parse(trimmed) do
+          {parsed, ""} -> to_string(parsed)
+          _ -> "all"
+        end
+    end
+  end
+
+  defp normalize_category_filter(_value), do: "all"
+
+  defp import_success_message(report) do
+    word_label = if report.imported == 1, do: "word", else: "words"
+
+    message =
+      if report.category do
+        gettext("Imported %{count} %{words} into %{category}",
+          count: report.imported,
+          words: word_label,
+          category: report.category.name
+        )
+      else
+        gettext("Imported %{count} %{words}", count: report.imported, words: word_label)
+      end
+
+    case report.invalid do
+      [] -> message
+      invalid -> message <> " · " <> gettext("skipped %{count} invalid", count: length(invalid))
+    end
+  end
+
+  defp category_options(categories) do
+    Enum.map(categories, &{&1.name, to_string(&1.id)})
+  end
+
+  defp category_filter_options(categories) do
+    [
+      {gettext("All categories"), "all"},
+      {gettext("Uncategorized"), "uncategorized"}
+      | category_options(categories)
+    ]
+  end
+
+  defp matches_category?(_progress, "all"), do: true
+  defp matches_category?(%{category_id: nil}, "uncategorized"), do: true
+  defp matches_category?(_progress, "uncategorized"), do: false
+
+  defp matches_category?(progress, category_filter) do
+    progress.category_id != nil and to_string(progress.category_id) == category_filter
   end
 
   defp word_dom_id(%{dictionary_entry_id: entry_id}), do: "vocab-word-#{entry_id}"
@@ -120,15 +301,95 @@ defmodule LanguageAppWeb.VocabLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:vocab}>
       <div id="vocab-page" class="space-y-5 py-2">
-        <header class="space-y-1">
-          <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary">
-            {gettext("Review")}
-          </p>
-          <h1 class="text-2xl font-semibold tracking-tight">{gettext("Vocabulary")}</h1>
-          <p class="text-sm text-base-content/70">
-            {gettext("Words you've saved and marked while reading. Review them before they slip.")}
-          </p>
+        <header class="flex items-start justify-between gap-3">
+          <div class="min-w-0 space-y-1">
+            <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary">
+              {gettext("Review")}
+            </p>
+            <h1 class="text-2xl font-semibold tracking-tight">{gettext("Vocabulary")}</h1>
+            <p class="text-sm text-base-content/70">
+              {gettext("Words you've saved and marked while reading. Review them before they slip.")}
+            </p>
+          </div>
+          <button
+            id="vocab-import-toggle"
+            type="button"
+            phx-click="toggle_import"
+            aria-expanded={to_string(@import_open?)}
+            class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <.icon name={if @import_open?, do: "hero-x-mark", else: "hero-plus"} class="size-4" />
+            {if @import_open?, do: gettext("Close"), else: gettext("Import")}
+          </button>
         </header>
+
+        <section
+          :if={@import_open?}
+          id="vocab-import-panel"
+          class="rounded-3xl border border-primary/25 bg-base-200/60 p-5 shadow-sm"
+        >
+          <div class="flex items-start gap-3">
+            <div class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <.icon name="hero-arrow-up-tray" class="size-5" />
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-base font-semibold tracking-tight">{gettext("Import words")}</h2>
+              <p class="mt-0.5 text-sm text-base-content/65">
+                {gettext("Paste Chinese words separated by commas and choose a category.")}
+              </p>
+            </div>
+          </div>
+
+          <.form
+            for={@import_form}
+            id="vocab-import-form"
+            phx-change="validate_import"
+            phx-submit="import_words"
+            class="mt-4 space-y-3"
+          >
+            <.input
+              field={@import_form[:words]}
+              type="textarea"
+              id="vocab-import-words"
+              label={gettext("Chinese words")}
+              placeholder="苹果, 香蕉, 书"
+              rows="3"
+              autocomplete="off"
+              class="w-full textarea bg-base-100/60"
+            />
+
+            <div class="grid gap-3 sm:grid-cols-2">
+              <.input
+                field={@import_form[:category_id]}
+                type="select"
+                id="vocab-import-category"
+                label={gettext("Category")}
+                prompt={gettext("No category")}
+                options={category_options(@categories)}
+                class="w-full select bg-base-100/60"
+              />
+              <.input
+                field={@import_form[:new_category]}
+                type="text"
+                id="vocab-import-new-category"
+                label={gettext("Or create a new category")}
+                placeholder={gettext("e.g. Lesson 1")}
+                maxlength="40"
+                autocomplete="off"
+                class="w-full input bg-base-100/60"
+              />
+            </div>
+
+            <button
+              id="vocab-import-submit"
+              type="submit"
+              class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <.icon name="hero-arrow-up-tray" class="size-5" />
+              {gettext("Import words")}
+            </button>
+          </.form>
+        </section>
 
         <section
           id="vocab-due-summary"
@@ -259,6 +520,22 @@ defmodule LanguageAppWeb.VocabLive do
               </button>
             <% end %>
           </div>
+
+          <.form
+            :if={@categories != []}
+            for={@category_filter_form}
+            id="vocab-category-filter-form"
+            phx-change="category_filter"
+          >
+            <.input
+              field={@category_filter_form[:value]}
+              type="select"
+              id="vocab-category-filter"
+              label={gettext("Filter by category")}
+              options={category_filter_options(@categories)}
+              class="w-full select bg-base-100/60"
+            />
+          </.form>
 
           <.form
             for={@search_form}

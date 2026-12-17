@@ -538,6 +538,100 @@ defmodule LanguageApp.VocabularyTest do
     end
   end
 
+  describe "categories" do
+    test "creates and lists per-user categories with trimmed unique names" do
+      user = user_fixture()
+      other = user_fixture()
+
+      assert {:ok, category} = Vocabulary.create_category(user.id, "  Lesson 1  ")
+      assert category.name == "Lesson 1"
+
+      assert {:error, changeset} = Vocabulary.create_category(user.id, "Lesson 1")
+      assert "has already been taken" in errors_on(changeset).name
+
+      assert {:ok, again} = Vocabulary.get_or_create_category(user.id, " Lesson 1 ")
+      assert again.id == category.id
+
+      assert {:ok, other_category} = Vocabulary.create_category(other.id, "Lesson 1")
+      assert Vocabulary.get_category(user.id, other_category.id) == nil
+      assert Enum.map(Vocabulary.list_categories(user.id), & &1.id) == [category.id]
+    end
+
+    test "validates the category name" do
+      user = user_fixture()
+
+      assert {:error, changeset} = Vocabulary.create_category(user.id, "   ")
+      assert Map.has_key?(errors_on(changeset), :name)
+    end
+  end
+
+  describe "import_words/3" do
+    test "parses comma-separated words, reuses entries, and assigns a new category" do
+      user = user_fixture()
+
+      existing =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"]
+        })
+
+      assert {:ok, report} =
+               Vocabulary.import_words(user.id, "苹果, 香蕉，书 , 苹果", category_name: "Lesson 1")
+
+      assert report.imported == 3
+      assert report.created_entries == 2
+      assert report.invalid == []
+      assert report.category.name == "Lesson 1"
+
+      progress = Vocabulary.get_user_progress(user.id, existing.id)
+      assert progress.status == "learning"
+      assert progress.category_id == report.category.id
+      assert progress.dictionary_entry.definitions == ["apple"]
+
+      assert Vocabulary.get_dictionary_entry_by_simplified("香蕉")
+      assert Vocabulary.get_dictionary_entry_by_simplified("书")
+    end
+
+    test "uses an existing category and skips invalid tokens" do
+      user = user_fixture()
+      other = user_fixture()
+      {:ok, category} = Vocabulary.create_category(user.id, "Food")
+      {:ok, other_category} = Vocabulary.create_category(other.id, "Food")
+      long = "这是一个超过十六个字符的非常长的中文词语"
+
+      assert {:ok, report} =
+               Vocabulary.import_words(user.id, "面, hello, #{long}, 面", category_id: category.id)
+
+      assert report.imported == 1
+      assert report.invalid == ["hello", long]
+
+      entry = Vocabulary.get_dictionary_entry_by_simplified("面")
+      progress = Vocabulary.get_user_progress(user.id, entry.id)
+      assert progress.category_id == category.id
+
+      assert {:error, :invalid_category} =
+               Vocabulary.import_words(user.id, "面", category_id: other_category.id)
+
+      assert {:error, :empty} = Vocabulary.import_words(user.id, " , ， ")
+    end
+
+    test "keeps existing progress status while updating category" do
+      user = user_fixture()
+      entry = dictionary_entry_fixture(%{simplified: "知道"})
+      {:ok, category} = Vocabulary.create_category(user.id, "Review")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
+
+      assert {:ok, report} = Vocabulary.import_words(user.id, "知道", category_id: category.id)
+      assert report.imported == 1
+      assert report.created_entries == 0
+
+      progress = Vocabulary.get_user_progress(user.id, entry.id)
+      assert progress.status == "known"
+      assert progress.category_id == category.id
+    end
+  end
+
   defp insert_progress(user, entry, attrs) do
     %UserWordProgress{user_id: user.id, dictionary_entry_id: entry.id}
     |> UserWordProgress.changeset(Map.new(attrs))

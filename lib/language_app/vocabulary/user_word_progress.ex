@@ -12,7 +12,7 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias LanguageApp.Vocabulary.DictionaryEntry
+  alias LanguageApp.Vocabulary.{Category, DictionaryEntry}
 
   @statuses ~w(new learning known needs_practice)
 
@@ -22,6 +22,7 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
   schema "user_word_progress" do
     belongs_to :user, LanguageApp.Accounts.User
     belongs_to :dictionary_entry, DictionaryEntry
+    belongs_to :category, Category, foreign_key: :category_id
 
     field :status, :string, default: "new"
     field :due_at, :utc_datetime
