@@ -16,7 +16,8 @@ defmodule LanguageApp.Content.CoverTest do
     assert String.starts_with?(svg, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
     assert svg =~ "<svg xmlns=\"http://www.w3.org/2000/svg\""
     assert String.ends_with?(svg, "</svg>")
-    assert svg =~ "HSK 3"
+    assert svg =~ "aria-label=\"山 &amp; 水 &lt;故事&gt; — HSK 3\""
+    refute svg =~ ">HSK 3<"
     assert svg =~ "山 &amp; 水 &lt;故事&gt;"
     assert svg =~ "Mountains &amp; Water &lt;Story&gt;"
 
@@ -26,6 +27,26 @@ defmodule LanguageApp.Content.CoverTest do
     # Different slug/story yields a different palette/variant.
     other = Map.put(story, "slug", "hsk3-2")
     refute Cover.svg(other) == svg
+  end
+
+  test "renders deterministic roaming cats standing on the ground" do
+    story = %{
+      "title_zh" => "小猫",
+      "title_en" => "Little Cat",
+      "hsk_level" => 1,
+      "slug" => "hsk1-cat"
+    }
+
+    svg = Cover.svg(story)
+    cats = Regex.scan(~r/<g transform="translate\((\d+) (\d+)\) scale\(/, svg)
+
+    assert length(cats) in 1..4
+    assert Cover.svg(story) == svg
+
+    for [_, x, baseline_y] <- cats do
+      assert String.to_integer(x) in 60..899
+      assert String.to_integer(baseline_y) in 540..563
+    end
   end
 
   test "wraps long Chinese titles onto two lines and truncates English titles" do
@@ -39,7 +60,7 @@ defmodule LanguageApp.Content.CoverTest do
     svg = Cover.svg(story)
     assert svg =~ "<tspan"
     assert svg =~ "…"
-    assert svg =~ "HSK 9"
+    refute svg =~ ">HSK 9<"
   end
 
   test "svg is well-formed XML (validated with Python stdlib parser)" do
