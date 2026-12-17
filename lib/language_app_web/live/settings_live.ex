@@ -25,6 +25,7 @@ defmodule LanguageAppWeb.SettingsLive do
     {:ok,
      socket
      |> assign(:page_title, "Settings")
+     |> assign(:noindex, true)
      |> assign(:settings, settings)
      |> assign(:pending, settings_params(settings))
      |> assign(:form, to_form(Settings.change_user_settings(settings)))

@@ -1,0 +1,82 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} hide_nav={false}>
+  <article id="privacy-page" class="space-y-6 py-2">
+    <header class="space-y-1">
+      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        {gettext("Legal")}
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">{gettext("Privacy Policy")}</h1>
+      <p class="text-xs text-base-content/55">{gettext("Last updated")}: {@effective_date}</p>
+    </header>
+
+    <section class="space-y-3 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 text-sm leading-relaxed text-base-content/80">
+      <p>
+        {gettext(
+          "BornFluent is a Mandarin Chinese graded-reading app for general and adult learners. It is not directed to children under 13."
+        )}
+      </p>
+    </section>
+
+    <section class="space-y-3 text-sm leading-relaxed text-base-content/80">
+      <h2 class="text-base font-semibold text-base-content">{gettext("Information we store")}</h2>
+      <ul class="list-disc space-y-2 pl-5">
+        <li>
+          {gettext(
+            "Account data: your chosen username and a PBKDF2 password hash. We do not collect an email address or phone number."
+          )}
+        </li>
+        <li>
+          {gettext(
+            "Learning data: saved vocabulary, word status, reading progress, and reader preferences associated with your account."
+          )}
+        </li>
+        <li>
+          {gettext(
+            "Session cookie: a signed, HTTP-only session cookie used to keep you signed in."
+          )}
+        </li>
+        <li>
+          {gettext(
+            "Local browser storage: your selected theme may be kept in localStorage on your device."
+          )}
+        </li>
+      </ul>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("How we use it")}</h2>
+      <p>
+        {gettext(
+          "We use this data only to operate your account, save your reading and vocabulary progress, and display the app in your preferred theme. We do not sell personal data, run advertising, or use third-party analytics trackers."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Service providers")}</h2>
+      <p>
+        {gettext(
+          "BornFluent runs on Fly.io and stores media in a private Cloudflare R2 bucket. These providers process data on our behalf to host the application and its content."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("AI-generated content")}</h2>
+      <p>
+        {gettext(
+          "Stories, translations, and audio may be produced with AI services and automatically validated before publication. AI-generated learning content can contain mistakes; please use it as a study aid rather than an authoritative reference. Your account data is not sent to content-generation providers."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Retention and deletion")}
+      </h2>
+      <p>
+        {gettext(
+          "Account and learning data are kept while your account exists. To request deletion of your account or data, contact the site operator."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Changes")}</h2>
+      <p>
+        {gettext(
+          "We may update this policy as the service changes. Material changes will be reflected by the date at the top of this page."
+        )}
+      </p>
+    </section>
+  </article>
+</Layouts.app>

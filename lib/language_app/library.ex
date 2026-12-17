@@ -87,6 +87,19 @@ defmodule LanguageApp.Library do
     )
   end
 
+  @doc """
+  Returns published story metadata (id, updated_at, published_at) for the
+  sitemap, ordered by id. Avoids preloading chapters or content.
+  """
+  def list_published_stories_for_sitemap do
+    Repo.all(
+      from s in Story,
+        where: s.status == "published",
+        select: %{id: s.id, updated_at: s.updated_at, published_at: s.published_at},
+        order_by: [asc: s.id]
+    )
+  end
+
   @doc "Gets a story by id, or nil."
   @spec get_story(integer() | term()) :: Story.t() | nil
   def get_story(id) when is_integer(id), do: Repo.get(Story, id)

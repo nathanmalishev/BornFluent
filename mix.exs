@@ -10,6 +10,12 @@ defmodule LanguageApp.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      releases: [
+        language_app: [
+          include_executables_for: [:unix],
+          steps: [:assemble]
+        ]
+      ],
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
     ]

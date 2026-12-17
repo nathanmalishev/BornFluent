@@ -19,6 +19,7 @@ defmodule LanguageAppWeb.VocabLive do
     socket =
       socket
       |> assign(:page_title, "Vocabulary")
+      |> assign(:noindex, true)
       |> assign(:filter, "all")
       |> assign(:query, "")
       |> load_vocab()

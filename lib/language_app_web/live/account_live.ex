@@ -27,6 +27,7 @@ defmodule LanguageAppWeb.AccountLive do
     {:ok,
      socket
      |> assign(:page_title, "Account")
+     |> assign(:noindex, true)
      |> assign(:stats, stats)
      |> assign(:member_since, format_member_since(user.inserted_at))
      |> assign(:initial, initial_for(user.username))}

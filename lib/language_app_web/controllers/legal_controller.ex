@@ -1,0 +1,30 @@
+defmodule LanguageAppWeb.LegalController do
+  @moduledoc """
+  Public legal pages: `/privacy` (privacy policy + AI disclosure) and `/terms`.
+  """
+  use LanguageAppWeb, :controller
+
+  def privacy(conn, _params) do
+    render(conn, :privacy,
+      page_title: "Privacy Policy",
+      page_description:
+        "How BornFluent handles account data, cookies, local storage, and AI-generated content.",
+      effective_date: effective_date(),
+      canonical_url: url(~p"/privacy")
+    )
+  end
+
+  def terms(conn, _params) do
+    render(conn, :terms,
+      page_title: "Terms of Use",
+      page_description:
+        "Terms for using BornFluent, a Mandarin Chinese graded-reading app with AI-generated content.",
+      effective_date: effective_date(),
+      canonical_url: url(~p"/terms")
+    )
+  end
+
+  defp effective_date do
+    Calendar.strftime(Date.utc_today(), "%B %-d, %Y")
+  end
+end

@@ -24,6 +24,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     socket =
       socket
       |> assign(:page_title, "Review")
+      |> assign(:noindex, true)
       |> assign(:rating_options, rating_options())
       |> assign(:queue, queue)
       |> assign(:total, total)

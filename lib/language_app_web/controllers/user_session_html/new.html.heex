@@ -1,9 +1,7 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} hide_nav={true}>
   <div class="mx-auto flex min-h-[70svh] w-full max-w-sm flex-col justify-center gap-6">
     <div class="space-y-2 text-center">
-      <div class="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-        <.icon name="hero-identification" class="size-6" />
-      </div>
+      <Layouts.brand id="auth-brand" size={:lg} class="mx-auto" />
       <h1 class="text-2xl font-semibold tracking-tight">{gettext("Welcome back")}</h1>
       <p class="text-sm text-base-content/70">
         {gettext("Log in to continue reading and reviewing your vocabulary.")}

@@ -17,6 +17,10 @@ defmodule LanguageAppWeb.UserRegistrationController do
   @register_username_limit 3
   @rate_limit_message "Too many attempts. Please try again later."
 
+  plug :put_noindex
+
+  defp put_noindex(conn, _opts), do: assign(conn, :noindex, true)
+
   def new(conn, _params) do
     changeset = Accounts.change_user_registration(%User{})
     render(conn, :new, form: Phoenix.Component.to_form(changeset), page_title: "Create account")
