@@ -1,0 +1,506 @@
+defmodule LanguageApp.Content.CustomStoryWorkersTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Content.{DeepSeek, Pipeline, Speech}
+  alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
+  alias LanguageApp.Content.Speech.Fake, as: SpeechFake
+
+  alias LanguageApp.Content.Workers.{
+    GenerateAudioWorker,
+    GenerateStoryWorker,
+    VerifyStoryWorker
+  }
+
+  import ExUnit.CaptureLog
+
+  alias LanguageApp.{Accounts, CustomStories, Library, Vocabulary}
+  alias LanguageApp.ContentFixtures
+  alias LanguageApp.Storage.Local
+
+  @verification_pass %{
+    "passed" => true,
+    "score" => 91,
+    "issues" => [],
+    "summary" => "Publishable."
+  }
+
+  @verification_fail %{
+    "passed" => false,
+    "score" => 40,
+    "issues" => [
+      %{
+        "category" => "translation",
+        "severity" => "major",
+        "sentence" => "今天是星期三。",
+        "description" => "Translation is wrong."
+      }
+    ],
+    "summary" => "Needs work."
+  }
+
+  setup do
+    start_supervised!(DeepSeekFake)
+    start_supervised!(SpeechFake)
+    DeepSeekFake.reset()
+    SpeechFake.reset()
+
+    old_deepseek = Application.get_env(:language_app, DeepSeek)
+    old_speech = Application.get_env(:language_app, Speech)
+
+    Application.put_env(:language_app, DeepSeek, adapter: DeepSeekFake)
+    Application.put_env(:language_app, Speech, adapter: SpeechFake)
+
+    on_exit(fn ->
+      restore_env(DeepSeek, old_deepseek)
+      restore_env(Speech, old_speech)
+    end)
+
+    ContentFixtures.insert_test_dictionary!()
+
+    prefix = "test-custom-workers-#{System.unique_integer([:positive])}"
+    on_exit(fn -> File.rm_rf(Path.join(Local.root(), prefix)) end)
+
+    user = user_fixture()
+    {:ok, user} = Accounts.accept_terms(user)
+    %{prefix: prefix, user: user}
+  end
+
+  defp restore_env(module, nil), do: Application.delete_env(:language_app, module)
+  defp restore_env(module, value), do: Application.put_env(:language_app, module, value)
+
+  defp create_request!(user, attrs \\ %{}) do
+    attrs =
+      Map.merge(
+        %{
+          "word_list" => "学校 老师",
+          "hsk_level" => 1,
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-YunxiNeural"
+        },
+        attrs
+      )
+
+    {:ok, request} = CustomStories.create_request(user.id, attrs)
+    request
+  end
+
+  defp generate!(context, request) do
+    DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+
+    assert {:ok, %{story_id: story_id, request_id: request_id}} =
+             perform_job(GenerateStoryWorker, %{
+               "request_id" => request.id,
+               "key_prefix" => context.prefix
+             })
+
+    assert request_id == request.id
+    story_id
+  end
+
+  defp enqueued_job!(worker, key, value) do
+    [worker: worker]
+    |> all_enqueued()
+    |> Enum.find(&(&1.args[key] == value))
+    |> then(fn
+      nil -> flunk("expected an enqueued #{inspect(worker)} job with #{key}=#{inspect(value)}")
+      job -> job
+    end)
+  end
+
+  describe "GenerateStoryWorker custom requests" do
+    test "generates a custom draft using target/preferred words and propagates voice",
+         %{user: user} = context do
+      {:ok, _} =
+        Vocabulary.mark_word(
+          user.id,
+          Vocabulary.get_dictionary_entry_by_simplified("午饭").id,
+          "known"
+        )
+
+      request = create_request!(user, %{"vocab_preference" => "my_words"})
+
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+
+      assert {:ok,
+              %{
+                story_id: story_id,
+                request_id: request_id,
+                slug: slug,
+                level: 1,
+                regeneration_attempt: 0
+              }} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      assert request_id == request.id
+      assert slug == "custom-#{request.id}"
+
+      story = Library.get_story_with_content(story_id)
+      assert story.source == "custom"
+      assert story.author_id == user.id
+      assert story.status == "draft"
+      assert story.verification_status == "pending"
+      assert story.cover_image_url == "#{context.prefix}/covers/custom-#{request.id}.svg"
+
+      request = CustomStories.get_request(request.id)
+      assert request.status == "processing"
+      assert request.story_id == story_id
+
+      assert [story_call] = DeepSeekFake.calls()
+      assert story_call.type == :story
+      assert story_call.opts[:target_words] == ["学校", "老师"]
+      assert "午饭" in story_call.opts[:preferred_words]
+      assert story_call.opts[:story_format] == "story"
+
+      audio_job = enqueued_job!(GenerateAudioWorker, "story_id", story_id)
+
+      assert audio_job.queue == "audio"
+      assert audio_job.args["voice"] == "zh-CN-YunxiNeural"
+      assert audio_job.args["key_prefix"] == context.prefix
+      assert audio_job.args["request_id"] == request.id
+
+      verify_job = enqueued_job!(VerifyStoryWorker, "story_id", story_id)
+
+      assert verify_job.queue == "verification"
+      assert verify_job.args["request_id"] == request.id
+      assert verify_job.args["voice"] == "zh-CN-YunxiNeural"
+      assert verify_job.args["base_slug"] == "custom-#{request.id}"
+      assert verify_job.args["key_prefix"] == context.prefix
+      assert verify_job.args["regeneration_attempt"] == 0
+    end
+
+    test "audio worker uses the selected voice, verifies, publishes, and marks the request published",
+         %{user: user} = context do
+      request = create_request!(user)
+      story_id = generate!(context, request)
+      audio_job = enqueued_job!(GenerateAudioWorker, "story_id", story_id)
+
+      assert {:ok, %{story_id: ^story_id, skipped: false, fallback_voice: false}} =
+               perform_job(GenerateAudioWorker, audio_job.args)
+
+      calls = SpeechFake.calls()
+      assert length(calls) == 12
+      assert Enum.all?(calls, &(&1.opts[:voice] == "zh-CN-YunxiNeural"))
+
+      DeepSeekFake.set(verify: [@verification_pass])
+      verify_job = enqueued_job!(VerifyStoryWorker, "story_id", story_id)
+
+      assert {:ok, %{story_id: ^story_id, passed: true, status: "published"}} =
+               perform_job(VerifyStoryWorker, verify_job.args)
+
+      story = Library.get_story_with_content(story_id)
+      assert story.status == "published"
+      assert story.source == "custom"
+      assert story.author_id == user.id
+
+      request = CustomStories.get_request(request.id)
+      assert request.status == "published"
+      assert request.error == nil
+
+      # Community list includes it; curated library excludes custom stories.
+      assert [%{story: %{id: ^story_id}, author_username: username, word_list: words}] =
+               CustomStories.list_community_stories()
+
+      assert username == user.username
+      assert words == ["学校", "老师"]
+      refute Enum.any?(Library.list_published_stories(), &(&1.id == story_id))
+    end
+
+    test "uses a learner story prompt for prompt-based requests", %{user: user} = context do
+      request =
+        create_request!(user, %{
+          "kind" => "prompt",
+          "format" => "dialogue",
+          "prompt" => "A student gets lost in Beijing and makes a new friend.",
+          "word_list" => ""
+        })
+
+      story_id = generate!(context, request)
+      assert Library.get_story_with_content(story_id).source == "custom"
+
+      assert [story_call] = DeepSeekFake.calls()
+
+      assert story_call.opts[:story_prompt] ==
+               "A student gets lost in Beijing and makes a new friend."
+
+      assert story_call.opts[:story_format] == "dialogue"
+      assert story_call.opts[:target_words] == []
+    end
+
+    test "uses the user's known words for known-words-only requests",
+         %{user: user} = context do
+      {:ok, _} =
+        Vocabulary.mark_word(
+          user.id,
+          Vocabulary.get_dictionary_entry_by_simplified("学校").id,
+          "known"
+        )
+
+      {:ok, _} =
+        Vocabulary.mark_word(
+          user.id,
+          Vocabulary.get_dictionary_entry_by_simplified("老师").id,
+          "known"
+        )
+
+      request =
+        create_request!(user, %{
+          "kind" => "known_words",
+          "word_list" => "",
+          "hsk_level" => 1
+        })
+
+      story_id = generate!(context, request)
+      assert Library.get_story_with_content(story_id).source == "custom"
+
+      assert [story_call] = DeepSeekFake.calls()
+      assert Enum.sort(story_call.opts[:target_words]) == ["学校", "老师"]
+      assert story_call.opts[:preferred_words] == []
+    end
+
+    test "uses the learner-provided story name and passes it to generation",
+         %{user: user} = context do
+      request = create_request!(user, %{"title" => "My Trip to Beijing"})
+      story_id = generate!(context, request)
+
+      story = Library.get_story_with_content(story_id)
+      assert story.title_en == "My Trip to Beijing"
+      assert story.title_zh == "在学校的一天"
+
+      assert [story_call] = DeepSeekFake.calls()
+      assert story_call.opts[:custom_title] == "My Trip to Beijing"
+    end
+
+    test "custom multi-voice stories use main voice for narrator and gender-aware character voices",
+         %{user: user} = context do
+      request = create_request!(user, %{"voice" => "zh-CN-XiaoxiaoNeural"})
+      DeepSeekFake.set(story: [ContentFixtures.dialogue_story()])
+
+      assert {:ok, %{story_id: story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      audio_job = enqueued_job!(GenerateAudioWorker, "story_id", story_id)
+
+      assert {:ok, %{story_id: ^story_id, skipped: false, fallback_voice: false}} =
+               perform_job(GenerateAudioWorker, audio_job.args)
+
+      story = Library.get_story_with_content(story_id)
+      voices = story.cast["voices"]
+
+      assert voices["narrator"] == "zh-CN-XiaoxiaoNeural"
+      assert voices["妈妈"] != voices["narrator"]
+      assert Speech.voice_gender(voices["妈妈"]) == :female
+      assert voices["老师"] in Speech.voices()
+      assert voices["老师"] not in [voices["narrator"], voices["妈妈"]]
+
+      speaker_by_text =
+        for chapter <- ContentFixtures.dialogue_story()["chapters"],
+            sentence <- chapter["sentences"],
+            into: %{} do
+          {sentence["zh_text"], sentence["speaker"]}
+        end
+
+      calls = SpeechFake.calls()
+      assert length(calls) == 12
+
+      for call <- calls do
+        speaker = Map.fetch!(speaker_by_text, call.text)
+        assert call.opts[:voice] == voices[speaker]
+      end
+    end
+
+    test "falls back to the default voice when the requested voice fails",
+         %{user: user} = context do
+      chosen = "zh-CN-YunxiNeural"
+      request = create_request!(user, %{"voice" => chosen})
+      story_id = generate!(context, request)
+      audio_job = enqueued_job!(GenerateAudioWorker, "story_id", story_id)
+
+      SpeechFake.set(
+        speech: fn text, opts ->
+          if opts[:voice] == chosen do
+            {:error, :voice_unavailable}
+          else
+            SpeechFake.default_result(text)
+          end
+        end
+      )
+
+      log =
+        capture_log(fn ->
+          assert {:ok, %{story_id: ^story_id, skipped: false, fallback_voice: true}} =
+                   perform_job(GenerateAudioWorker, audio_job.args)
+        end)
+
+      assert log =~ "falling back"
+
+      calls = SpeechFake.calls()
+      assert Enum.any?(calls, &(&1.opts[:voice] == chosen))
+
+      successful_tail = Enum.take(calls, -12)
+      assert length(successful_tail) == 12
+      assert Enum.all?(successful_tail, &(&1.opts[:voice] == Speech.voice([])))
+
+      story = Library.get_story_with_content(story_id)
+      assert Enum.all?(Map.values(story.cast["voices"]), &(&1 == Speech.voice([])))
+      assert Enum.all?(story.chapters, &is_binary(&1.audio_url))
+    end
+
+    test "marks the request failed and records a failed custom draft when generation fails",
+         %{user: user} = context do
+      request =
+        create_request!(user, %{"hsk_level" => 3, "word_list" => "咖啡"})
+
+      DeepSeekFake.set(story: fn _level, _opts -> %{"title_zh" => "", "chapters" => []} end)
+
+      job = %Oban.Job{args: %{"request_id" => request.id, "key_prefix" => context.prefix}}
+      assert {:cancel, notes} = GenerateStoryWorker.perform(job)
+      assert notes =~ "HSK 3 generation failed"
+
+      request = CustomStories.get_request(request.id)
+      assert request.status == "failed"
+      assert request.error =~ "HSK 3 generation failed"
+
+      failed_story =
+        Repo.get_by(Library.Story,
+          author_id: user.id,
+          source: "custom",
+          verification_status: "failed"
+        )
+
+      assert failed_story != nil
+      assert failed_story.status == "draft"
+      assert failed_story.verification_notes =~ "HSK 3 generation failed"
+
+      calls = DeepSeekFake.calls()
+      assert length(calls) == 3
+      assert Enum.all?(calls, &(&1.type == :story))
+    end
+
+    test "skips a request that is already published", %{user: user} = context do
+      request = create_request!(user)
+
+      story =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          author_id: user.id
+        })
+
+      {:ok, _} = CustomStories.attach_story(request, story.id)
+      CustomStories.mark_published_for_story(story)
+
+      assert {:ok, %{request_id: request_id, story_id: story_id, skipped: true}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      assert request_id == request.id
+      assert story_id == story.id
+      assert DeepSeekFake.calls() == []
+    end
+  end
+
+  describe "VerifyStoryWorker custom regeneration" do
+    test "propagates request id/voice on regeneration and marks the request failed at the limit",
+         %{user: user} = context do
+      request = create_request!(user)
+
+      DeepSeekFake.set(
+        story: fn _level, _opts -> ContentFixtures.valid_story() end,
+        verify: fn _story, _level, _opts -> @verification_fail end
+      )
+
+      assert {:ok, %{request_id: request_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      assert request_id == request.id
+      story1 = CustomStories.get_request(request.id).story_id
+
+      verify_job_1 = enqueued_job!(VerifyStoryWorker, "story_id", story1)
+
+      assert {:ok, %{passed: false, regenerated: true, regeneration_attempt: 1}} =
+               perform_job(VerifyStoryWorker, verify_job_1.args)
+
+      regen_job_1 = enqueued_job!(GenerateStoryWorker, "regeneration_attempt", 1)
+
+      assert regen_job_1.args["request_id"] == request.id
+      assert regen_job_1.args["voice"] == "zh-CN-YunxiNeural"
+      assert regen_job_1.args["key_prefix"] == context.prefix
+      assert regen_job_1.args["slug"] == "custom-#{request.id}-r1"
+      assert regen_job_1.args["base_slug"] == "custom-#{request.id}"
+      assert regen_job_1.args["feedback"] =~ "AI verifier failed"
+
+      assert {:ok, %{story_id: story2, regeneration_attempt: 1}} =
+               perform_job(GenerateStoryWorker, regen_job_1.args)
+
+      assert CustomStories.get_request(request.id).story_id == story2
+      verify_job_2 = enqueued_job!(VerifyStoryWorker, "story_id", story2)
+      assert verify_job_2.args["request_id"] == request.id
+      assert verify_job_2.args["voice"] == "zh-CN-YunxiNeural"
+      assert verify_job_2.args["regeneration_attempt"] == 1
+
+      assert {:ok, %{passed: false, regenerated: true, regeneration_attempt: 2}} =
+               perform_job(VerifyStoryWorker, verify_job_2.args)
+
+      regen_job_2 = enqueued_job!(GenerateStoryWorker, "regeneration_attempt", 2)
+
+      assert {:ok, %{story_id: story3, regeneration_attempt: 2}} =
+               perform_job(GenerateStoryWorker, regen_job_2.args)
+
+      assert CustomStories.get_request(request.id).story_id == story3
+      verify_job_3 = enqueued_job!(VerifyStoryWorker, "story_id", story3)
+
+      assert {:ok, %{passed: false, regenerated: false, regeneration_attempt: 2}} =
+               perform_job(VerifyStoryWorker, verify_job_3.args)
+
+      failed_request = CustomStories.get_request(request.id)
+      assert failed_request.status == "failed"
+      assert failed_request.error =~ "AI verifier failed"
+      assert failed_request.error =~ "Regeneration limit reached"
+
+      verify_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :verify))
+      assert length(verify_calls) == 3
+    end
+  end
+
+  test "apply_custom_title/2 overrides matching title fields" do
+    story = %{"title_zh" => "模型标题", "title_en" => "Model Title"}
+
+    assert Pipeline.apply_custom_title(story, "My Story") ==
+             Map.put(story, "title_en", "My Story")
+
+    assert Pipeline.apply_custom_title(story, "我的故事") ==
+             Map.put(story, "title_zh", "我的故事")
+
+    assert Pipeline.apply_custom_title(story, "My 故事") ==
+             story
+             |> Map.put("title_zh", "My 故事")
+             |> Map.put("title_en", "My 故事")
+
+    assert Pipeline.apply_custom_title(story, nil) == story
+    assert Pipeline.apply_custom_title(story, "   ") == story
+  end
+
+  test "worker configuration keeps Oban retries/default backoff and unique keys including request_id" do
+    opts = GenerateStoryWorker.__opts__()
+
+    assert opts[:queue] == :content
+    assert opts[:max_attempts] == 3
+    assert :request_id in opts[:unique][:keys]
+
+    # Custom request jobs are enqueued on Oban's content queue with default retries.
+    job_changeset = GenerateStoryWorker.new(%{"request_id" => 123})
+    assert job_changeset.changes.queue == "content"
+    assert job_changeset.changes.max_attempts == 3
+  end
+end

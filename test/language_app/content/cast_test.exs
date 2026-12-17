@@ -78,6 +78,54 @@ defmodule LanguageApp.Content.CastTest do
                "老师" => "zh-CN-YunxiNeural"
              }
     end
+
+    test "main_voice assigns the narrator and gender-aware distinct character voices" do
+      cast = %{"characters" => ["妈妈", "爸爸", "老师"], "voices" => %{}}
+
+      assigned = Cast.assign_voices(cast, main_voice: "zh-CN-XiaoxiaoNeural")
+      voices = assigned["voices"]
+
+      assert voices["narrator"] == "zh-CN-XiaoxiaoNeural"
+      assert voices["妈妈"] != voices["narrator"]
+      assert Speech.voice_gender(voices["妈妈"]) == :female
+      assert Speech.voice_gender(voices["爸爸"]) == :male
+      assert voices["爸爸"] != voices["narrator"]
+      assert voices["老师"] in Speech.voices()
+      assert voices["老师"] not in [voices["narrator"], voices["妈妈"], voices["爸爸"]]
+      assert length(Enum.uniq(Map.values(voices))) == 4
+      assert Enum.all?(Map.values(voices), &(&1 in Speech.voices()))
+    end
+
+    test "main_voice mode preserves existing character voices and overrides narrator" do
+      cast = %{
+        "characters" => ["妈妈", "老师"],
+        "voices" => %{
+          "narrator" => "zh-CN-YunjianNeural",
+          "妈妈" => "zh-CN-XiaoyiNeural"
+        }
+      }
+
+      assigned = Cast.assign_voices(cast, main_voice: "zh-CN-YunxiNeural")
+      voices = assigned["voices"]
+
+      assert voices["narrator"] == "zh-CN-YunxiNeural"
+      assert voices["妈妈"] == "zh-CN-XiaoyiNeural"
+      assert voices["老师"] in Speech.voices()
+      assert voices["老师"] not in ["zh-CN-YunxiNeural", "zh-CN-XiaoyiNeural"]
+    end
+
+    test "role_gender/1 classifies common role nouns and voice genders" do
+      assert Cast.role_gender("妈妈") == :female
+      assert Cast.role_gender("姐姐") == :female
+      assert Cast.role_gender("爸爸") == :male
+      assert Cast.role_gender("哥哥") == :male
+      assert Cast.role_gender("老师") == :neutral
+      assert Cast.role_gender(nil) == :neutral
+
+      assert Speech.voice_gender("zh-CN-XiaochenNeural") == :female
+      assert Speech.voice_gender("zh-CN-YunxiNeural") == :male
+      assert Speech.voice_gender("unknown") == nil
+    end
   end
 
   describe "gender-aware cast" do

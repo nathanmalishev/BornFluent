@@ -31,6 +31,7 @@ defmodule LanguageAppWeb.Router do
     get "/ping", HealthController, :ping
     get "/privacy", LegalController, :privacy
     get "/terms", LegalController, :terms
+    post "/terms/accept", TermsController, :accept
   end
 
   # Auth pages: redirect already-authenticated users away.
@@ -66,6 +67,7 @@ defmodule LanguageAppWeb.Router do
       on_mount: [{LanguageAppWeb.UserAuth, :mount_current_scope}] do
       live "/", LibraryLive, :index
       live "/stories/:id", ReaderLive, :show
+      live "/community", CommunityLive, :index
     end
   end
 
@@ -79,6 +81,7 @@ defmodule LanguageAppWeb.Router do
       live "/vocab/review", FlashcardsLive, :review
       live "/settings", SettingsLive, :edit
       live "/account", AccountLive, :index
+      live "/custom", CustomStoryLive, :new
     end
   end
 

@@ -22,6 +22,8 @@ defmodule LanguageApp.Accounts.User do
     field :password_confirmation, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :last_login_at, :utc_datetime
+    field :terms_accepted_at, :utc_datetime
+    field :terms_version, :string
 
     has_many :tokens, LanguageApp.Accounts.UserToken
 
@@ -51,6 +53,16 @@ defmodule LanguageApp.Accounts.User do
     |> validate_password()
     |> maybe_validate_unique(opts)
     |> maybe_hash_password(opts)
+  end
+
+  @doc """
+  Changeset recording acceptance of a specific Terms of Service version.
+  Managed only by `LanguageApp.Accounts.accept_terms/2`.
+  """
+  def terms_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:terms_accepted_at, :terms_version])
+    |> validate_required([:terms_accepted_at, :terms_version])
   end
 
   @doc "Changeset for updating mutable user fields (username)."

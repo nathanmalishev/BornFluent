@@ -224,26 +224,57 @@ defmodule LanguageAppWeb.Layouts do
       |> assign(:word_class, if(assigns.size == :lg, do: "text-4xl", else: "text-xl"))
 
     ~H"""
-    <span class={["inline-flex items-center gap-2.5", @class]}>
-      <img
-        src={~p"/images/logo-mark.svg"}
-        alt=""
-        width={if(@size == :lg, do: "56", else: "28")}
-        height={if(@size == :lg, do: "56", else: "28")}
-        class={["shrink-0 rounded-[22%] shadow-sm", @mark_class]}
-      />
-      <span class="flex min-w-0 flex-col leading-none">
-        <span class={["font-serif tracking-tight text-base-content", @word_class]}>
-          <span class="font-semibold">Born</span><span class="font-bold text-primary">Fluent</span>
+    <%= if @navigate do %>
+      <.link
+        id={@id}
+        navigate={@navigate}
+        aria-label={gettext("BornFluent home")}
+        class={[
+          "inline-flex items-center gap-2.5 rounded-xl outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/60",
+          @class
+        ]}
+      >
+        <img
+          src={~p"/images/logo-mark.svg"}
+          alt=""
+          width={if(@size == :lg, do: "56", else: "28")}
+          height={if(@size == :lg, do: "56", else: "28")}
+          class={["shrink-0 rounded-[22%] shadow-sm", @mark_class]}
+        />
+        <span class="flex min-w-0 flex-col leading-none">
+          <span class={["font-serif tracking-tight text-base-content", @word_class]}>
+            <span class="font-semibold">Born</span><span class="font-bold text-primary">Fluent</span>
+          </span>
+          <span
+            :if={@tagline}
+            class="mt-2 text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-base-content/55"
+          >
+            Mandarin Graded Reader
+          </span>
         </span>
-        <span
-          :if={@tagline}
-          class="mt-2 text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-base-content/55"
-        >
-          Mandarin Graded Reader
+      </.link>
+    <% else %>
+      <span id={@id} class={["inline-flex items-center gap-2.5", @class]}>
+        <img
+          src={~p"/images/logo-mark.svg"}
+          alt=""
+          width={if(@size == :lg, do: "56", else: "28")}
+          height={if(@size == :lg, do: "56", else: "28")}
+          class={["shrink-0 rounded-[22%] shadow-sm", @mark_class]}
+        />
+        <span class="flex min-w-0 flex-col leading-none">
+          <span class={["font-serif tracking-tight text-base-content", @word_class]}>
+            <span class="font-semibold">Born</span><span class="font-bold text-primary">Fluent</span>
+          </span>
+          <span
+            :if={@tagline}
+            class="mt-2 text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-base-content/55"
+          >
+            Mandarin Graded Reader
+          </span>
         </span>
       </span>
-    </span>
+    <% end %>
     """
   end
 

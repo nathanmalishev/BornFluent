@@ -4,6 +4,8 @@ defmodule LanguageAppWeb.LegalController do
   """
   use LanguageAppWeb, :controller
 
+  alias LanguageApp.Terms
+
   def privacy(conn, _params) do
     render(conn, :privacy,
       page_title: "Privacy Policy",
@@ -20,6 +22,7 @@ defmodule LanguageAppWeb.LegalController do
       page_description:
         "Terms for using BornFluent, a Mandarin Chinese graded-reading app with AI-generated content.",
       effective_date: effective_date(),
+      terms_version: Terms.current_version(),
       canonical_url: url(~p"/terms")
     )
   end
