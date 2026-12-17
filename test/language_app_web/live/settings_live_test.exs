@@ -33,6 +33,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
            tone-colors-input
            show-english-input
            auto-scroll-input
+           continuous-reading-input
            theme-dark
            theme-warm
            theme-light
@@ -56,6 +57,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(view, "#tone-colors-input[checked]")
       assert has_element?(view, "#auto-scroll-input[checked]")
       refute has_element?(view, "#show-english-input[checked]")
+      refute has_element?(view, "#continuous-reading-input[checked]")
 
       # Avoid `phx-value-value`: LiveView's JS extractMeta overwrites it with
       # the button's native (empty) `value` property before pushing the event.
@@ -109,7 +111,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
           "pinyin_mode" => "off",
           "theme" => "light",
           "font_size" => "xlarge",
-          "auto_scroll" => "false"
+          "auto_scroll" => "false",
+          "continuous_reading" => "true"
         }
       )
       |> render_submit()
@@ -125,6 +128,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert settings.theme == "light"
       assert settings.font_size == "xlarge"
       assert settings.auto_scroll == false
+      assert settings.continuous_reading == true
 
       # Reloading the page renders the persisted values as active.
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/settings")
@@ -132,6 +136,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(reloaded, "#font-size-xlarge[aria-pressed='true']")
       assert has_element?(reloaded, "#pinyin-mode-off[aria-pressed='true']")
       assert has_element?(reloaded, "#playback-speed[value='1.25']")
+      assert has_element?(reloaded, "#continuous-reading-input[checked]")
     end
 
     test "toggling checkboxes updates the form state before saving", %{
@@ -175,6 +180,25 @@ defmodule LanguageAppWeb.SettingsLiveTest do
 
       assert has_element?(view, "#flash-info")
       assert Settings.get_user_settings(user.id).auto_scroll == false
+    end
+
+    test "continuous reading checkbox can be toggled before saving", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view
+      |> form("#settings-form", user_settings: %{"continuous_reading" => "true"})
+      |> render_change()
+
+      assert has_element?(view, "#continuous-reading-input[checked]")
+      assert is_nil(Settings.get_user_settings(user.id).id)
+
+      view |> form("#settings-form") |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert Settings.get_user_settings(user.id).continuous_reading == true
     end
 
     test "invalid settings show validation errors and are not persisted", %{

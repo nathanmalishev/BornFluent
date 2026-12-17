@@ -168,10 +168,11 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :current_sentence_id, :any, default: nil
   attr :settings, :map, required: true
   attr :word_statuses, :map, default: %{}
+  attr :id, :string, default: "reader-sentences"
 
   def sentence_list(assigns) do
     ~H"""
-    <div id="reader-sentences" class="space-y-2">
+    <div id={@id} class="space-y-2">
       <.sentence_block
         :for={sentence <- @sentences}
         sentence={sentence}
@@ -195,6 +196,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       phx-click="play_sentence"
       phx-value-sentence-id={@sentence.id}
       data-sentence-id={@sentence.id}
+      data-chapter-id={@sentence.chapter_id}
       data-position={@sentence.position}
       data-speaker={@sentence.speaker || "narrator"}
       data-start-ms={@sentence.start_ms}
@@ -671,6 +673,28 @@ defmodule LanguageAppWeb.ReaderComponents do
             </button>
           </section>
 
+          <section class="flex items-center justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-medium">{gettext("Whole story")}</h3>
+              <p class="text-xs text-base-content/50">
+                {gettext("Read all chapters together and play straight through")}
+              </p>
+            </div>
+            <button
+              type="button"
+              id="continuous-reading-toggle"
+              role="switch"
+              aria-checked={to_string(@settings.continuous_reading)}
+              aria-label={gettext("Read whole story on one page")}
+              phx-click={toggle_setting_js("continuous-reading-toggle", "data-continuous-reading")}
+              phx-value-field="continuous_reading"
+              phx-value-setting="toggle"
+              class={toggle_class(@settings.continuous_reading)}
+            >
+              <span class={toggle_knob_class(@settings.continuous_reading)}></span>
+            </button>
+          </section>
+
           <section class="space-y-2">
             <div class="flex items-center justify-between">
               <h3 class="text-sm font-medium">{gettext("Text size")}</h3>
@@ -993,6 +1017,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.lastSentencePushAt = 0;
           this.pendingSentenceId = null;
           this.sentenceTimer = null;
+          this.pendingSeekMs = null;
           this.userSeeked = false;
 
           this.unlock = () => {
@@ -1032,7 +1057,14 @@ defmodule LanguageAppWeb.ReaderComponents do
             this.stopFrame();
             this.updatePlaybackUI();
           };
-          this.onLoadedMetadata = () => this.updatePlaybackUI(true);
+          this.onLoadedMetadata = () => {
+            if (this.pendingSeekMs !== null && this.audio) {
+              const ms = this.pendingSeekMs;
+              this.pendingSeekMs = null;
+              try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
+            }
+            this.updatePlaybackUI(true);
+          };
           this.onEnded = () => this.endChapter();
           this.onClick = (e) => this.handleClick(e);
 
@@ -1158,8 +1190,16 @@ defmodule LanguageAppWeb.ReaderComponents do
             if (url) {
               this.audio.src = url;
               this.audio.load();
-              try { this.audio.currentTime = seekMs > 0 ? seekMs / 1000 : 0; } catch (_e) {}
+
+              if (seekMs > 0) {
+                this.pendingSeekMs = seekMs;
+                try { this.audio.currentTime = seekMs / 1000; } catch (_e) {}
+              } else {
+                this.pendingSeekMs = null;
+                try { this.audio.currentTime = 0; } catch (_e) {}
+              }
             } else {
+              this.pendingSeekMs = null;
               this.audio.pause();
               this.audio.removeAttribute("src");
               this.audio.load();
@@ -1267,6 +1307,14 @@ defmodule LanguageAppWeb.ReaderComponents do
 
             const sentenceEl = el.closest("[data-sentence-id]");
             const sentenceId = el.dataset.sentenceId || (sentenceEl ? sentenceEl.dataset.sentenceId : "") || "";
+            const chapterId =
+              (el.dataset.chapterId ||
+                (sentenceEl ? sentenceEl.dataset.chapterId : "") ||
+                (el.closest("[data-chapter-id]") ? el.closest("[data-chapter-id]").dataset.chapterId : "") ||
+                "");
+
+            if (this.currentChapterId && chapterId && chapterId !== this.currentChapterId) return;
+
             const surface = el.dataset.surface || el.getAttribute("aria-label") || "";
 
             entries.push({
@@ -1283,7 +1331,8 @@ defmodule LanguageAppWeb.ReaderComponents do
           entries.sort((a, b) => (a.startMs - b.startMs) || (a.wordIndex - b.wordIndex));
           this.timeline = entries;
 
-          if (this.activeTokenEl && !nodes.includes(this.activeTokenEl)) {
+          const timelineEls = entries.map((entry) => entry.el);
+          if (this.activeTokenEl && !timelineEls.includes(this.activeTokenEl)) {
             this.activeTokenEl = null;
             this.activeIndex = -1;
             nodes.forEach((el) => el.removeAttribute("data-active"));
