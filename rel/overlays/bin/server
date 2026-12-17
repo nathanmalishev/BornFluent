@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+cd -P -- "$(dirname -- "$0")"
+./language_app eval 'LanguageApp.Release.setup()'
+PHX_SERVER=true exec ./language_app start
