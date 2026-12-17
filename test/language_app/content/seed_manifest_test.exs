@@ -67,6 +67,63 @@ defmodule LanguageApp.Content.SeedManifestTest do
     SeedManifest.empty(%{"stories" => [sample_record()]})
   end
 
+  defp second_record do
+    sample_record()
+    |> Map.put("slug", "manifest-test-2")
+    |> Map.put("title_zh", "明天的故事")
+    |> Map.put("title_en", "Tomorrow's Story")
+    |> Map.put("cover_image_url", "seed/covers/manifest-test-2.svg")
+    |> Map.put("chapters", [
+      %{
+        "position" => 0,
+        "title_zh" => "第二章",
+        "title_en" => "Chapter Two",
+        "audio_url" => "seed/audio/manifest-test-2/chapter-1.mp3",
+        "audio_duration_ms" => 900,
+        "sentences" => [
+          %{
+            "position" => 0,
+            "zh_text" => "今天。",
+            "pinyin" => "Jīntiān.",
+            "en_text" => "Today.",
+            "audio_url" => "seed/audio/manifest-test-2/chapter-1/sentence-1.mp3",
+            "audio_start_ms" => 0,
+            "audio_end_ms" => 900,
+            "tokens" => [
+              %{
+                "position" => 0,
+                "surface" => "今天",
+                "pinyin" => "jīntiān",
+                "hsk_level" => 1,
+                "char_start" => 0,
+                "char_end" => 2,
+                "start_ms" => 40,
+                "end_ms" => 800,
+                "dictionary_simplified" => "今天",
+                "dictionary_pinyin" => "jīntiān"
+              }
+            ]
+          }
+        ]
+      }
+    ])
+  end
+
+  defp content_ids(story_id) do
+    full = Library.get_story_with_content(story_id)
+
+    %{
+      story_id: full.id,
+      chapter_ids: Enum.map(full.chapters, & &1.id),
+      sentence_ids:
+        Enum.map(full.chapters, fn chapter -> Enum.map(chapter.sentences, & &1.id) end),
+      token_ids:
+        Enum.map(full.chapters, fn chapter ->
+          Enum.map(chapter.sentences, fn sentence -> Enum.map(sentence.tokens, & &1.id) end)
+        end)
+    }
+  end
+
   test "saves and loads a manifest with metadata and sorted stories" do
     dir = Path.join(System.tmp_dir!(), "seed_manifest_test_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -207,6 +264,152 @@ defmodule LanguageApp.Content.SeedManifestTest do
     assert [sentence] = chapter.sentences
     assert [token] = sentence.tokens
     assert token.surface == "今天"
+  end
+
+  describe "restore_missing!/2" do
+    test "restores only missing stories and preserves existing content and user progress" do
+      manifest_one = sample_manifest()
+
+      assert %{stories: 1, chapters: 1, sentences: 1, tokens: 1, skipped: 0, existing: 0} =
+               SeedManifest.restore_missing!(manifest_one)
+
+      existing = Repo.get_by!(Story, title_zh: "今天的故事")
+      before_ids = content_ids(existing.id)
+      [chapter] = Library.get_story_with_content(existing.id).chapters
+      [sentence] = chapter.sentences
+
+      user = user_fixture()
+
+      {:ok, progress} =
+        Library.update_user_story_progress(user.id, existing.id, %{
+          chapter_id: chapter.id,
+          sentence_id: sentence.id,
+          percent_complete: 42.5
+        })
+
+      existing_updated_at = Repo.get!(Story, existing.id).updated_at
+
+      manifest_two =
+        SeedManifest.empty(%{"stories" => [sample_record(), second_record()]})
+
+      stats = SeedManifest.restore_missing!(manifest_two)
+
+      assert %{stories: 1, chapters: 1, sentences: 1, tokens: 1, skipped: 1, existing: 1} = stats
+
+      # Existing story, chapters, sentences, tokens, user and progress are untouched.
+      assert Repo.get_by!(Story, title_zh: "今天的故事").id == existing.id
+      assert Repo.get!(Story, existing.id).updated_at == existing_updated_at
+      assert content_ids(existing.id) == before_ids
+      assert Repo.get!(LanguageApp.Accounts.User, user.id).username == user.username
+
+      reloaded_progress = Library.get_user_story_progress(user.id, existing.id)
+      assert reloaded_progress.id == progress.id
+      assert reloaded_progress.chapter_id == chapter.id
+      assert reloaded_progress.sentence_id == sentence.id
+      assert reloaded_progress.percent_complete == 42.5
+
+      # The new manifest story is restored as a separate published row with a new id.
+      new_story = Repo.get_by!(Story, title_zh: "明天的故事")
+      assert new_story.id != existing.id
+      assert new_story.source == "seed"
+      assert new_story.status == "published"
+      assert new_story.cover_image_url == "seed/covers/manifest-test-2.svg"
+      assert Repo.aggregate(Story, :count) == 2
+
+      new_ids = content_ids(new_story.id)
+
+      # Running again is idempotent: both stories are skipped and no rows change.
+      stats_again = SeedManifest.restore_missing!(manifest_two)
+
+      assert %{stories: 0, chapters: 0, sentences: 0, tokens: 0, skipped: 2, existing: 2} =
+               stats_again
+
+      assert Repo.aggregate(Story, :count) == 2
+      assert content_ids(existing.id) == before_ids
+      assert content_ids(new_story.id) == new_ids
+      assert Library.get_user_story_progress(user.id, existing.id).percent_complete == 42.5
+    end
+
+    test "skips an existing story matched by hsk_level and title_zh when cover key differs" do
+      manifest_one = sample_manifest()
+      SeedManifest.restore_missing!(manifest_one)
+      existing = Repo.get_by!(Story, title_zh: "今天的故事")
+      before_ids = content_ids(existing.id)
+
+      renamed_cover =
+        update_in(sample_manifest(), ["stories", Access.at(0), "cover_image_url"], fn _ ->
+          "seed/covers/renamed-cover.svg"
+        end)
+
+      assert %{stories: 0, chapters: 0, sentences: 0, tokens: 0, skipped: 1, existing: 1} =
+               SeedManifest.restore_missing!(renamed_cover)
+
+      assert Repo.aggregate(Story, :count) == 1
+
+      assert Repo.get_by!(Story, title_zh: "今天的故事").cover_image_url ==
+               "seed/covers/manifest-test.svg"
+
+      assert content_ids(existing.id) == before_ids
+    end
+
+    test "rolls back a failing new story without touching existing content or progress" do
+      SeedManifest.restore_missing!(sample_manifest())
+      existing = Repo.get_by!(Story, title_zh: "今天的故事")
+      before_ids = content_ids(existing.id)
+      [chapter] = Library.get_story_with_content(existing.id).chapters
+      [sentence] = chapter.sentences
+      user = user_fixture()
+
+      {:ok, progress} =
+        Library.update_user_story_progress(user.id, existing.id, %{
+          chapter_id: chapter.id,
+          sentence_id: sentence.id,
+          percent_complete: 12.0
+        })
+
+      broken =
+        second_record()
+        |> put_in(
+          [
+            "chapters",
+            Access.at(0),
+            "sentences",
+            Access.at(0),
+            "tokens",
+            Access.at(0),
+            "dictionary_simplified"
+          ],
+          "不存在"
+        )
+        |> put_in(
+          [
+            "chapters",
+            Access.at(0),
+            "sentences",
+            Access.at(0),
+            "tokens",
+            Access.at(0),
+            "dictionary_pinyin"
+          ],
+          "bù cún zài"
+        )
+
+      manifest = SeedManifest.empty(%{"stories" => [sample_record(), broken]})
+
+      error = assert_raise RuntimeError, fn -> SeedManifest.restore_missing!(manifest) end
+      assert error.message =~ "dictionary entry not found"
+
+      assert Repo.aggregate(Story, :count) == 1
+      assert Repo.aggregate(Chapter, :count) == 1
+      assert Repo.aggregate(Sentence, :count) == 1
+      assert Repo.aggregate(Token, :count) == 1
+      assert content_ids(existing.id) == before_ids
+      refute Repo.get_by(Story, title_zh: "明天的故事")
+
+      reloaded_progress = Library.get_user_story_progress(user.id, existing.id)
+      assert reloaded_progress.id == progress.id
+      assert reloaded_progress.percent_complete == 12.0
+    end
   end
 
   test "restore! raises clearly when a token's dictionary entry is missing" do

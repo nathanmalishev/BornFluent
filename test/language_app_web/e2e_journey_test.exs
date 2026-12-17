@@ -34,8 +34,24 @@ defmodule LanguageAppWeb.E2EJourneyTest do
         cover_image_url: "seed/covers/hsk1-1.svg"
       })
 
-    chapter_one = chapter_fixture(story, %{title_zh: "第一章", title_en: "First Chapter"})
-    chapter_two = chapter_fixture(story, %{title_zh: "第二章", title_en: "Second Chapter"})
+    chapter_audio_key_1 = "seed/audio/hsk1-1/chapter-1.mp3"
+    chapter_audio_key_2 = "seed/audio/hsk1-1/chapter-2.mp3"
+
+    chapter_one =
+      chapter_fixture(story, %{
+        title_zh: "第一章",
+        title_en: "First Chapter",
+        audio_url: chapter_audio_key_1,
+        audio_duration_ms: 3500
+      })
+
+    chapter_two =
+      chapter_fixture(story, %{
+        title_zh: "第二章",
+        title_en: "Second Chapter",
+        audio_url: chapter_audio_key_2,
+        audio_duration_ms: 1200
+      })
 
     entry_hello =
       dictionary_entry_fixture(%{
@@ -89,8 +105,8 @@ defmodule LanguageAppWeb.E2EJourneyTest do
         pinyin: "zǎo shang hǎo.",
         en_text: "Good morning.",
         audio_url: audio_key_2,
-        audio_start_ms: 0,
-        audio_end_ms: 1500
+        audio_start_ms: 2000,
+        audio_end_ms: 3500
       })
 
     sentence_three =
@@ -170,9 +186,8 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       token_world: token_world,
       token_morning: token_morning,
       token_eat: token_eat,
-      audio_url_1: Storage.signed_get_url(audio_key_1),
-      audio_url_2: Storage.signed_get_url(audio_key_2),
-      audio_url_3: Storage.signed_get_url(audio_key_3)
+      audio_url_1: Storage.signed_get_url(chapter_audio_key_1),
+      audio_url_2: Storage.signed_get_url(chapter_audio_key_2)
     }
   end
 
@@ -211,8 +226,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
         token_morning: token_morning,
         token_eat: token_eat,
         audio_url_1: audio_url_1,
-        audio_url_2: audio_url_2,
-        audio_url_3: audio_url_3
+        audio_url_2: audio_url_2
       } = seed_level_filters()
 
       # --- Register a brand-new user through the HTTP form ---
@@ -309,21 +323,24 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert has_element?(reader, "#sentence-#{sentence_two.id} #token-#{token_morning.id}")
       refute has_element?(reader, "#sentence-#{sentence_three.id}")
 
-      # Audio controls expose data attributes and signed storage URLs.
+      # Audio controls expose chapter audio data attributes and signed storage URLs.
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_1)}'][data-has-audio='true'][data-playing='false'][data-sentence-id='#{sentence_one.id}'][data-sentence-start-ms='0']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_1)}'][data-chapter-id='#{chapter_one.id}'][data-chapter-index='0'][data-chapter-count='2'][data-has-audio='true'][data-playing='false'][data-seek-ms='0'][data-seek-request='0']"
              )
 
       assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_1)}']")
       assert has_element?(reader, "#audio-play-button")
-      assert has_element?(reader, "#audio-prev-button[disabled]")
+      refute has_element?(reader, "#audio-prev-button[disabled]")
       refute has_element?(reader, "#audio-next-button[disabled]")
-      assert has_element?(reader, "#audio-progress")
+      assert has_element?(reader, "#audio-progress[aria-label='Seek by word']")
       assert has_element?(reader, "#audio-speed-button")
       refute has_element?(reader, "#audio-missing")
+      assert reader |> element("#audio-word-current") |> render() =~ "1"
+      assert reader |> element("#audio-word-total") |> render() =~ "3"
+
       audio_uri = URI.parse(audio_url_1)
-      assert audio_uri.path == "/uploads/seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+      assert audio_uri.path == "/uploads/seed/audio/hsk1-1/chapter-1.mp3"
       assert audio_uri.query =~ "signature="
 
       # --- Reader: toggling display settings updates UI and persists ---
@@ -408,7 +425,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert Vocabulary.get_user_progress(user.id, entry_world.id).status == "known"
       reader |> element("#word-sheet-close") |> render_click()
 
-      # --- Reader: audio play/next/prev/audio_ended updates progress ---
+      # --- Reader: audio play, sentence seeking, and chapter auto-advance update progress ---
       reader |> element("#audio-play-button") |> render_click()
       assert has_element?(reader, "#audio-player[data-playing='true']")
 
@@ -418,33 +435,57 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert progress.percent_complete == 33.3
       assert %DateTime{} = progress.last_read_at
 
-      reader |> element("#audio-next-button") |> render_click()
+      # Tapping a sentence seeks within the chapter audio and plays from there.
+      reader |> element("#sentence-#{sentence_two.id}") |> render_click()
 
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_2)}'][data-sentence-id='#{sentence_two.id}'][data-playing='true']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_1)}'][data-playing='true'][data-seek-ms='2000'][data-seek-request='1']"
              )
 
-      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_2)}']")
-      assert reader |> element("#audio-sentence-label") |> render() =~ "2/2"
+      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_1)}']")
+      assert reader |> element("#audio-word-current") |> render() =~ "3"
       progress = Library.get_user_story_progress(user.id, story.id)
       assert progress.sentence_id == sentence_two.id
       assert progress.percent_complete == 66.7
 
-      reader |> element("#audio-prev-button") |> render_click()
-      assert has_element?(reader, "#audio-player[data-sentence-id='#{sentence_one.id}']")
-
-      # Audio finished event advances to the next sentence and persists progress.
-      reader |> render_hook("audio_ended", %{"sentence_id" => sentence_one.id})
+      # Reaching the end of chapter audio auto-advances to chapter 2 and keeps playing.
+      reader |> render_hook("audio_ended", %{"chapter_id" => to_string(chapter_one.id)})
 
       assert has_element?(
                reader,
-               "#audio-player[data-sentence-id='#{sentence_two.id}'][data-playing='true']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_2)}'][data-chapter-id='#{chapter_two.id}'][data-chapter-index='1'][data-playing='true'][data-seek-ms='0']"
              )
 
-      assert Library.get_user_story_progress(user.id, story.id).sentence_id == sentence_two.id
+      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_2)}']")
+      assert has_element?(reader, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
+      assert has_element?(reader, "#sentence-#{sentence_three.id} #token-#{token_eat.id}")
+      assert reader |> element("#audio-word-total") |> render() =~ "1"
 
-      # --- Reader: chapter navigation updates content and progress ---
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter_two.id
+      assert progress.sentence_id == sentence_three.id
+      assert progress.percent_complete == 100.0
+      assert %DateTime{} = progress.completed_at
+
+      # --- Reader: chapter navigation controls update content and reset playback ---
+      reader |> element("#chapter-prev-button") |> render_click()
+
+      assert has_element?(reader, "#chapter-tab-#{chapter_one.id}[aria-selected='true']")
+      assert has_element?(reader, "#sentence-#{sentence_one.id}")
+      refute has_element?(reader, "#sentence-#{sentence_three.id}")
+
+      assert has_element?(
+               reader,
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_1)}'][data-chapter-id='#{chapter_one.id}'][data-playing='false'][data-seek-ms='0']"
+             )
+
+      assert has_element?(reader, "#chapter-prev-button[disabled]")
+
+      progress = Library.get_user_story_progress(user.id, story.id)
+      assert progress.chapter_id == chapter_one.id
+      assert progress.sentence_id == sentence_one.id
+
       reader |> element("#chapter-tab-#{chapter_two.id}") |> render_click()
 
       assert has_element?(reader, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
@@ -455,14 +496,14 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_3)}'][data-sentence-id='#{sentence_three.id}'][data-playing='false']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_2)}'][data-chapter-id='#{chapter_two.id}'][data-playing='false'][data-seek-ms='0']"
              )
 
-      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_3)}']")
-      assert has_element?(reader, "#audio-prev-button[disabled]")
-      assert has_element?(reader, "#audio-next-button[disabled]")
+      assert has_element?(reader, "#reader-audio[src^='#{signed_url_prefix(audio_url_2)}']")
+      assert has_element?(reader, "#chapter-next-button[disabled]")
       assert reader |> element("#audio-chapter-label") |> render() =~ "Chapter 2/2"
-      assert reader |> element("#audio-sentence-label") |> render() =~ "1/1"
+      assert reader |> element("#audio-word-total") |> render() =~ "1"
+      assert reader |> element("#audio-word-current") |> render() =~ "1"
 
       progress = Library.get_user_story_progress(user.id, story.id)
       assert progress.chapter_id == chapter_two.id
@@ -686,7 +727,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
         token_hello: token_hello,
         token_eat: token_eat,
         audio_url_1: audio_url_1,
-        audio_url_3: audio_url_3
+        audio_url_2: audio_url_2
       } = journey_story()
 
       # Guest library: stories visible, sign-in prompt, no Continue badge.
@@ -745,15 +786,17 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       refute has_element?(reader, "#mark-needs-practice-button")
       reader |> element("#word-sheet-close") |> render_click()
 
-      # Guest audio playback and sentence navigation update UI only.
+      # Guest audio playback and sentence seeking update UI only.
       reader |> element("#audio-play-button") |> render_click()
       assert has_element?(reader, "#audio-player[data-playing='true']")
-      reader |> element("#audio-next-button") |> render_click()
+      reader |> element("#sentence-#{sentence_two.id}") |> render_click()
 
       assert has_element?(
                reader,
-               "#audio-player[data-sentence-id='#{sentence_two.id}'][data-playing='true']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_1)}'][data-playing='true'][data-seek-ms='2000'][data-seek-request='1']"
              )
+
+      assert has_element?(reader, "#sentence-#{sentence_two.id}[data-current='true']")
 
       # Guest chapter navigation works.
       reader |> element("#chapter-tab-#{chapter_two.id}") |> render_click()
@@ -763,7 +806,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader,
-               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_3)}'][data-sentence-id='#{sentence_three.id}']"
+               "#audio-player[data-audio-url^='#{signed_url_prefix(audio_url_2)}'][data-chapter-id='#{chapter_two.id}'][data-playing='false']"
              )
 
       # Nothing persisted for guests.

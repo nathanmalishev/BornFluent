@@ -11,13 +11,16 @@ defmodule LanguageAppWeb.ReaderLive do
     * a word bottom sheet with definitions and `Vocabulary.mark_word/3`
     * reading-progress persistence via
       `Library.update_user_story_progress/3`
-    * a sticky sentence audio player with colocated `.ReaderAudio` JS hook
+    * chapter navigation via swipe gestures, previous/next buttons, and tabs
+  * a sticky whole-chapter audio player with colocated `.ReaderAudio` JS hook,
+    word-by-word stepping/timer, and automatic next-chapter playback
 
-  Audio contract: sentence `audio_url` (or, when absent, the chapter
-  `audio_url`) holds a storage object key resolved to a signed URL once per
-  chapter load. Token `start_ms`/`end_ms` are relative to the active sentence
-  clip; for chapter-audio fallback the sentence `audio_start_ms` offset is
-  applied in the player hook.
+  Audio contract: the chapter `audio_url` storage key is resolved once per
+  chapter load via `Storage.signed_get_url/1` and played as a single MP3.
+  Sentence `audio_start_ms`/`audio_end_ms` are offsets within that chapter
+  audio; token `start_ms`/`end_ms` are relative to the sentence clip and are
+  converted to chapter-absolute offsets for markup and the chapter word
+  timeline.
   """
   use LanguageAppWeb, :live_view
 
@@ -123,8 +126,8 @@ defmodule LanguageAppWeb.ReaderLive do
     progress = if user, do: Library.get_user_story_progress(user.id, story.id)
 
     {chapter, chapter_index} = initial_chapter(chapters, progress)
-    sentences = if chapter, do: build_sentence_views(chapter), else: []
-    sentence_index = initial_sentence_index(sentences, progress)
+    chapter_data = build_chapter_data(chapter)
+    sentence_index = initial_sentence_index(chapter_data.sentences, progress)
 
     canonical_url = url(~p"/stories/#{story.id}")
     description = story_page_description(story)
@@ -141,14 +144,14 @@ defmodule LanguageAppWeb.ReaderLive do
       |> assign(:chapter, chapter)
       |> assign(:chapter_index, chapter_index)
       |> assign(:chapter_count, length(chapters))
-      |> assign(:sentences, sentences)
       |> assign(:settings, settings)
       |> assign(:settings_open?, false)
       |> assign(:word_sheet, nil)
       |> assign(:word_statuses, word_statuses)
       |> assign(:signed_in?, not is_nil(user))
-      |> assign(:playing?, false)
-      |> assign_sentence(sentence_index)
+      |> assign(:seek_ms, 0)
+      |> assign(:seek_request, 0)
+      |> assign_chapter_data(chapter_data, playing?: false, sentence_index: sentence_index)
 
     socket =
       if connected?(socket) do
@@ -250,9 +253,18 @@ defmodule LanguageAppWeb.ReaderLive do
   def handle_event("play_sentence", %{"sentence-id" => sentence_id}, socket) do
     with id when is_integer(id) <- parse_integer(sentence_id),
          index when is_integer(index) <- sentence_index(socket.assigns.sentences, id) do
-      socket = assign_sentence(socket, index, %{word_sheet: nil})
-      socket = assign(socket, :playing?, socket.assigns.has_audio?)
-      {:noreply, persist_progress(socket)}
+      sentence = Enum.at(socket.assigns.sentences, index)
+
+      socket =
+        socket
+        |> assign_sentence(index, %{word_sheet: nil})
+        |> assign(:playing?, socket.assigns.has_audio?)
+        |> assign(:seek_ms, sentence.start_ms || 0)
+        |> bump_seek_request()
+        |> assign_word_for_sentence(sentence)
+        |> persist_progress()
+
+      {:noreply, socket}
     else
       _ -> {:noreply, socket}
     end
@@ -273,46 +285,82 @@ defmodule LanguageAppWeb.ReaderLive do
   def handle_event("next_sentence", _params, socket), do: {:noreply, move_sentence(socket, 1)}
 
   def handle_event("audio_ended", params, socket) do
-    current = socket.assigns.current_sentence
-    reported_id = params["sentence_id"]
+    reported_id = params["chapter_id"] || params["chapter-id"]
 
-    if (is_binary(reported_id) and current) && to_string(current.id) != reported_id do
+    if stale_chapter?(reported_id, socket.assigns.chapter) do
       {:noreply, socket}
     else
-      next_index = socket.assigns.sentence_index + 1
+      next_index = socket.assigns.chapter_index + 1
 
-      if next_index < socket.assigns.sentence_count do
+      if next_index < socket.assigns.chapter_count do
+        {:noreply, switch_chapter(socket, next_index, true)}
+      else
+        last_index = max(length(socket.assigns.sentences) - 1, 0)
+
         socket =
           socket
-          |> assign_sentence(next_index, %{word_sheet: nil})
-          |> assign(:playing?, socket.assigns.has_audio?)
+          |> assign_sentence(last_index)
+          |> assign(:playing?, false)
+          |> assign_word_position(socket.assigns.word_count)
           |> persist_progress()
 
         {:noreply, socket}
-      else
-        {:noreply, assign(socket, :playing?, false)}
       end
     end
+  end
+
+  def handle_event("sentence_changed", params, socket) do
+    reported_id = params["chapter_id"] || params["chapter-id"]
+    sentence_id = parse_integer(params["sentence_id"] || params["sentence-id"])
+    word_index = parse_integer(params["word_index"])
+
+    with false <- stale_chapter?(reported_id, socket.assigns.chapter),
+         true <- is_integer(sentence_id),
+         index when is_integer(index) <- sentence_index(socket.assigns.sentences, sentence_id) do
+      sentence = Enum.at(socket.assigns.sentences, index)
+      changed? = index != socket.assigns.sentence_index
+
+      socket =
+        if changed? do
+          socket
+          |> assign_sentence(index)
+          |> persist_progress()
+        else
+          socket
+        end
+
+      socket =
+        cond do
+          is_integer(word_index) and
+              Enum.any?(socket.assigns.word_timeline, &(&1.word_index == word_index)) ->
+            assign_word_position(socket, word_index)
+
+          changed? ->
+            assign_word_for_sentence(socket, sentence)
+
+          true ->
+            socket
+        end
+
+      {:noreply, socket}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("prev_chapter", _params, socket) do
+    {:noreply, switch_chapter(socket, socket.assigns.chapter_index - 1, false)}
+  end
+
+  def handle_event("next_chapter", _params, socket) do
+    {:noreply, switch_chapter(socket, socket.assigns.chapter_index + 1, false)}
   end
 
   def handle_event("select_chapter", %{"chapter-id" => chapter_id}, socket) do
     with id when is_integer(id) <- parse_integer(chapter_id),
          index when is_integer(index) <-
            Enum.find_index(socket.assigns.chapters, &(&1.id == id)) do
-      chapter = Enum.at(socket.assigns.chapters, index)
-      sentences = build_sentence_views(chapter)
-
-      socket =
-        socket
-        |> assign(:chapter, chapter)
-        |> assign(:chapter_index, index)
-        |> assign(:sentences, sentences)
-        |> assign(:playing?, false)
-        |> assign(:word_sheet, nil)
-        |> assign_sentence(0)
-        |> persist_progress()
-
-      {:noreply, socket}
+      {:noreply, switch_chapter(socket, index, false)}
     else
       _ -> {:noreply, socket}
     end
@@ -401,6 +449,42 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
+  defp switch_chapter(socket, index, playing?) do
+    chapters = socket.assigns.chapters
+
+    if index >= 0 and index < length(chapters) do
+      chapter = Enum.at(chapters, index)
+      data = build_chapter_data(chapter)
+
+      socket
+      |> assign(:chapter, chapter)
+      |> assign(:chapter_index, index)
+      |> assign(:chapter_count, length(chapters))
+      |> assign_chapter_data(data, playing?: playing?, sentence_index: 0)
+      |> persist_progress()
+    else
+      socket
+    end
+  end
+
+  defp assign_chapter_data(socket, data, opts) do
+    playing? = Keyword.get(opts, :playing?, false)
+    sentence_index = Keyword.get(opts, :sentence_index, 0)
+
+    socket
+    |> assign(:sentences, data.sentences)
+    |> assign(:audio_url, data.audio_url)
+    |> assign(:has_audio?, data.has_audio?)
+    |> assign(:duration_ms, data.duration_ms)
+    |> assign(:word_timeline, data.word_timeline)
+    |> assign(:word_count, length(data.word_timeline))
+    |> assign(:seek_ms, 0)
+    |> assign(:playing?, playing? && data.has_audio?)
+    |> assign(:word_sheet, nil)
+    |> assign_sentence(sentence_index)
+    |> assign_word_position(initial_word_index(data.word_timeline))
+  end
+
   defp assign_sentence(socket, index, extra \\ %{}) do
     sentences = socket.assigns.sentences
     count = length(sentences)
@@ -412,13 +496,48 @@ defmodule LanguageAppWeb.ReaderLive do
       |> assign(:sentence_index, index)
       |> assign(:sentence_count, count)
       |> assign(:current_sentence, sentence)
-      |> assign(:audio_url, sentence && sentence.audio_url)
-      |> assign(:audio_offset_ms, (sentence && sentence.audio_offset_ms) || 0)
-      |> assign(:duration_ms, (sentence && sentence.duration_ms) || 0)
-      |> assign(:has_audio?, not is_nil(sentence && sentence.audio_url))
 
     Enum.reduce(extra, socket, fn {key, value}, socket -> assign(socket, key, value) end)
   end
+
+  defp bump_seek_request(socket) do
+    assign(socket, :seek_request, socket.assigns.seek_request + 1)
+  end
+
+  defp assign_word_for_sentence(socket, sentence) do
+    case Enum.find(socket.assigns.word_timeline, &(&1.sentence_id == sentence.id)) do
+      %{word_index: word_index} -> assign_word_position(socket, word_index)
+      _ -> socket
+    end
+  end
+
+  defp assign_word_position(socket, word_index) do
+    timeline = socket.assigns.word_timeline
+    count = length(timeline)
+    index = if count == 0, do: 0, else: word_index |> max(1) |> min(count)
+
+    surface =
+      if index > 0 do
+        case Enum.at(timeline, index - 1) do
+          %{surface: surface} when is_binary(surface) and surface != "" -> surface
+          _ -> "—"
+        end
+      else
+        "—"
+      end
+
+    socket
+    |> assign(:current_word_index, index)
+    |> assign(:current_word_surface, surface)
+  end
+
+  defp initial_word_index([]), do: 0
+  defp initial_word_index(_timeline), do: 1
+
+  defp stale_chapter?(nil, _current), do: false
+  defp stale_chapter?("", _current), do: false
+  defp stale_chapter?(_reported, nil), do: true
+  defp stale_chapter?(reported, current), do: to_string(current.id) != to_string(reported)
 
   ## Progress
 
@@ -488,79 +607,160 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
-  defp build_sentence_views(%{sentences: sentences} = chapter) do
-    chapter_audio_url = resolve_audio_url(Map.get(chapter, :audio_url))
-
-    (sentences || [])
-    |> Enum.map(fn sentence -> build_sentence_view(sentence, chapter_audio_url) end)
+  defp build_chapter_data(nil) do
+    %{
+      sentences: [],
+      audio_url: nil,
+      has_audio?: false,
+      duration_ms: 0,
+      word_timeline: []
+    }
   end
 
-  defp build_sentence_views(_chapter), do: []
+  defp build_chapter_data(chapter) do
+    audio_url = resolve_audio_url(Map.get(chapter, :audio_url))
+    sentences = Map.get(chapter, :sentences) || []
 
-  defp build_sentence_view(sentence, chapter_audio_url) do
-    token_views = Enum.map(sentence.tokens || [], &token_view/1)
-    resolved_sentence_audio = resolve_audio_url(sentence.audio_url)
-    audio_url = resolved_sentence_audio || chapter_audio_url
+    raw_sentences =
+      sentences
+      |> Enum.with_index()
+      |> Enum.map(fn {sentence, sentence_index} ->
+        build_sentence_view(sentence, sentence_index)
+      end)
 
-    offset_ms =
-      cond do
-        resolved_sentence_audio -> 0
-        audio_url -> sentence.audio_start_ms || 0
-        true -> 0
-      end
+    timeline =
+      raw_sentences
+      |> Enum.flat_map(fn sentence_view ->
+        sentence_view.tokens
+        |> Enum.filter(& &1.timed?)
+        |> Enum.map(fn token ->
+          %{
+            sentence_id: sentence_view.id,
+            token_id: token.id,
+            sentence_index: sentence_view.sentence_index,
+            token_index: token.position || 0,
+            start_ms: token.start_ms,
+            end_ms: token.end_ms,
+            surface: token.surface
+          }
+        end)
+      end)
+      |> Enum.sort_by(fn word ->
+        {word.start_ms, word.sentence_index, word.token_index}
+      end)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {word, word_index} -> Map.put(word, :word_index, word_index) end)
+
+    word_index_by_token = Map.new(timeline, fn word -> {word.token_id, word.word_index} end)
+
+    sentence_views =
+      Enum.map(raw_sentences, fn sentence_view ->
+        tokens =
+          Enum.map(sentence_view.tokens, fn token ->
+            Map.put(token, :word_index, Map.get(word_index_by_token, token.id))
+          end)
+
+        segments = ReaderHelpers.build_segments(sentence_view.zh_text, tokens)
+
+        sentence_view
+        |> Map.put(:tokens, tokens)
+        |> Map.put(:segments, segments)
+        |> Map.put(:has_tokens?, tokens != [])
+      end)
+
+    %{
+      sentences: sentence_views,
+      audio_url: audio_url,
+      has_audio?: not is_nil(audio_url),
+      duration_ms: chapter_duration_ms(chapter, sentence_views),
+      word_timeline: timeline
+    }
+  end
+
+  defp build_sentence_view(sentence, sentence_index) do
+    raw_tokens = sentence.tokens || []
+    sentence_start_ms = sentence.audio_start_ms || 0
+    max_token_end_ms = raw_tokens |> Enum.map(&(&1.end_ms || 0)) |> Enum.max(fn -> 0 end)
+    sentence_end_ms = sentence.audio_end_ms || sentence_start_ms + max_token_end_ms
+    token_views = Enum.map(raw_tokens, &token_view(&1, sentence, sentence_start_ms))
 
     %{
       id: sentence.id,
       position: sentence.position,
+      sentence_index: sentence_index,
       zh_text: sentence.zh_text,
       pinyin: sentence.pinyin,
       en_text: sentence.en_text,
       tokens: token_views,
-      segments: ReaderHelpers.build_segments(sentence.zh_text, token_views),
+      segments: [],
       has_tokens?: token_views != [],
-      audio_url: audio_url,
-      audio_offset_ms: offset_ms,
-      duration_ms: sentence_duration_ms(sentence, token_views)
+      start_ms: sentence_start_ms,
+      end_ms: sentence_end_ms
     }
   end
 
-  defp token_view(token) do
+  defp token_view(token, sentence, sentence_start_ms) do
     entry = token.dictionary_entry
     pinyin = ReaderHelpers.token_pinyin(token)
+    timed? = is_integer(token.start_ms) or is_integer(token.end_ms)
+
+    {start_ms, end_ms} =
+      if timed? do
+        start_rel = token.start_ms || 0
+
+        end_rel =
+          case token.end_ms do
+            end_ms when is_integer(end_ms) and end_ms >= start_rel ->
+              end_ms
+
+            _ ->
+              start_rel + token_fallback_duration(token)
+          end
+
+        {sentence_start_ms + start_rel, sentence_start_ms + end_rel}
+      else
+        {nil, nil}
+      end
 
     %{
       id: token.id,
       position: token.position,
+      sentence_id: sentence.id,
       surface: token.surface,
       pinyin: pinyin,
       tone: ReaderHelpers.tone_of(pinyin),
       hsk_level: token.hsk_level || (entry && entry.hsk_level),
       char_start: token.char_start,
       char_end: token.char_end,
-      start_ms: token.start_ms,
-      end_ms: token.end_ms,
+      start_ms: start_ms,
+      end_ms: end_ms,
+      timed?: timed?,
+      word_index: nil,
       entry_id: entry && entry.id,
       definitions: ReaderHelpers.normalize_definitions(entry && entry.definitions)
     }
   end
 
-  defp sentence_duration_ms(sentence, token_views) do
-    max_token =
-      token_views
-      |> Enum.map(fn token -> token.end_ms || 0 end)
+  defp token_fallback_duration(token) do
+    grapheme_count =
+      token.surface
+      |> to_string()
+      |> String.graphemes()
+      |> length()
+
+    max(grapheme_count, 1) * 200
+  end
+
+  defp chapter_duration_ms(chapter, sentence_views) do
+    chapter_duration = Map.get(chapter, :audio_duration_ms)
+
+    if is_integer(chapter_duration) and chapter_duration > 0 do
+      chapter_duration
+    else
+      sentence_views
+      |> Enum.map(&(&1.end_ms || 0))
       |> Enum.max(fn -> 0 end)
-
-    range =
-      case {sentence.audio_start_ms, sentence.audio_end_ms} do
-        {start_ms, end_ms}
-        when is_integer(start_ms) and is_integer(end_ms) and end_ms > start_ms ->
-          end_ms - start_ms
-
-        _ ->
-          0
-      end
-
-    if range > 0, do: range, else: max_token
+    end
   end
 
   defp resolve_audio_url(key) when is_binary(key) do
@@ -690,7 +890,8 @@ defmodule LanguageAppWeb.ReaderLive do
 
             <div
               id="reader-content"
-              class="rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5"
+              phx-hook=".ChapterSwipe"
+              class="touch-pan-y rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5"
             >
               <%= if @sentences == [] do %>
                 <div id="reader-empty-chapter-body" class="py-8 text-center">
@@ -715,12 +916,14 @@ defmodule LanguageAppWeb.ReaderLive do
         audio_url={@audio_url}
         has_audio?={@has_audio?}
         playing?={@playing?}
-        current_sentence={@current_sentence}
-        sentence_index={@sentence_index}
-        sentence_count={@sentence_count}
+        chapter_id={@chapter.id}
         chapter_index={@chapter_index}
         chapter_count={@chapter_count}
-        audio_offset_ms={@audio_offset_ms}
+        word_count={@word_count}
+        current_word_index={@current_word_index}
+        current_word_surface={@current_word_surface}
+        seek_ms={@seek_ms}
+        seek_request={@seek_request}
         duration_ms={@duration_ms}
         settings={@settings}
       />
@@ -736,6 +939,99 @@ defmodule LanguageAppWeb.ReaderLive do
         settings={@settings}
         signed_in?={@signed_in?}
       />
+
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".ChapterSwipe">
+        export default {
+          mounted() {
+            this.startX = null;
+            this.startY = null;
+            this.startId = null;
+            this.tracking = false;
+            this.lastSwipeAt = 0;
+
+            this.recordStart = (x, y, id) => {
+              this.startX = x;
+              this.startY = y;
+              this.startId = id;
+              this.tracking = true;
+            };
+
+            this.finish = (x, y, id) => {
+              if (!this.tracking) return;
+              if (id !== null && this.startId !== null && id !== this.startId) return;
+
+              this.tracking = false;
+              const dx = x - (this.startX || 0);
+              const dy = y - (this.startY || 0);
+              this.startX = null;
+              this.startY = null;
+              this.startId = null;
+
+              if (Math.abs(dx) < 60 || Math.abs(dx) <= 1.5 * Math.abs(dy)) return;
+
+              const now = Date.now();
+              if (now - this.lastSwipeAt < 400) return;
+              this.lastSwipeAt = now;
+
+              if (dx < 0) {
+                this.pushEvent("next_chapter", {});
+              } else {
+                this.pushEvent("prev_chapter", {});
+              }
+            };
+
+            this.cancel = () => {
+              this.tracking = false;
+              this.startX = null;
+              this.startY = null;
+              this.startId = null;
+            };
+
+            this.onPointerDown = (e) => {
+              if (e.pointerType === "mouse" && e.button !== 0) return;
+              this.recordStart(e.clientX, e.clientY, e.pointerId);
+            };
+
+            this.onPointerUp = (e) => {
+              this.finish(e.clientX, e.clientY, e.pointerId);
+            };
+
+            this.onTouchStart = (e) => {
+              const touch = e.changedTouches && e.changedTouches[0];
+              if (!touch) return;
+              this.recordStart(touch.clientX, touch.clientY, touch.identifier);
+            };
+
+            this.onTouchEnd = (e) => {
+              const touch = e.changedTouches && e.changedTouches[0];
+              if (!touch) return;
+              this.finish(touch.clientX, touch.clientY, touch.identifier);
+            };
+
+            if ("ontouchstart" in window) {
+              this.el.addEventListener("touchstart", this.onTouchStart, {passive: true});
+              this.el.addEventListener("touchend", this.onTouchEnd, {passive: true});
+              this.el.addEventListener("touchcancel", this.cancel, {passive: true});
+            } else {
+              this.el.addEventListener("pointerdown", this.onPointerDown);
+              this.el.addEventListener("pointerup", this.onPointerUp);
+              this.el.addEventListener("pointercancel", this.cancel);
+            }
+          },
+
+          destroyed() {
+            if ("ontouchstart" in window) {
+              this.el.removeEventListener("touchstart", this.onTouchStart);
+              this.el.removeEventListener("touchend", this.onTouchEnd);
+              this.el.removeEventListener("touchcancel", this.cancel);
+            } else {
+              this.el.removeEventListener("pointerdown", this.onPointerDown);
+              this.el.removeEventListener("pointerup", this.onPointerUp);
+              this.el.removeEventListener("pointercancel", this.cancel);
+            }
+          }
+        };
+      </script>
     </Layouts.app>
     """
   end

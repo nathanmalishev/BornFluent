@@ -7,13 +7,18 @@ defmodule Mix.Tasks.Content.GenerateStories do
 
       mix content.generate_stories --levels 1-9 --count 2
       mix content.generate_stories --levels 1-3 --count 1 --force
+      mix content.generate_stories --levels 1-3 --add 1
       mix content.generate_stories --levels 1,3,5 --count 1 --manifest /tmp/stories.json
 
   Options:
 
     * `--levels` - comma/range list such as `1-9`, `1,3,5`, `1-3,7-9`
       (default `1-9`)
-    * `--count` - stories per level (default 1)
+    * `--count` - target stories per level (default 1)
+    * `--add` - add N new sequential slots per level after the highest
+      existing `hsk<level>-<index>` in the manifest (mutually exclusive with
+      `--count`; preserves all existing manifest entries; `--force` is ignored
+      in add mode)
     * `--force` - regenerate existing slots for the requested levels
       (default: skip slots already present in the manifest)
     * `--manifest` - output manifest path (default
@@ -48,6 +53,7 @@ defmodule Mix.Tasks.Content.GenerateStories do
         strict: [
           levels: :string,
           count: :integer,
+          add: :integer,
           force: :boolean,
           manifest: :string,
           concurrency: :integer,
@@ -71,6 +77,14 @@ defmodule Mix.Tasks.Content.GenerateStories do
         error in ArgumentError -> Mix.raise(Exception.message(error))
       end
 
+    add = opts[:add]
+
+    if add != nil and Keyword.has_key?(opts, :count) do
+      Mix.raise("use either --count or --add, not both")
+    end
+
+    if add != nil and add < 1, do: Mix.raise("--add must be >= 1")
+
     count = opts[:count] || 1
     if count < 1, do: Mix.raise("--count must be >= 1")
 
@@ -80,21 +94,31 @@ defmodule Mix.Tasks.Content.GenerateStories do
     story_concurrency = opts[:story_concurrency] || 2
     max_attempts = opts[:max_attempts] || 4
 
+    mode =
+      if add != nil do
+        "add=#{add}"
+      else
+        "count=#{count} force=#{force}"
+      end
+
     Mix.shell().info(
-      "Generating seed stories: levels=#{Enum.join(levels, ",")} count=#{count} force=#{force} " <>
+      "Generating seed stories: levels=#{Enum.join(levels, ",")} #{mode} " <>
         "manifest=#{manifest_path} tts_concurrency=#{concurrency} story_concurrency=#{story_concurrency} max_attempts=#{max_attempts}"
     )
 
-    result =
-      SeedGenerator.generate(
-        levels: levels,
-        count: count,
-        force: force,
-        manifest_path: manifest_path,
-        progress: fn message -> Mix.shell().info(message) end,
-        story_concurrency: story_concurrency,
-        pipeline_opts: [tts_concurrency: concurrency, max_attempts: max_attempts]
-      )
+    generate_opts = [
+      levels: levels,
+      count: count,
+      force: force,
+      manifest_path: manifest_path,
+      progress: fn message -> Mix.shell().info(message) end,
+      story_concurrency: story_concurrency,
+      pipeline_opts: [tts_concurrency: concurrency, max_attempts: max_attempts]
+    ]
+
+    generate_opts = if add != nil, do: Keyword.put(generate_opts, :add, add), else: generate_opts
+
+    result = SeedGenerator.generate(generate_opts)
 
     Mix.shell().info("""
     Seed generation summary:

@@ -56,11 +56,77 @@ defmodule LanguageApp.Storage.R2 do
     SigV4.presign_url("PUT", url, sign_opts(cfg, opts, headers))
   end
 
-  @impl true
-  def put(key, binary, content_type \\ "application/octet-stream")
-      when is_binary(binary) and is_binary(content_type) do
+  @doc """
+  Fetches object metadata with a SigV4-signed `HEAD` request without
+  downloading the object body.
+
+  Returns:
+
+    * `{:ok, %{etag: String.t() | nil, content_length: integer() | nil}}`
+    * `:missing` when R2 responds with HTTP 404
+    * `{:error, reason}` for other HTTP or transport errors
+
+  Accepts the same `:config` and `:now` options as the other R2 functions,
+  plus `:req_options` (forwarded to `Req.head/2`, used by tests to inject a
+  plug/test adapter). Never hits the network unless called without a test
+  plug.
+  """
+  @spec head(String.t(), keyword()) ::
+          {:ok, %{etag: String.t() | nil, content_length: integer() | nil}}
+          | :missing
+          | {:error, term()}
+  def head(key, opts \\ []) when is_binary(key) do
     key = Storage.validate_key!(key)
-    cfg = fetch_config([])
+    cfg = fetch_config(opts)
+    url = object_url(cfg, key)
+
+    headers = SigV4.sign_headers("HEAD", url, [], "", sign_opts(cfg, opts, []))
+
+    req_options =
+      Keyword.merge(
+        [headers: headers, decode_body: false, retry: false],
+        Keyword.get(opts, :req_options, [])
+      )
+
+    case Req.head(url, req_options) do
+      {:ok, %Req.Response{status: 404}} ->
+        :missing
+
+      {:ok, %Req.Response{status: status} = response} when status in 200..299 ->
+        etag = response |> Req.Response.get_header("etag") |> List.first()
+        content_length = response |> Req.Response.get_header("content-length") |> List.first()
+
+        {:ok,
+         %{
+           etag: normalize_header_value(etag),
+           content_length: parse_content_length(content_length)
+         }}
+
+      {:ok, %Req.Response{status: status, body: body}} ->
+        {:error, {:http_error, status, body}}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  @impl true
+  def put(key, binary, content_type \\ "application/octet-stream") do
+    put(key, binary, content_type, [])
+  end
+
+  @doc """
+  Uploads `binary` to `key` with a SigV4-signed `PUT` request and the given
+  `content-type` header.
+
+  Options: `:config`, `:now`, and `:req_options` (forwarded to `Req.put/2`,
+  used by tests to inject a plug/test adapter).
+  """
+  @spec put(String.t(), binary(), String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  def put(key, binary, content_type, opts)
+      when is_binary(binary) and is_binary(content_type) and is_list(opts) do
+    key = Storage.validate_key!(key)
+    cfg = fetch_config(opts)
     url = object_url(cfg, key)
 
     headers =
@@ -69,10 +135,16 @@ defmodule LanguageApp.Storage.R2 do
         url,
         [{"content-type", content_type}],
         binary,
-        sign_opts(cfg, [], [])
+        sign_opts(cfg, opts, [])
       )
 
-    case Req.put(url, headers: headers, body: binary, decode_body: false, retry: false) do
+    req_options =
+      Keyword.merge(
+        [headers: headers, body: binary, decode_body: false, retry: false],
+        Keyword.get(opts, :req_options, [])
+      )
+
+    case Req.put(url, req_options) do
       {:ok, %Req.Response{status: status}} when status in 200..299 ->
         {:ok, key}
 
@@ -120,6 +192,24 @@ defmodule LanguageApp.Storage.R2 do
       expires_in: Keyword.get(opts, :expires_in, @default_expires_in),
       headers: headers
     ]
+  end
+
+  defp normalize_header_value(nil), do: nil
+
+  defp normalize_header_value(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp parse_content_length(nil), do: nil
+
+  defp parse_content_length(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {length, ""} when length >= 0 -> length
+      _ -> nil
+    end
   end
 
   defp fetch_config(opts) do

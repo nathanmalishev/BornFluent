@@ -54,4 +54,8 @@ erl_crash.dump
 *.sqlite3
 *.sqlite3-shm
 *.sqlite3-wal
-/priv/static/uploads/
+# Keep committed seed media (covers/audio) in the image so boot-time seed
+# sync can upload new assets to R2; exclude all other local uploads.
+/priv/static/uploads/**
+!/priv/static/uploads/seed/
+!/priv/static/uploads/seed/**
