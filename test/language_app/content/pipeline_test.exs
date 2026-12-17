@@ -56,7 +56,11 @@ defmodule LanguageApp.Content.PipelineTest do
     end
 
     # Extra entries used for out-of-level scenarios.
-    for {simplified, pinyin, level} <- [{"公园", "gōngyuán", 2}, {"咖啡", "kāfēi", 3}] do
+    for {simplified, pinyin, level} <- [
+          {"公园", "gōngyuán", 2},
+          {"咖啡", "kāfēi", 3},
+          {"邻居", "línjū", 5}
+        ] do
       {:ok, _} =
         Vocabulary.create_dictionary_entry(%{
           simplified: simplified,
@@ -93,9 +97,9 @@ defmodule LanguageApp.Content.PipelineTest do
     |> update_in(["chapters", Access.at(0), "sentences", Access.at(0)], fn sentence ->
       %{
         sentence
-        | "zh_text" => "今天，我去公园。",
-          "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
-          "en_text" => "Today, I go to the park."
+        | "zh_text" => "今天，我看到邻居。",
+          "pinyin" => "Jīntiān, wǒ kàndào línjū.",
+          "en_text" => "Today, I saw my neighbor."
       }
     end)
   end
@@ -238,8 +242,8 @@ defmodule LanguageApp.Content.PipelineTest do
       assert story_calls |> Enum.at(0) |> Map.get(:feedback) == nil
       feedback = story_calls |> Enum.at(1) |> Map.get(:feedback)
       assert feedback =~ "out_of_level"
-      assert feedback =~ "公园"
-      assert feedback =~ "HSK 2"
+      assert feedback =~ "邻居"
+      assert feedback =~ "HSK 5"
     end
 
     test "retries generation when the AI verifier rejects a story", context do

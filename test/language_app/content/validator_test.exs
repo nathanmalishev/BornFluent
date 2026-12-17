@@ -21,7 +21,8 @@ defmodule LanguageApp.Content.ValidatorTest do
         [
           ContentFixtures.entry(200, "公园", "gōngyuán", 2),
           ContentFixtures.entry(201, "快乐", "kuàilè", 2),
-          ContentFixtures.entry(202, "咖啡", "kāfēi", 3)
+          ContentFixtures.entry(202, "咖啡", "kāfēi", 3),
+          ContentFixtures.entry(203, "邻居", "línjū", 5)
         ]
     )
   end
@@ -104,14 +105,14 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert Enum.any?(result.errors, &(&1.code == :invalid_sentence_count))
   end
 
-  test "flags out-of-level words with the offending word and level in feedback" do
+  test "flags out-of-level words above the tolerance with the offending word and level in feedback" do
     story =
       update_sentence(valid_story(), 0, 0, fn sentence ->
         %{
           sentence
-          | "zh_text" => "今天，我去公园。",
-            "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
-            "en_text" => "Today, I go to the park."
+          | "zh_text" => "今天，我看到邻居。",
+            "pinyin" => "Jīntiān, wǒ kàndào línjū.",
+            "en_text" => "Today, I saw my neighbor."
         }
       end)
 
@@ -124,9 +125,54 @@ defmodule LanguageApp.Content.ValidatorTest do
              &(&1.code == :out_of_level and &1.path == "chapters[0].sentences[0]")
            )
 
-    assert result.feedback =~ "公园"
-    assert result.feedback =~ "HSK 2"
+    assert result.feedback =~ "邻居"
+    assert result.feedback =~ "HSK 5"
     assert result.feedback =~ "HSK 1"
+  end
+
+  test "tolerates a few words up to two levels above the target by default" do
+    story =
+      update_sentence(valid_story(), 0, 0, fn sentence ->
+        %{
+          sentence
+          | "zh_text" => "今天，我去公园。",
+            "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
+            "en_text" => "Today, I go to the park."
+        }
+      end)
+
+    result = Validator.validate(story, 1, extra_index())
+
+    assert result.valid?, inspect(result.errors)
+    assert result.stats.max_hsk_level == 2
+  end
+
+  test "tolerance is bounded by token count and can be disabled" do
+    too_many =
+      update_sentence(valid_story(), 0, 0, fn sentence ->
+        %{
+          sentence
+          | "zh_text" => "公园公园公园公园公园公园。",
+            "pinyin" => "Gōngyuán gōngyuán gōngyuán gōngyuán gōngyuán gōngyuán.",
+            "en_text" => "Park park park park park park."
+        }
+      end)
+
+    result = Validator.validate(too_many, 1, extra_index())
+    refute result.valid?
+    assert Enum.count(result.errors, &(&1.code == :out_of_level)) == 6
+
+    one_extra =
+      update_sentence(valid_story(), 0, 0, fn sentence ->
+        %{
+          sentence
+          | "zh_text" => "今天，我去公园。",
+            "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
+            "en_text" => "Today, I go to the park."
+        }
+      end)
+
+    refute Validator.validate(one_extra, 1, extra_index(), max_out_of_level_tokens: 0).valid?
   end
 
   test "allows words at or below the target level for higher levels" do
@@ -141,7 +187,7 @@ defmodule LanguageApp.Content.ValidatorTest do
       end)
 
     assert Validator.validate(story, 2, extra_index()).valid?
-    refute Validator.validate(story, 1, extra_index()).valid?
+    refute Validator.validate(story, 1, extra_index(), max_out_of_level_tokens: 0).valid?
   end
 
   test "flags unknown tokens (names not in the dictionary)" do

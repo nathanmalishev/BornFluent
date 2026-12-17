@@ -8,8 +8,8 @@ defmodule LanguageApp.Content.Prompts do
   %{type: "json_object"}` on the provider side) and spell out the exact schema.
   """
 
-  @story_prompt_version "story-gen-v2"
-  @verify_prompt_version "story-verify-v2"
+  @story_prompt_version "story-gen-v3"
+  @verify_prompt_version "story-verify-v3"
 
   @type message :: %{role: String.t(), content: String.t()}
 
@@ -56,7 +56,7 @@ defmodule LanguageApp.Content.Prompts do
         label: "HSK 4 (intermediate)",
         sentence_length: "10 to 24 Chinese characters",
         grammar:
-          "More complex sentences with 不仅...而且..., 只要...就..., 无论...都..., 甚至, 差不多, 尤其; natural use of aspect markers and complements.",
+          "More complex sentences with 不仅...而且..., 只要...就..., 无论...都..., 甚至, 差不多, 其实; natural use of aspect markers and complements.",
         style:
           "Narratives with descriptive details, dialogue, and a clear theme (friendship, planning, a small problem solved)."
       },
@@ -64,7 +64,7 @@ defmodule LanguageApp.Content.Prompts do
         label: "HSK 5 (upper intermediate)",
         sentence_length: "12 to 28 Chinese characters",
         grammar:
-          "Varied complex sentences, 既然...就..., 即使...也..., 与其...不如..., 难免, 何况; idiomatic but not obscure phrasing.",
+          "Varied complex sentences with 既然...就..., 即使...也..., 无论...都..., 难免; idiomatic but not obscure phrasing.",
         style:
           "Stories with richer description, character motivation, and reflection; natural dialogue and transitions."
       },
@@ -72,7 +72,7 @@ defmodule LanguageApp.Content.Prompts do
         label: "HSK 6 (advanced)",
         sentence_length: "14 to 32 Chinese characters",
         grammar:
-          "Fluent complex sentences, 之所以...是因为..., 与其说...不如说..., 不妨, 难免, 尚且; natural rhetorical flow.",
+          "Fluent complex sentences with varied connectors such as 即使...也..., 既然...就..., 无论...都..., 难免; natural rhetorical flow.",
         style:
           "Literary but readable short stories with narrative voice, imagery and a clear arc across three chapters."
       },
@@ -131,8 +131,8 @@ defmodule LanguageApp.Content.Prompts do
     HARD RULES:
     - Simplified Chinese only in zh_text. Never put pinyin, English letters, Arabic numerals, or emoji inside zh_text.
     - Use only Chinese punctuation (，。！？；：、) in zh_text; every sentence ends with 。！？ or …
-    - Every Chinese word in zh_text MUST be an official HSK 3.0 vocabulary word at or below the target HSK level. The vocabulary validator uses longest-match dictionary segmentation, so do not accidentally form a higher-level word from adjacent characters. Do not use proper names, place names, brand names, or words outside the HSK list.
-    - Before finalizing, check every sentence word by word against the allowed vocabulary and HSK level. A single unknown or out-of-level token causes the entire story to be rejected and regenerated.
+    - Every Chinese word in zh_text MUST be an official HSK 3.0 vocabulary word. Aim to stay at or below the target HSK level; a small number (at most 5 tokens) of words up to 2 HSK levels above may be tolerated, but unknown/non-dictionary words are always rejected. The vocabulary validator uses longest-match dictionary segmentation, so do not accidentally form a higher-level word from adjacent characters. Do not use proper names, place names, brand names, or words outside the HSK list.
+    - Before finalizing, check every sentence word by word against the allowed vocabulary and HSK level. Any unknown word, or too many/too-high out-of-level tokens, causes the entire story to be rejected and regenerated.
     - Write pinyin with tone marks for the whole sentence, word-by-word (spaces between words, punctuation retained, no Chinese characters).
     - en_text is a faithful, natural English translation of the sentence.
     - Exactly #{chapter_count} chapters, each with 4 to 6 sentences. Each sentence is 1 short clause or 2 short clauses.
@@ -267,7 +267,7 @@ defmodule LanguageApp.Content.Prompts do
     1. Grammar and naturalness: is the Mandarin grammatical, idiomatic and natural? Flag awkward or artificial phrasing.
     2. Pinyin: are tone marks and polyphone readings correct for the sentence context? Flag missing or wrong pinyin.
     3. Translation: is en_text an accurate, natural English translation of zh_text?
-    4. Level compliance: are all Chinese words at or below HSK level #{level}? Flag any proper names, unknown words, or words above the target level.
+    4. Level compliance: the story is labelled HSK level #{level}. Most Chinese words should be at or below HSK #{level}; a small number of slightly higher-level words (up to ~5 tokens and at most 2 levels above) is acceptable if the story remains a comprehensible, slightly harder graded reader. Flag any proper names, unknown words, or stories substantially above the target level.
     5. Structure/coherence: exactly 3 chapters of 4-6 sentences, a coherent story arc, no duplicate or contradictory content. Verify "characters" contains only 0-3 HSK role nouns (no proper names), every sentence has a valid "speaker" ("narrator" or listed in "characters"), every listed character speaks at least once, and dialogue lines sound natural when read by that character.
     6. Safety: family-friendly, no violence, medical/legal advice, hate, sexual content or politics.
 

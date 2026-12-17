@@ -12,15 +12,19 @@ defmodule LanguageApp.Content.Validator do
       English has latin letters and no Han;
     * tokenization with `LanguageApp.Content.Tokenizer` (longest match);
     * every token resolves to a dictionary entry with an HSK level;
-    * every token's `hsk_level <= target level`;
+    * tokens stay close to the target HSK level: a small tolerance
+      (`:max_out_of_level_tokens`, default 5 token occurrences) of words up to
+      `:max_level_delta` levels above the target (default 2) is accepted so a
+      story can be slightly harder than its nominal level. Words above that
+      tolerance or more than the delta are rejected;
     * token counts: at least 2 tokens per sentence and at least 24 tokens per
       story (HSK 1..9 sample stories have 12 sentences).
 
-  No out-of-level or unknown-token exception is enabled: seeded stories use
-  only known dictionary words at or below the target level, which avoids
-  ungraded names/proper nouns. (If a future feature needs names, add an
-  explicit, documented allowlist option here rather than silently passing
-  `nil` tokens.)
+  Unknown/non-dictionary tokens are always rejected: every story token must
+  resolve to a dictionary entry so the reader can show pinyin/definitions,
+  which avoids ungraded names/proper nouns. (If a future feature needs names,
+  add an explicit, documented allowlist option here rather than silently
+  passing `nil` tokens.)
 
   Returns a map:
 
@@ -49,6 +53,8 @@ defmodule LanguageApp.Content.Validator do
   @max_title_length 200
   @max_prompt_errors 30
   @max_characters 3
+  @default_max_out_of_level_tokens 5
+  @default_max_level_delta 2
 
   @allowed_zh_regex ~r/^[\p{Han}，。！？；：、（）《》“”‘’…—·\s,.!?;:()"'~～-]+$/u
   @latin_regex ~r/[A-Za-z]/
@@ -73,6 +79,14 @@ defmodule LanguageApp.Content.Validator do
   @doc """
   Validates `story` against discrete `level` (1..9) using the dictionary
   `index` (see `Tokenizer.build_index/1` / `Tokenizer.load_index/0`).
+
+  Options:
+
+    * `:min_tokens_total` - minimum token count per story (default 24)
+    * `:max_out_of_level_tokens` - tolerated token occurrences above `level`
+      (default 5); pass `0` for strict level checking
+    * `:max_level_delta` - how many HSK levels above `level` a single token
+      may go within that tolerance (default 2)
   """
   @spec validate(term(), 1..9, Tokenizer.index() | nil, keyword()) :: result()
   def validate(story, level, index \\ nil, opts \\ []) when level in 1..9 do
@@ -171,6 +185,8 @@ defmodule LanguageApp.Content.Validator do
         errors
       end
 
+    errors = apply_hsk_tolerance(errors, all_tokens, level, opts)
+
     {errors, chapters_tokens, total_sentences, all_tokens}
   end
 
@@ -184,6 +200,27 @@ defmodule LanguageApp.Content.Validator do
     ]
 
     {errors, [], 0, []}
+  end
+
+  defp apply_hsk_tolerance(errors, all_tokens, level, opts) do
+    max_out_of_level =
+      Keyword.get(opts, :max_out_of_level_tokens, @default_max_out_of_level_tokens)
+
+    max_delta = Keyword.get(opts, :max_level_delta, @default_max_level_delta)
+
+    out_of_level =
+      Enum.filter(all_tokens, fn token ->
+        is_integer(token.hsk_level) and token.hsk_level > level
+      end)
+
+    within_count? = length(out_of_level) <= max_out_of_level
+    within_delta? = Enum.all?(out_of_level, &(&1.hsk_level <= level + max_delta))
+
+    if within_count? and within_delta? do
+      Enum.reject(errors, &(&1.code == :out_of_level))
+    else
+      errors
+    end
   end
 
   defp validate_story_fields(story, errors) do

@@ -60,6 +60,8 @@ defmodule LanguageApp.Content.Pipeline do
     * `:source` - story source, default `"seed"`
     * `:allowed_words` / `:prompt_word_limit` / `:prompt_word_max_level` -
       control the vocabulary list embedded in the generation prompt
+    * `:min_tokens_total` / `:max_out_of_level_tokens` / `:max_level_delta` -
+      deterministic validator overrides (see `LanguageApp.Content.Validator`)
     * `:verifier_min_score` - minimum verifier score (default 70)
   """
 
@@ -175,7 +177,8 @@ defmodule LanguageApp.Content.Pipeline do
           verifier_min_score: Keyword.get(opts, :verifier_min_score, 70)
         ]
 
-    validator_opts = Keyword.take(opts, [:min_tokens_total])
+    validator_opts =
+      Keyword.take(opts, [:min_tokens_total, :max_out_of_level_tokens, :max_level_delta])
 
     attempt_loop(
       level,
@@ -218,7 +221,8 @@ defmodule LanguageApp.Content.Pipeline do
         avoid_words: Keyword.get(opts, :avoid_words) || []
       ]
 
-    validator_opts = Keyword.take(opts, [:min_tokens_total])
+    validator_opts =
+      Keyword.take(opts, [:min_tokens_total, :max_out_of_level_tokens, :max_level_delta])
 
     draft_loop(
       level,
