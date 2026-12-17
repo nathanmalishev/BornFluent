@@ -893,10 +893,17 @@ defmodule LanguageAppWeb.ReaderLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:library}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      active_nav={:library}
+      hide_nav
+      hide_footer
+      main_class="mx-auto w-full max-w-2xl flex-1 px-3 pb-44 pt-2 sm:px-5"
+    >
       <div
         id="reader-page"
-        class="flex min-h-[60dvh] flex-col gap-4 pb-40"
+        class="flex min-h-[60dvh] flex-col gap-2"
         data-pinyin-mode={@settings.pinyin_mode}
         data-show-english={to_string(@settings.show_english)}
         data-tone-colors={to_string(@settings.tone_colors)}
@@ -911,6 +918,7 @@ defmodule LanguageAppWeb.ReaderLive do
         <ReaderComponents.reader_top_bar
           chapter_index={@chapter_index}
           chapter_count={@chapter_count}
+          show_chapter_nav={not @settings.continuous_reading}
         />
 
         <%= cond do %>
@@ -939,24 +947,11 @@ defmodule LanguageAppWeb.ReaderLive do
               <p class="text-sm text-base-content/65">{gettext("No chapters available.")}</p>
             </div>
           <% true -> %>
-            <header class="space-y-1 px-1">
-              <h1 id="reader-story-title" class="font-cjk text-2xl font-semibold tracking-tight">
-                {@story.title_zh}
-              </h1>
-              <p
-                :if={@story.title_en not in [nil, ""]}
-                id="reader-story-title-en"
-                class="text-sm text-base-content/55"
-              >
-                {@story.title_en}
-              </p>
-            </header>
-
             <%= if @settings.continuous_reading do %>
               <%= if Enum.all?(@chapter_sections, &(&1.sentences == [])) do %>
                 <div
                   id="reader-content"
-                  class="rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5"
+                  class="rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4"
                 >
                   <div id="reader-empty-chapter-body" class="py-8 text-center">
                     <p class="text-sm text-base-content/60">
@@ -965,17 +960,17 @@ defmodule LanguageAppWeb.ReaderLive do
                   </div>
                 </div>
               <% else %>
-                <div id="reader-content" class="space-y-6">
+                <div id="reader-content" class="space-y-4">
                   <section
                     :for={section <- @chapter_sections}
                     id={"reader-chapter-#{section.id}"}
                     data-chapter-id={section.id}
-                    class="space-y-3"
+                    class="space-y-1.5"
                   >
-                    <header class="flex items-center gap-2 px-1">
+                    <header class="flex items-center gap-1.5 px-1">
                       <h2
                         id={"reader-chapter-title-#{section.id}"}
-                        class="font-cjk text-base font-semibold text-base-content/85"
+                        class="truncate font-cjk text-sm font-semibold text-base-content/85"
                       >
                         {chapter_title(section.chapter, section.index)}
                       </h2>
@@ -987,7 +982,7 @@ defmodule LanguageAppWeb.ReaderLive do
                       </span>
                     </header>
 
-                    <div class="rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5">
+                    <div class="rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4">
                       <%= if section.sentences == [] do %>
                         <div class="py-8 text-center">
                           <p class="text-sm text-base-content/60">
@@ -1014,10 +1009,10 @@ defmodule LanguageAppWeb.ReaderLive do
                 chapter_count={@chapter_count}
               />
 
-              <div class="flex items-center gap-2 px-1">
+              <div class="flex items-center gap-1.5 px-1">
                 <h2
                   id="reader-chapter-title"
-                  class="font-cjk text-base font-semibold text-base-content/85"
+                  class="truncate font-cjk text-sm font-semibold text-base-content/85"
                 >
                   {chapter_title(@chapter, @chapter_index)}
                 </h2>
@@ -1032,7 +1027,7 @@ defmodule LanguageAppWeb.ReaderLive do
               <div
                 id="reader-content"
                 phx-hook=".ChapterSwipe"
-                class="touch-pan-y rounded-3xl border border-base-300/60 bg-base-100/40 px-4 py-3 sm:px-5"
+                class="touch-pan-y rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-1.5 sm:px-4"
               >
                 <%= if @sentences == [] do %>
                   <div id="reader-empty-chapter-body" class="py-8 text-center">

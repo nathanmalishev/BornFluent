@@ -17,6 +17,8 @@ defmodule LanguageAppWeb.Layouts do
     * `active_nav` - `:library | :vocab | :settings | :account` to highlight a
       bottom-nav item
     * `hide_nav` - set `true` to hide the bottom nav (used by auth pages)
+    * `hide_footer` - set `true` to hide the site footer (used by the reader)
+    * `main_class` - override the default `<main>` classes (padding, max width)
 
   `<.flash_group>` lives only in this module; never call it from other
   templates. Current user is available via `current_user(assigns)` or
@@ -52,6 +54,10 @@ defmodule LanguageAppWeb.Layouts do
 
   attr :hide_nav, :boolean, default: false, doc: "hide the bottom navigation bar"
 
+  attr :hide_footer, :boolean, default: false, doc: "hide the site footer"
+
+  attr :main_class, :any, default: nil, doc: "override the default <main> classes"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -69,13 +75,18 @@ defmodule LanguageAppWeb.Layouts do
       <main
         id="main-content"
         class={[
-          "mx-auto w-full max-w-2xl flex-1 px-4 pt-5 sm:px-6",
-          if(@hide_nav, do: "pb-10", else: "pb-28")
+          "mx-auto w-full max-w-2xl flex-1",
+          @main_class ||
+            [
+              "px-4 pt-5 sm:px-6",
+              if(@hide_nav, do: "pb-10", else: "pb-28")
+            ]
         ]}
       >
         {render_slot(@inner_block)}
 
         <footer
+          :if={!@hide_footer}
           id="site-footer"
           class="mt-10 flex flex-col items-center gap-1 border-t border-base-300/60 py-4 text-center text-xs text-base-content/45"
         >

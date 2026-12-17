@@ -295,8 +295,10 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       # --- Reader: chapters, token spans, signed audio URLs ---
       assert has_element?(reader, "#reader-page")
-      assert reader |> element("#reader-story-title") |> render() =~ "E2E 旅程故事"
-      assert reader |> element("#reader-story-title-en") |> render() =~ "E2E Journey Story"
+      refute has_element?(reader, "#reader-story-title")
+      refute has_element?(reader, "#reader-story-title-en")
+      refute has_element?(reader, "#bottom-nav")
+      refute has_element?(reader, "#site-footer")
       assert has_element?(reader, "#reader-back-link[href='/']")
       assert has_element?(reader, "#chapter-tabs")
       assert has_element?(reader, "#chapter-tab-#{chapter_one.id}[aria-selected='true']")
