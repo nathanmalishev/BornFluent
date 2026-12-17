@@ -38,6 +38,9 @@ defmodule LanguageApp.Content.Pipeline do
   * Chapter audio is the raw byte concatenation of the chapter's sentence MP3
     clips (same voice/format, so MP3 frames concatenate cleanly and durations
     add up); `chapters.audio_duration_ms` is the sum of sentence clip durations.
+  * One voice is chosen per story (an explicit `speech_opts[:voice]`, then
+    `AZURE_SPEECH_VOICE`, otherwise a random pick from `Speech.voices/0`) so
+    all of a story's sentences/chapters match while stories vary.
 
   ## Options
 
@@ -1409,10 +1412,15 @@ defmodule LanguageApp.Content.Pipeline do
   defp speech_opts(opts) do
     base = Keyword.get(opts, :speech_opts, [])
 
-    case Keyword.get(opts, :speech) do
-      nil -> base
-      adapter -> Keyword.put(base, :adapter, adapter)
-    end
+    base =
+      case Keyword.get(opts, :speech) do
+        nil -> base
+        adapter -> Keyword.put(base, :adapter, adapter)
+      end
+
+    # Pick the voice once per story so every sentence clip (and the
+    # concatenated chapter MP3) is rendered with the same voice.
+    Keyword.put_new_lazy(base, :voice, fn -> Speech.story_voice() end)
   end
 
   defp maybe_put_avoid_words(prompt_opts, words) when is_list(words) and words != [] do

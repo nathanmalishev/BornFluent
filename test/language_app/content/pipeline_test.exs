@@ -1,7 +1,7 @@
 defmodule LanguageApp.Content.PipelineTest do
   use LanguageApp.DataCase, async: false
 
-  alias LanguageApp.Content.{Pipeline, Timing, Tokenizer}
+  alias LanguageApp.Content.{Pipeline, Speech, Timing, Tokenizer}
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Speech.Fake, as: SpeechFake
   alias LanguageApp.ContentFixtures
@@ -324,6 +324,28 @@ defmodule LanguageApp.Content.PipelineTest do
       assert length(failure.attempts) == 2
       assert Enum.count(DeepSeekFake.calls(), &(&1.type == :verify)) == 2
       assert SpeechFake.calls() == []
+    end
+
+    test "uses one voice for every sentence in a story and honors a pinned voice", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+
+      assert {:ok, _record} = Pipeline.generate_story(1, pipeline_opts(context))
+
+      [voice] = SpeechFake.calls() |> Enum.map(& &1.opts[:voice]) |> Enum.uniq()
+      assert voice in Speech.voices()
+
+      SpeechFake.reset()
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+
+      assert {:ok, _record} =
+               Pipeline.generate_story(
+                 1,
+                 pipeline_opts(context, speech_opts: [voice: "zh-CN-YunxiNeural"])
+               )
+
+      assert SpeechFake.calls()
+             |> Enum.map(& &1.opts[:voice])
+             |> Enum.uniq() == ["zh-CN-YunxiNeural"]
     end
 
     test "fails cleanly when the speech provider fails", context do
