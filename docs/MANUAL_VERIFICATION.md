@@ -198,7 +198,11 @@ Empty state (no due words):
 
 Active session:
 
-- [ ] `#flashcard-progress` says `Reviewed 0 of <N>`; `#flashcard-remaining` shows remaining count; `#flashcard` shows the Hanzi and "Tap to reveal"; `#show-answer-button` is present; rating buttons are not shown yet.
+- [ ] `#flashcard-mode` shows Read / Listen / Both; Read is pressed by default (or the user's saved mode).
+- [ ] Read mode: `#flashcard-progress` says `Reviewed 0 of <N>`; `#flashcard-remaining` shows remaining count; `#flashcard` shows `#flashcard-hanzi` and "Tap to reveal"; `#show-answer-button` is present; rating buttons are not shown yet; no `#flashcard-play-audio`.
+- [ ] Listen mode (`#flashcard-mode-listen`): Hanzi is hidden until reveal, `#flashcard-play-audio` is shown, and tapping it plays the word audio (stored sentence clip/token timing when available, browser Mandarin speech synthesis otherwise). Revealing shows Hanzi, pinyin, and definitions.
+- [ ] Both mode (`#flashcard-mode-both`): Hanzi is shown alongside `#flashcard-play-audio` and audio plays on card start/change (falling back to the replay button if autoplay is blocked).
+- [ ] Switching modes updates `aria-pressed` and persists across a reload via `user_settings.flashcard_mode`.
 - [ ] Tap `#flashcard` or `#show-answer-button`: pinyin and up to three English definitions appear; `#flashcard-ratings` shows `#rate-again`, `#rate-hard`, `#rate-good`, `#rate-easy`, each with an interval preview label (first-review previews: Again `10m`, Hard `12h`, Good `1d`, Easy `4d`; previews derive from current SRS state).
 - [ ] Click `#rate-good` (or any rating): the card advances to the next due word, answer is hidden again, `#flashcard-progress`/`#flashcard-remaining` update, and questions don't reappear in the same session (queue snapshot up to 50 due words).
 - [ ] Verify scheduling by rating different words and then checking `/vocab` card labels after the session:

@@ -13,6 +13,7 @@ defmodule LanguageApp.Settings.UserSettings do
     * `auto_scroll`: `true` (follows the highlighted word during playback)
     * `continuous_reading`: `false` (shows the whole story on one page instead of
       a chapter at a time)
+    * `flashcard_mode`: `"read"` (allowed: `"read"`, `"listen"`, `"both"`)
 
   There is one row per user (`user_id` is unique).
   """
@@ -22,6 +23,7 @@ defmodule LanguageApp.Settings.UserSettings do
   @pinyin_modes ~w(off smart full)
   @themes ~w(dark light warm)
   @font_sizes ~w(small medium large xlarge)
+  @flashcard_modes ~w(read listen both)
   @defaults %{
     pinyin_mode: "smart",
     show_english: false,
@@ -30,7 +32,8 @@ defmodule LanguageApp.Settings.UserSettings do
     font_size: "medium",
     playback_speed: 1.0,
     auto_scroll: true,
-    continuous_reading: false
+    continuous_reading: false,
+    flashcard_mode: "read"
   }
 
   @type t :: %__MODULE__{}
@@ -46,6 +49,7 @@ defmodule LanguageApp.Settings.UserSettings do
     field :playback_speed, :float, default: 1.0
     field :auto_scroll, :boolean, default: true
     field :continuous_reading, :boolean, default: false
+    field :flashcard_mode, :string, default: "read"
 
     timestamps(type: :utc_datetime)
   end
@@ -58,6 +62,9 @@ defmodule LanguageApp.Settings.UserSettings do
 
   @doc "Allowed font sizes."
   def font_sizes, do: @font_sizes
+
+  @doc "Allowed flashcard study modes."
+  def flashcard_modes, do: @flashcard_modes
 
   @doc "Map of default preference values."
   def defaults, do: @defaults
@@ -79,7 +86,8 @@ defmodule LanguageApp.Settings.UserSettings do
       :font_size,
       :playback_speed,
       :auto_scroll,
-      :continuous_reading
+      :continuous_reading,
+      :flashcard_mode
     ])
     |> validate_required([
       :pinyin_mode,
@@ -89,11 +97,13 @@ defmodule LanguageApp.Settings.UserSettings do
       :font_size,
       :playback_speed,
       :auto_scroll,
-      :continuous_reading
+      :continuous_reading,
+      :flashcard_mode
     ])
     |> validate_inclusion(:pinyin_mode, @pinyin_modes)
     |> validate_inclusion(:theme, @themes)
     |> validate_inclusion(:font_size, @font_sizes)
+    |> validate_inclusion(:flashcard_mode, @flashcard_modes)
     |> validate_number(:playback_speed, greater_than: 0.25, less_than_or_equal_to: 3.0)
     |> unique_constraint(:user_id)
   end

@@ -14,7 +14,8 @@ defmodule LanguageApp.SettingsTest do
                font_size: "medium",
                playback_speed: 1.0,
                auto_scroll: true,
-               continuous_reading: false
+               continuous_reading: false,
+               flashcard_mode: "read"
              }
     end
 
@@ -32,6 +33,7 @@ defmodule LanguageApp.SettingsTest do
       assert settings.playback_speed == 1.0
       assert settings.auto_scroll == true
       assert settings.continuous_reading == false
+      assert settings.flashcard_mode == "read"
       assert is_nil(settings.id)
       assert Repo.aggregate(UserSettings, :count, :id) == 0
     end
@@ -61,7 +63,8 @@ defmodule LanguageApp.SettingsTest do
                  font_size: "xlarge",
                  playback_speed: 1.25,
                  auto_scroll: false,
-                 continuous_reading: true
+                 continuous_reading: true,
+                 flashcard_mode: "both"
                })
 
       assert settings.user_id == user.id
@@ -73,6 +76,7 @@ defmodule LanguageApp.SettingsTest do
       assert settings.playback_speed == 1.25
       assert settings.auto_scroll == false
       assert settings.continuous_reading == true
+      assert settings.flashcard_mode == "both"
     end
 
     test "updates the existing row without duplicating", %{user: user} do
@@ -105,6 +109,11 @@ defmodule LanguageApp.SettingsTest do
 
       assert {:error, changeset} = Settings.update_user_settings(user.id, %{font_size: "giant"})
       assert "is invalid" in errors_on(changeset).font_size
+
+      assert {:error, changeset} =
+               Settings.update_user_settings(user.id, %{flashcard_mode: "silent"})
+
+      assert "is invalid" in errors_on(changeset).flashcard_mode
     end
 
     test "validates playback_speed bounds", %{user: user} do

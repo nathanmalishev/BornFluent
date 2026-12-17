@@ -301,6 +301,48 @@ defmodule LanguageApp.Library do
   @doc "Returns a token changeset for forms."
   def change_token(%Token{} = token \\ %Token{}, attrs \\ %{}), do: Token.changeset(token, attrs)
 
+  @doc """
+  Finds a playable audio segment for a dictionary entry, or nil.
+
+  Looks for a token linked to `dictionary_entry_id` inside a sentence that has
+  a stored audio clip and token timing offsets. Published stories are preferred,
+  then the earliest token. Returns a map with the storage key and offsets:
+
+      %{audio_key: "seed/audio/.../sentence-1.mp3", start_ms: 50, end_ms: 188}
+
+  `start_ms`/`end_ms` are milliseconds into the sentence clip identified by
+  `audio_key`; resolve the key with `LanguageApp.Storage.signed_get_url/1`.
+  """
+  @spec get_word_audio(integer() | term()) ::
+          %{audio_key: String.t(), start_ms: integer(), end_ms: integer()} | nil
+  def get_word_audio(dictionary_entry_id) when is_integer(dictionary_entry_id) do
+    Repo.one(
+      from t in Token,
+        join: s in Sentence,
+        on: s.id == t.sentence_id,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: st in Story,
+        on: st.id == c.story_id,
+        where:
+          t.dictionary_entry_id == ^dictionary_entry_id and
+            not is_nil(s.audio_url) and s.audio_url != "" and
+            not is_nil(t.start_ms) and not is_nil(t.end_ms) and t.end_ms > t.start_ms,
+        order_by: [
+          asc: fragment("CASE WHEN ? = 'published' THEN 0 ELSE 1 END", st.status),
+          asc: t.id
+        ],
+        limit: 1,
+        select: %{
+          audio_key: s.audio_url,
+          start_ms: t.start_ms,
+          end_ms: t.end_ms
+        }
+    )
+  end
+
+  def get_word_audio(_), do: nil
+
   ## User story progress
 
   @doc "Gets a user's progress for a story (with chapter/sentence preloaded), or nil."
