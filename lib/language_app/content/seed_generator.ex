@@ -16,12 +16,17 @@ defmodule LanguageApp.Content.SeedGenerator do
     * With `force: true`, slots `1..count` for the requested levels are
       regenerated. Slugs are stable (`hsk<level>-<index>`), so manifest entries,
       storage keys and database rows are replaced in place.
+    * With `add: N`, the next `N` sequential slots after the highest existing
+      `hsk<level>-<index>` in the manifest are generated for each requested
+      level, preserving every existing manifest entry. `:add` takes precedence
+      over `:count`/`:force`.
 
   Options:
 
     * `:levels` - list of integers 1..9 (default `1..9`)
     * `:count` - stories per level (default 1)
     * `:force` - regenerate existing slots (default false)
+    * `:add` - add N new sequential slots per level (default nil; e.g. `add: 1`)
     * `:manifest_path` - manifest path (default `SeedManifest.default_path/0`)
     * `:progress` - `fn message -> ... end` callback for progress output
     * `:persist_db` - restore each story into the database (default true)
@@ -51,6 +56,7 @@ defmodule LanguageApp.Content.SeedGenerator do
     levels = Keyword.get(opts, :levels, Enum.to_list(1..9))
     count = Keyword.get(opts, :count, 1)
     force = Keyword.get(opts, :force, false)
+    add = normalize_add!(Keyword.get(opts, :add))
     manifest_path = Keyword.get(opts, :manifest_path, SeedManifest.default_path())
     progress = Keyword.get(opts, :progress, fn _ -> :ok end)
     pipeline_opts = Keyword.get(opts, :pipeline_opts, [])
@@ -69,6 +75,7 @@ defmodule LanguageApp.Content.SeedGenerator do
           level,
           count,
           force,
+          add,
           stories_acc,
           results_acc,
           manifest,
@@ -96,12 +103,70 @@ defmodule LanguageApp.Content.SeedGenerator do
     }
   end
 
+  @doc """
+  Returns the highest numeric slot index for `hsk<level>-<index>` in the given
+  stories list or manifest map (0 when none exist).
+  """
+  @spec next_index([map()] | map(), 1..9) :: non_neg_integer()
+  def next_index(manifest_or_stories, level) when level in 1..9 do
+    regex = ~r/^hsk#{level}-(\d+)$/
+
+    manifest_or_stories
+    |> stories_list()
+    |> Enum.flat_map(fn story ->
+      case story_str(story, "slug") do
+        slug when is_binary(slug) ->
+          case Regex.run(regex, slug, capture: :all_but_first) do
+            [digits] ->
+              case Integer.parse(digits) do
+                {index, ""} -> [index]
+                _ -> []
+              end
+
+            _ ->
+              []
+          end
+
+        _ ->
+          []
+      end
+    end)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  @doc """
+  Returns the next `add` sequential slugs (`hsk<level>-<index>`) after the
+  highest existing slot index for `level` in the stories list or manifest map.
+  """
+  @spec next_slot_slugs([map()] | map(), 1..9, non_neg_integer()) :: [String.t()]
+  def next_slot_slugs(manifest_or_stories, level, add)
+      when level in 1..9 and is_integer(add) and add >= 0 do
+    start = next_index(manifest_or_stories, level) + 1
+
+    if add == 0 do
+      []
+    else
+      for index <- start..(start + add - 1), do: "hsk#{level}-#{index}"
+    end
+  end
+
   ## Internal
+
+  defp stories_list(%{"stories" => stories}) when is_list(stories), do: stories
+  defp stories_list(stories) when is_list(stories), do: stories
+
+  defp normalize_add!(nil), do: nil
+  defp normalize_add!(value) when is_integer(value) and value >= 0, do: value
+
+  defp normalize_add!(other) do
+    raise ArgumentError, ":add must be a non-negative integer, got: #{inspect(other)}"
+  end
 
   defp generate_for_level(
          level,
          count,
          force,
+         add,
          stories_acc,
          results_acc,
          manifest,
@@ -115,30 +180,41 @@ defmodule LanguageApp.Content.SeedGenerator do
     existing_slugs = MapSet.new(existing, &story_str(&1, "slug"))
 
     {stories_acc, results_acc, tasks} =
-      if not force and MapSet.size(existing_slugs) >= count do
-        results =
-          existing
-          |> Enum.sort_by(&story_str(&1, "slug"))
-          |> Enum.map(fn story ->
-            slug = story_str(story, "slug")
-            progress.("HSK #{level}: skipping #{slug} (already in manifest)")
-            %{level: level, slug: slug, status: :skipped}
+      cond do
+        is_integer(add) ->
+          tasks =
+            stories_acc
+            |> next_slot_slugs(level, add)
+            |> Enum.reject(&MapSet.member?(existing_slugs, &1))
+            |> Enum.map(fn slug -> %{level: level, slug: slug} end)
+
+          {stories_acc, results_acc, tasks}
+
+        not force and MapSet.size(existing_slugs) >= count ->
+          results =
+            existing
+            |> Enum.sort_by(&story_str(&1, "slug"))
+            |> Enum.map(fn story ->
+              slug = story_str(story, "slug")
+              progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+              %{level: level, slug: slug, status: :skipped}
+            end)
+
+          {stories_acc, results_acc ++ results, []}
+
+        true ->
+          Enum.reduce(Enum.to_list(1..count), {stories_acc, results_acc, []}, fn index,
+                                                                                 {stories,
+                                                                                  results, tasks} ->
+            slug = "hsk#{level}-#{index}"
+
+            if not force and MapSet.member?(existing_slugs, slug) do
+              progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+              {stories, results ++ [%{level: level, slug: slug, status: :skipped}], tasks}
+            else
+              {stories, results, tasks ++ [%{level: level, slug: slug}]}
+            end
           end)
-
-        {stories_acc, results_acc ++ results, []}
-      else
-        Enum.reduce(Enum.to_list(1..count), {stories_acc, results_acc, []}, fn index,
-                                                                               {stories, results,
-                                                                                tasks} ->
-          slug = "hsk#{level}-#{index}"
-
-          if not force and MapSet.member?(existing_slugs, slug) do
-            progress.("HSK #{level}: skipping #{slug} (already in manifest)")
-            {stories, results ++ [%{level: level, slug: slug, status: :skipped}], tasks}
-          else
-            {stories, results, tasks ++ [%{level: level, slug: slug}]}
-          end
-        end)
       end
 
     if tasks == [] do

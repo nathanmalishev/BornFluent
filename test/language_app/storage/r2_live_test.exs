@@ -63,6 +63,10 @@ defmodule LanguageApp.Storage.R2LiveTest do
     server_body = "live r2 server put #{System.os_time(:millisecond)}"
     assert {:ok, ^server_key} = Storage.put(server_key, server_body, "text/plain")
 
+    assert {:ok, %{etag: etag, content_length: content_length}} = R2.head(server_key)
+    assert is_binary(etag)
+    assert content_length == byte_size(server_body)
+
     get_url = Storage.signed_get_url(server_key, expires_in: 120)
 
     assert {:ok, %Req.Response{status: 200, body: ^server_body}} =
@@ -93,6 +97,7 @@ defmodule LanguageApp.Storage.R2LiveTest do
 
     assert Storage.delete(server_key) == :ok
     assert Storage.delete(presigned_key) == :ok
+    assert R2.head(server_key) == :missing
 
     assert {:error, %Req.Response{status: 404}} =
              Req.get(get_url, decode_body: false, retry: false)

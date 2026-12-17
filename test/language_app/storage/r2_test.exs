@@ -87,6 +87,124 @@ defmodule LanguageApp.Storage.R2Test do
     end
   end
 
+  describe "head/2" do
+    test "sends SigV4-signed HEAD headers and parses etag/content-length" do
+      parent = self()
+
+      plug = fn conn ->
+        send(parent, {:head_request, conn.method, conn.req_headers})
+
+        conn
+        |> Plug.Conn.put_resp_header("etag", "\"abc123\"")
+        |> Plug.Conn.put_resp_header("content-length", "42")
+        |> Plug.Conn.send_resp(200, "")
+      end
+
+      assert {:ok, %{etag: "\"abc123\"", content_length: 42}} =
+               R2.head("seed/covers/hsk1-1.svg",
+                 config: @config,
+                 now: @now,
+                 req_options: [plug: plug]
+               )
+
+      assert_receive {:head_request, "HEAD", headers}
+      headers = Map.new(headers)
+
+      assert headers["authorization"] =~
+               "AWS4-HMAC-SHA256 Credential=AKIAFIXEDKEYID/20260101/auto/s3/aws4_request"
+
+      assert headers["authorization"] =~ "SignedHeaders=host;x-amz-content-sha256;x-amz-date"
+      assert headers["x-amz-date"] == "20260101T093000Z"
+
+      assert headers["x-amz-content-sha256"] ==
+               :crypto.hash(:sha256, "") |> Base.encode16(case: :lower)
+
+      refute inspect(headers) =~ @config.secret_access_key
+    end
+
+    test "returns :missing for 404 and {:error, reason} for other failures" do
+      missing_plug = fn conn -> Plug.Conn.send_resp(conn, 404, "") end
+
+      assert R2.head("seed/covers/missing.svg",
+               config: @config,
+               now: @now,
+               req_options: [plug: missing_plug]
+             ) == :missing
+
+      error_plug = fn conn -> Plug.Conn.send_resp(conn, 500, "upstream error") end
+
+      assert {:error, {:http_error, 500, _body}} =
+               R2.head("seed/covers/error.svg",
+                 config: @config,
+                 now: @now,
+                 req_options: [plug: error_plug]
+               )
+    end
+
+    test "returns nil etag/content_length when headers are absent" do
+      plug = fn conn -> Plug.Conn.send_resp(conn, 200, "") end
+
+      assert {:ok, %{etag: nil, content_length: content_length}} =
+               R2.head("a/b.txt", config: @config, now: @now, req_options: [plug: plug])
+
+      assert content_length in [nil, 0]
+    end
+
+    test "raises on invalid keys and missing configuration without leaking secrets" do
+      assert_raise ArgumentError, fn ->
+        R2.head("../secret", config: @config, now: @now)
+      end
+
+      error =
+        assert_raise RuntimeError, ~r/R2_ACCESS_KEY_ID/, fn ->
+          R2.head("a/b.txt", config: %{@config | access_key_id: nil}, now: @now)
+        end
+
+      refute Exception.message(error) =~ @config.secret_access_key
+    end
+  end
+
+  describe "put/4" do
+    test "sends a SigV4-signed PUT with body and content-type" do
+      parent = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(parent, {:put_request, conn.method, Map.new(conn.req_headers), body})
+        Plug.Conn.send_resp(conn, 200, "")
+      end
+
+      assert {:ok, "seed/covers/hsk1-1.svg"} =
+               R2.put("seed/covers/hsk1-1.svg", "<svg/>", "image/svg+xml",
+                 config: @config,
+                 now: @now,
+                 req_options: [plug: plug]
+               )
+
+      assert_receive {:put_request, "PUT", headers, "<svg/>"}
+      assert headers["content-type"] == "image/svg+xml"
+
+      assert headers["authorization"] =~
+               "AWS4-HMAC-SHA256 Credential=AKIAFIXEDKEYID/20260101/auto/s3/aws4_request"
+
+      assert headers["authorization"] =~
+               "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date"
+
+      assert headers["x-amz-date"] == "20260101T093000Z"
+    end
+
+    test "returns HTTP errors" do
+      plug = fn conn -> Plug.Conn.send_resp(conn, 403, "denied") end
+
+      assert {:error, {:http_error, 403, "denied"}} =
+               R2.put("a/b.txt", "body", "text/plain",
+                 config: @config,
+                 now: @now,
+                 req_options: [plug: plug]
+               )
+    end
+  end
+
   describe "configuration" do
     test "raises a clear error naming the missing env var" do
       assert_raise RuntimeError, ~r/R2_ACCOUNT_ID/, fn ->

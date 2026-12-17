@@ -17,7 +17,7 @@ The repository ships with a complete, self-contained demo: **18 stories** (2 per
 - **Flashcards (`/vocab/review`)**: up to 50 due words per session with Again/Hard/Good/Easy spaced repetition.
 - **Accounts (`/users/register`, `/users/log-in`)**: username + password authentication with protected progress, vocabulary, settings, and account pages.
 - **Settings (`/settings`)**: persisted reading and display preferences per user.
-- **Content pipeline**: offline HSK vocabulary import and seed restoration, plus an optional provider-backed generation pipeline using DeepSeek for stories/verification and Azure AI Speech for audio and word timings.
+- **Content pipeline**: offline HSK vocabulary import and seed restoration, plus an optional provider-backed generation pipeline using DeepSeek for stories/verification and Azure AI Speech for audio and word timings. `mix content.publish` generates the next stories per HSK level, updates the manifest/assets, and deploys to Fly; boot sync restores only new stories and uploads missing media to R2 automatically.
 - **Private media storage**: short-lived HMAC-signed local URLs in development/test; Cloudflare R2 with SigV4 presigned GET/PUT URLs in production. No public bucket URLs; uploads are never served as unauthenticated static files.
 
 ## Tech stack
@@ -61,7 +61,7 @@ Values are never committed. A local `.env` is git-ignored and loaded by `config/
 
 ### Optional content generation / verification
 
-Required only for `mix content.generate_stories`:
+Required only for `mix content.generate_stories` / `mix content.publish`:
 
 - `DEEPSEEK_API_KEY`
 - `DEEPSEEK_BASE_URL` (default `https://api.deepseek.com`)
@@ -103,11 +103,30 @@ For local development, copy `.env.example` to `.env` and fill in values as neede
 # Import/upsert HSK vocabulary (idempotent; verifies counts by default)
 mix content.import_hsk
 
-# Regenerate seed stories with the real paid pipeline (DeepSeek + Azure)
+# Automated publish: generate the next story for every HSK level, then deploy to Fly
+mix content.publish
+
+# Local-only generation for selected levels (no Fly CLI call, no deploy)
+mix content.publish --levels 1-3 --add 1 --no-deploy
+
+# Reference: regenerate/backfill seed stories with the real paid pipeline
 mix content.generate_stories --levels 1-9 --count 2
+mix content.generate_stories --levels 1-3 --add 1
 ```
 
-`mix content.generate_stories` supports `--levels`, `--count`, `--force`, `--manifest`, `--concurrency`, `--story-concurrency`, and `--max-attempts`. Without `--force`, slots already present in the committed manifest are skipped without API calls; with the current manifest, `--levels 1-9 --count 2` reports all 18 slots skipped.
+### Automated story publishing
+
+`mix content.publish` is the one-command workflow for adding new stories and shipping them to production:
+
+1. For each requested level (`--levels`, default `1-9`) it computes the next `--add` sequential slugs (`hsk<level>-<index>`, default `--add 1`) after the highest existing slot in the manifest, preserving all existing manifest entries.
+2. It runs the real content pipeline for those slots (DeepSeek generation, deterministic validation, independent AI verifier, Azure Speech audio + timings, SVG covers) with `--concurrency 4`, `--story-concurrency 2`, `--max-attempts 4`, saving the manifest (`--manifest priv/repo/seed_data/stories.json`) and seed assets locally after every successful story.
+3. If any story fails, it prints a summary, exits non-zero, and does **not** deploy.
+4. If new stories were generated (and deploy is not skipped), it runs `fly deploy --app bornfluent --config fly.toml --ha=false --yes` with streamed output. On boot, `LanguageApp.Release.setup/0` migrates the SQLite DB, restores only newly added manifest stories (new stories get new IDs), and uploads missing/changed seed media to R2. Existing stories, users, `user_word_progress`, `user_story_progress`, and `user_settings` are never touched, and no manual R2 upload or DB insertion is needed.
+5. Use `--no-deploy` or `--skip-deploy` to generate locally only; it works without the `fly` CLI and never contacts Fly.
+
+`mix content.publish` requires the provider keys above (`DEEPSEEK_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`), uses the local working tree files for the deploy, and does **not** run `git add`, `git commit`, or `git push`. Commit the updated manifest and `priv/static/uploads/seed/**` assets afterward if you want the generated content tracked for reproducibility.
+
+`mix content.generate_stories` remains available with `--levels`, `--count`, `--add`, `--force`, `--manifest`, `--concurrency`, `--story-concurrency`, and `--max-attempts`. Without `--force`, slots already present in the committed manifest are skipped without API calls; with the current manifest, `--levels 1-9 --count 2` reports all 18 slots skipped. `--add N` (also usable from `content.generate_stories`) appends the next N sequential slots per level and is mutually exclusive with `--count`. Use `--force` only for deliberate local regeneration/recovery: it is not a production update mechanism, and existing live seed story content is intentionally skipped by boot sync to preserve user progress.
 
 `mix setup` and `mix ecto.reset` run `priv/repo/seeds.exs`, which re-imports the HSK dictionary and restores the saved manifest offline. Pipeline stages, validation rules, verification policy, seed counts, and licensing are documented in [`docs/CONTENT.md`](docs/CONTENT.md).
 
@@ -116,7 +135,7 @@ mix content.generate_stories --levels 1-9 --count 2
 All media is private in both development and production:
 
 - **Development/test:** `LanguageApp.Storage.Local` writes files under `priv/static/uploads` and returns short-lived HMAC-signed `/uploads/<key>?expires=...&signature=...` GET/PUT URLs. Expired, tampered, wrong-method, and content-type-mismatched requests are rejected with `403`. Signed GETs support Range requests for audio playback.
-- **Production:** `LanguageApp.Storage.R2` uses a private Cloudflare R2 bucket and SigV4 presigned GET/PUT URLs (default one-hour TTL). Server-side uploads/deletes call the R2 S3-compatible API directly.
+- **Production:** `LanguageApp.Storage.R2` uses a private Cloudflare R2 bucket and SigV4 presigned GET/PUT URLs (default one-hour TTL). Server-side uploads/deletes call the R2 S3-compatible API directly. On boot, `SeedAssets.sync!/1` compares `priv/static/uploads/seed/**` to R2 with signed `HEAD` requests and uploads only missing/changed files (ETag vs local MD5), raising if any upload fails.
 
 ## Testing and checks
 
@@ -129,11 +148,12 @@ mix precommit                 # compile --warnings-as-errors, deps.unlock --unus
 
 `mix test` uses the git-ignored SQLite test database `language_app_test.db` and does not call real LLM/TTS/storage APIs. Note that `mix precommit` runs `format` and `deps.unlock --unused`, so it may modify files in the working tree.
 
-Focused storage checks:
+Focused content/storage checks:
 
 ```bash
 mix test test/language_app/storage_test.exs test/language_app/storage/r2_test.exs test/language_app/storage/sig_v4_test.exs
-mix test test/mix/tasks/content_tasks_test.exs
+mix test test/language_app/content/seed_manifest_test.exs test/language_app/content/seed_assets_test.exs test/language_app/release_test.exs
+mix test test/mix/tasks/content_tasks_test.exs test/mix/tasks/content_publish_test.exs
 
 # Opt-in live R2 bucket check (real credentials required; excluded by default)
 R2_LIVE_TEST=1 mix test test/language_app/storage/r2_live_test.exs
@@ -177,7 +197,14 @@ fly secrets set --app <your-app-name> \
 fly deploy --app <your-app-name> --config fly.toml --ha=false --yes
 ```
 
-Update `app`, `primary_region`, and `PHX_HOST` in `fly.toml` for your deployment. On boot, `rel/overlays/bin/server` runs `LanguageApp.Release.setup/0` (migrations, plus offline seeding only when the database is empty) before starting Phoenix. Existing data is preserved across deploys.
+Update `app`, `primary_region`, and `PHX_HOST` in `fly.toml` for your deployment. On boot, `rel/overlays/bin/server` runs `LanguageApp.Release.setup/0` before starting Phoenix:
+
+1. applies pending Ecto migrations;
+2. imports the HSK dictionary only when `dictionary_entries` is empty;
+3. incrementally restores only seed manifest stories that are missing from the database. Existing seed stories (matched by `source: "seed"` + `cover_image_url`, falling back to `hsk_level` + `title_zh`) are skipped untouched, new stories get new IDs, and existing stories/chapters/sentences/tokens, users, `user_word_progress`, `user_story_progress`, and `user_settings` are never modified;
+4. uploads missing/changed seed media from `priv/static/uploads/seed/**` (included in the image by `.dockerignore`) to R2 using signed `HEAD` ETag comparisons, raising if any upload fails so a deploy fails loudly instead of serving missing covers/audio. It logs a concise summary (counts only, no secrets).
+
+The SQLite database lives on the persistent Fly volume (`/data`), so users and progress persist across deploys. Take/verify volume snapshots or backups (e.g. Litestream to R2) before major deploys or migrations; never destroy the volume. `mix content.publish` defaults to deploying `--app bornfluent`; self-hosters can run `mix content.publish --no-deploy` and deploy to their own app name with their own `fly deploy` command.
 
 The release image does not copy `scripts/` or install Python, so content generation tasks are intended to run locally or in CI, not inside the web container.
 
@@ -197,7 +224,8 @@ For security issues (especially credential leaks or auth/storage bugs), report t
 ## Roadmap and known limitations
 
 - Traditional Chinese display, user-submitted custom stories (text/photo import/OCR), AI conversation/pronunciation practice, and monetization are not implemented.
-- No content-admin UI exists; seed generation runs via mix tasks, and Oban workers are implemented and tested but not exposed through a UI.
+- No content-admin UI exists; seed generation runs via mix tasks (`mix content.publish` / `mix content.generate_stories`), and Oban workers are implemented and tested but not exposed through a UI.
+- Boot sync only adds missing seed stories; updating the content of an already-seeded story in production is not automated (it is skipped to preserve existing progress). Use a deliberate maintenance/migration path if live story content must change, and do not rely on `--force` to update production stories.
 - Stories and audio are verified automatically, not by a human/native-speaker reviewer; spot-check content periodically.
 - Local dev/test storage uses HMAC-signed short-lived URLs; production R2 requires real credentials and can be verified with the opt-in `R2_LIVE_TEST=1` integration test against a live private bucket.
 - Audio playback and word-highlighting synchronization require a real browser check, especially on iOS Safari (autoplay/gesture restrictions).

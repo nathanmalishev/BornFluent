@@ -3,7 +3,7 @@ defmodule Mix.Tasks.ContentTasksTest do
 
   import ExUnit.CaptureIO
 
-  alias LanguageApp.Content.{DeepSeek, Speech}
+  alias LanguageApp.Content.{DeepSeek, SeedGenerator, SeedManifest, Speech}
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Speech.Fake, as: SpeechFake
   alias LanguageApp.ContentFixtures
@@ -33,6 +33,25 @@ defmodule Mix.Tasks.ContentTasksTest do
           Mix.Tasks.Content.GenerateStories.parse_levels(bad)
         end
       end
+    end
+  end
+
+  describe "SeedGenerator add helpers" do
+    test "next_index/2 and next_slot_slugs/3 compute slots after the highest existing index" do
+      stories = [
+        %{"hsk_level" => 1, "slug" => "hsk1-1"},
+        %{"hsk_level" => 1, "slug" => "hsk1-4"},
+        %{"hsk_level" => 2, "slug" => "hsk2-2"},
+        %{"hsk_level" => 1, "slug" => "custom-slug"}
+      ]
+
+      assert SeedGenerator.next_index(stories, 1) == 4
+      assert SeedGenerator.next_index(stories, 2) == 2
+      assert SeedGenerator.next_index(stories, 3) == 0
+      assert SeedGenerator.next_index(%{"stories" => stories}, 1) == 4
+      assert SeedGenerator.next_slot_slugs(stories, 1, 2) == ["hsk1-5", "hsk1-6"]
+      assert SeedGenerator.next_slot_slugs(%{"stories" => stories}, 3, 1) == ["hsk3-1"]
+      assert SeedGenerator.next_slot_slugs(stories, 1, 0) == []
     end
   end
 
@@ -215,11 +234,90 @@ defmodule Mix.Tasks.ContentTasksTest do
       assert Repo.aggregate(Story, :count) == 1
     end
 
+    test "supports --add to generate next sequential slots while preserving existing manifest entries",
+         context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+
+      output1 =
+        capture_io(fn ->
+          Mix.Tasks.Content.GenerateStories.run([
+            "--levels",
+            "1",
+            "--add",
+            "1",
+            "--manifest",
+            context.manifest_path
+          ])
+        end)
+
+      assert output1 =~ "generating hsk1-1"
+      assert output1 =~ "add=1"
+      assert output1 =~ "generated: 1"
+
+      manifest1 = SeedManifest.load!(context.manifest_path)
+      assert [first] = manifest1["stories"]
+      assert first["slug"] == "hsk1-1"
+      first_db_story = Repo.get_by!(Story, title_zh: "在学校的一天", source: "seed")
+
+      second_story =
+        ContentFixtures.valid_story()
+        |> Map.put("title_zh", "在学校的第二天")
+        |> Map.put("title_en", "A Second Day at School")
+
+      DeepSeekFake.set(story: [second_story], verify: [@verification_pass])
+
+      output2 =
+        capture_io(fn ->
+          Mix.Tasks.Content.GenerateStories.run([
+            "--levels",
+            "1",
+            "--add",
+            "1",
+            "--manifest",
+            context.manifest_path
+          ])
+        end)
+
+      assert output2 =~ "generating hsk1-2"
+      assert output2 =~ "generated: 1"
+
+      manifest2 = SeedManifest.load!(context.manifest_path)
+      assert Enum.map(manifest2["stories"], & &1["slug"]) == ["hsk1-1", "hsk1-2"]
+      assert hd(manifest2["stories"]) == first
+      assert Repo.aggregate(Story, :count) == 2
+      assert Repo.get_by!(Story, title_zh: "在学校的一天", source: "seed").id == first_db_story.id
+      assert Repo.get_by!(Story, title_zh: "在学校的第二天", source: "seed").id != first_db_story.id
+    end
+
     test "raises for invalid options", context do
       assert_raise Mix.Error, fn ->
         Mix.Tasks.Content.GenerateStories.run([
           "--levels",
           "0-2",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/either --count or --add/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--levels",
+          "1",
+          "--count",
+          "1",
+          "--add",
+          "1",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/--add must be >= 1/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--levels",
+          "1",
+          "--add",
+          "0",
           "--manifest",
           context.manifest_path
         ])

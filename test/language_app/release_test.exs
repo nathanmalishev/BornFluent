@@ -1,0 +1,165 @@
+defmodule LanguageApp.ReleaseTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Content.SeedManifest
+  alias LanguageApp.Library
+  alias LanguageApp.Library.Story
+  alias LanguageApp.Release
+
+  defp temp_dir do
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "release_test_#{System.unique_integer([:positive, :monotonic])}"
+      )
+
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf(dir) end)
+    dir
+  end
+
+  defp story_record(attrs \\ %{}) do
+    base = %{
+      "slug" => "release-sync-1",
+      "hsk_level" => 1,
+      "title_zh" => "发布同步一",
+      "title_en" => "Release Sync One",
+      "description" => "A release sync test story.",
+      "cover_image_url" => "seed/covers/release-sync-1.svg",
+      "status" => "published",
+      "source" => "seed",
+      "verification_status" => "passed",
+      "verification_notes" => "AI verifier passed (score 92).",
+      "verified_at" => "2026-12-17T00:00:00Z",
+      "published_at" => "2026-12-17T00:00:01Z",
+      "chapters" => [
+        %{
+          "position" => 0,
+          "title_zh" => "第一章",
+          "title_en" => "Chapter One",
+          "audio_url" => "seed/audio/release-sync-1/chapter-1.mp3",
+          "audio_duration_ms" => 800,
+          "sentences" => [
+            %{
+              "position" => 0,
+              "zh_text" => "今天。",
+              "pinyin" => "Jīntiān.",
+              "en_text" => "Today.",
+              "audio_url" => "seed/audio/release-sync-1/chapter-1/sentence-1.mp3",
+              "audio_start_ms" => 0,
+              "audio_end_ms" => 800,
+              "tokens" => [
+                %{
+                  "position" => 0,
+                  "surface" => "今天",
+                  "pinyin" => "jīntiān",
+                  "hsk_level" => 1,
+                  "char_start" => 0,
+                  "char_end" => 2,
+                  "start_ms" => 30,
+                  "end_ms" => 700,
+                  "dictionary_simplified" => "今天",
+                  "dictionary_pinyin" => "jīntiān"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+
+    Map.merge(base, attrs)
+  end
+
+  defp save_manifest!(dir, name, stories) do
+    path = Path.join(dir, name)
+    SeedManifest.save!(SeedManifest.empty(%{"stories" => stories}), path)
+    path
+  end
+
+  test "sync/1 imports HSK when empty, restores only missing stories, and is idempotent" do
+    dir = temp_dir()
+
+    dictionary_path = Path.join(dir, "hsk.json")
+
+    File.write!(
+      dictionary_path,
+      Jason.encode!([
+        %{
+          "source_id" => "L1-0001",
+          "simplified" => "今天",
+          "traditional" => "今天",
+          "pinyin" => "jīntiān",
+          "definitions" => ["today"],
+          "hsk_level" => 1,
+          "pos" => "T",
+          "frequency_rank" => 1
+        }
+      ])
+    )
+
+    first_path = save_manifest!(dir, "stories-1.json", [story_record()])
+
+    first = Release.sync(manifest_path: first_path, dictionary_path: dictionary_path)
+
+    assert %{
+             dictionary_imported: 1,
+             stories: 1,
+             chapters: 1,
+             sentences: 1,
+             tokens: 1,
+             skipped: 0,
+             existing: 0
+           } = first
+
+    first_story = Repo.get_by!(Story, title_zh: "发布同步一")
+    assert first_story.status == "published"
+    assert first_story.source == "seed"
+
+    second_record =
+      story_record(%{
+        "slug" => "release-sync-2",
+        "title_zh" => "发布同步二",
+        "title_en" => "Release Sync Two",
+        "cover_image_url" => "seed/covers/release-sync-2.svg"
+      })
+
+    second_path = save_manifest!(dir, "stories-2.json", [story_record(), second_record])
+
+    # Dictionary is no longer empty, so the dictionary path is not read.
+    second =
+      Release.sync(manifest_path: second_path, dictionary_path: "/nonexistent/hsk.json")
+
+    assert %{
+             dictionary_imported: 0,
+             stories: 1,
+             chapters: 1,
+             sentences: 1,
+             tokens: 1,
+             skipped: 1,
+             existing: 1
+           } = second
+
+    assert Repo.get_by!(Story, title_zh: "发布同步一").id == first_story.id
+    assert Repo.get_by!(Story, title_zh: "发布同步二").id != first_story.id
+    assert Repo.aggregate(Story, :count) == 2
+
+    third = Release.sync(manifest_path: second_path, dictionary_path: "/nonexistent/hsk.json")
+
+    assert %{
+             dictionary_imported: 0,
+             stories: 0,
+             chapters: 0,
+             sentences: 0,
+             tokens: 0,
+             skipped: 2,
+             existing: 2
+           } = third
+
+    assert Repo.aggregate(Story, :count) == 2
+
+    assert %{chapters: 1} = %{
+             chapters: length(Library.get_story_with_content(first_story.id).chapters)
+           }
+  end
+end

@@ -18,6 +18,15 @@ defmodule LanguageApp.Content.SeedManifest do
   idempotent and keeps the story id stable. Tokens are linked to dictionary
   entries by `(simplified, pinyin)`, so dictionary row ids need not match the
   machine that generated the manifest.
+
+  Two restore modes are available:
+
+    * `restore!/2` - rebuilds every story in the manifest (used by local
+      `mix setup` / `mix ecto.reset` via `priv/repo/seeds.exs`).
+    * `restore_missing!/2` - restores only stories not already present in the
+      database and leaves existing stories, chapters, sentences, tokens, users
+      and user progress untouched. Intended for production boot sync via
+      `LanguageApp.Release.setup/0`.
   """
 
   import Ecto.Query
@@ -156,22 +165,13 @@ defmodule LanguageApp.Content.SeedManifest do
     stats =
       Enum.reduce(stories, %{stories: 0, chapters: 0, sentences: 0, tokens: 0}, fn story, acc ->
         restored = restore_story(story, entry_map: entry_map)
-        full = Library.get_story_with_content(restored.id)
-
-        chapters = length(full.chapters)
-        sentences = full.chapters |> Enum.map(&length(&1.sentences)) |> Enum.sum()
-
-        tokens =
-          full.chapters
-          |> Enum.flat_map(& &1.sentences)
-          |> Enum.map(&length(&1.tokens))
-          |> Enum.sum()
+        counts = content_counts(restored.id)
 
         %{
           stories: acc.stories + 1,
-          chapters: acc.chapters + chapters,
-          sentences: acc.sentences + sentences,
-          tokens: acc.tokens + tokens
+          chapters: acc.chapters + counts.chapters,
+          sentences: acc.sentences + counts.sentences,
+          tokens: acc.tokens + counts.tokens
         }
       end)
 
@@ -179,6 +179,71 @@ defmodule LanguageApp.Content.SeedManifest do
   end
 
   def restore!(_other, _opts),
+    do: raise("invalid seed manifest: expected a map with a stories list")
+
+  @doc """
+  Restores only the manifest stories that are missing from the database.
+
+  Existing seed stories (matched with the same logic as `restore!/2`: `source:
+  "seed"` plus `cover_image_url`, falling back to `hsk_level` + `title_zh`)
+  are skipped without updating the story or rebuilding its chapters, sentences
+  or tokens. Users, reading progress, vocabulary progress and settings are
+  never modified. Missing stories are inserted/restored transactionally with
+  the same loud failure behavior as `restore!/2`; a failing story is rolled
+  back and leaves existing data untouched.
+
+  Returns a stats map:
+
+      %{
+        stories: restored_story_count,
+        chapters: restored_chapter_count,
+        sentences: restored_sentence_count,
+        tokens: restored_token_count,
+        skipped: existing_story_count_skipped,
+        existing: existing_story_count_skipped
+      }
+
+  `:skipped` and `:existing` are aliases for the number of manifest stories
+  that already existed and were left untouched.
+  """
+  @spec restore_missing!(map() | String.t(), keyword()) :: map()
+  def restore_missing!(manifest_or_path, opts \\ [])
+
+  def restore_missing!(path, opts) when is_binary(path) do
+    restore_missing!(load!(path), opts)
+  end
+
+  def restore_missing!(%{"stories" => stories}, opts) when is_list(stories) do
+    entry_map = Keyword.get_lazy(opts, :entry_map, &dictionary_entry_map/0)
+
+    initial = %{
+      stories: 0,
+      chapters: 0,
+      sentences: 0,
+      tokens: 0,
+      skipped: 0,
+      existing: 0
+    }
+
+    Enum.reduce(stories, initial, fn story, acc ->
+      if find_existing_story(story_attrs(story)) do
+        %{acc | skipped: acc.skipped + 1, existing: acc.existing + 1}
+      else
+        restored = restore_story(story, entry_map: entry_map)
+        counts = content_counts(restored.id)
+
+        %{
+          acc
+          | stories: acc.stories + 1,
+            chapters: acc.chapters + counts.chapters,
+            sentences: acc.sentences + counts.sentences,
+            tokens: acc.tokens + counts.tokens
+        }
+      end
+    end)
+  end
+
+  def restore_missing!(_other, _opts),
     do: raise("invalid seed manifest: expected a map with a stories list")
 
   @doc """
@@ -206,25 +271,9 @@ defmodule LanguageApp.Content.SeedManifest do
   end
 
   defp do_restore_story(story, entry_map) do
-    level = story_int(story, "hsk_level", 1)
-    title_zh = story_str(story, "title_zh")
-    cover_key = story_str(story, "cover_image_url")
-
-    attrs = %{
-      title_zh: title_zh,
-      title_en: story_str(story, "title_en"),
-      description: story_str(story, "description"),
-      hsk_level: level,
-      cover_image_url: if(cover_key == "", do: nil, else: cover_key),
-      status: story_str(story, "status", "published"),
-      source: "seed",
-      verification_status: story_str(story, "verification_status", "passed"),
-      verification_notes: story_str(story, "verification_notes"),
-      verified_at: parse_datetime(story_get(story, "verified_at")),
-      published_at: parse_datetime(story_get(story, "published_at"))
-    }
-
-    existing = find_existing_story(story, attrs)
+    attrs = story_attrs(story)
+    title_zh = attrs.title_zh
+    existing = find_existing_story(attrs)
 
     story_struct =
       case existing do
@@ -349,15 +398,50 @@ defmodule LanguageApp.Content.SeedManifest do
 
   ## Internal
 
-  defp find_existing_story(story, attrs) do
+  defp story_attrs(story) do
+    level = story_int(story, "hsk_level", 1)
+    cover_key = story_str(story, "cover_image_url")
+
+    %{
+      title_zh: story_str(story, "title_zh"),
+      title_en: story_str(story, "title_en"),
+      description: story_str(story, "description"),
+      hsk_level: level,
+      cover_image_url: if(cover_key == "", do: nil, else: cover_key),
+      status: story_str(story, "status", "published"),
+      source: "seed",
+      verification_status: story_str(story, "verification_status", "passed"),
+      verification_notes: story_str(story, "verification_notes"),
+      verified_at: parse_datetime(story_get(story, "verified_at")),
+      published_at: parse_datetime(story_get(story, "published_at"))
+    }
+  end
+
+  defp content_counts(story_id) do
+    case Library.get_story_with_content(story_id) do
+      nil ->
+        %{chapters: 0, sentences: 0, tokens: 0}
+
+      full ->
+        %{
+          chapters: length(full.chapters),
+          sentences: full.chapters |> Enum.map(&length(&1.sentences)) |> Enum.sum(),
+          tokens:
+            full.chapters
+            |> Enum.flat_map(& &1.sentences)
+            |> Enum.map(&length(&1.tokens))
+            |> Enum.sum()
+        }
+    end
+  end
+
+  defp find_existing_story(attrs) do
     cover = attrs.cover_image_url
 
     by_cover =
       if is_binary(cover) and cover != "" do
         Repo.get_by(Story, source: "seed", cover_image_url: cover)
       end
-
-    _ = story
 
     by_cover ||
       Repo.get_by(Story,
