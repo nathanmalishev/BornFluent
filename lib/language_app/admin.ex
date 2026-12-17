@@ -4,15 +4,14 @@ defmodule LanguageApp.Admin do
 
   Aggregates account, learning-progress, content, and Oban job data so admin
   LiveViews can render overview and per-user views without scattering complex
-  queries across templates. Mutations are limited to Oban job actions
-  (retry/cancel); no user content is modified here.
+  queries across templates. The module is read-only; job inspection and actions
+  live in the embedded Oban Web dashboard.
   """
 
   import Ecto.Query
 
   alias LanguageApp.Accounts.User
   alias LanguageApp.Accounts.UserToken
-  alias LanguageApp.Library
   alias LanguageApp.Library.{Story, UserStoryProgress}
   alias LanguageApp.Repo
   alias LanguageApp.Settings
@@ -20,6 +19,15 @@ defmodule LanguageApp.Admin do
   alias LanguageApp.Vocabulary.UserWordProgress
 
   @oban_states ~w(available executing scheduled retryable completed discarded cancelled suspended)
+  @default_page_size 10
+
+  @type page :: %{
+          entries: list(),
+          page: pos_integer(),
+          per_page: pos_integer(),
+          total_count: non_neg_integer(),
+          total_pages: pos_integer()
+        }
 
   @type overview_stat :: %{
           label: String.t(),
@@ -71,73 +79,88 @@ defmodule LanguageApp.Admin do
     }
   end
 
+  @doc "Returns the default page size for admin tables."
+  def page_size, do: @default_page_size
+
   @doc """
   Lists users newest-first with per-user activity counts for the admin table.
 
-  Returns maps with `:id`, `:user`, `:last_login_at`, `:stories_started`,
-  `:stories_completed`, `:words_saved`, and `:words_known`.
+  Returns a paginated result with `:entries`, `:page`, `:per_page`,
+  `:total_count`, and `:total_pages`. Each entry is a map with `:id`, `:user`,
+  `:last_login_at`, `:stories_started`, `:stories_completed`, `:words_saved`,
+  and `:words_known`.
+
+  Options: `:page` (default 1) and `:per_page` (default 10).
   """
-  def list_users_with_stats do
-    users = Repo.all(from u in User, order_by: [desc: u.inserted_at, desc: u.id])
+  @spec list_users_with_stats(keyword()) :: page()
+  def list_users_with_stats(opts \\ []) do
+    total_count = Repo.aggregate(User, :count, :id)
+    %{page: page, per_page: per_page, offset: offset} = pagination(total_count, opts)
 
-    story_stats =
+    users =
       Repo.all(
-        from p in UserStoryProgress,
-          group_by: p.user_id,
-          select: {p.user_id, count(p.id), count(p.completed_at)}
+        from u in User,
+          order_by: [desc: u.inserted_at, desc: u.id],
+          limit: ^per_page,
+          offset: ^offset
       )
-      |> Map.new(fn {user_id, started, completed} -> {user_id, {started, completed}} end)
 
-    word_stats =
-      Repo.all(
-        from p in UserWordProgress,
-          where: p.status != "new",
-          group_by: p.user_id,
-          select: {p.user_id, count(p.id)}
-      )
-      |> Map.new()
+    user_ids = Enum.map(users, & &1.id)
+    story_stats = story_stats_for(user_ids)
+    word_stats = word_stats_for(user_ids)
+    known_stats = known_stats_for(user_ids)
+    last_tokens = last_session_times(user_ids)
 
-    known_stats =
-      Repo.all(
-        from p in UserWordProgress,
-          where: p.status == "known",
-          group_by: p.user_id,
-          select: {p.user_id, count(p.id)}
-      )
-      |> Map.new()
+    entries =
+      Enum.map(users, fn user ->
+        {stories_started, stories_completed} = Map.get(story_stats, user.id, {0, 0})
 
-    last_tokens = last_session_times()
+        %{
+          id: user.id,
+          user: user,
+          last_login_at: user.last_login_at || Map.get(last_tokens, user.id),
+          stories_started: stories_started,
+          stories_completed: stories_completed,
+          words_saved: Map.get(word_stats, user.id, 0),
+          words_known: Map.get(known_stats, user.id, 0)
+        }
+      end)
 
-    Enum.map(users, fn user ->
-      {stories_started, stories_completed} = Map.get(story_stats, user.id, {0, 0})
-
-      %{
-        id: user.id,
-        user: user,
-        last_login_at: user.last_login_at || Map.get(last_tokens, user.id),
-        stories_started: stories_started,
-        stories_completed: stories_completed,
-        words_saved: Map.get(word_stats, user.id, 0),
-        words_known: Map.get(known_stats, user.id, 0)
-      }
-    end)
+    %{
+      entries: entries,
+      page: page,
+      per_page: per_page,
+      total_count: total_count,
+      total_pages: total_pages(total_count, per_page)
+    }
   end
 
   @doc """
-  Loads the full admin detail view for a user id.
+  Loads the admin detail view for a user id.
 
   Returns `nil` when the user does not exist. Includes account metadata,
-  session info, reading progress (with stories preloaded), vocabulary rows
-  (with dictionary entries preloaded), settings, and aggregate counts.
+  session info, paginated reading progress (with stories preloaded), paginated
+  vocabulary rows (with dictionary entries preloaded), settings, and aggregate
+  counts. The `:story_page` and `:word_page` options select table pages.
   """
-  def get_user_detail(id) when is_integer(id) do
+  @spec get_user_detail(integer(), keyword()) :: map() | nil
+  def get_user_detail(id, opts \\ [])
+
+  def get_user_detail(id, opts) when is_integer(id) do
     case Repo.get(User, id) do
       nil ->
         nil
 
       user ->
-        story_progress = Library.list_user_story_progress(id)
-        words = Vocabulary.list_saved_words(id, status: :all)
+        story_progress_query = from p in UserStoryProgress, where: p.user_id == ^id
+        words_query = from p in UserWordProgress, where: p.user_id == ^id
+
+        story_total = Repo.aggregate(story_progress_query, :count, :id)
+        stories_completed = count_story_completed(story_progress_query)
+
+        word_total = Repo.aggregate(words_query, :count, :id)
+        word_status_counts = word_status_counts(words_query)
+
         settings = Settings.get_user_settings(id)
         session_times = session_times_for(id)
         last_login_at = user.last_login_at || List.first(session_times)
@@ -153,24 +176,36 @@ defmodule LanguageApp.Admin do
           user: user,
           last_login_at: last_login_at,
           active_sessions: Enum.count(session_times, &(DateTime.compare(&1, cutoff) == :gt)),
-          story_progress: story_progress,
-          words: words,
+          story_progress:
+            paginate_story_progress(
+              story_progress_query,
+              story_total,
+              Keyword.get(opts, :story_page),
+              Keyword.get(opts, :per_page)
+            ),
+          words:
+            paginate_words(
+              words_query,
+              word_total,
+              Keyword.get(opts, :word_page),
+              Keyword.get(opts, :per_page)
+            ),
           settings: settings,
           stats: %{
-            stories_started: length(story_progress),
-            stories_completed: Enum.count(story_progress, &(not is_nil(&1.completed_at))),
-            stories_in_progress: Enum.count(story_progress, &is_nil(&1.completed_at)),
-            words_saved: Enum.count(words, &(&1.status != "new")),
-            words_known: Enum.count(words, &(&1.status == "known")),
-            words_learning: Enum.count(words, &(&1.status == "learning")),
-            words_needs_practice: Enum.count(words, &(&1.status == "needs_practice")),
+            stories_started: story_total,
+            stories_completed: stories_completed,
+            stories_in_progress: story_total - stories_completed,
+            words_saved: word_total - Map.get(word_status_counts, "new", 0),
+            words_known: Map.get(word_status_counts, "known", 0),
+            words_learning: Map.get(word_status_counts, "learning", 0),
+            words_needs_practice: Map.get(word_status_counts, "needs_practice", 0),
             words_due: Vocabulary.count_due_words(id)
           }
         }
     end
   end
 
-  def get_user_detail(_), do: nil
+  def get_user_detail(_id, _opts), do: nil
 
   @doc "Returns Oban job counts keyed by state name."
   def oban_state_counts do
@@ -181,47 +216,138 @@ defmodule LanguageApp.Admin do
     Map.new(@oban_states, fn state -> {state, Map.get(counts, state, 0)} end)
   end
 
-  @doc "Returns the distinct Oban queue names present in the jobs table."
-  def oban_queues do
-    Repo.all(from j in Oban.Job, distinct: true, select: j.queue, order_by: j.queue)
+  defp story_stats_for([]), do: %{}
+
+  defp story_stats_for(user_ids) do
+    Repo.all(
+      from p in UserStoryProgress,
+        where: p.user_id in ^user_ids,
+        group_by: p.user_id,
+        select: {p.user_id, count(p.id), count(p.completed_at)}
+    )
+    |> Map.new(fn {user_id, started, completed} -> {user_id, {started, completed}} end)
   end
 
-  @doc """
-  Lists Oban jobs newest-first.
+  defp word_stats_for([]), do: %{}
 
-  Options: `:state` (one of `oban_states/0`), `:queue` (queue name string), and
-  `:limit` (default 100). Invalid filter values are ignored.
-  """
-  def list_oban_jobs(opts \\ []) do
-    limit = opts[:limit] || 100
-
-    query = from j in Oban.Job, order_by: [desc: j.id], limit: ^limit
-
-    query =
-      case opts[:state] do
-        state when state in @oban_states -> where(query, [j], j.state == ^state)
-        _ -> query
-      end
-
-    query =
-      case opts[:queue] do
-        queue when is_binary(queue) and queue != "" -> where(query, [j], j.queue == ^queue)
-        _ -> query
-      end
-
-    Repo.all(query)
+  defp word_stats_for(user_ids) do
+    Repo.all(
+      from p in UserWordProgress,
+        where: p.user_id in ^user_ids and p.status != "new",
+        group_by: p.user_id,
+        select: {p.user_id, count(p.id)}
+    )
+    |> Map.new()
   end
 
-  @doc "Retries an Oban job by id."
-  def retry_oban_job(id) when is_integer(id), do: Oban.retry_job(id)
+  defp known_stats_for([]), do: %{}
 
-  @doc "Cancels an Oban job by id."
-  def cancel_oban_job(id) when is_integer(id), do: Oban.cancel_job(id)
+  defp known_stats_for(user_ids) do
+    Repo.all(
+      from p in UserWordProgress,
+        where: p.user_id in ^user_ids and p.status == "known",
+        group_by: p.user_id,
+        select: {p.user_id, count(p.id)}
+    )
+    |> Map.new()
+  end
 
-  defp last_session_times do
+  defp count_story_completed(story_progress_query) do
+    Repo.one(
+      from p in story_progress_query,
+        where: not is_nil(p.completed_at),
+        select: count(p.id)
+    )
+  end
+
+  defp word_status_counts(words_query) do
+    Repo.all(
+      from p in words_query,
+        group_by: p.status,
+        select: {p.status, count(p.id)}
+    )
+    |> Map.new()
+  end
+
+  defp paginate_story_progress(query, total_count, page, per_page) do
+    %{page: page, per_page: per_page, offset: offset} =
+      pagination(total_count, page: page, per_page: per_page)
+
+    entries =
+      Repo.all(
+        from p in query,
+          order_by: [desc: p.last_read_at, desc: p.updated_at, desc: p.id],
+          limit: ^per_page,
+          offset: ^offset,
+          preload: [:story, :chapter, :sentence]
+      )
+
+    %{
+      entries: entries,
+      page: page,
+      per_page: per_page,
+      total_count: total_count,
+      total_pages: total_pages(total_count, per_page)
+    }
+  end
+
+  defp paginate_words(query, total_count, page, per_page) do
+    %{page: page, per_page: per_page, offset: offset} =
+      pagination(total_count, page: page, per_page: per_page)
+
+    entries =
+      Repo.all(
+        from p in query,
+          order_by: [desc: p.updated_at, desc: p.id],
+          limit: ^per_page,
+          offset: ^offset,
+          preload: [:dictionary_entry, :category]
+      )
+
+    %{
+      entries: entries,
+      page: page,
+      per_page: per_page,
+      total_count: total_count,
+      total_pages: total_pages(total_count, per_page)
+    }
+  end
+
+  defp pagination(total_count, opts) do
+    per_page = normalize_per_page(opts[:per_page])
+    max_page = total_pages(total_count, per_page)
+    page = opts[:page] |> normalize_page() |> min(max_page)
+
+    %{
+      page: page,
+      per_page: per_page,
+      offset: (page - 1) * per_page
+    }
+  end
+
+  defp total_pages(0, _per_page), do: 1
+  defp total_pages(total_count, per_page), do: ceil(total_count / per_page)
+
+  defp normalize_page(page) when is_integer(page) and page > 0, do: page
+
+  defp normalize_page(page) when is_binary(page) do
+    case Integer.parse(page) do
+      {integer, ""} when integer > 0 -> integer
+      _ -> 1
+    end
+  end
+
+  defp normalize_page(_page), do: 1
+
+  defp normalize_per_page(per_page) when is_integer(per_page) and per_page > 0, do: per_page
+  defp normalize_per_page(_per_page), do: @default_page_size
+
+  defp last_session_times([]), do: %{}
+
+  defp last_session_times(user_ids) do
     Repo.all(
       from t in UserToken,
-        where: t.context == "session",
+        where: t.context == "session" and t.user_id in ^user_ids,
         group_by: t.user_id,
         select: {t.user_id, max(t.inserted_at)}
     )

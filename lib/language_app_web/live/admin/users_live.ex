@@ -14,16 +14,26 @@ defmodule LanguageAppWeb.Admin.UsersLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    users = Admin.list_users_with_stats()
-
     {:ok,
      socket
      |> assign(:page_title, "Users · Admin")
      |> assign(:noindex, true)
-     |> assign(:user_count, length(users))
-     |> stream_configure(:users, dom_id: &"user-row-#{&1.id}")
-     |> stream(:users, users, reset: true)}
+     |> stream_configure(:users, dom_id: &"user-row-#{&1.id}")}
   end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    users_page = Admin.list_users_with_stats(page: params["page"])
+
+    {:noreply,
+     socket
+     |> assign(:users_page, users_page)
+     |> stream(:users, users_page.entries, reset: true)}
+  end
+
+  defp users_page_path(page) when page < 1, do: nil
+  defp users_page_path(1), do: AdminRoutes.path("/users")
+  defp users_page_path(page), do: AdminRoutes.path("/users", page: page)
 
   @impl true
   def render(assigns) do
@@ -42,7 +52,7 @@ defmodule LanguageAppWeb.Admin.UsersLive do
           </div>
           <p id="admin-users-count" class="text-sm text-base-content/55">
             <.admin_badge tone={:neutral}>
-              {gettext("%{count} users", count: @user_count)}
+              {gettext("%{count} users", count: @users_page.total_count)}
             </.admin_badge>
           </p>
         </header>
@@ -102,6 +112,17 @@ defmodule LanguageAppWeb.Admin.UsersLive do
               </tr>
             </tbody>
           </table>
+          <.admin_pagination
+            id="admin-users-pagination"
+            page={@users_page.page}
+            total_pages={@users_page.total_pages}
+            total_count={@users_page.total_count}
+            prev_href={if @users_page.page > 1, do: users_page_path(@users_page.page - 1)}
+            next_href={
+              if @users_page.page < @users_page.total_pages,
+                do: users_page_path(@users_page.page + 1)
+            }
+          />
         </div>
       </div>
     </Layouts.app>

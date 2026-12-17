@@ -148,9 +148,9 @@ defmodule LanguageAppWeb.Admin.DashboardLive do
               <.icon name="hero-cog-6-tooth" class="size-5" />
             </span>
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-semibold">{gettext("Oban jobs")}</span>
+              <span class="block text-sm font-semibold">{gettext("Oban dashboard")}</span>
               <span class="block text-xs text-base-content/55">
-                {gettext("Inspect queued, failed, and completed background jobs")}
+                {gettext("Inspect queues, jobs, and metrics in Oban Web")}
               </span>
             </span>
             <.icon

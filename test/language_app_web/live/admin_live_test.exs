@@ -192,6 +192,32 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert view |> element("#admin-users-count") |> render() =~ "2"
     end
 
+    test "paginates the users directory", %{conn: conn, user: signed_in_user} do
+      created = for i <- 1..10, do: user_fixture(%{username: "paged_user_#{i}"})
+      newest = List.last(created)
+
+      {:ok, view, _html} = live(conn, "/admin/users")
+
+      assert has_element?(view, "#admin-users-pagination")
+      assert view |> element("#admin-users-pagination-summary") |> render() =~ "Page 1 of 2"
+      assert view |> element("#admin-users-pagination-summary") |> render() =~ "11 total"
+      assert view |> element("#admin-users-count") |> render() =~ "11"
+      assert has_element?(view, "#user-row-#{newest.id}")
+      refute has_element?(view, "#user-row-#{signed_in_user.id}")
+      assert has_element?(view, "#admin-users-pagination-next[href='/admin/users?page=2']")
+      refute has_element?(view, "#admin-users-pagination-prev")
+      assert has_element?(view, "#admin-users-pagination-prev-disabled")
+
+      render_patch(view, "/admin/users?page=2")
+
+      assert view |> element("#admin-users-pagination-summary") |> render() =~ "Page 2 of 2"
+      assert has_element?(view, "#user-row-#{signed_in_user.id}")
+      refute has_element?(view, "#user-row-#{newest.id}")
+      assert has_element?(view, "#admin-users-pagination-prev[href='/admin/users']")
+      refute has_element?(view, "#admin-users-pagination-next")
+      assert has_element?(view, "#admin-users-pagination-next-disabled")
+    end
+
     test "shows account, reading, vocabulary, and settings details", %{conn: conn} do
       learner = user_fixture(%{username: "learner_detail"})
       Accounts.record_login(learner)
@@ -223,56 +249,130 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert view |> element("#admin-user-settings") |> render() =~ "dark"
     end
 
+    test "paginates reading progress and vocabulary tables", %{conn: conn, user: user} do
+      progresses =
+        for _ <- 1..11 do
+          story = story_fixture(%{status: "published", hsk_level: 1})
+
+          {:ok, progress} =
+            Library.update_user_story_progress(user.id, story.id, %{percent_complete: 50.0})
+
+          progress
+        end
+
+      words =
+        for _ <- 1..11 do
+          entry = dictionary_entry_fixture()
+          {:ok, word} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          word
+        end
+
+      {:ok, view, _html} = live(conn, "/admin/users/#{user.id}")
+
+      assert view |> element("#admin-user-stories-started") |> render() =~ "11"
+      assert view |> element("#admin-user-words-saved") |> render() =~ "11"
+
+      assert view |> element("#admin-user-story-progress-pagination-summary") |> render() =~
+               "Page 1 of 2"
+
+      assert view |> element("#admin-user-words-pagination-summary") |> render() =~
+               "Page 1 of 2"
+
+      assert has_element?(view, "#story-progress-#{List.last(progresses).id}")
+      refute has_element?(view, "#story-progress-#{List.first(progresses).id}")
+      assert has_element?(view, "#word-progress-#{List.last(words).id}")
+      refute has_element?(view, "#word-progress-#{List.first(words).id}")
+
+      assert has_element?(
+               view,
+               "#admin-user-story-progress-pagination-next[href='/admin/users/#{user.id}?story_page=2']"
+             )
+
+      assert has_element?(
+               view,
+               "#admin-user-words-pagination-next[href='/admin/users/#{user.id}?word_page=2']"
+             )
+
+      render_patch(view, "/admin/users/#{user.id}?story_page=2")
+
+      assert view |> element("#admin-user-story-progress-pagination-summary") |> render() =~
+               "Page 2 of 2"
+
+      assert has_element?(view, "#story-progress-#{List.first(progresses).id}")
+      refute has_element?(view, "#story-progress-#{List.last(progresses).id}")
+
+      assert has_element?(
+               view,
+               "#admin-user-words-pagination-next[href='/admin/users/#{user.id}?story_page=2&word_page=2']"
+             )
+
+      render_patch(view, "/admin/users/#{user.id}?story_page=2&word_page=2")
+
+      assert view |> element("#admin-user-words-pagination-summary") |> render() =~
+               "Page 2 of 2"
+
+      assert has_element?(view, "#word-progress-#{List.first(words).id}")
+      refute has_element?(view, "#word-progress-#{List.last(words).id}")
+    end
+
     test "redirects back to the user list for an unknown user", %{conn: conn} do
       assert {:error, {:redirect, %{to: "/admin/users"}}} = live(conn, "/admin/users/999999")
     end
   end
 
-  describe "oban jobs" do
+  describe "oban web dashboard" do
+    setup do
+      start_supervised!(LanguageApp.TestSupport.FakeObanSonar)
+      :ok
+    end
+
     setup :register_and_log_in_user
 
-    test "lists jobs and allows cancelling and retrying", %{conn: conn} do
-      assert {:ok, job} = %{"value" => 3} |> TestWorker.new() |> Oban.insert()
+    test "embeds the official Oban Web dashboard inside the admin shell", %{conn: conn} do
+      assert {:ok, _job} = %{"value" => 3} |> TestWorker.new() |> Oban.insert()
 
       {:ok, view, _html} = live(conn, "/admin/oban")
 
       assert has_element?(view, "#admin-oban-page")
-      assert has_element?(view, "#oban-job-#{job.id}")
-      assert has_element?(view, "#oban-job-state-#{job.id}", "available")
-      assert has_element?(view, "#oban-cancel-job-#{job.id}")
-      refute has_element?(view, "#oban-retry-job-#{job.id}")
-      assert has_element?(view, "#admin-oban-count-available", "1")
+      assert has_element?(view, "#admin-sidebar")
+      assert has_element?(view, "#admin-nav-oban[aria-current='page']")
+      assert has_element?(view, "#admin-oban-frame[src='/oban-web']")
+      assert has_element?(view, "#admin-oban-open-new[href='/oban-web']")
 
-      view |> element("#oban-cancel-job-#{job.id}") |> render_click()
+      oban_conn = build_conn() |> sign_in_conn(user_fixture())
+      {:ok, oban_view, _html} = live(oban_conn, "/oban-web")
 
-      assert has_element?(view, "#flash-info")
-      assert has_element?(view, "#oban-job-state-#{job.id}", "cancelled")
-      assert has_element?(view, "#oban-retry-job-#{job.id}")
-
-      view |> element("#oban-retry-job-#{job.id}") |> render_click()
-
-      assert has_element?(view, "#oban-job-state-#{job.id}", "available")
+      assert has_element?(oban_view, "#jobs-page")
+      assert has_element?(oban_view, "#jobs-table")
+      assert has_element?(oban_view, "#new-job-button")
     end
 
-    test "filters jobs by state and queue", %{conn: conn} do
-      assert {:ok, default_job} = %{"value" => 1} |> TestWorker.new() |> Oban.insert()
+    test "protects the embedded Oban Web dashboard with admin access rules", %{conn: _conn} do
+      user = user_fixture()
 
-      assert {:ok, content_job} =
-               %{"value" => 2}
-               |> TestWorker.new(queue: :content)
-               |> Oban.insert()
+      no_basic_auth = build_conn() |> log_in_user(user) |> get("/oban-web")
+      assert no_basic_auth.status == 401
 
-      {:ok, view, _html} = live(conn, "/admin/oban")
+      wrong_basic_auth =
+        build_conn()
+        |> authorize_admin(@admin_username, "wrong-password")
+        |> log_in_user(user)
+        |> get("/oban-web")
 
-      assert has_element?(view, "#oban-job-#{default_job.id}")
-      assert has_element?(view, "#oban-job-#{content_job.id}")
+      assert wrong_basic_auth.status == 401
 
-      view
-      |> element("#oban-filter-form")
-      |> render_change(%{"state" => "available", "queue" => "content"})
+      signed_out = build_conn() |> authorize_admin() |> get("/oban-web")
+      assert redirected_to(signed_out) == "/users/log-in"
 
-      assert has_element?(view, "#oban-job-#{content_job.id}")
-      refute has_element?(view, "#oban-job-#{default_job.id}")
+      put_admin_env(:admin_usernames, ["boss"])
+      not_boss = user_fixture(%{username: "not_boss"})
+      boss = user_fixture(%{username: "boss"})
+
+      not_boss_conn = build_conn() |> sign_in_conn(not_boss) |> get("/oban-web")
+      assert not_boss_conn.status == 404
+
+      boss_conn = build_conn() |> sign_in_conn(boss) |> get("/oban-web")
+      assert boss_conn.status == 200
     end
   end
 

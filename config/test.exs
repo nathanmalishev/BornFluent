@@ -28,6 +28,9 @@ config :swoosh, :api_client, false
 # automatically. Use Oban.Testing helpers (perform_job/2, assert_enqueued/1).
 config :language_app, Oban, testing: :manual
 
+# Start Oban Met in manual mode so the embedded Oban Web dashboard can mount.
+config :oban_met, auto_testing_modes: [:disabled, :manual]
+
 # Keep password hashing fast in tests. Never use this value in production.
 config :pbkdf2_elixir, rounds: 1
 

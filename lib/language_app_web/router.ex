@@ -2,6 +2,7 @@ defmodule LanguageAppWeb.Router do
   use LanguageAppWeb, :router
 
   import LanguageAppWeb.UserAuth
+  import Oban.Web.Router
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -83,6 +84,19 @@ defmodule LanguageAppWeb.Router do
       live "/account", AccountLive, :index
       live "/custom", CustomStoryLive, :new
     end
+  end
+
+  # Official Oban Web dashboard. Mounted at a static path because Oban Web
+  # bakes its mount path into generated links; the admin portal embeds it at
+  # /<ADMIN_PREFIX>/oban. Protected by the same admin gates as the portal.
+  scope "/", LanguageAppWeb do
+    pipe_through [
+      LanguageAppWeb.AdminBasicAuth,
+      :browser,
+      :require_admin_user
+    ]
+
+    oban_dashboard("/oban-web", resolver: LanguageAppWeb.AdminObanResolver)
   end
 
   # Admin portal. The public URL prefix is configured at runtime via

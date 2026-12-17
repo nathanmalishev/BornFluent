@@ -74,6 +74,7 @@ defmodule LanguageApp.MixProject do
       {:swoosh, "~> 1.16"},
       {:req, "~> 0.5"},
       {:oban, "~> 2.24"},
+      {:oban_web, "~> 2.13"},
       {:pbkdf2_elixir, "~> 3.0"},
       {:dotenvy, "~> 1.2"},
       {:mox, "~> 1.3", only: :test},

@@ -82,7 +82,7 @@ Required only for `mix content.generate_stories` / `mix content.publish`:
 - `ADMIN_USERNAME` / `ADMIN_PASSWORD` — required HTTP Basic Auth credentials. When either is missing or blank, admin requests are denied with 401.
 - `ADMIN_USERNAMES` (optional) — comma-separated allowlist of signed-in usernames allowed into the portal. When blank, any signed-in user can access it (recommended for local development only).
 
-The portal at `/<ADMIN_PREFIX>` is protected by HTTP Basic Auth and a signed-in account, then shows an overview dashboard, a user directory with per-user reading/vocabulary detail, an Oban jobs page, and (when `dev_routes` is enabled) embedded LiveDashboard and Swoosh mailbox views with the admin navigation kept alongside.
+The portal at `/<ADMIN_PREFIX>` is protected by HTTP Basic Auth and a signed-in account, then shows an overview dashboard, a user directory with per-user reading/vocabulary detail, the official Oban Web dashboard embedded at `/<ADMIN_PREFIX>/oban`, and (when `dev_routes` is enabled) embedded LiveDashboard and Swoosh mailbox views with the admin navigation kept alongside.
 
 ### Production runtime
 
