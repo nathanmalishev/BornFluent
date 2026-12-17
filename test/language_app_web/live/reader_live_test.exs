@@ -190,8 +190,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#reader-page")
       assert has_element?(view, "#reader-top-bar")
       assert has_element?(view, "#reader-back-link[href='/']")
-      assert view |> element("#reader-story-title") |> render() =~ "我也会做饭"
-      assert view |> element("#reader-story-title-en") |> render() =~ "I Can Cook Too"
+      refute has_element?(view, "#reader-story-title")
+      refute has_element?(view, "#reader-story-title-en")
+      refute has_element?(view, "#bottom-nav")
+      refute has_element?(view, "#site-footer")
       assert view |> element("#reader-progress-label") |> render() =~ "1/2"
       assert has_element?(view, "#reader-settings-button")
 

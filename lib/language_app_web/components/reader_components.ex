@@ -15,36 +15,70 @@ defmodule LanguageAppWeb.ReaderComponents do
   @doc "Top reader bar with back link, chapter position, and settings button."
   attr :chapter_index, :integer, default: 0
   attr :chapter_count, :integer, default: 0
+  attr :show_chapter_nav, :boolean, default: true
 
   def reader_top_bar(assigns) do
     ~H"""
-    <header id="reader-top-bar" class="flex items-center justify-between gap-3">
+    <header id="reader-top-bar" class="flex items-center justify-between gap-2">
       <.link
         id="reader-back-link"
         navigate={~p"/"}
-        class="flex min-h-11 items-center gap-1 rounded-full px-2 -ml-2 text-sm font-medium text-base-content/70 transition-colors hover:bg-base-200/70 hover:text-base-content"
+        aria-label={gettext("Back to Library")}
+        class="flex size-9 shrink-0 items-center justify-center rounded-full text-base-content/70 transition-colors hover:bg-base-200/70 hover:text-base-content"
       >
         <.icon name="hero-chevron-left" class="size-5" />
-        <span>{gettext("Library")}</span>
       </.link>
 
-      <div class="flex items-center gap-2">
-        <span
-          id="reader-progress-label"
-          class="rounded-full border border-base-300/70 bg-base-200/50 px-2.5 py-1 text-xs font-semibold tabular-nums text-base-content/70"
-        >
-          {if @chapter_count > 0, do: "#{@chapter_index + 1}/#{@chapter_count}", else: "0/0"}
-        </span>
+      <div class="flex min-w-0 flex-1 items-center justify-center gap-1">
         <button
+          :if={@show_chapter_nav}
           type="button"
-          id="reader-settings-button"
-          phx-click="open_settings"
-          aria-label={gettext("Reading settings")}
-          class="flex size-11 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-sm font-semibold text-base-content/80 transition-colors hover:bg-base-300 hover:text-base-content"
+          id="chapter-prev-button"
+          phx-click="prev_chapter"
+          disabled={@chapter_index <= 0}
+          aria-label={gettext("Previous chapter")}
+          class="flex size-9 shrink-0 items-center justify-center rounded-full text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30"
         >
-          Aa
+          <.icon name="hero-chevron-left" class="size-4" />
+        </button>
+
+        <div class="flex min-w-0 flex-col items-center leading-none">
+          <span
+            id="reader-progress-label"
+            class="text-[11px] font-semibold tabular-nums text-base-content/70"
+          >
+            {if @chapter_count > 0, do: "#{@chapter_index + 1}/#{@chapter_count}", else: "0/0"}
+          </span>
+          <span
+            id="reader-chapter-position"
+            class="mt-0.5 whitespace-nowrap text-[9px] font-medium uppercase tracking-[0.12em] text-base-content/45"
+          >
+            {gettext("Chapter")} {@chapter_index + 1} / {@chapter_count}
+          </span>
+        </div>
+
+        <button
+          :if={@show_chapter_nav}
+          type="button"
+          id="chapter-next-button"
+          phx-click="next_chapter"
+          disabled={@chapter_count == 0 or @chapter_index >= @chapter_count - 1}
+          aria-label={gettext("Next chapter")}
+          class="flex size-9 shrink-0 items-center justify-center rounded-full text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          <.icon name="hero-chevron-right" class="size-4" />
         </button>
       </div>
+
+      <button
+        type="button"
+        id="reader-settings-button"
+        phx-click="open_settings"
+        aria-label={gettext("Reading settings")}
+        class="flex size-9 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-xs font-semibold text-base-content/80 transition-colors hover:bg-base-200 hover:text-base-content"
+      >
+        Aa
+      </button>
     </header>
     """
   end
@@ -59,67 +93,34 @@ defmodule LanguageAppWeb.ReaderComponents do
       assign(assigns, :tabs, Enum.with_index(assigns.chapters))
 
     ~H"""
-    <div class="space-y-1.5">
-      <div
-        id="chapter-tabs"
-        phx-hook=".ChapterTabs"
-        role="tablist"
-        aria-label={gettext("Chapters")}
-        class="flex touch-pan-x snap-x gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    <div
+      id="chapter-tabs"
+      phx-hook=".ChapterTabs"
+      role="tablist"
+      aria-label={gettext("Chapters")}
+      class="flex touch-pan-x snap-x gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      <button
+        :for={{chapter, index} <- @tabs}
+        type="button"
+        id={"chapter-tab-#{chapter.id}"}
+        role="tab"
+        phx-click="select_chapter"
+        phx-value-chapter-id={chapter.id}
+        aria-selected={to_string(index == @chapter_index)}
+        aria-current={if index == @chapter_index, do: "page", else: nil}
+        class={[
+          "flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all duration-200",
+          if(index == @chapter_index,
+            do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
+            else:
+              "border-base-300/70 bg-base-200/40 text-base-content/65 hover:border-base-300 hover:bg-base-200 hover:text-base-content"
+          )
+        ]}
       >
-        <button
-          :for={{chapter, index} <- @tabs}
-          type="button"
-          id={"chapter-tab-#{chapter.id}"}
-          role="tab"
-          phx-click="select_chapter"
-          phx-value-chapter-id={chapter.id}
-          aria-selected={to_string(index == @chapter_index)}
-          aria-current={if index == @chapter_index, do: "page", else: nil}
-          class={[
-            "flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-all duration-200",
-            if(index == @chapter_index,
-              do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
-              else:
-                "border-base-300/70 bg-base-200/40 text-base-content/65 hover:border-base-300 hover:bg-base-200 hover:text-base-content"
-            )
-          ]}
-        >
-          <span class="tabular-nums opacity-60">{index + 1}</span>
-          <span>{chapter_label(chapter, index)}</span>
-        </button>
-      </div>
-
-      <div class="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          id="chapter-prev-button"
-          phx-click="prev_chapter"
-          disabled={@chapter_index <= 0}
-          aria-label={gettext("Previous chapter")}
-          class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/75 transition-colors hover:bg-base-300 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30"
-        >
-          <.icon name="hero-chevron-left" class="size-5" />
-        </button>
-
-        <p
-          id="reader-chapter-position"
-          class="px-1 text-xs font-medium uppercase tracking-[0.16em] text-base-content/45"
-        >
-          {gettext("Chapter")} {@chapter_index + 1} / {@chapter_count}
-        </p>
-
-        <button
-          type="button"
-          id="chapter-next-button"
-          phx-click="next_chapter"
-          disabled={@chapter_count == 0 or @chapter_index >= @chapter_count - 1}
-          aria-label={gettext("Next chapter")}
-          class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/75 transition-colors hover:bg-base-300 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30"
-        >
-          <.icon name="hero-chevron-right" class="size-5" />
-        </button>
-      </div>
+        <span class="tabular-nums opacity-60">{index + 1}</span>
+        <span>{chapter_label(chapter, index)}</span>
+      </button>
     </div>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".ChapterTabs">
       export default {
@@ -877,7 +878,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-seek-request={@seek_request}
       data-auto-scroll={to_string(@settings.auto_scroll)}
       data-duration-ms={@duration_ms}
-      class="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-2xl px-3 sm:px-6"
+      class="fixed inset-x-0 bottom-[max(0.4rem,env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-2xl px-2.5 sm:px-5"
     >
       <div class="rounded-2xl border border-base-300/70 bg-base-100/95 p-3 shadow-xl backdrop-blur-md">
         <audio id="reader-audio" src={@audio_url} preload="metadata" class="hidden"></audio>
