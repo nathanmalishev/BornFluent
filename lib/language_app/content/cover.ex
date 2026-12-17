@@ -6,7 +6,10 @@ defmodule LanguageApp.Content.Cover do
   metadata (`title_zh`, `title_en`, `hsk_level`, `slug`) in a consistent warm,
   hand-drawn storybook style: cream paper background, sun with soft halo,
   layered rolling hills, a small house and tree, clouds, birds, a stitched
-  border and the Chinese/English title plus an HSK level pill.
+  border and the Chinese/English title. A small group of wandering cats is
+  scattered deterministically along the ground (1-4 cats, varying position,
+  size, facing direction and coat). The HSK level is shown as an app overlay
+  on story cards, not baked into the image.
 
   The palette and hill shapes vary deterministically with the slug hash so
   stories look related but not identical. Output is well-formed XML/SVG with
@@ -17,6 +20,13 @@ defmodule LanguageApp.Content.Cover do
   alias LanguageApp.Storage
 
   @default_prefix "seed"
+
+  @cat_coats [
+    %{body: "#E8A15C", patch: "#FFF1DE", stripe: "#B9763E", inner_ear: "#F2B6A2"},
+    %{body: "#9A9894", patch: "#E9E6E1", stripe: "#686561", inner_ear: "#E6B4AA"},
+    %{body: "#D9C2A0", patch: "#FFF8EE", stripe: "#A88B66", inner_ear: "#EBC0AE"},
+    %{body: "#B77A52", patch: "#F4E3CE", stripe: "#855436", inner_ear: "#DEA99A"}
+  ]
 
   @palettes [
     %{
@@ -89,6 +99,7 @@ defmodule LanguageApp.Content.Cover do
     title_lines = wrap_zh(title_zh, 7)
     title_font_size = title_font_size(title_lines)
     english = truncate_string(title_en, 42)
+    cats = render_cats(hash, palette)
 
     """
     <?xml version="1.0" encoding="UTF-8"?>
@@ -174,12 +185,6 @@ defmodule LanguageApp.Content.Cover do
         <circle cx="214" cy="568" r="4"/>
       </g>
 
-      <!-- HSK level pill -->
-      <g transform="translate(64 58)">
-        <rect x="0" y="0" width="146" height="50" rx="25" fill="#FFF8EE" stroke="#{palette.accent}" stroke-width="3"/>
-        <text x="73" y="33" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', sans-serif" font-size="23" font-weight="700" fill="#{palette.accent}" letter-spacing="0.5">HSK #{level}</text>
-      </g>
-
       <!-- title card -->
       <g transform="translate(64 74) rotate(-1.2 300 200)">
         <rect x="-14" y="-14" width="560" height="250" rx="28" fill="#FFFDF7" opacity="0.86"/>
@@ -192,6 +197,8 @@ defmodule LanguageApp.Content.Cover do
 
       <!-- decorative brush stroke -->
       <path d="M70 548 C 240 534, 420 560, 620 542 C 700 535, 770 546, 840 538" fill="none" stroke="#{palette.ink}" stroke-width="3" stroke-linecap="round" opacity="0.22" stroke-dasharray="18 14"/>
+
+      #{cats}
     </svg>
     """
     |> String.trim()
@@ -242,6 +249,53 @@ defmodule LanguageApp.Content.Cover do
   end
 
   ## Helpers
+
+  defp render_cats(hash, palette) do
+    count = 1 + rem(:erlang.phash2({hash, :cat_count}), 4)
+
+    for i <- 0..(count - 1), into: "" do
+      x = 60 + rem(:erlang.phash2({hash, :cat_x, i}), 840)
+      base_y = 540 + rem(:erlang.phash2({hash, :cat_y, i}), 24)
+      scale = 0.72 + rem(:erlang.phash2({hash, :cat_scale, i}), 29) / 100
+      flip? = rem(:erlang.phash2({hash, :cat_flip, i}), 2) == 1
+
+      coat =
+        Enum.at(
+          @cat_coats,
+          rem(:erlang.phash2({hash, :cat_coat, i}), length(@cat_coats))
+        )
+
+      cat_svg(x, base_y, scale, flip?, coat, palette)
+    end
+  end
+
+  defp cat_svg(x, base_y, scale, flip?, coat, palette) do
+    sx = if flip?, do: -scale, else: scale
+
+    """
+    <g transform="translate(#{x} #{base_y}) scale(#{sx} #{scale})">
+      <ellipse cx="0" cy="0" rx="26" ry="5" fill="#{palette.ink}" opacity="0.13"/>
+      <path d="M-19 -22 q -22 -2 -25 -19 q -2 -12 7 -14" fill="none" stroke="#{palette.ink}" stroke-width="9" stroke-linecap="round"/>
+      <path d="M-19 -22 q -22 -2 -25 -19 q -2 -12 7 -14" fill="none" stroke="#{coat.body}" stroke-width="5" stroke-linecap="round"/>
+      <path d="M-12 -11 v 11 M3 -11 v 11" fill="none" stroke="#{palette.ink}" stroke-width="8" stroke-linecap="round"/>
+      <path d="M-12 -11 v 11 M3 -11 v 11" fill="none" stroke="#{coat.body}" stroke-width="4.5" stroke-linecap="round"/>
+      <ellipse cx="-1" cy="-21" rx="23" ry="14" fill="#{coat.body}" stroke="#{palette.ink}" stroke-width="2.5"/>
+      <ellipse cx="-8" cy="-22" rx="9" ry="5" fill="#{coat.patch}" opacity="0.9"/>
+      <path d="M-13 -31 q 4 5 0 10 M-5 -32 q 4 5 0 10" fill="none" stroke="#{coat.stripe}" stroke-width="2.4" stroke-linecap="round" opacity="0.75"/>
+      <path d="M8 -42 l -2 -14 l 13 8 z" fill="#{coat.body}" stroke="#{palette.ink}" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M20 -44 l 8 -12 l 4 14 z" fill="#{coat.body}" stroke="#{palette.ink}" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M10 -44 l 0 -6 l 5 4 z" fill="#{coat.inner_ear}"/>
+      <path d="M23 -45 l 3 -5 l 1 6 z" fill="#{coat.inner_ear}"/>
+      <circle cx="17" cy="-32" r="13" fill="#{coat.body}" stroke="#{palette.ink}" stroke-width="2.5"/>
+      <path d="M15 -44 v -5 M20 -44 v -5" fill="none" stroke="#{coat.stripe}" stroke-width="2.2" stroke-linecap="round" opacity="0.8"/>
+      <circle cx="12" cy="-33" r="1.7" fill="#{palette.ink}"/>
+      <circle cx="22" cy="-33" r="1.7" fill="#{palette.ink}"/>
+      <path d="M16 -27 l -2.5 2.5 h 5 z" fill="#{palette.accent}"/>
+      <path d="M16 -24.5 v 2 M16 -22.5 q -3 3 -5 0 M16 -22.5 q 3 3 5 0" fill="none" stroke="#{palette.ink}" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M7 -29 l -8 -2 M7 -26 l -7 1 M27 -29 l 8 -2 M27 -26 l 7 1" fill="none" stroke="#{palette.ink}" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
+    </g>
+    """
+  end
 
   defp title_svg_text(lines, start_y, font_size) do
     line_height = round(font_size * 1.12)
