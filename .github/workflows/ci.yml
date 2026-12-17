@@ -17,6 +17,9 @@ env:
   MIX_ENV: test
   ELIXIR_VERSION: "1.19.4"
   OTP_VERSION: "27.2"
+  # This repository uses Git's SHA-256 object format; actions/checkout runs
+  # `git init` without --object-format, so default it explicitly.
+  GIT_DEFAULT_HASH: sha256
 
 jobs:
   quality:
