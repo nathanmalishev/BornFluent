@@ -69,9 +69,9 @@ defmodule LanguageApp.Content.WorkersTest do
     |> update_in(["chapters", Access.at(0), "sentences", Access.at(0)], fn sentence ->
       %{
         sentence
-        | "zh_text" => "今天，我去公园。",
-          "pinyin" => "Jīntiān, wǒ qù gōngyuán.",
-          "en_text" => "Today, I go to the park."
+        | "zh_text" => "今天，我看到邻居。",
+          "pinyin" => "Jīntiān, wǒ kàndào línjū.",
+          "en_text" => "Today, I saw my neighbor."
       }
     end)
   end
@@ -165,7 +165,7 @@ defmodule LanguageApp.Content.WorkersTest do
 
       assert {:cancel, notes} = result
       assert notes =~ "deterministic_validation"
-      assert notes =~ "公园"
+      assert notes =~ "邻居"
 
       failed_story = Repo.get_by(Library.Story, verification_status: "failed")
       assert failed_story != nil
@@ -173,7 +173,7 @@ defmodule LanguageApp.Content.WorkersTest do
       assert failed_story.source == "generated"
       assert failed_story.hsk_level == 1
       assert failed_story.verification_notes =~ "HSK 1 generation failed"
-      assert failed_story.verification_notes =~ "公园"
+      assert failed_story.verification_notes =~ "邻居"
 
       assert is_binary(failed_story.verification_notes)
 
@@ -517,9 +517,9 @@ defmodule LanguageApp.Content.WorkersTest do
 
       {:ok, _} =
         Library.update_sentence(sentence, %{
-          zh_text: "今天，我去公园。",
-          pinyin: "Jīntiān, wǒ qù gōngyuán.",
-          en_text: "Today, I go to the park."
+          zh_text: "今天，我看到邻居。",
+          pinyin: "Jīntiān, wǒ kàndào línjū.",
+          en_text: "Today, I saw my neighbor."
         })
 
       DeepSeekFake.set(verify: [@verification_pass])
@@ -531,7 +531,7 @@ defmodule LanguageApp.Content.WorkersTest do
       assert updated.status == "draft"
       assert updated.verification_status == "failed"
       assert updated.verification_notes =~ "Deterministic validation failed"
-      assert updated.verification_notes =~ "公园"
+      assert updated.verification_notes =~ "邻居"
 
       assert Enum.filter(DeepSeekFake.calls(), &(&1.type == :verify)) == []
     end
