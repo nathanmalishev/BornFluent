@@ -16,7 +16,8 @@ defmodule LanguageApp.Content.Speech.Azure do
 
     * `:script` - path to the Python script (default `Speech.script_path/1`)
     * `:python` - interpreter path (default `python3` from PATH)
-    * `:voice` - Azure voice (default `Speech.voice/1`)
+    * `:voice` - Azure voice (default `Speech.voice/1`; callers that want
+      per-story variation use `Speech.story_voice/1` once per story)
     * `:backend` - `"auto"` | `"sdk"` | `"websocket"` (passed through)
     * `:timeout` - command timeout in ms (default 45_000)
     * `:check_env` - verify Azure env vars before running (default true)

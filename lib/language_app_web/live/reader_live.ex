@@ -712,6 +712,7 @@ defmodule LanguageAppWeb.ReaderLive do
       id: sentence.id,
       position: sentence.position,
       sentence_index: sentence_index,
+      speaker: sentence.speaker || "narrator",
       zh_text: sentence.zh_text,
       pinyin: sentence.pinyin,
       en_text: sentence.en_text,

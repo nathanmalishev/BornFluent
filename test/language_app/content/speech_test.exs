@@ -13,6 +13,45 @@ defmodule LanguageApp.Content.SpeechTest do
       assert File.exists?(Speech.script_path([]))
       assert Speech.script_path(script: "/tmp/custom.py") == "/tmp/custom.py"
     end
+
+    test "offers a curated Mandarin voice pool and picks randomly per story" do
+      voices = Speech.voices()
+      assert length(voices) > 1
+      assert "zh-CN-XiaoxiaoNeural" in voices
+      assert "zh-CN-YunxiNeural" in voices
+
+      assert Speech.story_voice(voice: "zh-CN-YunxiNeural") == "zh-CN-YunxiNeural"
+      assert Speech.story_voice() in voices
+
+      draws = for _ <- 1..50, do: Speech.story_voice()
+      assert Enum.all?(draws, &(&1 in voices))
+      assert length(Enum.uniq(draws)) > 1
+    end
+
+    test "AZURE_SPEECH_VOICE pins a voice and AZURE_SPEECH_VOICES overrides the pool" do
+      with_env(
+        %{
+          "AZURE_SPEECH_VOICE" => "zh-CN-YunyangNeural",
+          "AZURE_SPEECH_VOICES" => "zh-CN-YunxiNeural, zh-CN-XiaoyiNeural"
+        },
+        fn ->
+          assert Speech.story_voice() == "zh-CN-YunyangNeural"
+          assert Speech.voice([]) == "zh-CN-YunyangNeural"
+        end
+      )
+
+      with_env(
+        %{
+          "AZURE_SPEECH_VOICE" => "",
+          "AZURE_SPEECH_VOICES" => "zh-CN-YunxiNeural, zh-CN-XiaoyiNeural"
+        },
+        fn ->
+          assert Speech.voices() == ["zh-CN-YunxiNeural", "zh-CN-XiaoyiNeural"]
+          assert Speech.story_voice() in ["zh-CN-YunxiNeural", "zh-CN-XiaoyiNeural"]
+          assert Speech.voice([]) == "zh-CN-XiaoxiaoNeural"
+        end
+      )
+    end
   end
 
   describe "Speech.Fake" do
@@ -211,6 +250,24 @@ defmodule LanguageApp.Content.SpeechTest do
 
       assert {:error, :invalid_timing_json} =
                Azure.synthesize("你好", script: script, check_env: false)
+    end
+  end
+
+  defp with_env(values, fun) do
+    old = Map.new(values, fn {key, _} -> {key, System.get_env(key)} end)
+
+    try do
+      Enum.each(values, fn
+        {key, nil} -> System.delete_env(key)
+        {key, value} -> System.put_env(key, value)
+      end)
+
+      fun.()
+    after
+      Enum.each(old, fn
+        {key, nil} -> System.delete_env(key)
+        {key, value} -> System.put_env(key, value)
+      end)
     end
   end
 end

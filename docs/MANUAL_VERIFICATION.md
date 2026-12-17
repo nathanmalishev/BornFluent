@@ -39,7 +39,7 @@ mix content.publish --levels 1-3 --add 1 --no-deploy # local generation only; pa
 
 Environment variable names used by the app (values never documented):
 
-- Content generation: `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` (default `https://api.deepseek.com`), `DEEPSEEK_MODEL` (default `deepseek-flash`), `DEEPSEEK_VERIFIER_MODEL` (default `deepseek-v4-pro`), `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_SPEECH_VOICE` (default `zh-CN-XiaoxiaoNeural`), `AZURE_TTS_SCRIPT` (optional script path override).
+- Content generation: `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` (default `https://api.deepseek.com`), `DEEPSEEK_MODEL` (default `deepseek-flash`), `DEEPSEEK_VERIFIER_MODEL` (default `deepseek-v4-pro`), `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_SPEECH_VOICE` (optional; blank = random per story), `AZURE_SPEECH_VOICES` (optional comma-separated voice pool), `AZURE_TTS_SCRIPT` (optional script path override).
 - Production/runtime: `SECRET_KEY_BASE`, `PHX_HOST`, `DATABASE_PATH`, `POOL_SIZE`, `PORT`, `PHX_SERVER`, `DNS_CLUSTER_QUERY`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
 - Test only: `MIX_TEST_PARTITION`, `R2_LIVE_TEST` (opt-in live R2 bucket integration test; also needs the four `R2_*` variables).
 

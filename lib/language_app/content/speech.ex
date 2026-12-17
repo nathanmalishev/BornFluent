@@ -33,6 +33,25 @@ defmodule LanguageApp.Content.Speech do
 
   alias LanguageApp.Content.Speech.Azure
 
+  @default_voice "zh-CN-XiaoxiaoNeural"
+
+  # Curated adult Mandarin voices from Azure AI Speech. Child voices
+  # (Xiaoshuang/Xiaoyou/Yunxia) are intentionally left out of the pool.
+  @default_voices [
+    "zh-CN-XiaoxiaoNeural",
+    "zh-CN-XiaoyiNeural",
+    "zh-CN-XiaochenNeural",
+    "zh-CN-XiaohanNeural",
+    "zh-CN-XiaomengNeural",
+    "zh-CN-XiaomoNeural",
+    "zh-CN-XiaoqiuNeural",
+    "zh-CN-XiaoruiNeural",
+    "zh-CN-XiaozhenNeural",
+    "zh-CN-YunxiNeural",
+    "zh-CN-YunjianNeural",
+    "zh-CN-YunyangNeural"
+  ]
+
   @type result :: %{
           audio: binary(),
           audio_duration_ms: non_neg_integer(),
@@ -56,12 +75,48 @@ defmodule LanguageApp.Content.Speech do
     adapter(opts).synthesize(text, opts)
   end
 
-  @doc "Azure voice name (`AZURE_SPEECH_VOICE`, default `zh-CN-XiaoxiaoNeural`)."
+  @doc """
+  Returns the pinned voice (`opts[:voice]` or non-blank `AZURE_SPEECH_VOICE`),
+  or nil when voices should be assigned automatically.
+  """
+  @spec pinned_voice(keyword()) :: String.t() | nil
+  def pinned_voice(opts \\ []) do
+    Keyword.get(opts, :voice) || env_voice()
+  end
+
+  @doc """
+  Azure voice name: `opts[:voice]`, then `AZURE_SPEECH_VOICE`,
+  otherwise the default `zh-CN-XiaoxiaoNeural`.
+  """
   @spec voice(keyword()) :: String.t()
   def voice(opts \\ []) do
-    Keyword.get(opts, :voice) ||
-      System.get_env("AZURE_SPEECH_VOICE") ||
-      "zh-CN-XiaoxiaoNeural"
+    pinned_voice(opts) || @default_voice
+  end
+
+  @doc """
+  Candidate Mandarin voices for story narration.
+
+  Uses `AZURE_SPEECH_VOICES` (comma-separated) when set, otherwise the
+  built-in curated list. Pin a single voice with `AZURE_SPEECH_VOICE` or
+  `opts[:voice]` to opt out of randomization.
+  """
+  @spec voices() :: [String.t()]
+  def voices do
+    case parse_voice_list(System.get_env("AZURE_SPEECH_VOICES")) do
+      [] -> @default_voices
+      voices -> voices
+    end
+  end
+
+  @doc """
+  Resolves the voice for one story: `opts[:voice]`, then
+  `AZURE_SPEECH_VOICE`, otherwise a random pick from `voices/0`.
+
+  Call once per story so every sentence in the story shares the same voice.
+  """
+  @spec story_voice(keyword()) :: String.t()
+  def story_voice(opts \\ []) do
+    pinned_voice(opts) || Enum.random(voices())
   end
 
   @doc """
@@ -92,5 +147,27 @@ defmodule LanguageApp.Content.Speech do
   @spec config() :: keyword()
   def config do
     Application.get_env(:language_app, __MODULE__, [])
+  end
+
+  defp env_voice do
+    case System.get_env("AZURE_SPEECH_VOICE") do
+      nil ->
+        nil
+
+      value ->
+        case String.trim(value) do
+          "" -> nil
+          trimmed -> trimmed
+        end
+    end
+  end
+
+  defp parse_voice_list(nil), do: []
+
+  defp parse_voice_list(value) when is_binary(value) do
+    value
+    |> String.split(",")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
   end
 end

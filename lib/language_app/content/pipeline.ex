@@ -36,8 +36,14 @@ defmodule LanguageApp.Content.Pipeline do
     start of `sentences.audio_url`). To highlight while playing chapter audio,
     add `sentence.audio_start_ms`.
   * Chapter audio is the raw byte concatenation of the chapter's sentence MP3
-    clips (same voice/format, so MP3 frames concatenate cleanly and durations
-    add up); `chapters.audio_duration_ms` is the sum of sentence clip durations.
+    clips (same output format from Azure, so MP3 frames concatenate cleanly
+    across voices and durations add up); `chapters.audio_duration_ms` is the
+    sum of sentence clip durations.
+  * Each story has a cast (narrator + up to 3 HSK role-noun characters) and a
+    persisted voice map. Every sentence is synthesized with its speaker's
+    voice (`sentence.speaker`), so a character sounds the same throughout the
+    story while stories vary. Pin a single voice with `speech_opts[:voice]` or
+    `AZURE_SPEECH_VOICE` to opt out of multi-voice assignment.
 
   ## Options
 
@@ -58,6 +64,7 @@ defmodule LanguageApp.Content.Pipeline do
   """
 
   alias LanguageApp.Content.{
+    Cast,
     Cover,
     DeepSeek,
     Prompts,
@@ -258,7 +265,8 @@ defmodule LanguageApp.Content.Pipeline do
       verification_status: "pending",
       verification_notes: nil,
       verified_at: nil,
-      published_at: nil
+      published_at: nil,
+      cast: initial_cast(story_json)
     }
 
     transaction_result =
@@ -295,7 +303,8 @@ defmodule LanguageApp.Content.Pipeline do
                   position: sentence_idx,
                   zh_text: sentence["zh_text"],
                   pinyin: sentence["pinyin"],
-                  en_text: sentence["en_text"]
+                  en_text: sentence["en_text"],
+                  speaker: sentence["speaker"] || "narrator"
                 }),
                 :sentence_create_failed
               )
@@ -372,6 +381,7 @@ defmodule LanguageApp.Content.Pipeline do
               "zh_text" => sentence.zh_text,
               "pinyin" => sentence.pinyin,
               "en_text" => sentence.en_text,
+              "speaker" => sentence.speaker || "narrator",
               "audio_url" => sentence.audio_url,
               "audio_start_ms" => sentence.audio_start_ms,
               "audio_end_ms" => sentence.audio_end_ms,
@@ -402,6 +412,7 @@ defmodule LanguageApp.Content.Pipeline do
       "verification_notes" => story.verification_notes,
       "verified_at" => iso_or_nil(story.verified_at),
       "published_at" => iso_or_nil(story.published_at),
+      "cast" => Cast.normalize(story.cast),
       "chapters" => chapters
     }
   end
@@ -417,8 +428,18 @@ defmodule LanguageApp.Content.Pipeline do
       Repo.transaction(fn ->
         story =
           case Repo.get(Story, story_id) do
-            nil -> Repo.rollback(:story_not_found)
-            story -> story
+            nil ->
+              Repo.rollback(:story_not_found)
+
+            story ->
+              if is_map(record["cast"]) do
+                case Library.system_update_story(story, %{cast: record["cast"]}) do
+                  {:ok, updated} -> updated
+                  {:error, changeset} -> Repo.rollback({:story_cast_update_failed, changeset})
+                end
+              else
+                story
+              end
           end
 
         for chapter_record <- record["chapters"] || [] do
@@ -566,6 +587,8 @@ defmodule LanguageApp.Content.Pipeline do
     prefix = Keyword.get(opts, :key_prefix, @default_key_prefix)
     concurrency = Keyword.get(opts, :tts_concurrency, @default_tts_concurrency)
     speech_opts = speech_opts(opts)
+    cast = Cast.assign_voices(record["cast"] || initial_cast(record), speech_opts)
+    record = Map.put(record, "cast", cast)
 
     chapters = record["chapters"] || []
 
@@ -573,7 +596,15 @@ defmodule LanguageApp.Content.Pipeline do
       chapters
       |> Enum.with_index()
       |> Enum.reduce_while({:ok, []}, fn {chapter, chapter_idx}, {:ok, acc} ->
-        case attach_chapter_audio(chapter, chapter_idx, slug, prefix, concurrency, speech_opts) do
+        case attach_chapter_audio(
+               chapter,
+               chapter_idx,
+               slug,
+               prefix,
+               concurrency,
+               speech_opts,
+               cast
+             ) do
           {:ok, updated_chapter} ->
             {:cont, {:ok, [updated_chapter | acc]}}
 
@@ -591,7 +622,7 @@ defmodule LanguageApp.Content.Pipeline do
     end
   end
 
-  defp attach_chapter_audio(chapter, chapter_idx, slug, prefix, concurrency, speech_opts) do
+  defp attach_chapter_audio(chapter, chapter_idx, slug, prefix, concurrency, speech_opts, cast) do
     sentences = chapter["sentences"] || []
     chapter_number = chapter_idx + 1
 
@@ -600,7 +631,15 @@ defmodule LanguageApp.Content.Pipeline do
       |> Enum.with_index()
       |> Task.async_stream(
         fn {sentence, sentence_idx} ->
-          synthesize_sentence(sentence, chapter_number, sentence_idx, slug, prefix, speech_opts)
+          synthesize_sentence(
+            sentence,
+            chapter_number,
+            sentence_idx,
+            slug,
+            prefix,
+            speech_opts,
+            cast
+          )
         end,
         max_concurrency: concurrency,
         timeout: :infinity,
@@ -661,8 +700,21 @@ defmodule LanguageApp.Content.Pipeline do
     end
   end
 
-  defp synthesize_sentence(sentence, chapter_number, sentence_idx, slug, prefix, speech_opts) do
+  defp synthesize_sentence(
+         sentence,
+         chapter_number,
+         sentence_idx,
+         slug,
+         prefix,
+         speech_opts,
+         cast
+       ) do
     zh_text = sentence["zh_text"]
+    speaker = sentence["speaker"] || Cast.narrator()
+    voice = Cast.voice_for(cast, speaker)
+
+    speech_opts =
+      if is_binary(voice), do: Keyword.put(speech_opts, :voice, voice), else: speech_opts
 
     case Speech.synthesize(zh_text, speech_opts) do
       {:ok, result} ->
@@ -1161,6 +1213,7 @@ defmodule LanguageApp.Content.Pipeline do
               "zh_text" => sentence["zh_text"],
               "pinyin" => sentence["pinyin"],
               "en_text" => sentence["en_text"],
+              "speaker" => sentence["speaker"] || "narrator",
               "audio_url" => nil,
               "audio_start_ms" => nil,
               "audio_end_ms" => nil,
@@ -1191,6 +1244,7 @@ defmodule LanguageApp.Content.Pipeline do
       "verification_notes" => Verifier.notes(verification),
       "verified_at" => DateTime.to_iso8601(now),
       "published_at" => DateTime.to_iso8601(now),
+      "cast" => initial_cast(story),
       "verification" => %{
         "passed" => verification.passed,
         "score" => verification.score,
@@ -1292,9 +1346,19 @@ defmodule LanguageApp.Content.Pipeline do
       "title_zh" => trim_value(fetch(story, "title_zh")),
       "title_en" => trim_value(fetch(story, "title_en")),
       "description" => trim_value(fetch(story, "description")),
+      "characters" => sanitize_characters(fetch(story, "characters")),
       "chapters" => chapters
     }
   end
+
+  defp sanitize_characters(characters) when is_list(characters) do
+    Enum.map(characters, fn
+      value when is_binary(value) -> String.trim(value)
+      other -> other
+    end)
+  end
+
+  defp sanitize_characters(other), do: other
 
   defp sanitize_chapter(chapter) when is_map(chapter) do
     sentences = fetch(chapter, "sentences")
@@ -1304,6 +1368,7 @@ defmodule LanguageApp.Content.Pipeline do
         Enum.map(sentences, fn sentence ->
           if is_map(sentence) do
             %{
+              "speaker" => sanitize_speaker(fetch(sentence, "speaker")),
               "zh_text" => trim_value(fetch(sentence, "zh_text")),
               "pinyin" => trim_value(fetch(sentence, "pinyin")),
               "en_text" => trim_value(fetch(sentence, "en_text"))
@@ -1324,6 +1389,15 @@ defmodule LanguageApp.Content.Pipeline do
   end
 
   defp sanitize_chapter(other), do: other
+
+  defp sanitize_speaker(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> "narrator"
+      trimmed -> trimmed
+    end
+  end
+
+  defp sanitize_speaker(_), do: "narrator"
 
   defp trim_value(value) when is_binary(value), do: String.trim(value)
   defp trim_value(value), do: value
@@ -1413,6 +1487,13 @@ defmodule LanguageApp.Content.Pipeline do
       nil -> base
       adapter -> Keyword.put(base, :adapter, adapter)
     end
+  end
+
+  defp initial_cast(story_or_record) do
+    Cast.normalize(%{
+      "characters" => get_any(story_or_record, "characters") || [],
+      "voices" => %{}
+    })
   end
 
   defp maybe_put_avoid_words(prompt_opts, words) when is_list(words) and words != [] do

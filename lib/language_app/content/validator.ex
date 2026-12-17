@@ -48,6 +48,7 @@ defmodule LanguageApp.Content.Validator do
   @max_sentence_graphemes 80
   @max_title_length 200
   @max_prompt_errors 30
+  @max_characters 3
 
   @allowed_zh_regex ~r/^[\p{Han}，。！？；：、（）《》“”‘’…—·\s,.!?;:()"'~～-]+$/u
   @latin_regex ~r/[A-Za-z]/
@@ -151,9 +152,12 @@ defmodule LanguageApp.Content.Validator do
     min_tokens_total = Keyword.get(opts, :min_tokens_total, @min_tokens_total)
 
     {errors, chapters} = validate_story_fields(story, errors)
+    {errors, characters} = validate_characters(fetch(story, "characters"), level, index, errors)
 
-    {errors, chapters_tokens, total_sentences, all_tokens} =
-      validate_chapters(chapters, level, index, errors)
+    {errors, chapters_tokens, total_sentences, all_tokens, speakers} =
+      validate_chapters(chapters, level, index, characters, errors)
+
+    errors = validate_character_usage(characters, speakers, errors)
 
     errors =
       if length(all_tokens) < min_tokens_total do
@@ -219,12 +223,14 @@ defmodule LanguageApp.Content.Validator do
     end
   end
 
-  defp validate_chapters(chapters, level, index, errors) when is_list(chapters) do
-    {errors, chapters_tokens, total_sentences, all_tokens} =
+  defp validate_chapters(chapters, level, index, characters, errors)
+       when is_list(chapters) do
+    {errors, chapters_tokens, total_sentences, all_tokens, speakers} =
       chapters
       |> Enum.with_index()
-      |> Enum.reduce({errors, [], 0, []}, fn {chapter, chapter_idx},
-                                             {errs, chapter_acc, sentence_count_acc, tokens_acc} ->
+      |> Enum.reduce({errors, [], 0, [], MapSet.new()}, fn {chapter, chapter_idx},
+                                                           {errs, chapter_acc, sentence_count_acc,
+                                                            tokens_acc, speakers_acc} ->
         path = "chapters[#{chapter_idx}]"
 
         if is_map(chapter) do
@@ -244,48 +250,186 @@ defmodule LanguageApp.Content.Validator do
                 errs
               end
 
-            {errs, sentence_tokens_list, count} =
+            {errs, sentence_tokens_list, count, speakers_acc} =
               sentences
               |> Enum.with_index()
-              |> Enum.reduce({errs, [], 0}, fn {sentence, sentence_idx},
-                                               {inner_errs, inner_acc, c} ->
+              |> Enum.reduce({errs, [], 0, speakers_acc}, fn {sentence, sentence_idx},
+                                                             {inner_errs, inner_acc, c, sp_acc} ->
                 sentence_path = path <> ".sentences[#{sentence_idx}]"
 
-                {inner_errs, tokens} =
-                  validate_sentence(sentence, sentence_path, level, index, inner_errs)
+                {inner_errs, tokens, speaker} =
+                  validate_sentence(
+                    sentence,
+                    sentence_path,
+                    level,
+                    index,
+                    characters,
+                    inner_errs
+                  )
 
-                {inner_errs, [tokens | inner_acc], c + 1}
+                sp_acc = if is_binary(speaker), do: MapSet.put(sp_acc, speaker), else: sp_acc
+
+                {inner_errs, [tokens | inner_acc], c + 1, sp_acc}
               end)
 
             sentence_tokens_list = Enum.reverse(sentence_tokens_list)
             flat = List.flatten(sentence_tokens_list)
 
             {errs, [sentence_tokens_list | chapter_acc], sentence_count_acc + count,
-             tokens_acc ++ flat}
+             tokens_acc ++ flat, speakers_acc}
           else
             errs =
               add_error(errs, :missing_field, path <> ".sentences", "sentences must be a list")
 
-            {errs, [[] | chapter_acc], sentence_count_acc, tokens_acc}
+            {errs, [[] | chapter_acc], sentence_count_acc, tokens_acc, speakers_acc}
           end
         else
           errs = add_error(errs, :invalid_schema, path, "chapter must be an object")
-          {errs, [[] | chapter_acc], sentence_count_acc, tokens_acc}
+          {errs, [[] | chapter_acc], sentence_count_acc, tokens_acc, speakers_acc}
         end
       end)
 
-    {errors, Enum.reverse(chapters_tokens), total_sentences, all_tokens}
+    {errors, Enum.reverse(chapters_tokens), total_sentences, all_tokens, speakers}
   end
 
-  defp validate_chapters(_chapters, _level, _index, errors) do
-    {errors, [], 0, []}
+  defp validate_chapters(_chapters, _level, _index, _characters, errors) do
+    {errors, [], 0, [], MapSet.new()}
   end
 
-  defp validate_sentence(sentence, path, level, index, errors) when is_map(sentence) do
+  defp validate_characters(nil, _level, _index, errors), do: {errors, []}
+
+  defp validate_characters(characters, level, index, errors) when is_list(characters) do
+    errors =
+      if length(characters) > @max_characters do
+        add_error(
+          errors,
+          :too_many_characters,
+          "characters",
+          "at most #{@max_characters} characters are allowed, got #{length(characters)}"
+        )
+      else
+        errors
+      end
+
+    {errors, names} =
+      characters
+      |> Enum.with_index()
+      |> Enum.reduce({errors, []}, fn {character, idx}, {errs, acc} ->
+        path = "characters[#{idx}]"
+
+        if not is_binary(character) or String.trim(character) == "" do
+          {add_error(errs, :invalid_character, path, "character must be a non-empty string"), acc}
+        else
+          name = String.trim(character)
+          {errs, valid?} = validate_character_name(errs, name, path, level, index)
+
+          cond do
+            not valid? ->
+              {errs, acc}
+
+            name in acc ->
+              {add_error(errs, :duplicate_character, path, "duplicate character \"#{name}\""),
+               acc}
+
+            true ->
+              {errs, acc ++ [name]}
+          end
+        end
+      end)
+
+    {errors, names}
+  end
+
+  defp validate_characters(other, _level, _index, errors) do
+    {add_error(
+       errors,
+       :invalid_schema,
+       "characters",
+       "characters must be a list, got: #{inspect(other, limit: 10)}"
+     ), []}
+  end
+
+  defp validate_character_name(errors, name, path, level, index) do
+    cond do
+      name == "narrator" ->
+        {add_error(
+           errors,
+           :invalid_character,
+           path,
+           "\"narrator\" is reserved and must not be listed in characters"
+         ), false}
+
+      String.length(name) > 20 ->
+        {add_error(errors, :invalid_character, path, "character name is too long"), false}
+
+      true ->
+        tokens = Tokenizer.tokenize(name, index)
+        graphemes = String.graphemes(name)
+
+        case tokens do
+          [token] ->
+            cond do
+              token.char_start != 0 or token.char_end != length(graphemes) ->
+                {add_error(
+                   errors,
+                   :invalid_character,
+                   path,
+                   "character \"#{name}\" must be a single HSK role-noun word"
+                 ), false}
+
+              is_nil(token.dictionary_entry_id) or is_nil(token.hsk_level) ->
+                {add_error(
+                   errors,
+                   :unknown_character,
+                   path,
+                   "character \"#{name}\" is not in the HSK dictionary; use HSK role nouns (no names)"
+                 ), false}
+
+              token.hsk_level > level ->
+                {add_error(
+                   errors,
+                   :out_of_level_character,
+                   path,
+                   "character \"#{name}\" (#{token.pinyin}) is HSK #{token.hsk_level}, above target HSK #{level}"
+                 ), false}
+
+              true ->
+                {errors, true}
+            end
+
+          _ ->
+            {add_error(
+               errors,
+               :invalid_character,
+               path,
+               "character \"#{name}\" must be a single HSK role-noun word"
+             ), false}
+        end
+    end
+  end
+
+  defp validate_character_usage(characters, speakers, errors) do
+    Enum.reduce(characters, errors, fn character, acc ->
+      if MapSet.member?(speakers, character) do
+        acc
+      else
+        add_error(
+          acc,
+          :unused_character,
+          "characters",
+          "character \"#{character}\" never speaks; use it as a sentence speaker or remove it"
+        )
+      end
+    end)
+  end
+
+  defp validate_sentence(sentence, path, level, index, characters, errors)
+       when is_map(sentence) do
     zh = fetch(sentence, "zh_text")
     pinyin = fetch(sentence, "pinyin")
     en = fetch(sentence, "en_text")
 
+    {errors, speaker} = validate_speaker(errors, fetch(sentence, "speaker"), path, characters)
     {errors, _zh} = validate_zh_text(errors, zh, path)
     errors = validate_pinyin(errors, pinyin, path)
     errors = validate_english(errors, en, path)
@@ -338,16 +482,55 @@ defmodule LanguageApp.Content.Validator do
         end
       end)
 
-    {errors, tokens}
+    {errors, tokens, speaker}
   end
 
-  defp validate_sentence(sentence, path, _level, _index, errors) do
+  defp validate_sentence(sentence, path, _level, _index, _characters, errors) do
     {add_error(
        errors,
        :invalid_schema,
        path,
        "sentence must be an object, got: #{inspect(sentence, limit: 10)}"
-     ), []}
+     ), [], nil}
+  end
+
+  defp validate_speaker(errors, nil, _path, _characters), do: {errors, "narrator"}
+
+  defp validate_speaker(errors, speaker, path, characters) when is_binary(speaker) do
+    trimmed = String.trim(speaker)
+
+    cond do
+      trimmed in ["", "narrator"] ->
+        {errors, "narrator"}
+
+      trimmed in characters ->
+        {errors, trimmed}
+
+      String.length(trimmed) > 50 ->
+        {add_error(
+           errors,
+           :invalid_speaker,
+           path <> ".speaker",
+           "speaker must be \"narrator\" or one of the listed characters"
+         ), nil}
+
+      true ->
+        {add_error(
+           errors,
+           :unknown_speaker,
+           path <> ".speaker",
+           "speaker \"#{trimmed}\" is not \"narrator\" or listed in characters"
+         ), nil}
+    end
+  end
+
+  defp validate_speaker(errors, _speaker, path, _characters) do
+    {add_error(
+       errors,
+       :invalid_speaker,
+       path <> ".speaker",
+       "speaker must be \"narrator\" or one of the listed characters"
+     ), nil}
   end
 
   defp validate_zh_text(errors, zh, path) do
