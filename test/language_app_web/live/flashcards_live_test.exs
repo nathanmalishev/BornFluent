@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.FlashcardsLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  alias LanguageApp.Vocabulary
+  alias LanguageApp.{Settings, Vocabulary}
 
   describe "signed out" do
     test "redirects to the login page", %{conn: conn} do
@@ -177,6 +177,103 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert second_still.status == "needs_practice"
       assert second_still.reps == 0
       assert has_element?(view, "#rate-easy")
+    end
+
+    test "switches between reading, listening, and both modes and persists the preference", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1
+        })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(view, "#flashcard-mode-read[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-mode-listen[aria-pressed='false']")
+      assert has_element?(view, "#flashcard-mode-both[aria-pressed='false']")
+      assert has_element?(view, "#flashcard-hanzi", "苹果")
+      refute has_element?(view, "#flashcard-play-audio")
+      refute has_element?(view, "#flashcard-pinyin")
+
+      view |> element("#flashcard-mode-listen") |> render_click()
+
+      assert has_element?(view, "#flashcard-mode-listen[aria-pressed='true']")
+      assert Settings.get_user_settings(user.id).flashcard_mode == "listen"
+      refute has_element?(view, "#flashcard-hanzi")
+      refute view |> element("#flashcard") |> render() =~ "苹果"
+      assert has_element?(view, "#flashcard-play-audio")
+      assert has_element?(view, "#flashcard-study[data-mode='listen'][data-text='苹果']")
+      assert has_element?(view, "#flashcard-study[data-audio-url='']")
+      refute has_element?(view, "#flashcard-pinyin")
+
+      view |> element("#show-answer-button") |> render_click()
+
+      assert has_element?(view, "#flashcard-hanzi", "苹果")
+      assert has_element?(view, "#flashcard-pinyin", "píng guǒ")
+      assert has_element?(view, "#flashcard-play-audio")
+      assert view |> element("#flashcard") |> render() =~ "apple"
+
+      view |> element("#flashcard-mode-both") |> render_click()
+
+      assert has_element?(view, "#flashcard-mode-both[aria-pressed='true']")
+      assert Settings.get_user_settings(user.id).flashcard_mode == "both"
+      assert has_element?(view, "#flashcard-hanzi", "苹果")
+      assert has_element?(view, "#flashcard-play-audio")
+      assert has_element?(view, "#flashcard-study[data-mode='both']")
+    end
+
+    test "restores the saved mode and exposes stored word clip timing metadata", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1
+        })
+
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "我吃苹果。",
+          audio_url: "seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+        })
+
+      token_fixture(sentence, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: entry.id,
+        hsk_level: 1,
+        start_ms: 50,
+        end_ms: 188
+      })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+      {:ok, _} = Settings.update_user_settings(user.id, %{flashcard_mode: "both"})
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(view, "#flashcard-mode-both[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-hanzi", "苹果")
+      assert has_element?(view, "#flashcard-play-audio")
+
+      assert has_element?(
+               view,
+               "#flashcard-study[data-mode='both'][data-text='苹果'][data-audio-start-ms='50'][data-audio-end-ms='188']"
+             )
+
+      assert has_element?(view, "#flashcard-study[data-audio-url*='sentence-1.mp3']")
     end
 
     test "hard and easy ratings persist their SRS scheduling", %{conn: conn, user: user} do

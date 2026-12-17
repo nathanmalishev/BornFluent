@@ -411,6 +411,71 @@ defmodule LanguageApp.LibraryTest do
     end
   end
 
+  describe "get_word_audio/1" do
+    test "returns the sentence clip key and token offsets for a dictionary entry" do
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+
+      sentence =
+        sentence_fixture(chapter, %{
+          audio_url: "seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+        })
+
+      entry = dictionary_entry_fixture()
+
+      token_fixture(sentence, %{
+        dictionary_entry_id: entry.id,
+        start_ms: 50,
+        end_ms: 188
+      })
+
+      assert Library.get_word_audio(entry.id) == %{
+               audio_key: "seed/audio/hsk1-1/chapter-1/sentence-1.mp3",
+               start_ms: 50,
+               end_ms: 188
+             }
+    end
+
+    test "prefers published stories and ignores tokens without usable audio" do
+      entry = dictionary_entry_fixture()
+
+      draft = story_fixture(%{status: "draft"})
+      draft_chapter = chapter_fixture(draft)
+
+      draft_sentence =
+        sentence_fixture(draft_chapter, %{audio_url: "seed/audio/draft.mp3"})
+
+      token_fixture(draft_sentence, %{dictionary_entry_id: entry.id, start_ms: 0, end_ms: 300})
+
+      silent_chapter = chapter_fixture(story_fixture(%{status: "published"}))
+      silent_sentence = sentence_fixture(silent_chapter, %{audio_url: nil})
+      token_fixture(silent_sentence, %{dictionary_entry_id: entry.id, start_ms: 0, end_ms: 300})
+
+      published = story_fixture(%{status: "published"})
+      published_chapter = chapter_fixture(published)
+
+      published_sentence =
+        sentence_fixture(published_chapter, %{audio_url: "seed/audio/published.mp3"})
+
+      token_fixture(published_sentence, %{
+        dictionary_entry_id: entry.id,
+        start_ms: 200,
+        end_ms: 450
+      })
+
+      assert Library.get_word_audio(entry.id) == %{
+               audio_key: "seed/audio/published.mp3",
+               start_ms: 200,
+               end_ms: 450
+             }
+    end
+
+    test "returns nil when the entry has no usable audio" do
+      assert Library.get_word_audio(-1) == nil
+      assert Library.get_word_audio(nil) == nil
+    end
+  end
+
   describe "user story progress" do
     setup do
       %{user: user_fixture(), story: story_with_content_fixture()}
