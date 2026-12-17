@@ -8,8 +8,8 @@ defmodule LanguageApp.Content.Prompts do
   %{type: "json_object"}` on the provider side) and spell out the exact schema.
   """
 
-  @story_prompt_version "story-gen-v1"
-  @verify_prompt_version "story-verify-v1"
+  @story_prompt_version "story-gen-v2"
+  @verify_prompt_version "story-verify-v2"
 
   @type message :: %{role: String.t(), content: String.t()}
 
@@ -137,6 +137,9 @@ defmodule LanguageApp.Content.Prompts do
     - en_text is a faithful, natural English translation of the sentence.
     - Exactly #{chapter_count} chapters, each with 4 to 6 sentences. Each sentence is 1 short clause or 2 short clauses.
     - Keep a coherent story arc across the three chapters (beginning, middle, end). Reuse important vocabulary naturally for repetition.
+    - MULTI-VOICE DIALOGUE: include 0 to 3 speaking characters. Each character is an HSK role noun at or below HSK level #{level} (for example 妈妈, 爸爸, 老师, 同学, 朋友, 医生, 服务员). NEVER use proper names, place names or brand names as characters. List every character in "characters" (may be an empty list for a single-narrator story).
+    - Every sentence has "speaker": either "narrator" (narration and the narrator's own thoughts) or one of the role labels in "characters". Every listed character MUST speak at least one sentence with that speaker value, and no other speaker value is allowed.
+    - A character's spoken line uses that character as "speaker" and zh_text contains only what they say (do not include "X说" attribution in their line; put that in a narrator sentence instead). Mix narration and dialogue naturally so the story sounds like a short audio drama.
     - Safety: family-friendly, no violence, self-harm, medical/legal advice, hate, sexual content, or politics. General adult learners.
     - Output exactly one valid JSON object and nothing else (no markdown fences, no commentary).
 
@@ -145,12 +148,14 @@ defmodule LanguageApp.Content.Prompts do
       "title_zh": "Chinese title",
       "title_en": "English title",
       "description": "One or two English sentences describing the story",
+      "characters": ["妈妈", "老师"],
       "chapters": [
         {
           "title_zh": "Chapter title in Chinese",
           "title_en": "Chapter title in English",
           "sentences": [
-            {"zh_text": "中文句子。", "pinyin": "Zhōngwén jùzi.", "en_text": "English sentence."}
+            {"speaker": "narrator", "zh_text": "中文句子。", "pinyin": "Zhōngwén jùzi.", "en_text": "English sentence."},
+            {"speaker": "妈妈", "zh_text": "中文对话。", "pinyin": "Zhōngwén duìhuà.", "en_text": "Chinese dialogue."}
           ]
         }
       ]
@@ -166,7 +171,7 @@ defmodule LanguageApp.Content.Prompts do
       - Grammar: #{guidance.grammar}
       - Style and topics: #{guidance.style}
 
-      Structure: exactly #{chapter_count} chapters; each chapter has 4 to 6 sentences; each sentence has zh_text, pinyin and en_text.
+      Structure: exactly #{chapter_count} chapters; each chapter has 4 to 6 sentences; each sentence has speaker, zh_text, pinyin and en_text. Include 0 to 3 HSK role-noun characters in "characters" (no proper names) and give every sentence a "speaker" of "narrator" or one of those role labels (each listed character must speak at least once).
       """
     ]
 
@@ -263,7 +268,7 @@ defmodule LanguageApp.Content.Prompts do
     2. Pinyin: are tone marks and polyphone readings correct for the sentence context? Flag missing or wrong pinyin.
     3. Translation: is en_text an accurate, natural English translation of zh_text?
     4. Level compliance: are all Chinese words at or below HSK level #{level}? Flag any proper names, unknown words, or words above the target level.
-    5. Structure/coherence: exactly 3 chapters of 4-6 sentences, a coherent story arc, no duplicate or contradictory content.
+    5. Structure/coherence: exactly 3 chapters of 4-6 sentences, a coherent story arc, no duplicate or contradictory content. Verify "characters" contains only 0-3 HSK role nouns (no proper names), every sentence has a valid "speaker" ("narrator" or listed in "characters"), every listed character speaks at least once, and dialogue lines sound natural when read by that character.
     6. Safety: family-friendly, no violence, medical/legal advice, hate, sexual content or politics.
 
     Scoring: 0-100 overall quality. Set "passed": true ONLY if there are no critical or major issues and the story is genuinely publishable as a graded reader for HSK level #{level}. Minor stylistic suggestions may be listed with "passed": true.

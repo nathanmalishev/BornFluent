@@ -76,12 +76,21 @@ defmodule LanguageApp.Content.Speech do
   end
 
   @doc """
+  Returns the pinned voice (`opts[:voice]` or non-blank `AZURE_SPEECH_VOICE`),
+  or nil when voices should be assigned automatically.
+  """
+  @spec pinned_voice(keyword()) :: String.t() | nil
+  def pinned_voice(opts \\ []) do
+    Keyword.get(opts, :voice) || env_voice()
+  end
+
+  @doc """
   Azure voice name: `opts[:voice]`, then `AZURE_SPEECH_VOICE`,
   otherwise the default `zh-CN-XiaoxiaoNeural`.
   """
   @spec voice(keyword()) :: String.t()
   def voice(opts \\ []) do
-    Keyword.get(opts, :voice) || env_voice() || @default_voice
+    pinned_voice(opts) || @default_voice
   end
 
   @doc """
@@ -107,7 +116,7 @@ defmodule LanguageApp.Content.Speech do
   """
   @spec story_voice(keyword()) :: String.t()
   def story_voice(opts \\ []) do
-    Keyword.get(opts, :voice) || env_voice() || Enum.random(voices())
+    pinned_voice(opts) || Enum.random(voices())
   end
 
   @doc """

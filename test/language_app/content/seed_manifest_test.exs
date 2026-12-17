@@ -26,6 +26,13 @@ defmodule LanguageApp.Content.SeedManifestTest do
       "verification_notes" => "AI verifier passed (score 95).",
       "verified_at" => "2026-12-17T00:00:00Z",
       "published_at" => "2026-12-17T00:00:01Z",
+      "cast" => %{
+        "characters" => ["妈妈"],
+        "voices" => %{
+          "narrator" => "zh-CN-XiaoxiaoNeural",
+          "妈妈" => "zh-CN-XiaoyiNeural"
+        }
+      },
       "chapters" => [
         %{
           "position" => 0,
@@ -39,6 +46,7 @@ defmodule LanguageApp.Content.SeedManifestTest do
               "zh_text" => "今天。",
               "pinyin" => "Jīntiān.",
               "en_text" => "Today.",
+              "speaker" => "妈妈",
               "audio_url" => "seed/audio/manifest-test/chapter-1/sentence-1.mp3",
               "audio_start_ms" => 0,
               "audio_end_ms" => 1200,
@@ -173,6 +181,14 @@ defmodule LanguageApp.Content.SeedManifestTest do
     assert %DateTime{} = story.published_at
     assert story.cover_image_url == "seed/covers/manifest-test.svg"
 
+    assert story.cast == %{
+             "characters" => ["妈妈"],
+             "voices" => %{
+               "narrator" => "zh-CN-XiaoxiaoNeural",
+               "妈妈" => "zh-CN-XiaoyiNeural"
+             }
+           }
+
     full = Library.get_story_with_content(story.id)
     assert [chapter] = full.chapters
     assert chapter.audio_url == "seed/audio/manifest-test/chapter-1.mp3"
@@ -180,6 +196,7 @@ defmodule LanguageApp.Content.SeedManifestTest do
 
     assert [sentence] = chapter.sentences
     assert sentence.zh_text == "今天。"
+    assert sentence.speaker == "妈妈"
     assert sentence.audio_url == "seed/audio/manifest-test/chapter-1/sentence-1.mp3"
     assert sentence.audio_start_ms == 0
     assert sentence.audio_end_ms == 1200

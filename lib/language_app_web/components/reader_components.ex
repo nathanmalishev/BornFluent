@@ -196,6 +196,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       phx-value-sentence-id={@sentence.id}
       data-sentence-id={@sentence.id}
       data-position={@sentence.position}
+      data-speaker={@sentence.speaker || "narrator"}
       data-start-ms={@sentence.start_ms}
       data-end-ms={@sentence.end_ms}
       data-current={to_string(@current?)}
@@ -207,6 +208,18 @@ defmodule LanguageAppWeb.ReaderComponents do
         )
       ]}
     >
+      <div
+        :if={@sentence.speaker not in [nil, "", "narrator"]}
+        id={"sentence-#{@sentence.id}-speaker"}
+        class="mb-1.5"
+      >
+        <span class={[
+          "inline-flex items-center rounded-full px-2 py-0.5 font-cjk text-[11px] font-medium tracking-wide",
+          ReaderHelpers.speaker_badge_class(@sentence.speaker)
+        ]}>
+          {@sentence.speaker}
+        </span>
+      </div>
       <%= if @sentence.has_tokens? do %>
         <div class={[
           "flex flex-wrap items-end gap-x-0.5 gap-y-2",

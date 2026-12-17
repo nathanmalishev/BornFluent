@@ -262,6 +262,73 @@ defmodule LanguageApp.Content.WorkersTest do
     end
   end
 
+  test "persists and reuses per-speaker voices for dialogue stories", context do
+    DeepSeekFake.set(story: [ContentFixtures.dialogue_story()])
+
+    args = %{
+      "hsk_level" => 1,
+      "slug" => context.slug,
+      "key_prefix" => context.prefix
+    }
+
+    assert {:ok, %{story_id: story_id}} = perform_job(GenerateStoryWorker, args)
+
+    story = Library.get_story_with_content(story_id)
+    assert story.cast["characters"] == ["妈妈", "老师"]
+    assert story.cast["voices"] == %{}
+
+    assert Enum.any?(
+             story.chapters |> Enum.flat_map(& &1.sentences),
+             &(&1.speaker == "妈妈")
+           )
+
+    assert {:ok, %{story_id: ^story_id, skipped: false}} =
+             perform_job(GenerateAudioWorker, %{
+               "story_id" => story_id,
+               "key_prefix" => context.prefix
+             })
+
+    story = Library.get_story_with_content(story_id)
+    voices = story.cast["voices"]
+
+    assert Map.keys(voices) |> Enum.sort() == ["narrator", "妈妈", "老师"]
+    assert length(Enum.uniq(Map.values(voices))) == 3
+
+    speaker_by_text =
+      for chapter <- ContentFixtures.dialogue_story()["chapters"],
+          sentence <- chapter["sentences"],
+          into: %{} do
+        {sentence["zh_text"], sentence["speaker"]}
+      end
+
+    calls = SpeechFake.calls()
+    assert length(calls) == 12
+
+    for call <- calls do
+      speaker = Map.fetch!(speaker_by_text, call.text)
+      assert call.opts[:voice] == voices[speaker]
+    end
+
+    # Re-generating audio later keeps each character's assigned voice.
+    record = Pipeline.story_to_record(story)
+
+    assert {:ok, updated} =
+             Pipeline.attach_audio(record,
+               key_prefix: context.prefix,
+               speech: SpeechFake
+             )
+
+    assert updated["cast"]["voices"] == voices
+
+    new_calls = SpeechFake.calls() |> Enum.drop(12)
+    assert length(new_calls) == 12
+
+    for call <- new_calls do
+      speaker = Map.fetch!(speaker_by_text, call.text)
+      assert call.opts[:voice] == voices[speaker]
+    end
+  end
+
   describe "VerifyStoryWorker" do
     test "passes, updates verification metadata and publishes automatically when audio is ready",
          context do

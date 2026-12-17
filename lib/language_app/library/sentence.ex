@@ -3,7 +3,9 @@ defmodule LanguageApp.Library.Sentence do
   A sentence within a chapter.
 
   Sentences are ordered by `position` within a chapter; `(chapter_id, position)`
-  is unique. `audio_start_ms`/`audio_end_ms` are offsets within the chapter
+  is unique. `speaker` is `"narrator"` or one of the story's cast role labels
+  (e.g. `"妈妈"`), used to pick a consistent voice per character.
+  `audio_start_ms`/`audio_end_ms` are offsets within the chapter
   audio (or clip timings) used by the reader's synchronized highlighting.
 
   `audio_url` stores a storage object key (resolve it with
@@ -23,6 +25,7 @@ defmodule LanguageApp.Library.Sentence do
     field :zh_text, :string
     field :pinyin, :string
     field :en_text, :string
+    field :speaker, :string, default: "narrator"
     field :audio_url, :string
     field :audio_start_ms, :integer
     field :audio_end_ms, :integer
@@ -40,11 +43,13 @@ defmodule LanguageApp.Library.Sentence do
       :zh_text,
       :pinyin,
       :en_text,
+      :speaker,
       :audio_url,
       :audio_start_ms,
       :audio_end_ms
     ])
     |> validate_required([:position])
+    |> validate_length(:speaker, max: 50)
     |> validate_number(:position, greater_than_or_equal_to: 0)
     |> validate_number(:audio_start_ms, greater_than_or_equal_to: 0)
     |> validate_number(:audio_end_ms, greater_than_or_equal_to: 0)

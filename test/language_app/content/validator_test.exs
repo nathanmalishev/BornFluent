@@ -206,6 +206,99 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert Enum.any?(result.errors, &(&1.code == :too_few_tokens_total))
   end
 
+  test "accepts a multi-voice dialogue story with role-noun characters" do
+    story = ContentFixtures.dialogue_story()
+    result = Validator.validate(story, 1, index())
+
+    assert result.valid?, inspect(result.errors)
+    assert result.errors == []
+    assert result.stats.sentences == 12
+  end
+
+  test "rejects proper names and out-of-level words as characters" do
+    base = ContentFixtures.dialogue_story()
+
+    name_story =
+      base
+      |> Map.put("characters", ["小宇"])
+      |> update_sentence(0, 1, fn s -> %{s | "speaker" => "小宇"} end)
+
+    result = Validator.validate(name_story, 1, index())
+    refute result.valid?
+
+    assert Enum.any?(
+             result.errors,
+             &(&1.code in [:invalid_character, :unknown_character] and
+                 &1.path == "characters[0]" and &1.message =~ "小宇")
+           )
+
+    level_story =
+      base
+      |> Map.put("characters", ["咖啡"])
+      |> update_sentence(0, 1, fn s -> %{s | "speaker" => "咖啡"} end)
+
+    result = Validator.validate(level_story, 1, extra_index())
+    refute result.valid?
+
+    assert Enum.any?(result.errors, &(&1.code == :out_of_level_character))
+  end
+
+  test "validates cast limits, duplicates, reserved narrator and character usage" do
+    base = ContentFixtures.dialogue_story()
+
+    duplicate =
+      base
+      |> Map.put("characters", ["妈妈", "妈妈"])
+      |> update_sentence(2, 3, fn s -> %{s | "speaker" => "妈妈"} end)
+
+    result = Validator.validate(duplicate, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :duplicate_character))
+
+    too_many = Map.put(base, "characters", ["妈妈", "老师", "爸爸", "朋友"])
+    result = Validator.validate(too_many, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :too_many_characters))
+
+    reserved =
+      base
+      |> Map.put("characters", ["narrator"])
+      |> update_sentence(2, 3, fn s -> %{s | "speaker" => "narrator"} end)
+
+    result = Validator.validate(reserved, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_character))
+
+    unused =
+      base
+      |> update_sentence(2, 3, fn s -> %{s | "speaker" => "narrator"} end)
+
+    result = Validator.validate(unused, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :unused_character and &1.message =~ "老师"))
+  end
+
+  test "validates sentence speakers against the cast" do
+    base = ContentFixtures.dialogue_story()
+
+    unknown =
+      update_sentence(base, 0, 0, fn s -> %{s | "speaker" => "医生"} end)
+
+    result = Validator.validate(unknown, 1, index())
+    refute result.valid?
+
+    assert Enum.any?(
+             result.errors,
+             &(&1.code == :unknown_speaker and
+                 &1.path == "chapters[0].sentences[0].speaker")
+           )
+
+    invalid = update_sentence(base, 0, 0, fn s -> Map.put(s, "speaker", 123) end)
+    result = Validator.validate(invalid, 1, index())
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :invalid_speaker))
+  end
+
   test "reports schema errors for malformed chapters/sentences" do
     story = valid_story() |> Map.put("chapters", ["not a map"])
     result = Validator.validate(story, 1, index())

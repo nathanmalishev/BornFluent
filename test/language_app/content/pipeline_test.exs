@@ -5,6 +5,7 @@ defmodule LanguageApp.Content.PipelineTest do
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Speech.Fake, as: SpeechFake
   alias LanguageApp.ContentFixtures
+  alias LanguageApp.Library
   alias LanguageApp.Storage.Local
   alias LanguageApp.Vocabulary
 
@@ -324,6 +325,53 @@ defmodule LanguageApp.Content.PipelineTest do
       assert length(failure.attempts) == 2
       assert Enum.count(DeepSeekFake.calls(), &(&1.type == :verify)) == 2
       assert SpeechFake.calls() == []
+    end
+
+    test "assigns consistent distinct voices per character and narrator", context do
+      DeepSeekFake.set(story: [ContentFixtures.dialogue_story()], verify: [@verification_pass])
+
+      assert {:ok, record} = Pipeline.generate_story(1, pipeline_opts(context))
+
+      cast = record["cast"]
+      assert cast["characters"] == ["妈妈", "老师"]
+
+      voices = cast["voices"]
+      assert Map.keys(voices) |> Enum.sort() == ["narrator", "妈妈", "老师"]
+      assert length(Enum.uniq(Map.values(voices))) == 3
+      assert Enum.all?(Map.values(voices), &(&1 in Speech.voices()))
+
+      speaker_by_text =
+        for chapter <- ContentFixtures.dialogue_story()["chapters"],
+            sentence <- chapter["sentences"],
+            into: %{} do
+          {sentence["zh_text"], sentence["speaker"]}
+        end
+
+      calls = SpeechFake.calls()
+      assert length(calls) == 12
+
+      for call <- calls do
+        speaker = Map.fetch!(speaker_by_text, call.text)
+        assert call.opts[:voice] == voices[speaker]
+      end
+
+      assert Enum.any?(calls, &(&1.opts[:voice] == voices["妈妈"]))
+      assert Enum.any?(calls, &(&1.opts[:voice] == voices["老师"]))
+    end
+
+    test "persist_draft stores cast characters and sentence speakers", context do
+      DeepSeekFake.set(story: [ContentFixtures.dialogue_story()])
+
+      assert {:ok, draft} = Pipeline.generate_draft(1, pipeline_opts(context))
+
+      assert {:ok, story} = Pipeline.persist_draft(1, draft, pipeline_opts(context))
+      assert story.cast["characters"] == ["妈妈", "老师"]
+
+      full = Library.get_story_with_content(story.id)
+      speakers = full.chapters |> Enum.flat_map(& &1.sentences) |> Enum.map(& &1.speaker)
+      assert "妈妈" in speakers
+      assert "老师" in speakers
+      assert Enum.all?(speakers, &(&1 in ["narrator", "妈妈", "老师"]))
     end
 
     test "uses one voice for every sentence in a story and honors a pinned voice", context do

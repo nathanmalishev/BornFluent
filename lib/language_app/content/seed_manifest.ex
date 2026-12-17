@@ -337,6 +337,7 @@ defmodule LanguageApp.Content.SeedManifest do
           zh_text: map_str(sentence, "zh_text"),
           pinyin: map_str(sentence, "pinyin"),
           en_text: map_str(sentence, "en_text"),
+          speaker: speaker_str(sentence),
           audio_url: map_nil_str(sentence, "audio_url"),
           audio_start_ms: map_get(sentence, "audio_start_ms", nil),
           audio_end_ms: map_get(sentence, "audio_end_ms", nil)
@@ -413,8 +414,29 @@ defmodule LanguageApp.Content.SeedManifest do
       verification_status: story_str(story, "verification_status", "passed"),
       verification_notes: story_str(story, "verification_notes"),
       verified_at: parse_datetime(story_get(story, "verified_at")),
-      published_at: parse_datetime(story_get(story, "published_at"))
+      published_at: parse_datetime(story_get(story, "published_at")),
+      cast: story_cast(story)
     }
+  end
+
+  defp story_cast(story) do
+    case map_get(story, "cast", nil) do
+      %{} = cast -> cast
+      _ -> nil
+    end
+  end
+
+  defp speaker_str(sentence) do
+    case map_get(sentence, "speaker", nil) do
+      value when is_binary(value) ->
+        case String.trim(value) do
+          "" -> "narrator"
+          trimmed -> trimmed
+        end
+
+      _ ->
+        "narrator"
+    end
   end
 
   defp content_counts(story_id) do
@@ -557,6 +579,10 @@ defmodule LanguageApp.Content.SeedManifest do
   defp safe_atom("zh_text"), do: :zh_text
   defp safe_atom("pinyin"), do: :pinyin
   defp safe_atom("en_text"), do: :en_text
+  defp safe_atom("speaker"), do: :speaker
+  defp safe_atom("cast"), do: :cast
+  defp safe_atom("characters"), do: :characters
+  defp safe_atom("voices"), do: :voices
   defp safe_atom("audio_start_ms"), do: :audio_start_ms
   defp safe_atom("audio_end_ms"), do: :audio_end_ms
   defp safe_atom("surface"), do: :surface

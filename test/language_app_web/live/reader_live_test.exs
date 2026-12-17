@@ -164,6 +164,25 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       refute has_element?(view, "#sentence-#{plain_sentence.id} [data-token-id]")
     end
 
+    test "shows a speaker badge for character dialogue but not narration", %{conn: conn} do
+      %{story: story, chapter: chapter, sentence: narrator_sentence} = basic_story()
+
+      mom_sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "早上好，妈妈！",
+          pinyin: "Zǎoshang hǎo, māma!",
+          en_text: "Good morning, Mom!",
+          speaker: "妈妈"
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#sentence-#{mom_sentence.id}-speaker")
+      assert view |> element("#sentence-#{mom_sentence.id}-speaker") |> render() =~ "妈妈"
+      refute has_element?(view, "#sentence-#{narrator_sentence.id}-speaker")
+      assert view |> element("#sentence-#{mom_sentence.id}") |> render() =~ "data-speaker=\"妈妈\""
+    end
+
     test "renders empty states for stories without chapters or sentences", %{conn: conn} do
       empty_story = published_story(%{title_zh: "空故事"})
 

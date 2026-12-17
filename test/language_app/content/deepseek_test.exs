@@ -113,6 +113,9 @@ defmodule LanguageApp.Content.DeepSeekTest do
       assert system =~ "Safety"
       assert system =~ "Exactly 3 chapters"
       assert system =~ "4 to 6 sentences"
+      assert system =~ "characters"
+      assert system =~ "\"speaker\""
+      assert system =~ "role noun"
 
       assert user =~ "HSK 1"
       assert user =~ "今天、是"
@@ -147,6 +150,8 @@ defmodule LanguageApp.Content.DeepSeekTest do
       assert system =~ "translation"
       assert system =~ "Safety"
       assert system =~ "\"passed\""
+      assert system =~ "characters"
+      assert system =~ "speaker"
 
       assert user =~ "HSK level 1"
       assert user =~ "total_tokens"

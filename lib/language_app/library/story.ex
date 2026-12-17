@@ -10,6 +10,8 @@ defmodule LanguageApp.Library.Story do
     * `source` - `"seed"`, `"generated"`, or `"custom"`
     * `verification_status` - `"pending"`, `"passed"`, or `"failed"`
     * `verification_notes`, `verified_at`, `published_at`
+    * `cast` - optional map `%{"characters" => [...], "voices" => %{speaker => voice}}`
+      for multi-voice stories (narrator is implicit)
 
   Only stories with `status == "published"` appear in the library.
 
@@ -40,6 +42,7 @@ defmodule LanguageApp.Library.Story do
     field :verification_notes, :string
     field :verified_at, :utc_datetime
     field :published_at, :utc_datetime
+    field :cast, :map
 
     has_many :chapters, Chapter
 
@@ -62,7 +65,8 @@ defmodule LanguageApp.Library.Story do
     :verification_status,
     :verification_notes,
     :verified_at,
-    :published_at
+    :published_at,
+    :cast
   ]
 
   @doc """
@@ -128,5 +132,24 @@ defmodule LanguageApp.Library.Story do
     |> validate_inclusion(:status, @statuses)
     |> validate_inclusion(:source, @sources)
     |> validate_inclusion(:verification_status, @verification_statuses)
+    |> validate_cast()
+  end
+
+  defp validate_cast(changeset) do
+    case get_field(changeset, :cast) do
+      nil ->
+        changeset
+
+      %{} = cast ->
+        if is_list(Map.get(cast, "characters", [])) and
+             is_map(Map.get(cast, "voices", %{})) do
+          changeset
+        else
+          add_error(changeset, :cast, "must contain characters (list) and voices (map)")
+        end
+
+      _ ->
+        add_error(changeset, :cast, "must be a map")
+    end
   end
 end

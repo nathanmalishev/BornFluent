@@ -120,8 +120,28 @@ defmodule LanguageApp.ContentFixtures do
     }
   end
 
-  def sentence(zh, pinyin, en) do
-    %{"zh_text" => zh, "pinyin" => pinyin, "en_text" => en}
+  def sentence(zh, pinyin, en, speaker \\ "narrator") do
+    %{"speaker" => speaker, "zh_text" => zh, "pinyin" => pinyin, "en_text" => en}
+  end
+
+  @doc """
+  A valid multi-voice HSK 1 dialogue story: narrator plus `妈妈` and `老师`
+  role-noun characters, each speaking at least once.
+  """
+  def dialogue_story do
+    valid_story()
+    |> Map.put("characters", ["妈妈", "老师"])
+    |> update_in(["chapters", Access.at(0), "sentences", Access.at(1)], fn _sentence ->
+      sentence(
+        "早上，我在家。",
+        "Zǎoshang, wǒ zài jiā.",
+        "In the morning, I am at home.",
+        "妈妈"
+      )
+    end)
+    |> update_in(["chapters", Access.at(2), "sentences", Access.at(3)], fn _sentence ->
+      sentence("明天见！", "Míngtiān jiàn!", "See you tomorrow!", "老师")
+    end)
   end
 
   @doc """

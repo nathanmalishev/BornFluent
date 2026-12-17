@@ -35,7 +35,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
 
   require Logger
 
-  alias LanguageApp.Content.{Pipeline, Tokenizer, Validator, Verifier}
+  alias LanguageApp.Content.{Cast, Pipeline, Tokenizer, Validator, Verifier}
   alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.Library
 
@@ -248,6 +248,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
           |> Enum.sort_by(& &1.position)
           |> Enum.map(fn sentence ->
             %{
+              "speaker" => sentence.speaker || "narrator",
               "zh_text" => sentence.zh_text,
               "pinyin" => sentence.pinyin,
               "en_text" => sentence.en_text
@@ -265,6 +266,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
       "title_zh" => story.title_zh,
       "title_en" => story.title_en,
       "description" => story.description,
+      "characters" => Cast.characters(story.cast),
       "chapters" => chapters
     }
   end
