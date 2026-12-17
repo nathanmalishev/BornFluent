@@ -131,21 +131,6 @@ defmodule LanguageAppWeb.Layouts do
       </nav>
 
       <.flash_group flash={@flash} />
-
-      <div id="theme-sync" phx-hook=".ThemeSync" hidden></div>
-      <script :type={Phoenix.LiveView.ColocatedHook} name=".ThemeSync">
-        export default {
-          mounted() {
-            this.handleEvent("set-theme", (payload) => {
-              const theme = payload && payload.theme;
-
-              if (theme) {
-                window.dispatchEvent(new CustomEvent("phx:set-theme", {detail: {theme}}));
-              }
-            });
-          },
-        };
-      </script>
     </div>
     """
   end

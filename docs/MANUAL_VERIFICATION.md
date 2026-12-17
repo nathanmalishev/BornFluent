@@ -111,7 +111,7 @@ Open a story from the Library (e.g. HSK 1 "我的家"). Use a story with audio (
 ### Layout and chapter navigation
 
 - [ ] `#reader-page` renders with `#reader-top-bar`, `#reader-back-link[href='/']`, `#reader-progress-label` = `1/3`, `#reader-settings-button` ("Aa"), `#reader-story-title`, `#reader-story-title-en`, and `#reader-story-title` shows the Chinese title.
-- [ ] Default data attributes on `#reader-page`: `data-pinyin-mode="smart"`, `data-show-english="false"`, `data-tone-colors="true"`, `data-theme="dark"`, `data-font-size="medium"`, `data-playback-speed="1.0"`.
+- [ ] Default data attributes on `#reader-page`: `data-pinyin-mode="smart"`, `data-show-english="false"`, `data-tone-colors="true"`, `data-theme="dark"`, `data-font-size="medium"`, `data-playback-speed="1.0"`, `data-auto-scroll="true"`.
 - [ ] `#chapter-tabs` contains 3 tabs `#chapter-tab-<chapter_id>`; the active one has `aria-selected="true"`. `#reader-chapter-position` says `Chapter 1 / 3`; `#reader-chapter-title` shows the chapter title.
 - [ ] `#chapter-tabs` is horizontally scrollable with touch swipe/snap (`touch-pan-x`, `overflow-x-auto`, `snap-x`; tabs have `snap-start`) and uses the `.ChapterTabs` hook so the active tab scrolls into view.
 - [ ] Visible controls `#chapter-prev-button` and `#chapter-next-button` (aria-labels `Previous chapter` / `Next chapter`) sit near the tabs; prev is disabled on chapter 1 and next is disabled on the last chapter.
@@ -128,6 +128,7 @@ Tap `#reader-settings-button` to open `#reader-settings-sheet` (close with `#rea
 - [ ] **Pinyin full** (`#pinyin-mode-full`): pinyin appears for every token that has pinyin, including known words.
 - [ ] **Tone colors** (`#tone-colors-toggle`): with `data-tone-colors="true"`, tokens have tone colors (tone 1 sky, 2 emerald, 3 amber, 4 rose; neutral/default elsewhere). Toggle off: `data-tone-colors="false"`, no tone color classes.
 - [ ] **Show English** (`#show-english-toggle`): `data-show-english="true"`; translation paragraphs `#sentence-<id>-en` appear below sentences; toggle off hides them.
+- [ ] **Auto-scroll** (`#auto-scroll-toggle`, on by default): while audio plays, the page scrolls to keep the highlighted word visible; toggle off (`aria-checked="false"`, `#reader-page[data-auto-scroll="false"]`) stops scrolling, and the preference persists for signed-in users.
 - [ ] **Text size** (`#font-size-small`, `#font-size-medium`, `#font-size-large`, `#font-size-xlarge`): `data-font-size` updates and sentence text visibly resizes (xl / 2xl / 3xl / 4xl).
 - [ ] **Theme** (`#theme-light`, `#theme-warm`, `#theme-dark`): `#reader-page[data-theme]` updates and the page surface changes immediately.
 - [ ] **Playback speed** (`#speed-option-0-5`, `#speed-option-0-75`, `#speed-option-1-0`, `#speed-option-1-25`, `#speed-option-1-5`, `#speed-option-2-0`): `#reader-page[data-playback-speed]`, `#audio-player[data-speed]`, `#audio-speed-button` label, and `#settings-speed-label` update (e.g. `1.25×`).
@@ -213,7 +214,7 @@ Active session:
 
 Requires login. From the bottom nav or `/account` quick link.
 
-- [ ] `#settings-page`, `#settings-form`; saved/default controls render: `#pinyin-mode-off/smart/full` (smart default), `#tone-colors-input` checked by default, `#show-english-input` unchecked by default, `#theme-dark/warm/light` (dark default), `#font-size-small/medium/large/xlarge` (medium default), speed presets `#playback-speed-preset-0-5`, `-0-75`, `-1-0`, `-1-25`, `-1-5`, `-2-0`, custom `#playback-speed`, and `#save-settings-button`.
+- [ ] `#settings-page`, `#settings-form`; saved/default controls render: `#pinyin-mode-off/smart/full` (smart default), `#tone-colors-input` checked by default, `#show-english-input` unchecked by default, `#auto-scroll-input` checked by default, `#theme-dark/warm/light` (dark default), `#font-size-small/medium/large/xlarge` (medium default), speed presets `#playback-speed-preset-0-5`, `-0-75`, `-1-0`, `-1-25`, `-1-5`, `-2-0`, custom `#playback-speed`, and `#save-settings-button`.
 - [ ] `#traditional-note` shows Traditional Chinese with a "Phase 2" badge and lock icon (not selectable).
 - [ ] Clicking option chips/checkboxes updates selected/`aria-pressed`/checked state; changing theme previews immediately via `set-theme`, but **does not persist** until Save.
 - [ ] Click `#save-settings-button`: flash "Settings saved." (`#flash-info`), theme applies to layout, and reloading `/settings` shows the saved values active.
@@ -251,7 +252,7 @@ Run from repo root.
 
 ### Test and format checks
 
-- [ ] `mix test` — currently **406 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
+- [ ] `mix test` — currently **424 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
 - [ ] `mix format --check-formatted` — exits 0.
 - [ ] `mix precommit` — runs `compile --warnings-as-errors`, `deps.unlock --unused`, `format`, and `test`. Note this alias **writes** formatted files and may modify `mix.lock`; don't run it if you need an untouched working tree.
 

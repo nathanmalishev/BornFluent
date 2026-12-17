@@ -28,6 +28,7 @@ defmodule LanguageAppWeb.Router do
     get "/robots.txt", SitemapController, :robots
     get "/sitemap.xml", SitemapController, :sitemap
     get "/health", HealthController, :show
+    get "/ping", HealthController, :ping
     get "/privacy", LegalController, :privacy
     get "/terms", LegalController, :terms
   end

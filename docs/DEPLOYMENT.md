@@ -1,5 +1,7 @@
 # Deployment — BornFluent on Fly.io
 
+**Live deployment:** [https://bornfluent.fly.dev](https://bornfluent.fly.dev)
+
 This repo includes production deployment files:
 
 - `Dockerfile` — multi-stage Elixir release build (assets built + digested, OTP release)
@@ -7,7 +9,7 @@ This repo includes production deployment files:
 - `fly.toml` — app config (`bornfluent`, region `sin`, port `8080`), HTTP health check at `/health`, persistent volume `data` mounted at `/data`
 - `lib/language_app/release.ex` + `rel/overlays/bin/{migrate,server}` — migrations + empty-DB seeding run automatically at boot inside the app machine (with the SQLite volume attached)
 - `.env.example` — all environment variables (copy to `.env` for local dev only; prod uses Fly secrets)
-- `.github/workflows/ci.yml` — CI running assets build + `mix precommit`
+- `.github/workflows/ci.yml` — CI quality/tests plus a release job that bumps `mix.exs`, commits `chore(release): vX.Y.Z [skip ci]`, and pushes tag `vX.Y.Z` on every merge to `main`
 
 ## 1. Create app + volume
 
@@ -60,9 +62,9 @@ flyctl deploy --app bornfluent --config fly.toml --ha=false --yes
 What happens:
 1. Docker build compiles deps, installs Tailwind/esbuild, compiles, builds + digests static assets, assembles OTP release.
 2. `/app/bin/server` runs `LanguageApp.Release.setup()` (migrate + seed only if empty) then starts the server with `PHX_SERVER=true`.
-3. Fly health checks hit `GET /health`, which verifies SQLite connectivity (`200 ok` / `503 unavailable`).
+3. Fly health checks hit `GET /health`, which verifies SQLite connectivity (`200 ok` / `503 unavailable`, plus `X-App-Version`). `GET /ping` returns JSON `{"status":"ok","version":"x.y.z"}` for a quick versioned health check.
 
-Set Fly health check path to `/health` (already in `fly.toml`); `/health` is excluded from forced HTTPS redirects in `config/prod.exs`.
+Set Fly health check path to `/health` (already in `fly.toml`); `/health` and `/ping` are excluded from forced HTTPS redirects in `config/prod.exs`.
 
 ## 5. Domain, TLS, and SEO
 
@@ -94,7 +96,39 @@ Also verify restore at least once: restore the latest snapshot to a new volume, 
 - Keep `mix precommit` green in CI; dependency updates via `/skill:phx-deps-update`.
 - Content pipeline runs are manual/offline; production Oban queues are lightweight.
 
-## 8. Rollback
+## 8. Versioning, tags, and health checks
+
+Every merge/push to `main` runs the `release` job after CI quality and tests pass (`.github/workflows/ci.yml`):
+
+- bumps the patch version in `mix.exs` with `mix version.bump` (e.g. `0.1.0` -> `0.1.1`);
+- commits the bump as `chore(release): vX.Y.Z [skip ci]`;
+- pushes the commit back to `main` and pushes the `vX.Y.Z` git tag.
+
+The release job uses `contents: write` with the repository `GITHUB_TOKEN`; if `main` is branch-protected, allow GitHub Actions to bypass or use a release token. The `[skip ci]` marker prevents the version-bump commit from triggering another release.
+
+Local/manual bumps:
+
+```bash
+mix version.bump                 # patch (default)
+mix version.bump --part minor
+mix version.bump --part major
+```
+
+Runtime version endpoint:
+
+```bash
+curl -s https://bornfluent.fly.dev/ping
+# {"status":"ok","version":"0.1.1"}
+
+curl -i https://bornfluent.fly.dev/health
+# HTTP/2 200
+# x-app-version: 0.1.1
+# ok
+```
+
+The version is read from the OTP application version baked into the release (`LanguageApp.version/0`), so deploying a tagged release makes it visible immediately.
+
+## 9. Rollback
 
 ```bash
 flyctl releases                 # list releases

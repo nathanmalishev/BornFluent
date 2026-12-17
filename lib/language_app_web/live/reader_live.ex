@@ -30,6 +30,11 @@ defmodule LanguageAppWeb.ReaderLive do
 
   @speeds [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
   @mark_statuses ["learning", "known", "needs_practice"]
+  @toggle_fields %{
+    "tone_colors" => :tone_colors,
+    "show_english" => :show_english,
+    "auto_scroll" => :auto_scroll
+  }
 
   ## Mount
 
@@ -177,7 +182,18 @@ defmodule LanguageAppWeb.ReaderLive do
     {:noreply, assign(socket, :settings_open?, false)}
   end
 
-  def handle_event("update_setting", %{"field" => field, "value" => value}, socket) do
+  def handle_event("update_setting", %{"field" => field, "setting" => "toggle"}, socket) do
+    case Map.fetch(@toggle_fields, field) do
+      {:ok, key} ->
+        value = not Map.fetch!(socket.assigns.settings, key)
+        {:noreply, apply_setting(socket, {key, value})}
+
+      :error ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("update_setting", %{"field" => field, "setting" => value}, socket) do
     case coerce_setting(field, value) do
       {:ok, setting} -> {:noreply, apply_setting(socket, setting)}
       :error -> {:noreply, socket}
@@ -392,6 +408,14 @@ defmodule LanguageAppWeb.ReaderLive do
     case ReaderHelpers.parse_boolean(value) do
       true -> {:ok, {:tone_colors, true}}
       false -> {:ok, {:tone_colors, false}}
+      nil -> :error
+    end
+  end
+
+  defp coerce_setting("auto_scroll", value) do
+    case ReaderHelpers.parse_boolean(value) do
+      true -> {:ok, {:auto_scroll, true}}
+      false -> {:ok, {:auto_scroll, false}}
       nil -> :error
     end
   end
@@ -820,6 +844,7 @@ defmodule LanguageAppWeb.ReaderLive do
         data-theme={@settings.theme}
         data-font-size={@settings.font_size}
         data-playback-speed={@settings.playback_speed}
+        data-auto-scroll={to_string(@settings.auto_scroll)}
         data-chapter-id={@chapter && @chapter.id}
         data-sentence-id={@current_sentence && @current_sentence.id}
       >

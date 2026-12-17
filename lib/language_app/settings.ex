@@ -21,7 +21,7 @@ defmodule LanguageApp.Settings do
   Returns a map of default preference values:
 
   `%{pinyin_mode: "smart", show_english: false, tone_colors: true,
-  theme: "dark", font_size: "medium", playback_speed: 1.0}`.
+  theme: "dark", font_size: "medium", playback_speed: 1.0, auto_scroll: true}`.
   """
   @spec defaults() :: map()
   def defaults, do: UserSettings.defaults()
@@ -54,7 +54,7 @@ defmodule LanguageApp.Settings do
   Updates (or creates) the user's settings.
 
   Accepts any subset of the preference fields: `pinyin_mode`, `show_english`,
-  `tone_colors`, `theme`, `font_size`, `playback_speed`.
+  `tone_colors`, `theme`, `font_size`, `playback_speed`, `auto_scroll`.
 
   Returns `{:ok, %UserSettings{}}` or `{:error, changeset}`.
   """

@@ -124,6 +124,43 @@ defmodule LanguageAppWeb.ReaderHelpers do
     Enum.reverse(segments)
   end
 
+  @closing_punctuation MapSet.new(String.graphemes("，。！？；：、）》】」』”’…—·,.!?;:)]}"))
+
+  @doc """
+  Groups segments so closing punctuation (full stops, commas, etc.) always
+  stays attached to the preceding token/gap and cannot wrap onto its own line
+  in the reader's flex layout.
+  """
+  def group_segments(segments) when is_list(segments) do
+    segments
+    |> Enum.reduce([], fn segment, groups ->
+      case groups do
+        [current | rest] ->
+          if attach_to_previous?(segment) do
+            [[segment | current] | rest]
+          else
+            [[segment] | groups]
+          end
+
+        [] ->
+          [[segment]]
+      end
+    end)
+    |> Enum.reverse()
+    |> Enum.map(&Enum.reverse/1)
+  end
+
+  defp attach_to_previous?(%{type: :text, text: text}) when is_binary(text) do
+    trimmed = String.trim(text)
+
+    trimmed != "" and
+      trimmed
+      |> String.graphemes()
+      |> Enum.all?(&MapSet.member?(@closing_punctuation, &1))
+  end
+
+  defp attach_to_previous?(_segment), do: false
+
   @doc "Returns the pinyin for a token, falling back to its dictionary entry."
   def token_pinyin(token) do
     case Map.get(token, :pinyin) do

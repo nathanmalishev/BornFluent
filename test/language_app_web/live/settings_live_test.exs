@@ -32,6 +32,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
            pinyin-mode-full
            tone-colors-input
            show-english-input
+           auto-scroll-input
            theme-dark
            theme-warm
            theme-light
@@ -53,7 +54,13 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(view, "#theme-dark[aria-pressed='true']")
       assert has_element?(view, "#font-size-medium[aria-pressed='true']")
       assert has_element?(view, "#tone-colors-input[checked]")
+      assert has_element?(view, "#auto-scroll-input[checked]")
       refute has_element?(view, "#show-english-input[checked]")
+
+      # Avoid `phx-value-value`: LiveView's JS extractMeta overwrites it with
+      # the button's native (empty) `value` property before pushing the event.
+      assert has_element?(view, "#theme-warm[phx-value-setting='warm']")
+      refute has_element?(view, "[phx-value-value]")
     end
 
     test "selecting options updates the form, previews theme, and saves on submit", %{
@@ -101,7 +108,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
           "playback_speed" => "1.25",
           "pinyin_mode" => "off",
           "theme" => "light",
-          "font_size" => "xlarge"
+          "font_size" => "xlarge",
+          "auto_scroll" => "false"
         }
       )
       |> render_submit()
@@ -116,6 +124,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert settings.pinyin_mode == "off"
       assert settings.theme == "light"
       assert settings.font_size == "xlarge"
+      assert settings.auto_scroll == false
 
       # Reloading the page renders the persisted values as active.
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/settings")
@@ -147,6 +156,25 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       settings = Settings.get_user_settings(user.id)
       assert settings.tone_colors == false
       assert settings.show_english == true
+    end
+
+    test "auto-scroll checkbox can be turned off before saving", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view
+      |> form("#settings-form", user_settings: %{"auto_scroll" => "false"})
+      |> render_change()
+
+      refute has_element?(view, "#auto-scroll-input[checked]")
+      assert is_nil(Settings.get_user_settings(user.id).id)
+
+      view |> form("#settings-form") |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert Settings.get_user_settings(user.id).auto_scroll == false
     end
 
     test "invalid settings show validation errors and are not persisted", %{
