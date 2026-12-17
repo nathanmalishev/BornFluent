@@ -24,7 +24,7 @@ The repo currently ships the MVP with **18 seeded stories** (2 per HSK level 1â€
 - **Content providers**: DeepSeek for generation and independent AI verification; Azure AI Speech (`zh-CN-XiaoxiaoNeural`, via `scripts/azure_tts_timing.py`) for MP3 + word-boundary timings. Both sit behind behaviours with fakes used in tests.
 - **Content review**: fully automated (deterministic validator + independent AI verifier); no human review gate. See [`docs/CONTENT.md`](docs/CONTENT.md).
 - **Storage**: local `/uploads` files in dev/test; private R2 bucket with short-lived presigned URLs in production. No public bucket URL is used.
-- **Deployment target**: Fly.io with a persistent volume for SQLite and backups to R2. Deployment files are not included in this repo yet.
+- **Deployment**: Fly.io app `bornfluent` (org `languageorg`, region `sin`) with `fly.toml`, `Dockerfile`, and release scripts committed; SQLite runs on a persistent Fly volume mounted at `/data`, and seed media is stored in the private R2 bucket.
 - **Language display**: Simplified Chinese only; Traditional display and other extended features are deferred to phase 2.
 
 ## Quickstart
@@ -124,7 +124,7 @@ For browser-based verification, browser/DOM hints, expected content counts, and 
 - Traditional Chinese display, user-supplied custom stories (text/photo import/OCR), AI conversation practice, and monetization are not implemented.
 - No content-admin UI exists; seed generation runs via mix tasks, and Oban workers for generation/audio/verification are implemented and tested but not exposed through a UI.
 - Stories are verified automatically, not by a native-speaker/human reviewer; occasional issues can remain (spot-check content periodically).
-- Local dev storage uses unauthenticated `/uploads/...` files; production R2 presigned URLs require real credentials and have not been exercised against a live bucket in this repo.
+- Local dev storage uses unauthenticated `/uploads/...` files; production uses private R2 with presigned URLs (live deployment tested).
 - Audio playback and highlighting sync must be verified in a real browser, especially on iOS Safari (gesture/autoplay restrictions).
 - No password-reset/email flow, no PWA/offline app shell, and no in-app attribution/licensing screen yet (notices are in [`priv/data/ATTRIBUTION.md`](priv/data/ATTRIBUTION.md)).
 
@@ -136,3 +136,35 @@ For browser-based verification, browser/DOM hints, expected content counts, and 
 - HSK vocabulary data notes: [`priv/data/README.md`](priv/data/README.md)
 - Required licenses and attribution notices: [`priv/data/ATTRIBUTION.md`](priv/data/ATTRIBUTION.md) (HSK 3.0 terms from `ivankra/hsk30` MIT; definitions from CC-CEDICT CC BY-SA 4.0; frequency ranks from `drkameleon/complete-hsk-vocabulary` MIT)
 - Azure TTS timing script notes: [`scripts/README_AZURE_TTS.md`](scripts/README_AZURE_TTS.md)
+
+## Production deployment (Fly.io)
+
+The committed `fly.toml` + `Dockerfile` + `rel/overlays/bin/server` define the production deployment:
+
+- App: `bornfluent` (org `languageorg`, primary region `sin`), URL `https://bornfluent.fly.dev`
+- Database: SQLite on a 1 GB Fly volume named `data`, mounted at `/data`, `DATABASE_PATH=/data/language_app_prod.db`
+- Boot: `rel/overlays/bin/server` runs `LanguageApp.Release.setup()` (migrations, plus offline HSK/story seeding only when the database is empty) before starting Phoenix with `PHX_SERVER=true`
+- Media: private Cloudflare R2 bucket (`R2_*` secrets below), with seed assets under `seed/...`
+- Non-secret config lives in `fly.toml` (`[env]`, `[http_service]`, `[[mounts]]`, `[[vm]]`)
+
+One-time setup (owner machine):
+
+```bash
+fly apps create bornfluent --org languageorg
+fly volumes create data --region sin --size 1 --app bornfluent
+fly secrets import --app bornfluent --stage   # pipe NAME=VALUE lines from your secret store/.env
+fly deploy --app bornfluent --config fly.toml --ha=false --yes
+```
+
+Required production secrets (never commit these):
+
+- `SECRET_KEY_BASE` â€” `mix phx.gen.secret`
+- `R2_ACCOUNT_ID`
+- `R2_BUCKET`
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+
+Optional (only if running content generation in production; not needed to serve seeded content): `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `DEEPSEEK_VERIFIER_MODEL`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_SPEECH_VOICE`. Note the release image does not copy `scripts/` or install Python, so generation tasks are intended to run locally/CI, not in the web container.
+
+After deploying, `mix release` runs `LanguageApp.Release.setup()` on the mounted volume; existing data is preserved because seeding only runs when the database is empty.
+
