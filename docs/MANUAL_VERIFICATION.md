@@ -72,7 +72,7 @@ Open `/`. As a guest (use a private window or log out first):
 
 - [ ] `#library-page`, `#library-header`, `#hsk-filters` render inside the app shell with `#bottom-nav` (`#nav-library`, `#nav-vocab`, `#nav-settings`, `#nav-account[href='/users/log-in']` when signed out).
 - [ ] `#hsk-filters` has exactly `#filter-hsk-all` plus discrete pills `#filter-hsk-1` through `#filter-hsk-9` (no HSK 0, no grouped bands).
-- [ ] `#library-count` says **18 stories**. `#story-grid` shows 18 cards `#story-card-<id>` in a 2-column grid.
+- [ ] `#library-count` says **18 stories**. `#story-grid` shows 18 cards `#story-card-<id>` in a responsive grid (1 column on narrow phones, 2 columns from 480px up).
 - [ ] Every card shows a cover image `#story-cover-<id>` whose `src` is a signed URL for `/uploads/seed/covers/hskN-M.svg` (with `expires` and `signature` query params), the HSK badge text `HSK N`, `#story-title-en-<id>`, `#story-title-zh-<id>`, and `#story-meta-<id>` = `3 chapters`.
 - [ ] Guest header shows `#library-sign-in[href='/users/log-in']`; no Continue badges/progress bars are shown.
 

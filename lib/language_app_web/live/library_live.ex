@@ -2,7 +2,9 @@ defmodule LanguageAppWeb.LibraryLive do
   @moduledoc """
   Library home (`/`).
 
-  Public page listing published stories in a mobile-first two-column grid.
+  Public page listing published stories in a responsive grid (single column on
+  narrow phones, two columns from small screens up) with cover images that
+  preserve their natural 16:10 aspect ratio without cropping.
   Supports discrete HSK level filter pills (no bands), signed URL cover images
   via `LanguageApp.Storage.signed_get_url/1`, and "Continue" progress for
   signed-in users from `LanguageApp.Library.list_user_story_progress/1`.
@@ -275,7 +277,7 @@ defmodule LanguageAppWeb.LibraryLive do
         <div
           id="story-grid"
           phx-update="stream"
-          class="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-6"
+          class="grid grid-cols-1 gap-x-3 gap-y-5 min-[480px]:grid-cols-2 sm:gap-x-4 sm:gap-y-6"
         >
           <div :for={{dom_id, card} <- @streams.stories} id={dom_id} class="group min-w-0">
             <.link
@@ -283,7 +285,7 @@ defmodule LanguageAppWeb.LibraryLive do
               id={"story-link-#{card.id}"}
               class="block rounded-2xl outline-none transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.98]"
             >
-              <div class="relative aspect-[3/4] overflow-hidden rounded-2xl border border-base-300/40 bg-base-200 shadow-sm transition-shadow duration-300 group-hover:shadow-lg">
+              <div class="relative aspect-[16/10] overflow-hidden rounded-2xl border border-base-300/40 bg-base-200 shadow-sm transition-shadow duration-300 group-hover:shadow-lg">
                 <%= if card.cover_url do %>
                   <img
                     id={"story-cover-#{card.id}"}
@@ -291,13 +293,13 @@ defmodule LanguageAppWeb.LibraryLive do
                     alt=""
                     loading="lazy"
                     decoding="async"
-                    class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                    class="absolute inset-0 h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.04]"
                   />
                 <% else %>
                   <div
                     id={"story-cover-placeholder-#{card.id}"}
                     class={[
-                      "flex h-full w-full items-center justify-center bg-linear-to-br",
+                      "absolute inset-0 flex h-full w-full items-center justify-center bg-linear-to-br",
                       level_gradient(card.hsk_level)
                     ]}
                   >
