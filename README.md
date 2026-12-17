@@ -97,7 +97,55 @@ For local development, copy `.env.example` to `.env` and fill in values as neede
 - `MIX_TEST_PARTITION`
 - `R2_LIVE_TEST=1` (runs the opt-in live R2 integration test; requires real `R2_*` credentials)
 
-## Content commands
+## Publishing content
+
+### Day-to-day publishing (TL;DR)
+
+Once the app is deployed and your local `.env` is configured, publishing a new batch of stories is one command:
+
+```bash
+mix content.publish
+```
+
+This defaults to **one new story per HSK level (1–9)**, then deploys to Fly. After the deploy boots, those stories are live in the Library and readable at `/stories/:id`. You do **not** manually upload audio/covers to R2 or touch the production database.
+
+**One-time prerequisites (publisher machine):**
+
+- `mix setup` has been run (dependencies + local tooling).
+- Python 3 is installed (used by `scripts/azure_tts_timing.py` for Azure word timings).
+- `.env` (git-ignored) has the content provider keys: `DEEPSEEK_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` (and optional overrides listed under [Configuration](#configuration)).
+- `fly` CLI is installed and authenticated (`fly auth login`) for the default `bornfluent` app; the Fly app, `/data` volume, and secrets already exist (see [Deployment](#deployment)).
+- For a fork/self-hosted app with a different Fly app name, use `mix content.publish --no-deploy` and run your own `fly deploy --app <your-app-name> --config fly.toml --ha=false --yes`.
+
+**What `mix content.publish` does:**
+
+1. Computes the next story slot(s) per HSK level from `priv/repo/seed_data/stories.json` (existing slots are preserved).
+2. Runs the real pipeline: DeepSeek story generation → deterministic validation → independent AI verifier → Azure Speech audio + word timings → cover image; saves the updated manifest and assets under `priv/static/uploads/seed/`.
+3. If any story fails verification/generation, exits non-zero and **does not deploy**.
+4. Runs `fly deploy --app bornfluent --config fly.toml --ha=false --yes`. On boot, the release migrates SQLite, restores only manifest stories missing from the DB (existing stories untouched), and uploads missing/changed seed assets to R2 automatically. Existing users, progress, vocabulary, and settings are preserved because they live on the Fly volume (`/data`) and are never reset by deploy.
+
+**Useful variations:**
+
+```bash
+# Add 2 new stories per level for HSK 1-3 only, then deploy
+mix content.publish --levels 1-3 --add 2
+
+# Generate locally without deploying (no Fly CLI required)
+mix content.publish --levels 1-3 --add 1 --no-deploy
+
+# Deploy to a different Fly app after local generation
+mix content.publish --no-deploy
+fly deploy --app <your-app-name> --config fly.toml --ha=false --yes
+```
+
+**Safety rules:**
+
+- Do **not** use `--force` to overwrite existing live stories; boot sync intentionally skips existing seed stories to preserve user progress. `--force` is for deliberate local regeneration/recovery only.
+- `mix content.publish` deploys your local working tree (including the updated manifest/assets). It does **not** `git add`/`commit`/`push`; commit `priv/repo/seed_data/stories.json` and new files under `priv/static/uploads/seed/` afterward if you want the generated content tracked in Git.
+- Never run `mix ecto.reset` or destroy the Fly volume in production. Take/verify a Fly volume snapshot before major schema/content changes.
+- If a boot asset sync or generation step fails, the deploy/publish fails loudly; fix the provider/R2 issue and rerun.
+
+### Manual content commands
 
 ```bash
 # Import/upsert HSK vocabulary (idempotent; verifies counts by default)
