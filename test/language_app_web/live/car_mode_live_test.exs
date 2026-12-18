@@ -130,6 +130,126 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert has_element?(view, "#car-options-selected-count", "1 story selected")
     end
 
+    test "paginates and searches stories from the selection toolbar", %{conn: conn} do
+      stories =
+        for index <- 1..8 do
+          story =
+            story_fixture(%{
+              title_en: "Story #{index}",
+              title_zh: "故事#{index}",
+              status: "published",
+              hsk_level: 1
+            })
+
+          add_chapter(story, ["第#{index}句。"])
+          story
+        end
+
+      unique_story = Enum.at(stories, 7)
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      assert has_element?(view, "#car-story-page-label", "Page 1 of 2")
+      assert has_element?(view, "#car-continue-button[disabled]")
+      assert has_element?(view, "#car-story-prev-page[disabled]")
+      refute has_element?(view, "#car-story-next-page[disabled]")
+
+      view |> element("#car-story-next-page") |> render_click()
+      assert has_element?(view, "#car-story-page-label", "Page 2 of 2")
+      assert has_element?(view, "#car-story-prev-page:not([disabled])")
+      assert has_element?(view, "#car-story-next-page[disabled]")
+
+      view |> element("#car-story-search") |> render_change(%{"value" => "Story 8"})
+      assert has_element?(view, "#car-story-page-label", "Page 1 of 1")
+      assert has_element?(view, "#car-story-option-#{unique_story.id}")
+      refute has_element?(view, "#car-story-option-#{Enum.at(stories, 0).id}")
+
+      view |> element("#car-story-option-#{unique_story.id}") |> render_click()
+      assert has_element?(view, "#car-continue-button:not([disabled])")
+      assert view |> element("#car-selected-count") |> render() =~ "1 story selected"
+
+      view |> element("#car-story-search") |> render_change(%{"value" => "zzz-no-match"})
+      assert has_element?(view, "#car-stories-search-empty")
+
+      view |> element("#car-clear-story-search") |> render_click()
+      assert has_element?(view, "#car-story-page-label", "Page 1 of 2")
+    end
+
+    test "persists selection, options, playback screen, and position in the URL", %{conn: conn} do
+      story =
+        story_fixture(%{
+          title_en: "Reload Story",
+          title_zh: "重载故事",
+          status: "published",
+          hsk_level: 1
+        })
+
+      {chapter, [_first_sentence, second_sentence]} =
+        add_chapter(story, ["第一句。", "第二句。"])
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      select_path = assert_patch(view)
+
+      {:ok, restored_select, _html} = live(conn, select_path)
+
+      assert has_element?(
+               restored_select,
+               "#car-story-option-#{story.id}[aria-pressed='true']"
+             )
+
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-shadow-toggle") |> render_click()
+      assert_patch(view)
+      view |> element("#car-shadow-pause-option-5") |> render_click()
+      options_path = assert_patch(view)
+
+      {:ok, restored_options, _html} = live(conn, options_path)
+
+      assert has_element?(restored_options, "#car-mode-options")
+      assert has_element?(restored_options, "#car-shadow-toggle[aria-checked='true']")
+      assert has_element?(restored_options, "#car-shadow-pause-option-5[aria-pressed='true']")
+
+      view |> element("#car-start-button") |> render_click()
+      play_path = assert_patch(view)
+      assert play_path =~ "step=play"
+      assert play_path =~ "stories=#{story.id}"
+      assert play_path =~ "shadow=1"
+      assert play_path =~ "pause=5"
+
+      render_hook(view, "car_sentence_changed", %{
+        "chapter_id" => to_string(chapter.id),
+        "sentence_id" => to_string(second_sentence.id),
+        "time_ms" => "2400"
+      })
+
+      sentence_path = assert_patch(view)
+      assert sentence_path =~ "sentence=1"
+      assert sentence_path =~ "t=2400"
+
+      render_hook(view, "car_playback_position", %{
+        "chapter_id" => to_string(chapter.id),
+        "time_ms" => "2600"
+      })
+
+      position_path = assert_patch(view)
+      assert position_path =~ "t=2600"
+
+      {:ok, restored_play, _html} = live(conn, position_path)
+
+      assert has_element?(
+               restored_play,
+               "#car-player[data-chapter-id='#{chapter.id}'][data-shadow-enabled='true'][data-shadow-pause-seconds='5.0'][data-seek-ms='2600']"
+             )
+
+      assert restored_play |> element("#car-sentence-progress") |> render() =~ "2/2"
+
+      assert restored_play |> element("#car-current-zh-text") |> render() =~
+               second_sentence.zh_text
+    end
+
     test "options configure shadow pause, sentence repeat, story repeat, and start playback", %{
       conn: conn
     } do
@@ -199,6 +319,11 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert view |> element("#car-current-zh-text") |> render() =~ sentence.zh_text
       assert view |> element("#car-current-story-title") |> render() =~ "Play Me"
+
+      assert has_element?(
+               view,
+               "#car-sentence-data [data-car-sentence-id='#{sentence.id}'][data-en-text='Sentence 1']"
+             )
     end
 
     test "auto-advances chapters, repeats stories, then moves to the next story", %{conn: conn} do
