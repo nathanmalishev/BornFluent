@@ -211,6 +211,35 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert render(view) =~ "Imported 3 words into Lesson 1"
     end
 
+    test "imports words as saved, learning, or known", %{conn: conn, user: user} do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+      assert has_element?(view, "#vocab-import-status")
+
+      for {status, word} <- [{"saved", "书"}, {"learning", "学习"}, {"known", "知道"}] do
+        view
+        |> form("#vocab-import-form", %{
+          "import" => %{
+            "words" => word,
+            "status" => status,
+            "category_id" => "",
+            "new_category" => ""
+          }
+        })
+        |> render_submit()
+
+        entry = Vocabulary.get_dictionary_entry_by_simplified(word)
+        assert Vocabulary.get_user_progress(user.id, entry.id).status == status
+      end
+
+      assert has_element?(
+               view,
+               "#vocab-word-#{Vocabulary.get_dictionary_entry_by_simplified("书").id}"
+             )
+
+      assert has_element?(view, "#saved-count", "3")
+    end
+
     test "imports into an existing category and filters by category", %{
       conn: conn,
       user: user

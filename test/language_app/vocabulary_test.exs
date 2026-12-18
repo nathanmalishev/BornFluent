@@ -616,6 +616,25 @@ defmodule LanguageApp.VocabularyTest do
       assert {:error, :empty} = Vocabulary.import_words(user.id, " , ， ")
     end
 
+    test "imports words with an explicit app status" do
+      user = user_fixture()
+
+      assert {:ok, %{imported: 1}} =
+               Vocabulary.import_words(user.id, "书", status: "saved")
+
+      book = Vocabulary.get_dictionary_entry_by_simplified("书")
+      assert Vocabulary.get_user_progress(user.id, book.id).status == "saved"
+
+      assert {:ok, %{imported: 1}} =
+               Vocabulary.import_words(user.id, "知道", status: "known")
+
+      know = Vocabulary.get_dictionary_entry_by_simplified("知道")
+      assert Vocabulary.get_user_progress(user.id, know.id).status == "known"
+
+      assert {:error, :invalid_status} =
+               Vocabulary.import_words(user.id, "苹果", status: "bogus")
+    end
+
     test "keeps existing progress status while updating category" do
       user = user_fixture()
       entry = dictionary_entry_fixture(%{simplified: "知道"})

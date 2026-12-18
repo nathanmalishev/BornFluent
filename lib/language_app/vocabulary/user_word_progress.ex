@@ -2,7 +2,8 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
   @moduledoc """
   Per-user vocabulary state for a dictionary entry.
 
-  `status` is one of `"new"`, `"learning"`, `"known"`, `"needs_practice"`.
+  `status` is one of `"new"`, `"saved"`, `"learning"`, `"known"`,
+  `"needs_practice"`.
   SRS scheduling fields (`due_at`, `interval_days`, `ease_factor`, `reps`,
   `lapses`, `last_reviewed_at`) are managed by `LanguageApp.Vocabulary.SRS` and
   `LanguageApp.Vocabulary.update_srs/3`.
@@ -14,7 +15,7 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
 
   alias LanguageApp.Vocabulary.{Category, DictionaryEntry}
 
-  @statuses ~w(new learning known needs_practice)
+  @statuses ~w(new saved learning known needs_practice)
 
   @type status :: String.t()
   @type t :: %__MODULE__{}

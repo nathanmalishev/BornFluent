@@ -5,8 +5,8 @@ defmodule LanguageApp.Vocabulary do
 
   ## Statuses
 
-  `user_word_progress.status` is one of `"new"`, `"learning"`, `"known"`, or
-  `"needs_practice"`.
+  `user_word_progress.status` is one of `"new"`, `"saved"`, `"learning"`,
+  `"known"`, or `"needs_practice"`.
 
     * `mark_word/3` is the reader's explicit "mark known / needs practice"
       action. It creates the progress row if needed and sets the status.
@@ -109,16 +109,17 @@ defmodule LanguageApp.Vocabulary do
   ignored. Each word is matched to an existing dictionary entry by simplified
   form, or a new entry is created when none exists.
 
-  New words are saved as `"learning"` and become due immediately; existing
-  progress keeps its status and SRS schedule. When a category is supplied
-  (via `:category_id` owned by the user or `:category_name`), every imported
-  word is placed in that category.
+  New words are saved with the given `:status` and existing progress keeps its
+  status and SRS schedule. When a category is supplied (via `:category_id`
+  owned by the user or `:category_name`), every imported word is placed in that
+  category.
 
   Options:
 
     * `:category_id` - existing category id owned by the user
     * `:category_name` - category name to find or create
-    * `:status` - status for newly saved words (default `"learning"`)
+    * `:status` - status for newly saved words: `"saved"`, `"learning"`
+      (default), or `"known"`
 
   Returns `{:ok, report}` where the report contains `:imported`,
   `:created_entries`, `:invalid` (skipped tokens), and `:category`.
@@ -126,12 +127,13 @@ defmodule LanguageApp.Vocabulary do
   @spec import_words(integer(), String.t() | [String.t()], keyword()) ::
           {:ok, map()} | {:error, term()}
   def import_words(user_id, input, opts \\ []) when is_integer(user_id) do
+    status = normalize_status(Keyword.get(opts, :status, "learning"))
+
     with {:ok, category} <- resolve_import_category(user_id, opts),
+         :ok <- validate_import_status(status),
          tokens = parse_import_tokens(input),
          :ok <- validate_import_count(tokens),
          :ok <- validate_import_presence(tokens) do
-      status = normalize_status(Keyword.get(opts, :status, "learning"))
-
       Repo.transaction(fn ->
         Enum.reduce(
           tokens,
@@ -354,9 +356,9 @@ defmodule LanguageApp.Vocabulary do
 
   When the resulting status is `"learning"` or `"needs_practice"` and `due_at`
   is nil or in the future, `due_at` is reset to now so the word is immediately
-  reviewable. Marking `"new"` clears `due_at`. Marking `"known"` leaves
-  scheduling fields untouched (and removes the word from due reviews because of
-  its status).
+  reviewable. Marking `"new"` or `"saved"` clears `due_at`. Marking `"known"`
+  leaves scheduling fields untouched (and removes the word from due reviews
+  because of its status).
 
   Returns `{:ok, %UserWordProgress{}}` or `{:error, changeset}`.
   """
@@ -384,7 +386,7 @@ defmodule LanguageApp.Vocabulary do
         attrs
       end
 
-    attrs = if status == "new", do: Map.put(attrs, :due_at, nil), else: attrs
+    attrs = if status in ["new", "saved"], do: Map.put(attrs, :due_at, nil), else: attrs
 
     progress
     |> UserWordProgress.changeset(attrs)
@@ -576,6 +578,10 @@ defmodule LanguageApp.Vocabulary do
 
   defp validate_import_presence([]), do: {:error, :empty}
   defp validate_import_presence(_tokens), do: :ok
+
+  defp validate_import_status(status) do
+    if status in UserWordProgress.statuses(), do: :ok, else: {:error, :invalid_status}
+  end
 
   defp validate_import_count(tokens) do
     if length(tokens) > @max_import_words, do: {:error, :too_many}, else: :ok

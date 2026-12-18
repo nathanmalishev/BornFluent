@@ -71,8 +71,9 @@ defmodule LanguageAppWeb.VocabLive do
     words = Map.get(params, "words", "")
     new_category = params |> Map.get("new_category", "") |> to_string() |> String.trim()
     category_id = normalize_optional_id(Map.get(params, "category_id"))
+    status = normalize_import_status(Map.get(params, "status"))
 
-    opts = [category_id: category_id, category_name: new_category]
+    opts = [category_id: category_id, category_name: new_category, status: status]
 
     case Vocabulary.import_words(user.id, words, opts) do
       {:ok, %{imported: imported} = report} ->
@@ -121,6 +122,12 @@ defmodule LanguageAppWeb.VocabLive do
          socket
          |> assign(:import_form, import_form(params))
          |> put_flash(:error, gettext("That category is not available. Please choose another."))}
+
+      {:error, :invalid_status} ->
+        {:noreply,
+         socket
+         |> assign(:import_form, import_form(params))
+         |> put_flash(:error, gettext("Choose a valid status: Saved, Learning, or Known."))}
 
       {:error, _reason} ->
         {:noreply,
@@ -186,9 +193,29 @@ defmodule LanguageAppWeb.VocabLive do
   end
 
   defp import_form(params) do
-    defaults = %{"words" => "", "category_id" => "", "new_category" => ""}
-    values = Map.merge(defaults, Map.take(params, ["words", "category_id", "new_category"]))
+    defaults = %{
+      "words" => "",
+      "status" => "learning",
+      "category_id" => "",
+      "new_category" => ""
+    }
+
+    values =
+      Map.merge(defaults, Map.take(params, ["words", "status", "category_id", "new_category"]))
+
     to_form(values, as: :import)
+  end
+
+  defp normalize_import_status(status) when status in [nil, ""], do: "learning"
+  defp normalize_import_status(status) when is_binary(status), do: String.trim(status)
+  defp normalize_import_status(_status), do: "learning"
+
+  defp import_status_options do
+    [
+      {gettext("Saved"), "saved"},
+      {gettext("Learning"), "learning"},
+      {gettext("Known"), "known"}
+    ]
   end
 
   defp normalize_optional_id(nil), do: nil
@@ -360,6 +387,14 @@ defmodule LanguageAppWeb.VocabLive do
 
             <div class="grid gap-3 sm:grid-cols-2">
               <.input
+                field={@import_form[:status]}
+                type="select"
+                id="vocab-import-status"
+                label={gettext("Status")}
+                options={import_status_options()}
+                class="w-full select bg-base-100/60"
+              />
+              <.input
                 field={@import_form[:category_id]}
                 type="select"
                 id="vocab-import-category"
@@ -368,17 +403,18 @@ defmodule LanguageAppWeb.VocabLive do
                 options={category_options(@categories)}
                 class="w-full select bg-base-100/60"
               />
-              <.input
-                field={@import_form[:new_category]}
-                type="text"
-                id="vocab-import-new-category"
-                label={gettext("Or create a new category")}
-                placeholder={gettext("e.g. Lesson 1")}
-                maxlength="40"
-                autocomplete="off"
-                class="w-full input bg-base-100/60"
-              />
             </div>
+
+            <.input
+              field={@import_form[:new_category]}
+              type="text"
+              id="vocab-import-new-category"
+              label={gettext("Or create a new category")}
+              placeholder={gettext("e.g. Lesson 1")}
+              maxlength="40"
+              autocomplete="off"
+              class="w-full input bg-base-100/60"
+            />
 
             <button
               id="vocab-import-submit"

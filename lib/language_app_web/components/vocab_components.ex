@@ -147,7 +147,9 @@ defmodule LanguageAppWeb.VocabComponents do
   def format_definitions(_definitions, _limit), do: "No definition yet"
 
   @doc "Human-readable due label for a word-progress map."
-  def due_label(%{status: status}) when status in ["known", "new"], do: "Not scheduled"
+  def due_label(%{status: status}) when status in ["known", "new", "saved"],
+    do: "Not scheduled"
+
   def due_label(%{due_at: nil}), do: "No due date"
 
   def due_label(%{due_at: %DateTime{} = due_at}) do
@@ -256,12 +258,14 @@ defmodule LanguageAppWeb.VocabComponents do
   defp hsk_level_class(9), do: "bg-orange-500/15 text-orange-700 dark:text-orange-300"
   defp hsk_level_class(_level), do: "bg-base-300/60 text-base-content/60"
 
+  defp status_label("saved"), do: gettext("Saved")
   defp status_label("learning"), do: gettext("Learning")
   defp status_label("needs_practice"), do: gettext("Needs practice")
   defp status_label("known"), do: gettext("Known")
   defp status_label("new"), do: gettext("New")
   defp status_label(status), do: status
 
+  defp status_class("saved"), do: "bg-primary/15 text-primary"
   defp status_class("learning"), do: "bg-sky-500/15 text-sky-700 dark:text-sky-300"
 
   defp status_class("needs_practice"),
