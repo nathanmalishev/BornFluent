@@ -25,7 +25,9 @@ defmodule LanguageApp.CustomStories.Request do
   `word_list` is stored as JSON text via `LanguageApp.Ecto.JSON` and exposed as
   a list of simplified Chinese words. There is no maximum word count and words
   may be at any HSK level; the generator treats the list as a vocabulary pool
-  and uses as many words as fit the chosen story HSK level.
+  and uses as many words as fit the chosen story HSK level. Words that are not
+  in the HSK dictionary (or fully tokenizable into HSK words) are discarded by
+  `LanguageApp.CustomStories` instead of blocking submission.
 
   `max_story_tokens` sets the maximum story length in Chinese word tokens
   (minimum 30, maximum 500, default 200). The validator enforces both the
@@ -37,7 +39,6 @@ defmodule LanguageApp.CustomStories.Request do
 
   alias LanguageApp.Accounts.User
   alias LanguageApp.Content.StoryLength
-  alias LanguageApp.CustomStories.WordPool
   alias LanguageApp.Ecto.JSON
   alias LanguageApp.Library.Story
 
@@ -191,42 +192,14 @@ defmodule LanguageApp.CustomStories.Request do
 
   defp validate_word_list(changeset) do
     case get_field(changeset, :word_list) do
+      [] ->
+        add_error(changeset, :word_list, "add at least one Chinese word")
+
       words when is_list(words) ->
-        if words == [] do
-          add_error(changeset, :word_list, "add at least one Chinese word")
-        else
-          validate_words(changeset, words)
-        end
+        changeset
 
       _ ->
         add_error(changeset, :word_list, "must be a list of Chinese words")
     end
-  end
-
-  defp validate_words(changeset, words) do
-    levels_by_word = WordPool.levels_by_word(words)
-
-    Enum.reduce(words, changeset, fn word, acc ->
-      cond do
-        not is_binary(word) or not Regex.match?(~r/^\p{Han}+$/u, word) ->
-          add_error(acc, :word_list, "\"#{inspect(word)}\" must be a Chinese word")
-
-        is_integer(Map.get(levels_by_word, word)) ->
-          acc
-
-        true ->
-          case LanguageApp.Vocabulary.get_dictionary_entry_by_simplified(word) do
-            %{hsk_level: nil} ->
-              add_error(acc, :word_list, "\"#{word}\" does not have an HSK level")
-
-            _ ->
-              add_error(
-                acc,
-                :word_list,
-                "\"#{word}\" is not in the HSK dictionary or made only of HSK words"
-              )
-          end
-      end
-    end)
   end
 end

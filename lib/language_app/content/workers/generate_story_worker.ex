@@ -162,7 +162,10 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
               story_format: request.format,
               custom_title: request.title,
               feedback: normalize_feedback(args["feedback"]),
-              avoid_words: normalize_avoid_words(args["avoid_words"])
+              avoid_words: normalize_avoid_words(args["avoid_words"]),
+              deepseek_opts: [
+                max_tokens: StoryLength.max_output_tokens(request.max_story_tokens)
+              ]
             ]
             |> Keyword.merge(StoryLength.options(request.max_story_tokens))
 

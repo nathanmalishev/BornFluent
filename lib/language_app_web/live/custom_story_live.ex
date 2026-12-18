@@ -1,15 +1,20 @@
 defmodule LanguageAppWeb.CustomStoryLive do
   @moduledoc """
-  Custom story generator (`/custom`), requires authentication.
+  Custom story generator, requires authentication.
 
-  Three-step wizard:
+  Each wizard step has its own URL so it can be refreshed, shared, or opened in
+  another tab without losing the step:
 
-    1. **Choose kind** - story prompt, custom word list, or known word list only
-    2. **Details** - kind-specific content plus optional story name, HSK level,
-       vocabulary preference, and main voice (character voices are chosen
-       randomly with gender-appropriate preferences)
-    3. **Your custom stories** - request list with live generation status
-       (`queued` -> `processing` -> `published` / `failed`) via Oban + PubSub
+    1. **Choose kind** (`/custom`) - story prompt, custom word list, or known
+       word list only
+    2. **Details** (`/custom/new/:kind`) - kind-specific content plus optional
+       story name, HSK level, vocabulary preference, and main voice (character
+       voices are chosen randomly with gender-appropriate preferences). Form
+       values are mirrored into the URL query params as you type so reloading or
+       returning to the tab restores your draft.
+    3. **Your custom stories** (`/custom/stories`) - request list with live
+       generation status (`queued` -> `processing` -> `published` / `failed`)
+       via Oban + PubSub
 
   Valid submissions create a `CustomStories.Request` and enqueue
   `GenerateStoryWorker` on the Oban `:content` queue atomically (unique per
@@ -22,6 +27,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
   alias LanguageApp.CustomStories.Request
 
   @kinds ~w(prompt word_list known_words)
+  @form_keys ~w(title prompt word_list format hsk_level max_story_tokens vocab_preference voice)
+  @text_form_keys ~w(title prompt word_list)
 
   @vocab_options [
     %{
@@ -53,10 +60,11 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:page_title, gettext("Create a story or dialogue"))
       |> assign(:noindex, true)
       |> assign(:terms_accepted?, Accounts.terms_accepted?(user))
-      |> assign(:step, :choose)
       |> assign(:kind, nil)
       |> assign(:form, form)
       |> assign(:hsk_hint, nil)
+      |> assign(:unrecognized_words, [])
+      |> assign(:word_list_text, "")
       |> assign(:hsk_options, hsk_options())
       |> assign(:voice_options, Speech.voice_options())
       |> assign(:vocab_options, @vocab_options)
@@ -69,6 +77,28 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> stream(:requests, requests, reset: true)
 
     {:ok, socket}
+  end
+
+  @impl true
+  def handle_params(
+        %{"kind" => kind} = params,
+        _uri,
+        %{assigns: %{live_action: :details}} = socket
+      )
+      when kind in @kinds do
+    {:noreply, assign_step_details(socket, kind, params)}
+  end
+
+  def handle_params(_params, _uri, %{assigns: %{live_action: :details}} = socket) do
+    {:noreply, push_navigate(socket, to: ~p"/custom")}
+  end
+
+  def handle_params(_params, _uri, %{assigns: %{live_action: :new}} = socket) do
+    {:noreply, assign_step_choose(socket)}
+  end
+
+  def handle_params(_params, _uri, %{assigns: %{live_action: :stories}} = socket) do
+    {:noreply, assign_step_stories(socket)}
   end
 
   @impl true
@@ -99,16 +129,10 @@ defmodule LanguageAppWeb.CustomStoryLive do
   end
 
   def handle_event("select_kind", %{"kind" => kind}, socket) when kind in @kinds do
-    defaults = default_params(kind)
-    user = socket.assigns.current_user
-
     socket =
       socket
-      |> assign(:step, :details)
-      |> assign(:kind, kind)
-      |> assign(:form, to_form(fresh_changeset(defaults), as: :custom_story))
-      |> assign(:hsk_hint, nil)
-      |> assign(:known_words_count, known_words_count(user.id, defaults["hsk_level"]))
+      |> assign_step_details(kind, %{})
+      |> push_patch(to: details_path(kind, %{}))
 
     {:noreply, socket}
   end
@@ -116,40 +140,28 @@ defmodule LanguageAppWeb.CustomStoryLive do
   def handle_event("select_kind", _params, socket), do: {:noreply, socket}
 
   def handle_event("back_to_choose", _params, socket) do
-    user = socket.assigns.current_user
-
     socket =
       socket
-      |> assign(:step, :choose)
-      |> assign(:kind, nil)
-      |> assign(:hsk_hint, nil)
-      |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
+      |> assign_step_choose()
+      |> push_patch(to: ~p"/custom")
 
     {:noreply, socket}
   end
 
   def handle_event("go_to_stories", _params, socket) do
-    user = socket.assigns.current_user
-
     socket =
       socket
-      |> assign(:step, :stories)
-      |> assign(:kind, nil)
-      |> assign(:hsk_hint, nil)
-      |> assign_requests(user.id)
+      |> assign_step_stories()
+      |> push_patch(to: ~p"/custom/stories")
 
     {:noreply, socket}
   end
 
   def handle_event("create_another", _params, socket) do
-    user = socket.assigns.current_user
-
     socket =
       socket
-      |> assign(:step, :choose)
-      |> assign(:kind, nil)
-      |> assign(:hsk_hint, nil)
-      |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
+      |> assign_step_choose()
+      |> push_patch(to: ~p"/custom")
 
     {:noreply, socket}
   end
@@ -167,10 +179,19 @@ defmodule LanguageAppWeb.CustomStoryLive do
       socket
       |> assign(:form, to_form(changeset, as: :custom_story))
       |> assign(:hsk_hint, hsk_hint_for(params, kind))
+      |> assign(:unrecognized_words, unrecognized_words_for(params, kind))
+      |> assign(:word_list_text, to_string(params["word_list"] || ""))
       |> assign(
         :known_words_count,
         known_words_count(socket.assigns.current_user.id, params["hsk_level"])
       )
+
+    socket =
+      if socket.assigns.live_action == :details and kind in @kinds do
+        push_patch(socket, to: details_path(kind, params), replace: true)
+      else
+        socket
+      end
 
     {:noreply, socket}
   end
@@ -213,13 +234,15 @@ defmodule LanguageAppWeb.CustomStoryLive do
           |> refresh_current_user(user.id)
           |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
           |> assign(:hsk_hint, nil)
+          |> assign(:unrecognized_words, [])
+          |> assign(:word_list_text, "")
           |> assign(:kind, nil)
-          |> assign(:step, :stories)
           |> put_flash(
             :info,
             gettext("Your story is queued. You can keep browsing while it generates.")
           )
           |> assign_requests(user.id)
+          |> push_patch(to: ~p"/custom/stories")
 
         {:noreply, socket}
 
@@ -235,6 +258,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
           socket
           |> assign(:form, to_form(%{changeset | action: :insert}, as: :custom_story))
           |> assign(:hsk_hint, hsk_hint_for(params, kind))
+          |> assign(:unrecognized_words, unrecognized_words_for(params, kind))
+          |> assign(:word_list_text, to_string(params["word_list"] || ""))
           |> assign(:known_words_count, known_words_count(user.id, params["hsk_level"]))
 
         socket =
@@ -279,6 +304,82 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> stream(:requests, requests, reset: true)
   end
 
+  defp assign_step_choose(socket) do
+    user = socket.assigns.current_user
+    defaults = default_params()
+
+    socket
+    |> assign(:kind, nil)
+    |> assign(:form, to_form(fresh_changeset(defaults), as: :custom_story))
+    |> assign(:hsk_hint, nil)
+    |> assign(:unrecognized_words, [])
+    |> assign(:word_list_text, "")
+    |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
+  end
+
+  defp assign_step_details(socket, kind, params) do
+    user = socket.assigns.current_user
+    draft = details_params(kind, params)
+
+    socket
+    |> assign(:kind, kind)
+    |> assign(:form, to_form(fresh_changeset(draft), as: :custom_story))
+    |> assign(:hsk_hint, hsk_hint_for(draft, kind))
+    |> assign(:unrecognized_words, unrecognized_words_for(draft, kind))
+    |> assign(:word_list_text, to_string(draft["word_list"] || ""))
+    |> assign(:known_words_count, known_words_count(user.id, draft["hsk_level"]))
+  end
+
+  defp assign_step_stories(socket) do
+    user = socket.assigns.current_user
+    defaults = default_params()
+
+    socket
+    |> assign(:kind, nil)
+    |> assign(:form, to_form(fresh_changeset(defaults), as: :custom_story))
+    |> assign(:hsk_hint, nil)
+    |> assign(:unrecognized_words, [])
+    |> assign(:word_list_text, "")
+    |> assign_requests(user.id)
+  end
+
+  defp details_params(kind, params) do
+    default_params(kind)
+    |> Map.merge(Map.take(params, @form_keys))
+    |> normalize_form_types()
+  end
+
+  defp normalize_form_types(params) do
+    params
+    |> Map.put("hsk_level", parse_form_int(params["hsk_level"]))
+    |> Map.put("max_story_tokens", parse_form_int(params["max_story_tokens"]))
+  end
+
+  defp parse_form_int(value) when is_integer(value), do: value
+
+  defp parse_form_int(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {int, ""} -> int
+      _ -> value
+    end
+  end
+
+  defp parse_form_int(value), do: value
+
+  defp details_path(kind, params) do
+    query = draft_query(params)
+    path = ~p"/custom/new/#{kind}"
+    if query == "", do: path, else: path <> "?" <> query
+  end
+
+  defp draft_query(params) do
+    params
+    |> Map.take(@form_keys)
+    |> Enum.map(fn {key, value} -> {key, to_string(value || "")} end)
+    |> Enum.reject(fn {key, value} -> value == "" and key in @text_form_keys end)
+    |> URI.encode_query()
+  end
+
   defp default_params(kind \\ "word_list") do
     %{
       "kind" => kind,
@@ -314,6 +415,12 @@ defmodule LanguageAppWeb.CustomStoryLive do
   end
 
   defp hsk_hint_for(_params, _kind), do: nil
+
+  defp unrecognized_words_for(params, "word_list") do
+    CustomStories.unrecognized_words(Map.get(params, "word_list"))
+  end
+
+  defp unrecognized_words_for(_params, _kind), do: []
 
   defp known_words_count(user_id, level) do
     case parse_level(level) do
@@ -455,7 +562,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
           </div>
 
           <%= cond do %>
-            <% @step == :choose -> %>
+            <% @live_action == :new -> %>
               <section id="custom-kind-step" class="space-y-4">
                 <div class="rounded-3xl border border-base-300/70 bg-base-200/40 p-4 shadow-sm sm:p-5">
                   <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
@@ -469,11 +576,9 @@ defmodule LanguageAppWeb.CustomStoryLive do
                   </p>
 
                   <div class="mt-4 grid gap-3 sm:grid-cols-3">
-                    <button
-                      type="button"
+                    <.link
+                      patch={~p"/custom/new/prompt"}
                       id="custom-kind-prompt"
-                      phx-click="select_kind"
-                      phx-value-kind="prompt"
                       class="group flex min-h-32 flex-col items-start gap-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-4 text-left transition-all duration-150 hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98]"
                     >
                       <span class="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -485,13 +590,11 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       <span class="text-xs leading-relaxed text-base-content/55">
                         {gettext("Describe a scenario or idea and we'll write the story.")}
                       </span>
-                    </button>
+                    </.link>
 
-                    <button
-                      type="button"
+                    <.link
+                      patch={~p"/custom/new/word_list"}
                       id="custom-kind-word_list"
-                      phx-click="select_kind"
-                      phx-value-kind="word_list"
                       class="group flex min-h-32 flex-col items-start gap-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-4 text-left transition-all duration-150 hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98]"
                     >
                       <span class="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -503,13 +606,11 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       <span class="text-xs leading-relaxed text-base-content/55">
                         {gettext("Give us your own Chinese words or phrases as a pool.")}
                       </span>
-                    </button>
+                    </.link>
 
-                    <button
-                      type="button"
+                    <.link
+                      patch={~p"/custom/new/known_words"}
                       id="custom-kind-known_words"
-                      phx-click="select_kind"
-                      phx-value-kind="known_words"
                       class="group flex min-h-32 flex-col items-start gap-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-4 text-left transition-all duration-150 hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98]"
                     >
                       <span class="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -524,15 +625,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       <span class="text-xs leading-relaxed text-base-content/55">
                         {gettext("Generate using only words you've marked as known.")}
                       </span>
-                    </button>
+                    </.link>
                   </div>
                 </div>
 
                 <div :if={not @requests_empty?}>
-                  <button
-                    type="button"
+                  <.link
+                    patch={~p"/custom/stories"}
                     id="custom-view-stories"
-                    phx-click="go_to_stories"
                     class="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-base-300/70 bg-base-200/40 px-4 py-3 text-left transition-colors hover:border-primary/35 hover:bg-base-200/70"
                   >
                     <span class="flex items-center gap-3">
@@ -544,24 +644,23 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       </span>
                     </span>
                     <.icon name="hero-arrow-right" class="size-4 text-base-content/45" />
-                  </button>
+                  </.link>
                 </div>
               </section>
-            <% @step == :details -> %>
+            <% @live_action == :details -> %>
               <section
                 id="custom-details-step"
                 class="rounded-3xl border border-base-300/70 bg-base-200/40 p-4 shadow-sm sm:p-5"
               >
                 <div class="flex items-center justify-between gap-3">
-                  <button
-                    type="button"
+                  <.link
+                    patch={~p"/custom"}
                     id="custom-details-back"
-                    phx-click="back_to_choose"
                     class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-100/50 px-3.5 py-2 text-xs font-semibold text-base-content/70 transition-colors hover:bg-base-200"
                   >
                     <.icon name="hero-arrow-left" class="size-4" />
                     {gettext("Back")}
-                  </button>
+                  </.link>
                   <p class="text-xs font-semibold uppercase tracking-[0.14em] text-base-content/50">
                     {gettext("Step 2 of 3")} · {kind_label(@kind)}
                   </p>
@@ -617,12 +716,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       field={@form[:word_list]}
                       id="custom-word-list"
                       label={gettext("Word list")}
+                      value={@word_list_text}
                       rows="3"
                       placeholder="你好，学习，朋友"
                     />
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
                       {gettext(
-                        "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
+                        "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
                       )}
                     </p>
                   <% end %>
@@ -831,6 +931,29 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     {translate_error(hd(@form[:kind].errors))}
                   </p>
 
+                  <div
+                    :if={@kind == "word_list" and @unrecognized_words != []}
+                    id="custom-unrecognized-words"
+                    class="rounded-2xl border border-base-300/70 bg-base-100/40 px-3 py-2.5 text-xs leading-relaxed text-base-content/65"
+                  >
+                    <p class="font-semibold text-base-content/75">
+                      {gettext("Unrecognized words")}
+                    </p>
+                    <div class="mt-1.5 flex flex-wrap gap-1">
+                      <span
+                        :for={word <- @unrecognized_words}
+                        class="font-cjk rounded-md bg-base-200 px-1.5 py-0.5 text-[0.7rem] text-base-content/70 ring-1 ring-base-300/60"
+                      >
+                        {word}
+                      </span>
+                    </div>
+                    <p class="mt-1.5 text-[0.7rem] text-base-content/50">
+                      {gettext(
+                        "These words aren't in the HSK dictionary and will be discarded when you generate the story."
+                      )}
+                    </p>
+                  </div>
+
                   <div class="flex flex-col gap-2 border-t border-base-300/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <p class="text-xs leading-relaxed text-base-content/50">
                       {gettext(
@@ -848,7 +971,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                   </div>
                 </.form>
               </section>
-            <% @step == :stories -> %>
+            <% @live_action == :stories -> %>
               <section id="custom-stories-step" class="space-y-4">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                   <div>
@@ -862,15 +985,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       {gettext("Generation runs in the background and updates here automatically.")}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <.link
+                    patch={~p"/custom"}
                     id="custom-create-another"
-                    phx-click="create_another"
                     class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
                   >
                     <.icon name="hero-plus" class="size-4" />
                     {gettext("Create another")}
-                  </button>
+                  </.link>
                 </div>
 
                 <div class="flex items-end justify-between gap-3 px-0.5">

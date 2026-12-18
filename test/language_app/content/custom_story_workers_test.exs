@@ -169,6 +169,10 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert story_call.opts[:story_format] == "story"
       assert story_call.opts[:min_tokens_total] == 30
       assert story_call.opts[:max_tokens_total] == 200
+
+      assert story_call.opts[:max_tokens] ==
+               LanguageApp.Content.StoryLength.max_output_tokens(200)
+
       assert story_call.opts[:min_sentences_per_chapter] == 4
       assert story_call.opts[:max_sentences_per_chapter] == 6
 

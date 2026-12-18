@@ -83,6 +83,8 @@ defmodule LanguageAppWeb.Router do
       live "/settings", SettingsLive, :edit
       live "/account", AccountLive, :index
       live "/custom", CustomStoryLive, :new
+      live "/custom/new/:kind", CustomStoryLive, :details
+      live "/custom/stories", CustomStoryLive, :stories
     end
   end
 
