@@ -28,7 +28,6 @@ defmodule LanguageAppWeb.ReaderLive do
   alias LanguageApp.Settings.UserSettings
   alias LanguageAppWeb.{ReaderComponents, ReaderHelpers}
 
-  @speeds [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
   @mark_statuses ["learning", "known", "needs_practice"]
   @toggle_fields %{
     "tone_colors" => :tone_colors,
@@ -306,12 +305,6 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
-  def handle_event("cycle_speed", _params, socket) do
-    current = socket.assigns.settings.playback_speed
-    next = Enum.find(@speeds, fn speed -> speed > current + 0.001 end) || hd(@speeds)
-    {:noreply, apply_setting(socket, {:playback_speed, next})}
-  end
-
   def handle_event("select_token", %{"token-id" => token_id}, socket) do
     with id when is_integer(id) <- parse_integer(token_id),
          %{} = token <- find_token(rendered_sentences(socket), id) do
@@ -407,6 +400,30 @@ defmodule LanguageAppWeb.ReaderLive do
 
   def handle_event("prev_sentence", _params, socket), do: {:noreply, move_sentence(socket, -1)}
   def handle_event("next_sentence", _params, socket), do: {:noreply, move_sentence(socket, 1)}
+
+  def handle_event("step_words_across_chapters", params, socket) when is_map(params) do
+    with true <- socket.assigns.settings.continuous_reading,
+         %{} = chapter <- socket.assigns.chapter,
+         false <- stale_chapter?(params["chapter_id"], chapter),
+         delta when is_integer(delta) <- parse_integer(params["delta"]),
+         true <- delta != 0,
+         index when is_integer(index) and index >= 0 <- parse_integer(params["index"]) do
+      {:noreply, step_words_across_chapters(socket, index, delta)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("step_lines_across_chapters", params, socket) when is_map(params) do
+    with true <- socket.assigns.settings.continuous_reading,
+         %{} = chapter <- socket.assigns.chapter,
+         false <- stale_chapter?(params["chapter_id"], chapter),
+         direction when direction in [-1, 1] <- parse_integer(params["direction"]) do
+      {:noreply, step_lines_across_chapters(socket, direction)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
 
   def handle_event("audio_ended", params, socket) do
     reported_id = params["chapter_id"] || params["chapter-id"]
@@ -611,6 +628,142 @@ defmodule LanguageAppWeb.ReaderLive do
     else
       socket
     end
+  end
+
+  defp step_words_across_chapters(socket, index, delta) do
+    sections = socket.assigns.chapter_sections
+
+    with %{word_timeline: timeline} <- Enum.at(sections, socket.assigns.chapter_index),
+         true <- timeline != [] do
+      entries =
+        sections
+        |> Enum.with_index()
+        |> Enum.filter(fn {section, _index} -> steppable_section?(section) end)
+        |> Enum.flat_map(fn {section, section_index} ->
+          Enum.map(section.word_timeline, fn word ->
+            %{section: section, section_index: section_index, word: word}
+          end)
+        end)
+
+      current_word_index = index |> max(0) |> min(length(timeline) - 1)
+
+      current_global =
+        Enum.find_index(entries, fn entry ->
+          entry.section_index == socket.assigns.chapter_index and
+            entry.word.word_index == current_word_index + 1
+        end)
+
+      if entries != [] and is_integer(current_global) do
+        target_global = (current_global + delta) |> max(0) |> min(length(entries) - 1)
+        target = Enum.at(entries, target_global)
+        jump_to_section_word(socket, target.section, target.section_index, target.word)
+      else
+        socket
+      end
+    else
+      _ -> socket
+    end
+  end
+
+  defp jump_to_section_word(socket, section, section_index, word) do
+    sentence_index = Enum.find_index(section.sentences, &(&1.id == word.sentence_id)) || 0
+
+    jump_to_section_position(
+      socket,
+      section,
+      section_index,
+      sentence_index,
+      word.start_ms,
+      word.word_index
+    )
+  end
+
+  defp jump_to_section_sentence(socket, section, section_index, sentence_index) do
+    sentence = Enum.at(section.sentences, sentence_index)
+
+    word_index =
+      case sentence && Enum.find(section.word_timeline, &(&1.sentence_id == sentence.id)) do
+        %{word_index: word_index} -> word_index
+        _ -> initial_word_index(section.word_timeline)
+      end
+
+    jump_to_section_position(
+      socket,
+      section,
+      section_index,
+      sentence_index,
+      (sentence && sentence.start_ms) || 0,
+      word_index
+    )
+  end
+
+  defp jump_to_section_position(
+         socket,
+         section,
+         section_index,
+         sentence_index,
+         seek_ms,
+         word_index
+       ) do
+    socket
+    |> assign(:chapter, section.chapter)
+    |> assign(:chapter_index, section_index)
+    |> assign(:chapter_count, length(socket.assigns.chapter_sections))
+    |> assign_chapter_data(section,
+      playing?: socket.assigns.playing?,
+      sentence_index: sentence_index
+    )
+    |> assign(:seek_ms, seek_ms)
+    |> bump_seek_request()
+    |> assign_sentence(sentence_index)
+    |> assign_word_position(word_index)
+    |> persist_progress()
+  end
+
+  defp step_lines_across_chapters(socket, direction) do
+    sections = socket.assigns.chapter_sections
+    current_index = socket.assigns.chapter_index
+
+    target =
+      case direction do
+        1 ->
+          sections
+          |> Enum.with_index()
+          |> Enum.drop(current_index + 1)
+          |> Enum.find(fn {section, _index} -> steppable_section?(section) end)
+
+        -1 ->
+          sections
+          |> Enum.with_index()
+          |> Enum.take(current_index)
+          |> Enum.reverse()
+          |> Enum.find(fn {section, _index} -> steppable_section?(section) end)
+      end
+
+    case target do
+      {section, section_index} ->
+        sentence_index =
+          if direction > 0, do: 0, else: max(length(section.sentences) - 1, 0)
+
+        jump_to_section_sentence(socket, section, section_index, sentence_index)
+
+      nil ->
+        socket
+    end
+  end
+
+  defp steppable_section?(section), do: section.has_audio? and section.word_timeline != []
+
+  defp steppable_words_before?(sections, chapter_index) do
+    sections
+    |> Enum.take(max(chapter_index, 0))
+    |> Enum.any?(&steppable_section?/1)
+  end
+
+  defp steppable_words_after?(sections, chapter_index) do
+    sections
+    |> Enum.drop(chapter_index + 1)
+    |> Enum.any?(&steppable_section?/1)
   end
 
   defp select_play_sentence(socket, sentence) do
@@ -1313,6 +1466,14 @@ defmodule LanguageAppWeb.ReaderLive do
         seek_ms={@seek_ms}
         seek_request={@seek_request}
         duration_ms={@duration_ms}
+        can_step_prev?={
+          @settings.continuous_reading &&
+            steppable_words_before?(@chapter_sections, @chapter_index)
+        }
+        can_step_next?={
+          @settings.continuous_reading &&
+            steppable_words_after?(@chapter_sections, @chapter_index)
+        }
         settings={@settings}
       />
 

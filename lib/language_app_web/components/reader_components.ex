@@ -343,6 +343,8 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-surface={@token.surface}
       data-tone={@token.tone}
       data-status={@status}
+      data-entry-id={@token.entry_id}
+      data-pinyin={@token.pinyin}
       aria-label={@token.surface}
       class={[
         "group relative inline-flex flex-col items-center rounded-lg px-0.5 align-baseline transition-colors duration-150",
@@ -379,6 +381,9 @@ defmodule LanguageAppWeb.ReaderComponents do
     ~H"""
     <div
       id="word-sheet"
+      phx-hook=".WordMarking"
+      data-entry-id={@word_sheet.entry_id}
+      data-token-id={@word_sheet.token_id}
       role="dialog"
       aria-modal="true"
       aria-labelledby="word-sheet-surface"
@@ -453,6 +458,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 id="mark-learning-button"
                 phx-click="mark_word"
                 phx-value-status="learning"
+                data-mark-word-status="learning"
                 aria-pressed={to_string(@word_sheet.status == "learning")}
                 class={[
                   "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
@@ -470,6 +476,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 id="mark-known-button"
                 phx-click="mark_word"
                 phx-value-status="known"
+                data-mark-word-status="known"
                 aria-pressed={to_string(@word_sheet.status == "known")}
                 class={[
                   "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
@@ -487,6 +494,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 id="mark-needs-practice-button"
                 phx-click="mark_word"
                 phx-value-status="needs_practice"
+                data-mark-word-status="needs_practice"
                 aria-pressed={to_string(@word_sheet.status == "needs_practice")}
                 class={[
                   "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
@@ -526,6 +534,123 @@ defmodule LanguageAppWeb.ReaderComponents do
         <% end %>
       </div>
     </div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".WordMarking">
+      export default {
+        mounted() {
+          this.onClick = (e) => {
+            if (!e.target || !e.target.closest) return;
+            const button = e.target.closest("[data-mark-word-status]");
+            if (!button || !this.el.contains(button) || button.disabled) return;
+            const status = button.dataset.markWordStatus;
+            if (!status) return;
+
+            e.stopPropagation();
+            this.applyStatus(status);
+            this.pushEvent("mark_word", {status: status});
+          };
+
+          this.el.addEventListener("click", this.onClick);
+        },
+
+        destroyed() {
+          if (this.onClick) this.el.removeEventListener("click", this.onClick);
+        },
+
+        applyStatus(status) {
+          this.updateButtons(status);
+          this.updateStatusLabel(status);
+          this.updateTokens(status);
+        },
+
+        updateButtons(status) {
+          const base = "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150";
+          const inactive = "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content";
+          const active = {
+            learning: "border-primary bg-primary text-primary-content",
+            known: "border-success bg-success text-success-content",
+            needs_practice: "border-warning bg-warning text-warning-content"
+          };
+          const buttons = [
+            ["learning", "mark-learning-button"],
+            ["known", "mark-known-button"],
+            ["needs_practice", "mark-needs-practice-button"]
+          ];
+
+          buttons.forEach(([value, id]) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const selected = value === status;
+            el.setAttribute("aria-pressed", selected ? "true" : "false");
+            el.className = base + " " + (selected ? active[value] : inactive);
+          });
+        },
+
+        updateStatusLabel(status) {
+          const label = document.getElementById("word-sheet-status");
+          if (!label) return;
+          const labels = {
+            learning: "Learning",
+            known: "Known",
+            needs_practice: "Needs practice",
+            saved: "Saved"
+          };
+          label.textContent = labels[status] || "Not saved yet";
+        },
+
+        updateTokens(status) {
+          const entryId = this.el.dataset.entryId || "";
+          const tokenId = this.el.dataset.tokenId || "";
+          let tokens = [];
+
+          if (entryId) {
+            tokens = Array.from(document.querySelectorAll("[data-token-id][data-status]")).filter(
+              (el) => el.dataset.entryId === entryId
+            );
+          }
+
+          if (tokens.length === 0 && tokenId) {
+            const token = document.getElementById("token-" + tokenId);
+            if (token) tokens = [token];
+          }
+
+          tokens.forEach((token) => this.updateToken(token, status));
+        },
+
+        updateToken(token, status) {
+          const tintClasses = ["bg-success/10", "bg-base-300/40", "bg-primary/10", "bg-warning/15"];
+          const tints = {
+            known: "bg-success/10",
+            saved: "bg-base-300/40",
+            learning: "bg-primary/10",
+            needs_practice: "bg-warning/15"
+          };
+
+          token.classList.remove(...tintClasses);
+          if (tints[status]) token.classList.add(tints[status]);
+          token.dataset.status = status;
+
+          const pinyinEl = document.getElementById(token.id + "-pinyin");
+          if (!pinyinEl) return;
+
+          const page = document.getElementById("reader-page");
+          const mode = page ? page.dataset.pinyinMode : "smart";
+          const pinyin = token.dataset.pinyin || "";
+          let showPinyin = false;
+
+          if (mode === "full") {
+            showPinyin = pinyin !== "";
+          } else if (mode === "smart") {
+            showPinyin = pinyin !== "" && status !== "known";
+          }
+
+          pinyinEl.textContent = showPinyin ? pinyin : "";
+          pinyinEl.setAttribute("aria-hidden", showPinyin ? "false" : "true");
+          pinyinEl.classList.toggle("opacity-100", showPinyin);
+          pinyinEl.classList.toggle("opacity-0", !showPinyin);
+          pinyinEl.classList.toggle("select-none", !showPinyin);
+        }
+      };
+    </script>
     """
   end
 
@@ -944,6 +1069,8 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :seek_ms, :integer, default: 0
   attr :seek_request, :integer, default: 0
   attr :duration_ms, :integer, default: 0
+  attr :can_step_prev?, :boolean, default: false
+  attr :can_step_next?, :boolean, default: false
   attr :settings, :map, required: true
 
   def audio_player(assigns) do
@@ -968,12 +1095,15 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-seek-ms={@seek_ms}
       data-seek-request={@seek_request}
       data-auto-scroll={to_string(@settings.auto_scroll)}
+      data-continuous-reading={to_string(@settings.continuous_reading)}
+      data-can-step-prev={to_string(@can_step_prev?)}
+      data-can-step-next={to_string(@can_step_next?)}
       data-shadow-reading={to_string(@settings.shadow_reading)}
       data-shadow-pause-seconds={@settings.shadow_pause_seconds}
       data-duration-ms={@duration_ms}
       class="fixed inset-x-0 bottom-[max(0.4rem,env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-2xl px-2.5 sm:px-5"
     >
-      <div class="rounded-2xl border border-base-300/70 bg-base-100/95 p-3 shadow-xl backdrop-blur-md">
+      <div class="relative rounded-2xl border border-base-300/70 bg-base-100/95 p-3 shadow-xl backdrop-blur-md">
         <audio id="reader-audio" src={@audio_url} preload="metadata" class="hidden"></audio>
 
         <div class="flex items-center gap-1 sm:gap-2">
@@ -998,11 +1128,10 @@ defmodule LanguageAppWeb.ReaderComponents do
             type="button"
             id="audio-prev-10-button"
             disabled={!@has_audio? or @word_count == 0}
-            aria-label={gettext("Back 10 words")}
-            class="flex size-9 shrink-0 flex-col items-center justify-center rounded-full text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-10"
+            aria-label={gettext("Previous line")}
+            class="flex size-9 shrink-0 items-center justify-center rounded-full text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-10"
           >
-            <span class="text-[0.5rem] font-bold leading-none tabular-nums">10</span>
-            <.icon name="hero-chevron-double-left" class="size-3.5" />
+            <.icon name="hero-chevron-double-left" class="size-4" />
           </button>
 
           <button
@@ -1029,22 +1158,44 @@ defmodule LanguageAppWeb.ReaderComponents do
             type="button"
             id="audio-next-10-button"
             disabled={!@has_audio? or @word_count == 0}
-            aria-label={gettext("Forward 10 words")}
-            class="flex size-9 shrink-0 flex-col items-center justify-center rounded-full text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-10"
+            aria-label={gettext("Next line")}
+            class="flex size-9 shrink-0 items-center justify-center rounded-full text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-10"
           >
-            <span class="text-[0.5rem] font-bold leading-none tabular-nums">10</span>
-            <.icon name="hero-chevron-double-right" class="size-3.5" />
+            <.icon name="hero-chevron-double-right" class="size-4" />
           </button>
 
           <button
             type="button"
             id="audio-speed-button"
-            phx-click="cycle_speed"
+            phx-click={audio_speed_menu_js()}
             aria-label={gettext("Change playback speed")}
+            aria-expanded="false"
+            aria-controls="audio-speed-menu"
             class="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-base-300/70 bg-base-200/50 px-2 text-xs font-semibold tabular-nums text-primary transition-colors hover:bg-base-300 sm:ml-auto"
           >
             {ReaderHelpers.format_speed(@settings.playback_speed)}×
           </button>
+        </div>
+
+        <div
+          id="audio-speed-menu"
+          role="group"
+          aria-label={gettext("Playback speed")}
+          class="absolute bottom-full right-2 z-30 mb-2 hidden"
+        >
+          <div class="grid grid-cols-3 gap-1 rounded-2xl border border-base-300/70 bg-base-100/95 p-1.5 shadow-2xl backdrop-blur-md">
+            <button
+              :for={speed <- [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]}
+              type="button"
+              id={"audio-speed-option-#{speed_id(speed)}"}
+              phx-click={audio_speed_option_js()}
+              phx-value-speed={speed}
+              aria-pressed={to_string(speed_close?(@settings.playback_speed, speed))}
+              class={[pill_class(speed_close?(@settings.playback_speed, speed)), "w-full"]}
+            >
+              {ReaderHelpers.format_speed(speed)}×
+            </button>
+          </div>
         </div>
 
         <div class="mt-2">
@@ -1120,6 +1271,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.pendingSeekMs = null;
           this.userSeeked = false;
           this.pausePoints = [];
+          this.sentences = [];
           this.lastShadowMs = null;
           this.shadowPaused = false;
           this.shadowPausedPointId = null;
@@ -1242,17 +1394,18 @@ defmodule LanguageAppWeb.ReaderComponents do
             return;
           }
 
-          const prev10Button = e.target.closest("#audio-prev-10-button");
-          if (prev10Button) {
-            if (prev10Button.disabled) return;
-            this.stepWords(-10);
+          const prevLineButton = e.target.closest("#audio-prev-10-button");
+          if (prevLineButton) {
+            if (prevLineButton.disabled) return;
+            this.stepLine(-1);
             return;
           }
 
           const prevButton = e.target.closest("#audio-prev-button");
           if (prevButton) {
             if (prevButton.disabled) return;
-            this.stepWords(-1);
+            const playing = this.el.dataset.playing === "true";
+            this.stepWords(playing ? -2 : -1);
             return;
           }
 
@@ -1263,10 +1416,10 @@ defmodule LanguageAppWeb.ReaderComponents do
             return;
           }
 
-          const next10Button = e.target.closest("#audio-next-10-button");
-          if (next10Button) {
-            if (next10Button.disabled) return;
-            this.stepWords(10);
+          const nextLineButton = e.target.closest("#audio-next-10-button");
+          if (nextLineButton) {
+            if (nextLineButton.disabled) return;
+            this.stepLine(1);
             return;
           }
 
@@ -1331,6 +1484,7 @@ defmodule LanguageAppWeb.ReaderComponents do
 
           this.refreshTimeline();
           this.refreshPausePoints();
+          this.refreshSentences();
 
           const serverSentenceId = this.serverSentenceId();
           if (urlChanged) {
@@ -1416,14 +1570,71 @@ defmodule LanguageAppWeb.ReaderComponents do
 
           if (delta === -1) {
             const entry = this.timeline[idx];
-            targetIndex = (entry && ms > entry.startMs + 20) ? idx : Math.max(0, idx - 1);
-          } else if (delta < 0) {
-            targetIndex = Math.max(0, idx + delta);
+            targetIndex = (entry && ms > entry.startMs + 20) ? idx : idx - 1;
           } else {
-            targetIndex = Math.min(this.timeline.length - 1, idx + delta);
+            targetIndex = idx + delta;
+          }
+
+          if (targetIndex < 0 || targetIndex >= this.timeline.length) {
+            const continuous = this.el.dataset.continuousReading === "true";
+            const canCross =
+              delta < 0
+                ? this.el.dataset.canStepPrev === "true"
+                : this.el.dataset.canStepNext === "true";
+
+            if (continuous && canCross) {
+              this.pushEvent("step_words_across_chapters", {
+                chapter_id: this.el.dataset.chapterId || null,
+                index: idx,
+                delta: delta
+              });
+              return;
+            }
+
+            targetIndex = Math.min(this.timeline.length - 1, Math.max(0, targetIndex));
           }
 
           this.seekToMs(this.timeline[targetIndex].startMs);
+        },
+
+        stepLine(direction) {
+          if (!this.audio || !this.currentUrl || this.timeline.length === 0) return;
+          if (this.sentences.length === 0) return;
+
+          const ms = this.currentTimeMs();
+          const currentIndex = this.currentSentenceIndex(ms);
+          const targetIndex = currentIndex + direction;
+
+          if (targetIndex < 0 || targetIndex >= this.sentences.length) {
+            const continuous = this.el.dataset.continuousReading === "true";
+            const canCross =
+              direction < 0
+                ? this.el.dataset.canStepPrev === "true"
+                : this.el.dataset.canStepNext === "true";
+
+            if (continuous && canCross) {
+              this.pushEvent("step_lines_across_chapters", {
+                chapter_id: this.el.dataset.chapterId || null,
+                direction: direction
+              });
+            }
+            return;
+          }
+
+          this.seekToMs(this.sentences[targetIndex].startMs);
+        },
+
+        currentSentenceIndex(ms) {
+          if (this.sentences.length === 0) return -1;
+          let idx = -1;
+          for (let i = 0; i < this.sentences.length; i++) {
+            if (this.sentences[i].startMs <= ms) {
+              idx = i;
+            } else {
+              break;
+            }
+          }
+          return idx;
         },
 
         refreshTimeline() {
@@ -1541,6 +1752,39 @@ defmodule LanguageAppWeb.ReaderComponents do
 
           points.sort((a, b) => (a.endMs - b.endMs) || (a.startMs - b.startMs));
           this.pausePoints = points;
+        },
+
+        refreshSentences() {
+          const root = document.getElementById("reader-content");
+          if (!root) {
+            this.sentences = [];
+            return;
+          }
+
+          const nodes = Array.from(root.querySelectorAll("[data-sentence-id][data-position]"));
+          const sentences = [];
+          const seen = new Set();
+
+          nodes.forEach((el) => {
+            const id = el.dataset.sentenceId || "";
+            if (!id || seen.has(id)) return;
+
+            const chapterId =
+              el.dataset.chapterId ||
+              (el.closest("[data-chapter-id]") ? el.closest("[data-chapter-id]").dataset.chapterId : "") ||
+              "";
+            if (this.currentChapterId && chapterId && chapterId !== this.currentChapterId) return;
+
+            const start = parseInt(el.dataset.startMs || "", 10);
+            const end = parseInt(el.dataset.endMs || "", 10);
+            if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+
+            seen.add(id);
+            sentences.push({id: id, startMs: start, endMs: end});
+          });
+
+          sentences.sort((a, b) => (a.startMs - b.startMs) || (a.endMs - b.endMs));
+          this.sentences = sentences;
         },
 
         updateWordTotal() {
@@ -1812,19 +2056,31 @@ defmodule LanguageAppWeb.ReaderComponents do
         updateStepButtons(idx, ms, entry) {
           const prev = this.el.querySelector("#audio-prev-button");
           const next = this.el.querySelector("#audio-next-button");
-          const prev10 = this.el.querySelector("#audio-prev-10-button");
-          const next10 = this.el.querySelector("#audio-next-10-button");
+          const prevLine = this.el.querySelector("#audio-prev-10-button");
+          const nextLine = this.el.querySelector("#audio-next-10-button");
           const usable = !!this.currentUrl && this.timeline.length > 0;
-          const atStart = !usable || (idx <= 0 && (!entry || ms <= entry.startMs + 20));
-          const atEnd = !usable || idx >= this.timeline.length - 1;
+          const continuous = this.el.dataset.continuousReading === "true";
+          const canStepPrev = continuous && this.el.dataset.canStepPrev === "true";
+          const canStepNext = continuous && this.el.dataset.canStepNext === "true";
+          const wordsAtStart =
+            !usable ||
+            (idx <= 0 && (!entry || ms <= entry.startMs + 20) && !canStepPrev);
+          const wordsAtEnd = !usable || (idx >= this.timeline.length - 1 && !canStepNext);
+          const sentenceCount = this.sentences.length;
+          const sentenceIndex = this.currentSentenceIndex(ms);
+          const linesAtStart =
+            !usable ||
+            sentenceCount === 0 ||
+            (sentenceIndex <= 0 && !canStepPrev);
+          const linesAtEnd =
+            !usable ||
+            sentenceCount === 0 ||
+            (sentenceIndex >= sentenceCount - 1 && !canStepNext);
 
-          [prev, prev10].forEach((button) => {
-            if (button && button.disabled !== atStart) button.disabled = atStart;
-          });
-
-          [next, next10].forEach((button) => {
-            if (button && button.disabled !== atEnd) button.disabled = atEnd;
-          });
+          if (prev && prev.disabled !== wordsAtStart) prev.disabled = wordsAtStart;
+          if (next && next.disabled !== wordsAtEnd) next.disabled = wordsAtEnd;
+          if (prevLine && prevLine.disabled !== linesAtStart) prevLine.disabled = linesAtStart;
+          if (nextLine && nextLine.disabled !== linesAtEnd) nextLine.disabled = linesAtEnd;
         },
 
         maybePushSentence(entry) {
@@ -1997,6 +2253,17 @@ defmodule LanguageAppWeb.ReaderComponents do
     |> Enum.map(&"speed-option-#{speed_id(&1)}")
     |> select_option_js(active_id, @pill_active_classes, @pill_inactive_classes)
     |> JS.push("set_speed")
+  end
+
+  defp audio_speed_menu_js do
+    JS.toggle_class("hidden", to: "#audio-speed-menu")
+    |> JS.toggle_attribute({"aria-expanded", "true", "false"}, to: "#audio-speed-button")
+  end
+
+  defp audio_speed_option_js do
+    JS.push("set_speed")
+    |> JS.add_class("hidden", to: "#audio-speed-menu")
+    |> JS.set_attribute({"aria-expanded", "false"}, to: "#audio-speed-button")
   end
 
   defp shadow_pause_option_js(active_id) do

@@ -163,6 +163,70 @@ defmodule LanguageAppWeb.CommunityLiveTest do
 
       assert has_element?(view, "#community-upvote-#{story.id}[aria-pressed='true']")
       assert has_element?(view, "#community-upvote-count-#{story.id}", "1")
+      assert has_element?(view, "#community-liked-section")
+      assert has_element?(view, "#community-liked-count", "1 liked story")
+      assert has_element?(view, "#community-liked-story-#{story.id}")
+      assert has_element?(view, "#community-liked-upvote-#{story.id}[aria-pressed='true']")
+
+      assert has_element?(
+               view,
+               "#community-liked-story-link-#{story.id}[href='/stories/#{story.id}']"
+             )
+
+      refute has_element?(view, "#community-liked-empty")
+    end
+
+    test "signed-in learners have a Liked stories section updated by upvotes", %{
+      conn: conn,
+      author: author
+    } do
+      voter = user_fixture()
+      story_one = community_story(author, %{title_en: "Liked Later", hsk_level: 1})
+      story_two = community_story(author, %{title_en: "Not Liked", hsk_level: 2}, ["学校"])
+
+      {:ok, view, _html} = conn |> log_in_user(voter) |> live(~p"/community")
+
+      assert has_element?(view, "#community-liked-section")
+      assert has_element?(view, "#community-liked-count", "No liked stories")
+      assert has_element?(view, "#community-liked-empty")
+      refute has_element?(view, "#community-liked-story-#{story_one.id}")
+
+      view |> element("#community-upvote-#{story_one.id}") |> render_click()
+
+      assert has_element?(view, "#community-liked-story-#{story_one.id}")
+      assert has_element?(view, "#community-liked-count", "1 liked story")
+      assert has_element?(view, "#community-liked-upvote-#{story_one.id}[aria-pressed='true']")
+      refute has_element?(view, "#community-liked-story-#{story_two.id}")
+      refute has_element?(view, "#community-liked-empty")
+
+      view |> element("#community-liked-upvote-#{story_one.id}") |> render_click()
+
+      refute has_element?(view, "#community-liked-story-#{story_one.id}")
+      assert has_element?(view, "#community-liked-count", "No liked stories")
+      assert has_element?(view, "#community-liked-empty")
+      assert has_element?(view, "#community-upvote-#{story_one.id}[aria-pressed='false']")
+    end
+
+    test "liked stories respect the selected HSK filter", %{
+      conn: conn,
+      author: author
+    } do
+      voter = user_fixture()
+      level_one = community_story(author, %{title_en: "Liked One", hsk_level: 1})
+      level_two = community_story(author, %{title_en: "Liked Two", hsk_level: 2}, ["学校"])
+      {:ok, _} = CustomStories.toggle_upvote(level_one.id, voter.id)
+      {:ok, _} = CustomStories.toggle_upvote(level_two.id, voter.id)
+
+      {:ok, view, _html} = conn |> log_in_user(voter) |> live(~p"/community")
+
+      assert has_element?(view, "#community-liked-story-#{level_one.id}")
+      assert has_element?(view, "#community-liked-story-#{level_two.id}")
+
+      view |> element("#community-filter-hsk-1") |> render_click()
+
+      assert has_element?(view, "#community-liked-story-#{level_one.id}")
+      refute has_element?(view, "#community-liked-story-#{level_two.id}")
+      assert has_element?(view, "#community-liked-count", "1 liked story")
     end
 
     test "signed-out visitors can see counts but cannot upvote", %{
@@ -174,6 +238,7 @@ defmodule LanguageAppWeb.CommunityLiveTest do
       {:ok, view, _html} = live(conn, ~p"/community")
 
       assert has_element?(view, "#community-upvote-count-#{story.id}", "0")
+      refute has_element?(view, "#community-liked-section")
 
       view |> element("#community-upvote-#{story.id}") |> render_click()
 
