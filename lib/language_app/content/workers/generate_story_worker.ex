@@ -262,45 +262,55 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
     persist_opts =
       Keyword.put(opts, :after_persist, fn story ->
-        audio_args =
-          %{"story_id" => story.id, "slug" => slug}
-          |> Map.put("key_prefix", key_prefix)
-          |> Map.put("voice", voice)
-          |> Map.put("request_id", request.id)
+        case CustomStories.attach_story(request, story.id, broadcast: false) do
+          {:ok, attached_request} ->
+            audio_args =
+              %{"story_id" => story.id, "slug" => slug}
+              |> Map.put("key_prefix", key_prefix)
+              |> Map.put("voice", voice)
+              |> Map.put("request_id", attached_request.id)
 
-        verify_args = %{
-          "story_id" => story.id,
-          "slug" => slug,
-          "base_slug" => base_slug,
-          "key_prefix" => key_prefix,
-          "regeneration_attempt" => regeneration_attempt,
-          "request_id" => request.id,
-          "voice" => voice
-        }
+            verify_args = %{
+              "story_id" => story.id,
+              "slug" => slug,
+              "base_slug" => base_slug,
+              "key_prefix" => key_prefix,
+              "regeneration_attempt" => regeneration_attempt,
+              "request_id" => attached_request.id,
+              "voice" => voice
+            }
 
-        with :ok <- insert_job(Workers.GenerateAudioWorker, audio_args) do
-          insert_job(Workers.VerifyStoryWorker, verify_args)
+            with :ok <- insert_job(Workers.GenerateAudioWorker, audio_args) do
+              insert_job(Workers.VerifyStoryWorker, verify_args)
+            end
+
+          {:error, changeset} ->
+            {:error, {:attach_failed, changeset}}
         end
       end)
 
     case Pipeline.persist_draft(level, draft, persist_opts) do
       {:ok, story} ->
-        case CustomStories.attach_story(request, story.id) do
-          {:ok, request} ->
-            {:ok,
-             %{
-               story_id: story.id,
-               request_id: request.id,
-               slug: slug,
-               level: level,
-               regeneration_attempt: regeneration_attempt
-             }}
+        CustomStories.broadcast_request_update(%{
+          request
+          | story_id: story.id,
+            status: "processing",
+            error: nil
+        })
 
-          {:error, changeset} ->
-            notes = "Attaching custom request failed: #{inspect(changeset.errors)}"
-            _ = CustomStories.mark_failed(request, notes)
-            {:cancel, notes}
-        end
+        {:ok,
+         %{
+           story_id: story.id,
+           request_id: request.id,
+           slug: slug,
+           level: level,
+           regeneration_attempt: regeneration_attempt
+         }}
+
+      {:error, {:after_persist_failed, {:attach_failed, changeset}}} ->
+        notes = "Attaching custom request failed: #{inspect(changeset.errors)}"
+        _ = CustomStories.mark_failed(request, notes)
+        {:cancel, notes}
 
       {:error, {:after_persist_failed, reason}} ->
         {:error, {:prerequisite_enqueue_failed, reason}}

@@ -185,6 +185,32 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert verify_job.args["regeneration_attempt"] == 0
     end
 
+    test "links the custom request before enqueueing draft jobs",
+         %{user: user} = context do
+      request = create_request!(user)
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+      test_pid = self()
+
+      put_job_enqueuer(fn
+        GenerateAudioWorker, args ->
+          linked = CustomStories.get_request(request.id)
+          send(test_pid, {:linked_before_enqueue, linked.story_id, args["story_id"]})
+          GenerateAudioWorker.new(args) |> Oban.insert()
+
+        worker, args ->
+          worker.new(args) |> Oban.insert()
+      end)
+
+      assert {:ok, %{story_id: story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      assert_receive {:linked_before_enqueue, ^story_id, ^story_id}
+      assert CustomStories.get_request(request.id).story_id == story_id
+    end
+
     test "rolls back the custom draft when prerequisite enqueue fails",
          %{user: user} = context do
       request = create_request!(user)

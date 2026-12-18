@@ -75,14 +75,43 @@ defmodule LanguageApp.Accounts.User do
   `LanguageApp.Admin.set_user_credits/2`).
   """
   def credits_changeset(user, attrs) do
-    user
-    |> cast(attrs, [:credits])
-    |> validate_required([:credits])
-    |> validate_number(:credits,
-      greater_than_or_equal_to: 0,
-      message: "must be zero or greater"
-    )
+    changeset =
+      user
+      |> cast(attrs, [:credits])
+      |> validate_required([:credits])
+      |> validate_number(:credits,
+        greater_than_or_equal_to: 0,
+        message: "must be zero or greater"
+      )
+
+    if blank_credits_attr?(attrs) and changeset.valid? do
+      add_error(changeset, :credits, "can't be blank")
+    else
+      changeset
+    end
   end
+
+  defp blank_credits_attr?(attrs) when is_map(attrs) do
+    cond do
+      Map.has_key?(attrs, :credits) -> blank_credit_value?(Map.get(attrs, :credits))
+      Map.has_key?(attrs, "credits") -> blank_credit_value?(Map.get(attrs, "credits"))
+      true -> false
+    end
+  end
+
+  defp blank_credits_attr?(attrs) when is_list(attrs) do
+    if Keyword.has_key?(attrs, :credits) do
+      blank_credit_value?(Keyword.get(attrs, :credits))
+    else
+      false
+    end
+  end
+
+  defp blank_credits_attr?(_attrs), do: false
+
+  defp blank_credit_value?(nil), do: true
+  defp blank_credit_value?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank_credit_value?(_value), do: false
 
   @doc "Changeset for updating mutable user fields (username)."
   def username_changeset(user, attrs, opts \\ []) do

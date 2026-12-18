@@ -72,7 +72,7 @@ defmodule LanguageAppWeb.Admin.UserLive do
         {:noreply,
          socket
          |> assign(:credits_form, to_form(changeset, as: :user))
-         |> put_flash(:error, gettext("Credits must be zero or greater."))}
+         |> put_flash(:error, gettext("Enter a valid credit balance of zero or greater."))}
     end
   end
 

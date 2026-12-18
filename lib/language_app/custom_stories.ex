@@ -177,10 +177,23 @@ defmodule LanguageApp.CustomStories do
     update_status(request, "processing", %{error: nil})
   end
 
-  @doc "Links the request to its latest generated draft while staying processing."
-  @spec attach_story(Request.t(), integer()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
-  def attach_story(%Request{} = request, story_id) when is_integer(story_id) do
-    update_status(request, "processing", %{story_id: story_id, error: nil})
+  @doc """
+  Links the request to its latest generated draft while staying processing.
+
+  Options: `:broadcast` (default `true`). Set to `false` when the update runs
+  inside a transaction and the caller will broadcast after commit.
+  """
+  @spec attach_story(Request.t(), integer(), keyword()) ::
+          {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
+  def attach_story(%Request{} = request, story_id, opts \\ [])
+      when is_integer(story_id) do
+    update_status(request, "processing", %{story_id: story_id, error: nil}, opts)
+  end
+
+  @doc "Broadcasts a request update to subscribers (e.g. after a transaction commits)."
+  @spec broadcast_request_update(Request.t()) :: :ok
+  def broadcast_request_update(%Request{} = request) do
+    broadcast_request(request)
   end
 
   @doc "Marks a request failed with bounded error notes."
@@ -532,12 +545,12 @@ defmodule LanguageApp.CustomStories do
     end
   end
 
-  defp update_status(%Request{} = request, status, attrs) do
+  defp update_status(%Request{} = request, status, attrs, opts \\ []) do
     attrs = Map.put(attrs, :status, status)
 
     case request |> Request.internal_changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        broadcast_request(updated)
+        if Keyword.get(opts, :broadcast, true), do: broadcast_request(updated)
         if status == "published", do: broadcast_community()
         {:ok, updated}
 

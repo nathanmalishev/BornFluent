@@ -296,6 +296,14 @@ defmodule LanguageAppWeb.AdminLiveTest do
 
       assert has_element?(view, "#flash-error")
       assert Accounts.get_user(learner.id).credits == 7
+
+      # Blank input is rejected instead of falling back to the schema default.
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => ""})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert Accounts.get_user(learner.id).credits == 7
     end
 
     test "persists the explicit balance even when it matches the stale page value", %{

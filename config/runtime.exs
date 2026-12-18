@@ -44,13 +44,6 @@ admin_usernames =
 
 config :language_app, :admin_usernames, admin_usernames
 
-if config_env() == :prod and admin_usernames == [] do
-  raise """
-  Missing production admin configuration: ADMIN_USERNAMES must be set to a non-empty
-  comma-separated allowlist of signed-in admin usernames.
-  """
-end
-
 config :language_app, :admin_allow_unlisted, config_env() != :prod
 
 admin_username = System.get_env("ADMIN_USERNAME")
@@ -62,6 +55,13 @@ admin_basic_auth =
   else
     nil
   end
+
+if config_env() == :prod and not is_nil(admin_basic_auth) and admin_usernames == [] do
+  raise """
+  Missing production admin configuration: ADMIN_USERNAMES must be set to a non-empty
+  comma-separated allowlist of signed-in admin usernames when the admin portal is enabled.
+  """
+end
 
 config :language_app, :admin_basic_auth, admin_basic_auth
 

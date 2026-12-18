@@ -181,6 +181,21 @@ defmodule LanguageApp.AccountsTest do
       assert Map.has_key?(errors_on(changeset), :credits)
     end
 
+    test "update_credits/2 rejects blank balances" do
+      user = user_fixture()
+      {:ok, user} = Accounts.update_credits(user, 42)
+
+      for blank <- ["", "   ", nil] do
+        assert {:error, changeset} = Accounts.update_credits(user, %{"credits" => blank})
+        assert Map.has_key?(errors_on(changeset), :credits)
+        assert Accounts.get_user(user.id).credits == 42
+      end
+
+      assert {:error, changeset} = Accounts.update_credits(user, credits: "")
+      assert Map.has_key?(errors_on(changeset), :credits)
+      assert Accounts.get_user(user.id).credits == 42
+    end
+
     test "update_credits/2 persists an explicit value even when it matches the cached struct" do
       user = user_fixture()
       stale_user = Accounts.get_user(user.id)
