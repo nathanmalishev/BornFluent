@@ -1,0 +1,1807 @@
+defmodule LanguageAppWeb.CarModeLive do
+  @moduledoc """
+  Hands-free Car Mode (`/car-mode`).
+
+  Step 1 lets the learner select a whole HSK category or individual published
+  stories (official, community, and their own custom stories). Step 2
+  configures shadow-reading pauses, sentence repetition, and story repetition.
+  Step 3 auto-plays through the selected stories using each chapter's audio
+  with a dedicated control bar for pause, sentence navigation, and story
+  navigation.
+  """
+  use LanguageAppWeb, :live_view
+
+  alias LanguageApp.{CustomStories, Library, Settings, Storage}
+  alias LanguageApp.Settings.UserSettings
+  alias LanguageAppWeb.ReaderHelpers
+
+  @max_story_repeats 50
+
+  @impl true
+  def mount(_params, _session, socket) do
+    user = socket.assigns[:current_user]
+    settings = settings_for(user)
+    available_stories = load_available_stories(user)
+    levels = available_stories |> Enum.map(& &1.hsk_level) |> Enum.uniq() |> Enum.sort()
+
+    {:ok,
+     socket
+     |> assign(:page_title, gettext("Car mode"))
+     |> assign(:step, :select)
+     |> assign(:available_stories, available_stories)
+     |> assign(:stories_by_id, Map.new(available_stories, &{&1.id, &1}))
+     |> assign(:levels, levels)
+     |> assign(:selected_story_ids, [])
+     |> assign(:shadow_enabled, settings.shadow_reading)
+     |> assign(:shadow_pause_seconds, settings.shadow_pause_seconds)
+     |> assign(
+       :shadow_pause_custom?,
+       not ReaderHelpers.pause_preset?(settings.shadow_pause_seconds)
+     )
+     |> assign(:repeat_sentence, false)
+     |> assign(:repeat_story, false)
+     |> assign(:repeat_story_count, 2)
+     |> assign(:playback_speed, settings.playback_speed)
+     |> assign(:playlist, [])
+     |> assign(:story_index, 0)
+     |> assign(:story_play_number, 1)
+     |> assign(:current_story, nil)
+     |> assign(:story_chapters, [])
+     |> assign(:chapter_index, 0)
+     |> assign(:current_chapter, nil)
+     |> assign(:chapter_audio_url, nil)
+     |> assign(:sentences, [])
+     |> assign(:sentence_index, 0)
+     |> assign(:current_sentence, nil)
+     |> assign(:playing?, false)
+     |> assign(:seek_ms, 0)
+     |> assign(:seek_request, 0)
+     |> assign(:finished?, false)
+     |> assign(:can_prev_sentence?, false)
+     |> assign(:can_next_sentence?, false)}
+  end
+
+  ## Selection events
+
+  @impl true
+  def handle_event(
+        "toggle_story",
+        %{"story-id" => story_id},
+        %{assigns: %{step: :select}} = socket
+      ) do
+    with id when is_integer(id) <- parse_integer(story_id),
+         true <- Map.has_key?(socket.assigns.stories_by_id, id) do
+      selected = toggle_id(socket.assigns.selected_story_ids, id)
+      {:noreply, assign(socket, :selected_story_ids, selected)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("toggle_category", %{"level" => level}, %{assigns: %{step: :select}} = socket) do
+    level = parse_integer(level)
+    level_ids = story_ids_for_level(socket.assigns.available_stories, level)
+    selected = socket.assigns.selected_story_ids
+
+    selected =
+      if level_ids != [] and Enum.all?(level_ids, &(&1 in selected)) do
+        Enum.reject(selected, &(&1 in level_ids))
+      else
+        Enum.reduce(level_ids, selected, fn id, acc ->
+          if id in acc, do: acc, else: acc ++ [id]
+        end)
+      end
+
+    {:noreply, assign(socket, :selected_story_ids, selected)}
+  end
+
+  def handle_event("clear_selection", _params, socket) do
+    {:noreply, assign(socket, :selected_story_ids, [])}
+  end
+
+  def handle_event("continue_to_options", _params, socket) do
+    if socket.assigns.selected_story_ids == [] do
+      {:noreply, socket}
+    else
+      {:noreply, assign(socket, :step, :options)}
+    end
+  end
+
+  def handle_event("back_to_select", _params, socket) do
+    {:noreply, assign(socket, :step, :select)}
+  end
+
+  ## Option events
+
+  def handle_event("toggle_car_shadow", _params, socket) do
+    {:noreply, assign(socket, :shadow_enabled, not socket.assigns.shadow_enabled)}
+  end
+
+  def handle_event("set_car_shadow_pause", %{"custom" => "true"}, socket) do
+    {:noreply, assign(socket, :shadow_pause_custom?, true)}
+  end
+
+  def handle_event("set_car_shadow_pause", params, socket) when is_map(params) do
+    value = params["value"] || params["seconds"] || params["shadow_pause_seconds"]
+
+    case ReaderHelpers.parse_pause_seconds(value) do
+      nil ->
+        {:noreply, socket}
+
+      seconds ->
+        custom? =
+          if params["preset"] == "true" do
+            false
+          else
+            socket.assigns.shadow_pause_custom?
+          end
+
+        {:noreply,
+         socket
+         |> assign(:shadow_pause_custom?, custom?)
+         |> assign(:shadow_pause_seconds, seconds)}
+    end
+  end
+
+  def handle_event("toggle_car_repeat_sentence", _params, socket) do
+    {:noreply, assign(socket, :repeat_sentence, not socket.assigns.repeat_sentence)}
+  end
+
+  def handle_event("toggle_car_repeat_story", _params, socket) do
+    {:noreply, assign(socket, :repeat_story, not socket.assigns.repeat_story)}
+  end
+
+  def handle_event("set_car_repeat_count", params, socket) when is_map(params) do
+    value = params["value"] || params["count"] || params["story_repeat_count"]
+
+    case parse_integer(value) do
+      count when is_integer(count) and count >= 1 and count <= @max_story_repeats ->
+        {:noreply, assign(socket, :repeat_story_count, count)}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("start_car_mode", _params, socket) do
+    playlist = socket.assigns.selected_story_ids
+
+    if playlist == [] do
+      {:noreply, socket}
+    else
+      {:noreply, start_playlist(socket, playlist)}
+    end
+  end
+
+  ## Playback events
+
+  def handle_event(
+        "car_toggle_play",
+        _params,
+        %{assigns: %{step: :play, finished?: false}} = socket
+      ) do
+    {:noreply, assign(socket, :playing?, not socket.assigns.playing?)}
+  end
+
+  def handle_event("car_toggle_play", _params, socket), do: {:noreply, socket}
+
+  def handle_event("car_playback_blocked", _params, socket) do
+    {:noreply, assign(socket, :playing?, false)}
+  end
+
+  def handle_event("car_prev_sentence", _params, socket) do
+    {:noreply, move_car_sentence(socket, -1)}
+  end
+
+  def handle_event("car_next_sentence", _params, socket) do
+    {:noreply, move_car_sentence(socket, 1)}
+  end
+
+  def handle_event("car_prev_story", _params, socket) do
+    {:noreply, jump_car_story(socket, -1)}
+  end
+
+  def handle_event("car_next_story", _params, socket) do
+    {:noreply, jump_car_story(socket, 1)}
+  end
+
+  def handle_event("car_sentence_changed", %{"sentence_id" => sentence_id}, socket) do
+    with id when is_integer(id) <- parse_integer(sentence_id),
+         index when is_integer(index) <-
+           Enum.find_index(socket.assigns.sentences, &(&1.id == id)) do
+      if index == socket.assigns.sentence_index do
+        {:noreply, socket}
+      else
+        sentence = Enum.at(socket.assigns.sentences, index)
+
+        {:noreply,
+         socket
+         |> assign(:sentence_index, index)
+         |> assign(:current_sentence, sentence)
+         |> assign_sentence_nav_flags()}
+      end
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("car_chapter_ended", %{"chapter_id" => chapter_id}, socket) do
+    current_chapter = socket.assigns.current_chapter
+
+    if (socket.assigns.step == :play and not socket.assigns.finished? and current_chapter) &&
+         current_chapter.id == parse_integer(chapter_id) do
+      {:noreply, after_chapter_ended(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("change_stories", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:step, :select)
+     |> assign(:playing?, false)
+     |> assign(:finished?, false)}
+  end
+
+  def handle_event("restart_queue", _params, socket) do
+    playlist = socket.assigns.playlist
+    playlist = if playlist == [], do: socket.assigns.selected_story_ids, else: playlist
+
+    if playlist == [] do
+      {:noreply, assign(socket, :step, :select)}
+    else
+      {:noreply, start_playlist(socket, playlist)}
+    end
+  end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  ## Data loading
+
+  defp settings_for(nil), do: %UserSettings{}
+  defp settings_for(%{id: user_id}), do: Settings.get_user_settings(user_id)
+
+  defp load_available_stories(user) do
+    viewer_id = user && user.id
+
+    official =
+      Library.list_published_stories()
+      |> Enum.map(&story_card(&1, :official, nil, user))
+
+    community =
+      CustomStories.list_community_stories(nil, viewer_id: viewer_id)
+      |> Enum.map(fn %{story: story, author_username: author_username} ->
+        story_card(story, :community, author_username, user)
+      end)
+
+    (official ++ community)
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.filter(&(&1.chapter_count > 0))
+  end
+
+  defp story_card(story, kind, author_username, user) do
+    %{
+      id: story.id,
+      title_zh: story.title_zh,
+      title_en: story.title_en,
+      hsk_level: story.hsk_level,
+      chapter_count: length(story.chapters || []),
+      kind: kind,
+      author_username: author_username,
+      yours?: not is_nil(user) and story.author_id == user.id
+    }
+  end
+
+  defp load_story_chapters(story_id) do
+    case Library.get_published_story_with_content(story_id) do
+      nil ->
+        []
+
+      story ->
+        story.chapters
+        |> Enum.sort_by(& &1.position)
+        |> Enum.map(&build_car_chapter/1)
+        |> Enum.filter(&(&1.has_audio? and &1.sentences != []))
+    end
+  end
+
+  defp build_car_chapter(chapter) do
+    sentences =
+      (chapter.sentences || [])
+      |> Enum.sort_by(& &1.position)
+      |> Enum.map(&build_car_sentence/1)
+
+    audio_url = resolve_audio_url(chapter.audio_url)
+
+    %{
+      id: chapter.id,
+      position: chapter.position,
+      title_zh: chapter.title_zh,
+      title_en: chapter.title_en,
+      audio_url: audio_url,
+      has_audio?: is_binary(audio_url),
+      sentences: sentences
+    }
+  end
+
+  defp build_car_sentence(sentence) do
+    start_ms = sentence.audio_start_ms || 0
+
+    max_token_end_ms =
+      (sentence.tokens || [])
+      |> Enum.map(&(&1.end_ms || 0))
+      |> Enum.max(fn -> 0 end)
+
+    end_ms =
+      case sentence.audio_end_ms do
+        end_ms when is_integer(end_ms) -> end_ms
+        _ -> start_ms + max_token_end_ms
+      end
+
+    %{
+      id: sentence.id,
+      chapter_id: sentence.chapter_id,
+      position: sentence.position,
+      zh_text: sentence.zh_text,
+      pinyin: sentence.pinyin,
+      en_text: sentence.en_text,
+      start_ms: start_ms,
+      end_ms: max(end_ms, start_ms + 1)
+    }
+  end
+
+  defp resolve_audio_url(key) when is_binary(key) do
+    case String.trim(key) do
+      "" ->
+        nil
+
+      key ->
+        try do
+          Storage.signed_get_url(key)
+        rescue
+          ArgumentError -> nil
+          RuntimeError -> nil
+        end
+    end
+  end
+
+  defp resolve_audio_url(_key), do: nil
+
+  ## Playback state machine
+
+  defp start_playlist(socket, playlist) do
+    socket =
+      socket
+      |> assign(:playlist, playlist)
+      |> assign(:finished?, false)
+      |> assign(:playing?, true)
+      |> assign(:step, :play)
+
+    case load_playable_story(socket, 0) do
+      {:ok, socket} ->
+        socket
+
+      :finished ->
+        socket
+        |> assign(:playing?, false)
+        |> assign(:finished?, true)
+        |> assign(:current_story, nil)
+        |> assign(:story_chapters, [])
+        |> assign(:current_chapter, nil)
+        |> assign(:chapter_audio_url, nil)
+        |> assign(:sentences, [])
+        |> assign(:current_sentence, nil)
+        |> assign_sentence_nav_flags()
+    end
+  end
+
+  defp load_playable_story(socket, index) do
+    if index >= length(socket.assigns.playlist) do
+      :finished
+    else
+      case load_story_at(socket, index) do
+        {:ok, socket} -> {:ok, socket}
+        :error -> load_playable_story(socket, index + 1)
+      end
+    end
+  end
+
+  defp load_story_at(socket, index) do
+    playlist = socket.assigns.playlist
+
+    if index >= 0 and index < length(playlist) do
+      story_id = Enum.at(playlist, index)
+
+      case load_story_chapters(story_id) do
+        [] ->
+          :error
+
+        chapters ->
+          story =
+            Map.get(socket.assigns.stories_by_id, story_id) ||
+              %{
+                id: story_id,
+                title_zh: gettext("Story"),
+                title_en: nil,
+                hsk_level: nil,
+                kind: :official,
+                author_username: nil,
+                yours?: false
+              }
+
+          {:ok,
+           socket
+           |> assign(:story_index, index)
+           |> assign(:story_play_number, 1)
+           |> assign(:current_story, story)
+           |> assign(:story_chapters, chapters)
+           |> assign(:seek_ms, 0)
+           |> assign(:seek_request, socket.assigns.seek_request + 1)
+           |> load_chapter(0)}
+      end
+    else
+      :error
+    end
+  end
+
+  defp load_chapter(socket, chapter_index) do
+    chapters = socket.assigns.story_chapters
+
+    case Enum.at(chapters, chapter_index) do
+      nil ->
+        socket
+
+      chapter ->
+        sentences = chapter.sentences
+        sentence = List.first(sentences)
+
+        socket
+        |> assign(:chapter_index, chapter_index)
+        |> assign(:current_chapter, chapter)
+        |> assign(:chapter_audio_url, chapter.audio_url)
+        |> assign(:sentences, sentences)
+        |> assign(:sentence_index, 0)
+        |> assign(:current_sentence, sentence)
+        |> assign_sentence_nav_flags()
+    end
+  end
+
+  defp assign_sentence_nav_flags(socket) do
+    chapters = socket.assigns[:story_chapters] || []
+    chapter_index = socket.assigns[:chapter_index] || 0
+    sentence_index = socket.assigns[:sentence_index] || 0
+
+    socket
+    |> assign(
+      :can_prev_sentence?,
+      not is_nil(sentence_target(chapters, chapter_index, sentence_index, -1))
+    )
+    |> assign(
+      :can_next_sentence?,
+      not is_nil(sentence_target(chapters, chapter_index, sentence_index, 1))
+    )
+  end
+
+  defp move_car_sentence(socket, delta) do
+    if socket.assigns.step != :play or socket.assigns.finished? do
+      socket
+    else
+      chapters = socket.assigns.story_chapters
+
+      case sentence_target(
+             chapters,
+             socket.assigns.chapter_index,
+             socket.assigns.sentence_index,
+             delta
+           ) do
+        nil ->
+          socket
+
+        {chapter_index, sentence_index} when chapter_index == socket.assigns.chapter_index ->
+          sentence = Enum.at(socket.assigns.sentences, sentence_index)
+
+          socket
+          |> assign(:sentence_index, sentence_index)
+          |> assign(:current_sentence, sentence)
+          |> assign(:seek_ms, sentence.start_ms)
+          |> assign(:seek_request, socket.assigns.seek_request + 1)
+          |> assign_sentence_nav_flags()
+
+        {chapter_index, sentence_index} ->
+          chapter = Enum.at(chapters, chapter_index)
+          sentence = Enum.at(chapter.sentences, sentence_index)
+
+          socket
+          |> assign(:seek_ms, sentence.start_ms)
+          |> assign(:seek_request, socket.assigns.seek_request + 1)
+          |> assign(:chapter_index, chapter_index)
+          |> assign(:current_chapter, chapter)
+          |> assign(:chapter_audio_url, chapter.audio_url)
+          |> assign(:sentences, chapter.sentences)
+          |> assign(:sentence_index, sentence_index)
+          |> assign(:current_sentence, sentence)
+          |> assign_sentence_nav_flags()
+      end
+    end
+  end
+
+  defp jump_car_story(socket, delta) do
+    if socket.assigns.step != :play or socket.assigns.finished? do
+      socket
+    else
+      target_index = socket.assigns.story_index + delta
+
+      case load_story_at(socket, target_index) do
+        {:ok, socket} ->
+          socket
+          |> assign(:finished?, false)
+          |> assign(:playing?, socket.assigns.playing?)
+
+        :error ->
+          socket
+      end
+    end
+  end
+
+  defp after_chapter_ended(socket) do
+    chapters = socket.assigns.story_chapters
+    next_chapter_index = socket.assigns.chapter_index + 1
+
+    if next_chapter_index < length(chapters) do
+      socket
+      |> assign(:seek_ms, 0)
+      |> assign(:seek_request, socket.assigns.seek_request + 1)
+      |> assign(:playing?, true)
+      |> load_chapter(next_chapter_index)
+    else
+      after_story_ended(socket)
+    end
+  end
+
+  defp after_story_ended(socket) do
+    if socket.assigns.story_play_number < effective_story_plays(socket) do
+      socket
+      |> assign(:story_play_number, socket.assigns.story_play_number + 1)
+      |> assign(:seek_ms, 0)
+      |> assign(:seek_request, socket.assigns.seek_request + 1)
+      |> assign(:playing?, true)
+      |> load_chapter(0)
+    else
+      case load_playable_story(socket, socket.assigns.story_index + 1) do
+        {:ok, socket} ->
+          socket
+          |> assign(:playing?, true)
+          |> assign(:finished?, false)
+
+        :finished ->
+          socket
+          |> assign(:playing?, false)
+          |> assign(:finished?, true)
+          |> assign_sentence_nav_flags()
+      end
+    end
+  end
+
+  defp effective_story_plays(socket) do
+    if socket.assigns.repeat_story do
+      max(socket.assigns.repeat_story_count, 1)
+    else
+      1
+    end
+  end
+
+  defp sentence_target(chapters, chapter_index, sentence_index, delta) do
+    current_chapter = Enum.at(chapters, chapter_index)
+
+    cond do
+      is_nil(current_chapter) or current_chapter.sentences == [] ->
+        nil
+
+      delta > 0 and sentence_index + 1 < length(current_chapter.sentences) ->
+        {chapter_index, sentence_index + 1}
+
+      delta > 0 ->
+        find_next_chapter(chapters, chapter_index + 1)
+
+      delta < 0 and sentence_index > 0 ->
+        {chapter_index, sentence_index - 1}
+
+      delta < 0 ->
+        find_prev_chapter(chapters, chapter_index - 1)
+
+      true ->
+        nil
+    end
+  end
+
+  defp find_next_chapter(_chapters, index) when index < 0, do: nil
+
+  defp find_next_chapter(chapters, index) do
+    chapter = Enum.at(chapters, index)
+
+    cond do
+      is_nil(chapter) -> nil
+      chapter.sentences == [] -> find_next_chapter(chapters, index + 1)
+      true -> {index, 0}
+    end
+  end
+
+  defp find_prev_chapter(_chapters, index) when index < 0, do: nil
+
+  defp find_prev_chapter(chapters, index) do
+    chapter = Enum.at(chapters, index)
+
+    cond do
+      is_nil(chapter) -> nil
+      chapter.sentences == [] -> find_prev_chapter(chapters, index - 1)
+      true -> {index, length(chapter.sentences) - 1}
+    end
+  end
+
+  ## Helpers
+
+  defp parse_integer(value) when is_integer(value), do: value
+
+  defp parse_integer(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {integer, ""} -> integer
+      _ -> nil
+    end
+  end
+
+  defp parse_integer(_value), do: nil
+
+  defp toggle_id(list, id) do
+    if id in list, do: Enum.reject(list, &(&1 == id)), else: list ++ [id]
+  end
+
+  defp story_ids_for_level(stories, level) do
+    for story <- stories, story.hsk_level == level, do: story.id
+  end
+
+  defp level_selected?(stories, selected_ids, level) do
+    ids = story_ids_for_level(stories, level)
+    ids != [] and Enum.all?(ids, &(&1 in selected_ids))
+  end
+
+  defp story_kind_label(%{kind: :official}), do: gettext("Official")
+  defp story_kind_label(%{kind: :community, yours?: true}), do: gettext("Your story")
+  defp story_kind_label(%{kind: :community}), do: gettext("Community")
+
+  defp chapter_count_label(1), do: gettext("1 chapter")
+  defp chapter_count_label(count), do: gettext("%{count} chapters", count: count)
+
+  defp selected_count_label(0), do: gettext("No stories selected")
+  defp selected_count_label(1), do: gettext("1 story selected")
+  defp selected_count_label(count), do: gettext("%{count} stories selected", count: count)
+
+  defp story_position_label(story_index, playlist) do
+    "#{story_index + 1}/#{length(playlist)}"
+  end
+
+  defp story_play_label(story_play_number, repeat_story, repeat_story_count) do
+    total = if repeat_story, do: repeat_story_count, else: 1
+    "#{story_play_number}/#{total}"
+  end
+
+  ## Render
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      active_nav={:library}
+      hide_nav={@step == :play}
+      hide_footer
+      main_class="mx-auto w-full max-w-2xl flex-1 px-3 pb-36 pt-3 sm:px-5"
+    >
+      <div id="car-mode-page" data-step={to_string(@step)} class="space-y-5">
+        <header class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 items-center gap-2">
+            <.link
+              id="car-mode-home-link"
+              navigate={~p"/"}
+              class="flex size-10 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content"
+              aria-label={gettext("Back to library")}
+            >
+              <.icon name="hero-arrow-left" class="size-5" />
+            </.link>
+            <div class="min-w-0">
+              <p class="truncate text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
+                {gettext("Car mode")}
+              </p>
+              <h1 id="car-mode-title" class="truncate text-2xl font-semibold tracking-tight">
+                <%= case @step do %>
+                  <% :select -> %>
+                    {gettext("Select stories")}
+                  <% :options -> %>
+                    {gettext("Set up playback")}
+                  <% :play -> %>
+                    {gettext("Now playing")}
+                <% end %>
+              </h1>
+            </div>
+          </div>
+        </header>
+
+        <%= if @step == :select do %>
+          <section id="car-mode-select" class="space-y-5">
+            <p class="text-sm leading-relaxed text-base-content/65">
+              {gettext(
+                "Choose whole HSK categories or pick individual stories to play automatically."
+              )}
+            </p>
+
+            <section :if={@levels != []} class="space-y-2">
+              <div class="flex items-center justify-between gap-3 px-0.5">
+                <h2 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                  {gettext("Categories")}
+                </h2>
+                <button
+                  :if={@selected_story_ids != []}
+                  type="button"
+                  id="car-clear-selection"
+                  phx-click="clear_selection"
+                  class="text-xs font-semibold text-primary transition-opacity hover:opacity-75"
+                >
+                  {gettext("Clear")}
+                </button>
+              </div>
+
+              <div id="car-categories" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <button
+                  :for={level <- @levels}
+                  id={"car-category-hsk-#{level}"}
+                  type="button"
+                  phx-click="toggle_category"
+                  phx-value-level={level}
+                  aria-pressed={
+                    to_string(level_selected?(@available_stories, @selected_story_ids, level))
+                  }
+                  class={[
+                    "flex min-h-14 items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-all duration-150 active:scale-[0.98]",
+                    if(level_selected?(@available_stories, @selected_story_ids, level),
+                      do: "border-primary/60 bg-primary/15 text-primary ring-1 ring-primary/25",
+                      else:
+                        "border-base-300/70 bg-base-100/50 text-base-content/75 hover:border-primary/30 hover:bg-base-200/70"
+                    )
+                  ]}
+                >
+                  <span>HSK {level}</span>
+                  <span class="text-[0.68rem] font-medium tabular-nums opacity-70">
+                    {length(story_ids_for_level(@available_stories, level))}
+                  </span>
+                </button>
+              </div>
+            </section>
+
+            <section class="space-y-2">
+              <div class="flex items-center justify-between gap-3 px-0.5">
+                <h2 class="text-xs font-semibold uppercase tracking-[0.2em] text-base-content/55">
+                  {gettext("Stories")}
+                </h2>
+                <p
+                  id="car-selected-count"
+                  class="text-xs font-medium tabular-nums text-base-content/45"
+                >
+                  {selected_count_label(length(@selected_story_ids))}
+                </p>
+              </div>
+
+              <div
+                :if={@available_stories == []}
+                id="car-stories-empty"
+                class="rounded-2xl border border-dashed border-base-300 bg-base-200/40 px-5 py-10 text-center"
+              >
+                <p class="text-sm text-base-content/65">
+                  {gettext("There are no published stories available yet.")}
+                </p>
+              </div>
+
+              <div :if={@available_stories != []} id="car-story-list" class="space-y-2">
+                <button
+                  :for={story <- @available_stories}
+                  type="button"
+                  id={"car-story-option-#{story.id}"}
+                  phx-click="toggle_story"
+                  phx-value-story-id={story.id}
+                  aria-pressed={to_string(story.id in @selected_story_ids)}
+                  class={[
+                    "flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all duration-150 active:scale-[0.99]",
+                    if(story.id in @selected_story_ids,
+                      do: "border-primary/60 bg-primary/10 ring-1 ring-primary/20",
+                      else:
+                        "border-base-300/70 bg-base-100/50 hover:border-primary/30 hover:bg-base-200/60"
+                    )
+                  ]}
+                >
+                  <span class={[
+                    "flex size-6 shrink-0 items-center justify-center rounded-full border transition-colors",
+                    if(story.id in @selected_story_ids,
+                      do: "border-primary bg-primary text-primary-content",
+                      else: "border-base-content/25 text-transparent"
+                    )
+                  ]}>
+                    <.icon name="hero-check" class="size-4" />
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-semibold text-base-content/90">
+                      {story.title_en || story.title_zh}
+                    </span>
+                    <span
+                      :if={story.title_en not in [nil, ""]}
+                      class="block truncate font-cjk text-xs text-base-content/55"
+                    >
+                      {story.title_zh}
+                    </span>
+                    <span class="mt-1 flex flex-wrap items-center gap-1.5 text-[0.68rem] font-medium text-base-content/55">
+                      <span class="rounded-full bg-base-200/80 px-2 py-0.5">HSK {story.hsk_level}</span>
+                      <span>{chapter_count_label(story.chapter_count)}</span>
+                      <span class={[
+                        "rounded-full px-2 py-0.5",
+                        if(story.kind == :official,
+                          do: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+                          else: "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                        )
+                      ]}>
+                        {story_kind_label(story)}
+                      </span>
+                      <span :if={story.author_username} class="truncate">@{story.author_username}</span>
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </section>
+
+            <button
+              type="button"
+              id="car-continue-button"
+              phx-click="continue_to_options"
+              disabled={@selected_story_ids == []}
+              class={[
+                "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-sm transition-all duration-150",
+                if(@selected_story_ids == [],
+                  do: "cursor-not-allowed bg-base-300/60 text-base-content/40",
+                  else: "bg-primary text-primary-content hover:brightness-105 active:scale-[0.99]"
+                )
+              ]}
+            >
+              {gettext("Continue")}
+              <.icon name="hero-arrow-right" class="size-4" />
+            </button>
+          </section>
+        <% end %>
+
+        <%= if @step == :options do %>
+          <section id="car-mode-options" class="space-y-4">
+            <button
+              type="button"
+              id="car-options-back"
+              phx-click="back_to_select"
+              class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/50 px-3.5 py-2 text-xs font-semibold text-base-content/70 transition-colors hover:bg-base-200"
+            >
+              <.icon name="hero-arrow-left" class="size-4" />
+              {gettext("Change stories")}
+            </button>
+
+            <div class="flex items-center justify-between gap-3 rounded-2xl border border-base-300/70 bg-base-200/40 px-4 py-3">
+              <p id="car-options-selected-count" class="text-sm font-medium text-base-content/75">
+                {selected_count_label(length(@selected_story_ids))}
+              </p>
+              <span class="text-xs font-semibold text-primary">{gettext("Auto-play queue")}</span>
+            </div>
+
+            <section class="space-y-3 rounded-2xl border border-base-300/70 bg-base-100/50 p-4">
+              <div class="flex items-center justify-between gap-4">
+                <div class="min-w-0">
+                  <h2 class="text-sm font-semibold">{gettext("Shadow mode")}</h2>
+                  <p class="text-xs leading-relaxed text-base-content/55">
+                    {gettext("Pause after each sentence so you can say it aloud.")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  id="car-shadow-toggle"
+                  role="switch"
+                  aria-checked={to_string(@shadow_enabled)}
+                  aria-label={gettext("Shadow mode")}
+                  phx-click="toggle_car_shadow"
+                  class={[
+                    "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200",
+                    if(@shadow_enabled, do: "bg-primary", else: "bg-base-300")
+                  ]}
+                >
+                  <span class={[
+                    "inline-block size-5 rounded-full bg-base-100 shadow-sm transition-transform duration-200",
+                    if(@shadow_enabled, do: "translate-x-6", else: "translate-x-1")
+                  ]}></span>
+                </button>
+              </div>
+
+              <div
+                :if={@shadow_enabled}
+                id="car-shadow-pause-controls"
+                class="space-y-2 border-t border-base-300/60 pt-3"
+              >
+                <div class="flex items-center justify-between gap-3">
+                  <label
+                    for="car-shadow-pause-seconds"
+                    class="text-xs font-medium text-base-content/65"
+                  >
+                    {gettext("Pause length")}
+                  </label>
+                  <span id="car-shadow-pause-label" class="text-xs font-semibold text-primary">
+                    {ReaderHelpers.format_pause_seconds(@shadow_pause_seconds)}
+                  </span>
+                </div>
+                <div
+                  class="flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label={gettext("Pause after each sentence")}
+                >
+                  <button
+                    :for={seconds <- ReaderHelpers.shadow_pause_presets()}
+                    type="button"
+                    id={"car-shadow-pause-option-#{car_pause_id(seconds)}"}
+                    phx-click="set_car_shadow_pause"
+                    phx-value-preset="true"
+                    phx-value-seconds={seconds}
+                    aria-pressed={
+                      to_string(
+                        not @shadow_pause_custom? and speed_close?(@shadow_pause_seconds, seconds)
+                      )
+                    }
+                    class={
+                      car_pill_class(
+                        not @shadow_pause_custom? and speed_close?(@shadow_pause_seconds, seconds)
+                      )
+                    }
+                  >
+                    {ReaderHelpers.format_speed(seconds)}s
+                  </button>
+                  <button
+                    type="button"
+                    id="car-shadow-pause-option-custom"
+                    phx-click="set_car_shadow_pause"
+                    phx-value-custom="true"
+                    aria-pressed={to_string(@shadow_pause_custom?)}
+                    class={car_pill_class(@shadow_pause_custom?)}
+                  >
+                    {gettext("Custom")}
+                  </button>
+                </div>
+                <input
+                  :if={@shadow_pause_custom?}
+                  type="number"
+                  id="car-shadow-pause-seconds"
+                  name="seconds"
+                  value={ReaderHelpers.format_speed(@shadow_pause_seconds)}
+                  min="1"
+                  max="30"
+                  step="any"
+                  inputmode="decimal"
+                  phx-change="set_car_shadow_pause"
+                  aria-label={gettext("Custom pause in seconds")}
+                  class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
+                />
+              </div>
+            </section>
+
+            <section class="flex items-center justify-between gap-4 rounded-2xl border border-base-300/70 bg-base-100/50 p-4">
+              <div class="min-w-0">
+                <h2 class="text-sm font-semibold">{gettext("Repeat sentence")}</h2>
+                <p class="text-xs leading-relaxed text-base-content/55">
+                  {gettext("Replay the previous sentence once before moving on.")}
+                </p>
+              </div>
+              <button
+                type="button"
+                id="car-repeat-sentence-toggle"
+                role="switch"
+                aria-checked={to_string(@repeat_sentence)}
+                aria-label={gettext("Repeat sentence")}
+                phx-click="toggle_car_repeat_sentence"
+                class={[
+                  "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200",
+                  if(@repeat_sentence, do: "bg-primary", else: "bg-base-300")
+                ]}
+              >
+                <span class={[
+                  "inline-block size-5 rounded-full bg-base-100 shadow-sm transition-transform duration-200",
+                  if(@repeat_sentence, do: "translate-x-6", else: "translate-x-1")
+                ]}></span>
+              </button>
+            </section>
+
+            <section class="space-y-3 rounded-2xl border border-base-300/70 bg-base-100/50 p-4">
+              <div class="flex items-center justify-between gap-4">
+                <div class="min-w-0">
+                  <h2 class="text-sm font-semibold">{gettext("Repeat story")}</h2>
+                  <p class="text-xs leading-relaxed text-base-content/55">
+                    {gettext("Play each story several times before moving to the next one.")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  id="car-repeat-story-toggle"
+                  role="switch"
+                  aria-checked={to_string(@repeat_story)}
+                  aria-label={gettext("Repeat story")}
+                  phx-click="toggle_car_repeat_story"
+                  class={[
+                    "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200",
+                    if(@repeat_story, do: "bg-primary", else: "bg-base-300")
+                  ]}
+                >
+                  <span class={[
+                    "inline-block size-5 rounded-full bg-base-100 shadow-sm transition-transform duration-200",
+                    if(@repeat_story, do: "translate-x-6", else: "translate-x-1")
+                  ]}></span>
+                </button>
+              </div>
+
+              <div
+                :if={@repeat_story}
+                id="car-repeat-story-controls"
+                class="space-y-2 border-t border-base-300/60 pt-3"
+              >
+                <label for="car-repeat-story-count" class="text-xs font-medium text-base-content/65">
+                  {gettext("Times to play each story")}
+                </label>
+                <input
+                  type="number"
+                  id="car-repeat-story-count"
+                  name="count"
+                  value={@repeat_story_count}
+                  min="1"
+                  max="50"
+                  step="1"
+                  inputmode="numeric"
+                  phx-change="set_car_repeat_count"
+                  class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
+                />
+              </div>
+            </section>
+
+            <button
+              type="button"
+              id="car-start-button"
+              phx-click="start_car_mode"
+              class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-105 active:scale-[0.99]"
+            >
+              <.icon name="hero-play" class="size-5" />
+              {gettext("Start car mode")}
+            </button>
+          </section>
+        <% end %>
+
+        <%= if @step == :play do %>
+          <%= if @finished? do %>
+            <section
+              id="car-finished"
+              class="space-y-4 rounded-3xl border border-base-300/70 bg-base-100/60 p-6 text-center"
+            >
+              <.icon name="hero-check-circle" class="mx-auto size-10 text-primary" />
+              <div class="space-y-1">
+                <h2 class="text-lg font-semibold">{gettext("Your car mode queue is finished")}</h2>
+                <p class="text-sm text-base-content/60">
+                  {gettext("All selected stories have been played.")}
+                </p>
+              </div>
+              <div class="flex flex-col gap-2">
+                <button
+                  type="button"
+                  id="car-replay-button"
+                  phx-click="restart_queue"
+                  class="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-105 active:scale-[0.99]"
+                >
+                  <.icon name="hero-arrow-path" class="size-5" />
+                  {gettext("Play again")}
+                </button>
+                <button
+                  type="button"
+                  id="car-change-stories-button"
+                  phx-click="change_stories"
+                  class="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-base-300/70 bg-base-200/50 px-4 py-3 text-sm font-semibold text-base-content/75 transition-colors hover:bg-base-200"
+                >
+                  {gettext("Select stories")}
+                </button>
+              </div>
+            </section>
+          <% else %>
+            <div
+              id="car-player"
+              phx-hook=".CarAudio"
+              data-audio-url={@chapter_audio_url || ""}
+              data-chapter-id={@current_chapter && @current_chapter.id}
+              data-playing={to_string(@playing?)}
+              data-seek-ms={@seek_ms}
+              data-seek-request={@seek_request}
+              data-shadow-enabled={to_string(@shadow_enabled)}
+              data-shadow-pause-seconds={@shadow_pause_seconds}
+              data-repeat-sentence={to_string(@repeat_sentence)}
+              data-speed={@playback_speed}
+              class="space-y-4"
+            >
+              <audio id="car-audio" src={@chapter_audio_url} preload="auto" class="hidden"></audio>
+              <div id="car-sentence-data" class="hidden">
+                <span
+                  :for={sentence <- @sentences}
+                  data-car-sentence-id={sentence.id}
+                  data-start-ms={sentence.start_ms}
+                  data-end-ms={sentence.end_ms}
+                ></span>
+              </div>
+
+              <section class="space-y-3 rounded-3xl border border-base-300/70 bg-base-100/60 p-4">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p
+                      class="truncate text-sm font-semibold text-base-content/85"
+                      id="car-current-story-title"
+                    >
+                      {@current_story && (@current_story.title_en || @current_story.title_zh)}
+                    </p>
+                    <p
+                      class="mt-0.5 truncate font-cjk text-xs text-base-content/50"
+                      id="car-current-story-subtitle"
+                    >
+                      {@current_story && @current_story.title_zh}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    id="car-exit-button"
+                    phx-click="change_stories"
+                    class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-base-300/70 bg-base-200/50 px-3 py-1.5 text-xs font-semibold text-base-content/65 transition-colors hover:bg-base-200"
+                  >
+                    <.icon name="hero-x-mark" class="size-3.5" />
+                    {gettext("Exit")}
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-base-content/50">
+                  <span id="car-story-progress">{gettext("Story")} {story_position_label(
+                    @story_index,
+                    @playlist
+                  )}</span>
+                  <span aria-hidden="true">·</span>
+                  <span id="car-story-play-progress">{gettext("Play")} {story_play_label(
+                    @story_play_number,
+                    @repeat_story,
+                    @repeat_story_count
+                  )}</span>
+                  <span aria-hidden="true">·</span>
+                  <span id="car-chapter-progress">
+                    {gettext("Chapter")} {@chapter_index + 1}/{length(@story_chapters)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span id="car-sentence-progress">
+                    {gettext("Sentence")} {@sentence_index + 1}/{length(@sentences)}
+                  </span>
+                  <span
+                    id="car-shadow-status"
+                    class="hidden shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide text-primary"
+                  ></span>
+                </div>
+
+                <div class="rounded-2xl bg-base-200/40 px-4 py-5 text-center">
+                  <p
+                    id="car-current-zh-text"
+                    class="font-cjk text-2xl leading-relaxed tracking-tight text-base-content"
+                  >
+                    {@current_sentence && @current_sentence.zh_text}
+                  </p>
+                  <p
+                    :if={@current_sentence && @current_sentence.pinyin not in [nil, ""]}
+                    id="car-current-pinyin"
+                    class="mt-2 text-sm font-medium tracking-wide text-base-content/60"
+                  >
+                    {@current_sentence.pinyin}
+                  </p>
+                  <p
+                    :if={@current_sentence && @current_sentence.en_text not in [nil, ""]}
+                    id="car-current-en"
+                    class="mt-2 text-xs leading-relaxed text-base-content/55"
+                  >
+                    {@current_sentence.en_text}
+                  </p>
+                </div>
+
+                <p class="text-center text-xs text-base-content/45">
+                  {gettext("Car mode continues automatically through your queue.")}
+                </p>
+              </section>
+
+              <div
+                id="car-control-bar"
+                class="fixed inset-x-0 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-2xl px-2.5 sm:px-5"
+              >
+                <div class="flex items-center justify-between gap-1 rounded-2xl border border-base-300/70 bg-base-100/95 px-2.5 py-2.5 shadow-xl backdrop-blur-md sm:gap-2 sm:px-3">
+                  <button
+                    type="button"
+                    id="car-prev-story-button"
+                    phx-click="car_prev_story"
+                    disabled={@story_index <= 0}
+                    aria-label={gettext("Previous story")}
+                    class="flex size-10 shrink-0 flex-col items-center justify-center rounded-xl text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-11"
+                  >
+                    <.icon name="hero-backward" class="size-5" />
+                    <span class="text-[0.5rem] font-semibold uppercase tracking-wide">{gettext(
+                      "Story"
+                    )}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    id="car-prev-sentence-button"
+                    phx-click="car_prev_sentence"
+                    disabled={!@can_prev_sentence?}
+                    aria-label={gettext("Previous sentence")}
+                    class="flex size-11 shrink-0 items-center justify-center rounded-full text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-12"
+                  >
+                    <.icon name="hero-chevron-left" class="size-6" />
+                  </button>
+
+                  <button
+                    type="button"
+                    id="car-play-button"
+                    phx-click="car_toggle_play"
+                    aria-label={
+                      if @playing?, do: gettext("Pause car mode"), else: gettext("Play car mode")
+                    }
+                    class="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-content shadow-md transition-all duration-150 hover:brightness-105 active:scale-95 sm:size-14"
+                  >
+                    <.icon name={if @playing?, do: "hero-pause", else: "hero-play"} class="size-6" />
+                  </button>
+
+                  <button
+                    type="button"
+                    id="car-next-sentence-button"
+                    phx-click="car_next_sentence"
+                    disabled={!@can_next_sentence?}
+                    aria-label={gettext("Next sentence")}
+                    class="flex size-11 shrink-0 items-center justify-center rounded-full text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-12"
+                  >
+                    <.icon name="hero-chevron-right" class="size-6" />
+                  </button>
+
+                  <button
+                    type="button"
+                    id="car-next-story-button"
+                    phx-click="car_next_story"
+                    disabled={@story_index >= length(@playlist) - 1}
+                    aria-label={gettext("Next story")}
+                    class="flex size-10 shrink-0 flex-col items-center justify-center rounded-xl text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-30 sm:size-11"
+                  >
+                    <.icon name="hero-forward" class="size-5" />
+                    <span class="text-[0.5rem] font-semibold uppercase tracking-wide">{gettext(
+                      "Story"
+                    )}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".CarAudio">
+        export default {
+          mounted() {
+            this.audio = this.el.querySelector("#car-audio");
+            this.currentUrl = "";
+            this.currentChapterId = "";
+            this.lastSeekRequest = 0;
+            this.pendingSeekMs = null;
+            this.sentences = [];
+            this.activeSentenceId = "";
+            this.lastPushedSentenceId = "";
+            this.lastMs = null;
+            this.repeatedIds = new Set();
+            this.shadowPaused = false;
+            this.shadowPausedBoundaryId = null;
+            this.ignoreBoundaryId = null;
+            this.shadowDurationMs = 0;
+            this.shadowPauseEndsAt = 0;
+            this.shadowResumeTimer = null;
+            this.shadowCountdownTimer = null;
+            this.raf = null;
+            this.endedPushed = false;
+            this.lastPlaying = false;
+
+            this.onTimeUpdate = () => this.updatePlaybackUI();
+            this.onPlay = () => {
+              this.lastMs = this.currentTimeMs();
+              this.scheduleFrame();
+              this.updatePlaybackUI();
+            };
+            this.onPause = () => {
+              if (!this.shadowPaused) this.lastMs = null;
+              this.stopFrame();
+              this.updatePlaybackUI();
+            };
+            this.onLoadedMetadata = () => {
+              if (this.pendingSeekMs !== null && this.audio) {
+                const ms = this.pendingSeekMs;
+                this.pendingSeekMs = null;
+                try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
+              }
+              this.updatePlaybackUI(true);
+            };
+            this.onEnded = () => this.endChapter();
+            this.onClick = (e) => this.handleClick(e);
+
+            this.el.addEventListener("click", this.onClick);
+
+            if (this.audio) {
+              this.audio.addEventListener("timeupdate", this.onTimeUpdate);
+              this.audio.addEventListener("play", this.onPlay);
+              this.audio.addEventListener("pause", this.onPause);
+              this.audio.addEventListener("loadedmetadata", this.onLoadedMetadata);
+              this.audio.addEventListener("ended", this.onEnded);
+            }
+
+            this.sync();
+          },
+
+          updated() {
+            this.sync();
+          },
+
+          destroyed() {
+            this.stopFrame();
+            this.cancelShadowPause(false);
+            this.el.removeEventListener("click", this.onClick);
+            if (this.audio) {
+              this.audio.pause();
+              this.audio.removeEventListener("timeupdate", this.onTimeUpdate);
+              this.audio.removeEventListener("play", this.onPlay);
+              this.audio.removeEventListener("pause", this.onPause);
+              this.audio.removeEventListener("loadedmetadata", this.onLoadedMetadata);
+              this.audio.removeEventListener("ended", this.onEnded);
+            }
+          },
+
+          handleClick(e) {
+            if (!this.audio) return;
+            const playButton = e.target.closest("#car-play-button");
+            if (!playButton || playButton.disabled) return;
+
+            if (this.el.dataset.playing === "true") {
+              this.cancelShadowPause(false);
+              this.audio.pause();
+            } else {
+              this.cancelShadowPause(false);
+              try { this.audio.play(); } catch (_e) {}
+            }
+          },
+
+          sync() {
+            if (!this.audio) this.audio = this.el.querySelector("#car-audio");
+            if (!this.audio) return;
+
+            const data = this.el.dataset;
+            const url = data.audioUrl || "";
+            const chapterId = data.chapterId || "";
+            const playing = data.playing === "true";
+            const speed = parseFloat(data.speed || "1") || 1;
+            const seekRequest = parseInt(data.seekRequest || "0", 10) || 0;
+            const seekMs = parseInt(data.seekMs || "0", 10) || 0;
+            const shadowEnabled = data.shadowEnabled === "true";
+            const urlChanged = this.currentUrl !== url || this.currentChapterId !== chapterId;
+
+            if (urlChanged) {
+              this.currentUrl = url;
+              this.currentChapterId = chapterId;
+              this.endedPushed = false;
+              this.resetPlaybackState();
+              this.lastSeekRequest = seekRequest;
+              this.refreshSentences();
+
+              if (url) {
+                this.audio.src = url;
+                this.audio.load();
+
+                if (seekMs > 0) {
+                  this.pendingSeekMs = seekMs;
+                  try { this.audio.currentTime = seekMs / 1000; } catch (_e) {}
+                } else {
+                  this.pendingSeekMs = null;
+                  try { this.audio.currentTime = 0; } catch (_e) {}
+                }
+              } else {
+                this.pendingSeekMs = null;
+                this.audio.pause();
+                this.audio.removeAttribute("src");
+                this.audio.load();
+              }
+            } else {
+              this.refreshSentences();
+
+              if (seekRequest !== this.lastSeekRequest) {
+                this.lastSeekRequest = seekRequest;
+                if (url) this.applySeek(seekMs, playing);
+              }
+            }
+
+            this.audio.playbackRate = speed;
+            this.audio.defaultPlaybackRate = speed;
+
+            if (this.shadowPaused && (!shadowEnabled || !playing)) {
+              this.cancelShadowPause(false);
+            }
+
+            const wasPlaying = this.lastPlaying === true;
+            this.lastPlaying = playing;
+
+            if (playing && !wasPlaying) {
+              this.endedPushed = false;
+              this.lastMs = null;
+            }
+
+            if (playing && url) {
+              if (!wasPlaying) {
+                const duration = this.audio.duration;
+
+                if (
+                  this.audio.ended ||
+                  (isFinite(duration) && duration > 0 && this.audio.currentTime >= duration - 0.05)
+                ) {
+                  try { this.audio.currentTime = 0; } catch (_e) {}
+                  this.resetPlaybackState();
+                }
+              }
+
+              if (this.shadowPaused) {
+                this.rescheduleShadowPause();
+                this.renderShadowStatus();
+              } else {
+                this.tryPlay();
+              }
+            } else {
+              this.cancelShadowPause(false);
+              this.audio.pause();
+            }
+
+            this.updatePlaybackUI(true);
+          },
+
+          applySeek(ms, playing) {
+            if (!this.audio) return;
+            this.cancelShadowPause(false);
+            this.endedPushed = false;
+            this.repeatedIds.clear();
+            this.lastMs = null;
+            this.lastPushedSentenceId = "";
+            this.activeSentenceId = "";
+            try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
+
+            if (playing) {
+              this.tryPlay();
+            }
+          },
+
+          resetPlaybackState() {
+            this.cancelShadowPause(false);
+            this.repeatedIds.clear();
+            this.lastMs = null;
+            this.ignoreBoundaryId = null;
+            this.shadowPausedBoundaryId = null;
+            this.lastPushedSentenceId = "";
+            this.activeSentenceId = "";
+          },
+
+          refreshSentences() {
+            if (!this.el || !this.el.isConnected) {
+              this.sentences = [];
+              return;
+            }
+
+            const nodes = Array.from(this.el.querySelectorAll("[data-car-sentence-id]"));
+            const sentences = [];
+
+            nodes.forEach((el) => {
+              const id = el.dataset.carSentenceId || "";
+              const start = parseInt(el.dataset.startMs || "", 10);
+              const end = parseInt(el.dataset.endMs || "", 10);
+              if (!id || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+              sentences.push({id: id, startMs: start, endMs: end});
+            });
+
+            sentences.sort((a, b) => (a.startMs - b.startMs) || (a.endMs - b.endMs));
+            this.sentences = sentences;
+          },
+
+          currentTimeMs() {
+            return this.audio ? Math.max(0, this.audio.currentTime * 1000) : 0;
+          },
+
+          shadowPauseSeconds() {
+            const seconds = parseFloat(this.el.dataset.shadowPauseSeconds || "3");
+            return Number.isFinite(seconds) && seconds > 0 ? seconds : 3;
+          },
+
+          sentenceForTime(ms) {
+            let current = null;
+            for (const sentence of this.sentences) {
+              if (sentence.startMs <= ms) {
+                current = sentence;
+              } else {
+                break;
+              }
+            }
+            return current || this.sentences[0] || null;
+          },
+
+          tryPlay() {
+            if (!this.audio) return;
+            const promise = this.audio.play();
+            if (promise && promise.catch) {
+              promise.catch(() => {
+                if (this.el && this.el.dataset.playing === "true") {
+                  this.pushEvent("car_playback_blocked", {});
+                }
+              });
+            }
+          },
+
+          updatePlaybackUI(force) {
+            if (!this.audio) return;
+            const ms = this.currentTimeMs();
+
+            if (this.maybeHandleSentenceBoundary(ms)) return;
+
+            const sentence = this.sentenceForTime(ms);
+            if (sentence && (force || sentence.id !== this.activeSentenceId)) {
+              this.activeSentenceId = sentence.id;
+              this.pushSentence(sentence.id);
+            }
+          },
+
+          maybeHandleSentenceBoundary(ms) {
+            if (!this.audio || this.audio.paused) {
+              if (!this.shadowPaused) this.lastMs = ms;
+              return false;
+            }
+            if (this.shadowPaused) return false;
+
+            const previous = this.lastMs;
+            this.lastMs = ms;
+            if (previous === null || previous === undefined) return false;
+            if (ms < previous) return false;
+
+            for (const sentence of this.sentences) {
+              if (sentence.endMs > previous && sentence.endMs <= ms) {
+                if (this.ignoreBoundaryId === sentence.id) {
+                  this.ignoreBoundaryId = null;
+                  continue;
+                }
+                if (this.handleSentenceBoundary(sentence)) return true;
+              }
+            }
+
+            return false;
+          },
+
+          handleSentenceBoundary(sentence) {
+            const repeatSentence = this.el.dataset.repeatSentence === "true";
+
+            if (repeatSentence && !this.repeatedIds.has(sentence.id)) {
+              this.repeatedIds.add(sentence.id);
+              const startMs = Math.max(0, sentence.startMs);
+
+              try { this.audio.currentTime = startMs / 1000; } catch (_e) {}
+              this.lastMs = startMs;
+              this.activeSentenceId = sentence.id;
+              this.pushSentence(sentence.id);
+              this.tryPlay();
+              return true;
+            }
+
+            if (this.el.dataset.shadowEnabled === "true") {
+              this.startShadowPause(sentence);
+              return true;
+            }
+
+            return false;
+          },
+
+          startShadowPause(sentence) {
+            if (!this.audio) return;
+            this.shadowPaused = true;
+            this.shadowPausedBoundaryId = sentence.id;
+            this.stopFrame();
+
+            const endMs = Math.max(sentence.startMs || 0, sentence.endMs - 1);
+            try { this.audio.currentTime = endMs / 1000; } catch (_e) {}
+            this.audio.pause();
+
+            const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
+            this.shadowDurationMs = durationMs;
+            this.shadowPauseEndsAt = Date.now() + durationMs;
+
+            if (this.shadowResumeTimer) window.clearTimeout(this.shadowResumeTimer);
+            this.shadowResumeTimer = window.setTimeout(() => {
+              this.shadowResumeTimer = null;
+              this.finishShadowPause();
+            }, durationMs);
+
+            this.startShadowCountdown();
+            this.updatePlaybackUI(true);
+          },
+
+          finishShadowPause() {
+            if (this.shadowResumeTimer) {
+              window.clearTimeout(this.shadowResumeTimer);
+              this.shadowResumeTimer = null;
+            }
+            if (this.shadowCountdownTimer) {
+              window.clearInterval(this.shadowCountdownTimer);
+              this.shadowCountdownTimer = null;
+            }
+
+            this.hideShadowStatus();
+            this.shadowPaused = false;
+
+            if (!this.audio) return;
+            if (this.el.dataset.playing === "true") {
+              const boundary = this.sentences.find((s) => s.id === this.shadowPausedBoundaryId);
+              this.shadowPausedBoundaryId = null;
+              this.lastMs = this.currentTimeMs();
+              if (boundary) {
+                this.lastMs = Math.max(this.lastMs, boundary.endMs);
+                this.ignoreBoundaryId = boundary.id;
+              }
+              this.tryPlay();
+            }
+          },
+
+          cancelShadowPause(resume) {
+            if (this.shadowResumeTimer) {
+              window.clearTimeout(this.shadowResumeTimer);
+              this.shadowResumeTimer = null;
+            }
+            if (this.shadowCountdownTimer) {
+              window.clearInterval(this.shadowCountdownTimer);
+              this.shadowCountdownTimer = null;
+            }
+
+            this.hideShadowStatus();
+            this.shadowPaused = false;
+
+            if (resume && this.audio && this.el.dataset.playing === "true") {
+              this.lastMs = this.currentTimeMs();
+              this.tryPlay();
+            }
+          },
+
+          rescheduleShadowPause() {
+            if (!this.shadowPaused) return;
+            const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
+            if (durationMs === this.shadowDurationMs) return;
+
+            const now = Date.now();
+            const elapsed = Math.max(
+              0,
+              this.shadowDurationMs - Math.max(0, this.shadowPauseEndsAt - now)
+            );
+            const remaining = Math.max(0, durationMs - elapsed);
+
+            if (this.shadowResumeTimer) {
+              window.clearTimeout(this.shadowResumeTimer);
+              this.shadowResumeTimer = null;
+            }
+
+            this.shadowDurationMs = durationMs;
+            this.shadowPauseEndsAt = now + remaining;
+
+            if (remaining <= 0) {
+              this.finishShadowPause();
+              return;
+            }
+
+            this.shadowResumeTimer = window.setTimeout(() => {
+              this.shadowResumeTimer = null;
+              this.finishShadowPause();
+            }, remaining);
+            this.startShadowCountdown();
+          },
+
+          startShadowCountdown() {
+            if (this.shadowCountdownTimer) {
+              window.clearInterval(this.shadowCountdownTimer);
+              this.shadowCountdownTimer = null;
+            }
+            this.renderShadowStatus();
+            this.shadowCountdownTimer = window.setInterval(() => {
+              if (!this.shadowPaused) return;
+              this.renderShadowStatus();
+            }, 200);
+          },
+
+          renderShadowStatus() {
+            const el = this.el.querySelector("#car-shadow-status");
+            if (!el) return;
+            if (!this.shadowPaused) {
+              el.classList.add("hidden");
+              el.textContent = "";
+              return;
+            }
+
+            const remainingMs = Math.max(0, this.shadowPauseEndsAt - Date.now());
+            const seconds = Math.max(1, Math.ceil(remainingMs / 1000));
+            el.textContent = `Pause · ${seconds}s`;
+            el.classList.remove("hidden");
+          },
+
+          hideShadowStatus() {
+            const el = this.el.querySelector("#car-shadow-status");
+            if (!el) return;
+            el.classList.add("hidden");
+            el.textContent = "";
+          },
+
+          pushSentence(sentenceId) {
+            if (!sentenceId || sentenceId === this.lastPushedSentenceId) return;
+            this.lastPushedSentenceId = sentenceId;
+            this.pushEvent("car_sentence_changed", {
+              chapter_id: this.currentChapterId || null,
+              sentence_id: sentenceId
+            });
+          },
+
+          endChapter() {
+            if (this.endedPushed) return;
+            this.endedPushed = true;
+            this.stopFrame();
+            this.cancelShadowPause(false);
+            this.pushEvent("car_chapter_ended", {
+              chapter_id: this.currentChapterId || null
+            });
+          },
+
+          scheduleFrame() {
+            if (this.raf) return;
+            const tick = () => {
+              if (!this.audio || this.audio.paused) {
+                this.raf = null;
+                return;
+              }
+              this.updatePlaybackUI();
+              this.raf = window.requestAnimationFrame(tick);
+            };
+            this.raf = window.requestAnimationFrame(tick);
+          },
+
+          stopFrame() {
+            if (this.raf) {
+              window.cancelAnimationFrame(this.raf);
+              this.raf = null;
+            }
+          }
+        };
+      </script>
+    </Layouts.app>
+    """
+  end
+
+  defp car_pause_id(2.0), do: "2"
+  defp car_pause_id(3.0), do: "3"
+  defp car_pause_id(5.0), do: "5"
+  defp car_pause_id(8.0), do: "8"
+
+  defp speed_close?(a, b) when is_number(a) and is_number(b), do: abs(a - b) < 0.001
+  defp speed_close?(_, _), do: false
+
+  defp car_pill_class(true) do
+    "min-h-11 rounded-xl border border-primary bg-primary px-3 py-2 text-xs font-semibold text-primary-content transition-colors"
+  end
+
+  defp car_pill_class(false) do
+    "min-h-11 rounded-xl border border-base-300/70 bg-base-200/50 px-3 py-2 text-xs font-medium text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content"
+  end
+end

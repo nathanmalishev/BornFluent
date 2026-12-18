@@ -163,6 +163,10 @@ defmodule LanguageAppWeb.ReaderLive do
       |> assign(:chapter_index, chapter_index)
       |> assign(:chapter_count, length(chapters))
       |> assign(:settings, settings)
+      |> assign(
+        :shadow_pause_custom?,
+        not ReaderHelpers.pause_preset?(settings.shadow_pause_seconds)
+      )
       |> assign(:settings_open?, false)
       |> assign(:word_sheet, nil)
       |> assign(:word_statuses, word_statuses)
@@ -274,12 +278,31 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
+  def handle_event("set_shadow_pause", %{"custom" => "true"}, socket) do
+    {:noreply, assign(socket, :shadow_pause_custom?, true)}
+  end
+
   def handle_event("set_shadow_pause", params, socket) when is_map(params) do
     value = params["value"] || params["seconds"] || params["shadow_pause_seconds"]
 
     case ReaderHelpers.parse_pause_seconds(value) do
-      nil -> {:noreply, socket}
-      seconds -> {:noreply, apply_setting(socket, {:shadow_pause_seconds, seconds})}
+      nil ->
+        {:noreply, socket}
+
+      seconds ->
+        custom? =
+          if params["preset"] == "true" do
+            false
+          else
+            socket.assigns.shadow_pause_custom?
+          end
+
+        socket =
+          socket
+          |> assign(:shadow_pause_custom?, custom?)
+          |> apply_setting({:shadow_pause_seconds, seconds})
+
+        {:noreply, socket}
     end
   end
 
@@ -1303,6 +1326,7 @@ defmodule LanguageAppWeb.ReaderLive do
         :if={@settings_open?}
         settings={@settings}
         signed_in?={@signed_in?}
+        shadow_pause_custom?={@shadow_pause_custom?}
       />
 
       <script :type={Phoenix.LiveView.ColocatedHook} name=".ChapterSwipe">

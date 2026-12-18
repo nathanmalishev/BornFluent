@@ -14,6 +14,7 @@ defmodule LanguageAppWeb.SettingsLive do
   import LanguageAppWeb.SettingsComponents
 
   alias LanguageApp.Settings
+  alias LanguageAppWeb.ReaderHelpers
 
   @themes ~w(dark light warm)
   @preference_fields ~w(pinyin_mode theme font_size playback_speed shadow_pause_seconds)
@@ -33,15 +34,26 @@ defmodule LanguageAppWeb.SettingsLive do
      |> assign(:theme_options, theme_options())
      |> assign(:font_size_options, font_size_options())
      |> assign(:speed_presets, speed_presets())
+     |> assign(
+       :shadow_pause_custom?,
+       not ReaderHelpers.pause_preset?(settings.shadow_pause_seconds)
+     )
      |> assign(:shadow_pause_presets, shadow_pause_presets())}
   end
 
   def handle_event("validate", %{"user_settings" => params}, socket) do
     previous_theme = socket.assigns.pending["theme"]
 
+    shadow_pause_custom? =
+      case params["shadow_pause_seconds"] do
+        nil -> socket.assigns.shadow_pause_custom?
+        value -> socket.assigns.shadow_pause_custom? or not ReaderHelpers.pause_preset?(value)
+      end
+
     socket =
       socket
       |> assign(:pending, params)
+      |> assign(:shadow_pause_custom?, shadow_pause_custom?)
       |> assign(
         :form,
         to_form(
@@ -63,13 +75,27 @@ defmodule LanguageAppWeb.SettingsLive do
 
   def handle_event("validate", _params, socket), do: {:noreply, socket}
 
+  def handle_event(
+        "set_preference",
+        %{"field" => "shadow_pause_seconds", "setting" => "custom"},
+        socket
+      ) do
+    {:noreply, assign(socket, :shadow_pause_custom?, true)}
+  end
+
   def handle_event("set_preference", %{"field" => field, "setting" => value}, socket)
       when field in @preference_fields do
     pending = Map.put(socket.assigns.pending, field, value)
 
+    shadow_pause_custom? =
+      if field == "shadow_pause_seconds",
+        do: false,
+        else: socket.assigns.shadow_pause_custom?
+
     socket =
       socket
       |> assign(:pending, pending)
+      |> assign(:shadow_pause_custom?, shadow_pause_custom?)
       |> assign(
         :form,
         to_form(
@@ -100,6 +126,10 @@ defmodule LanguageAppWeb.SettingsLive do
           socket
           |> assign(:settings, settings)
           |> assign(:pending, settings_params(settings))
+          |> assign(
+            :shadow_pause_custom?,
+            not ReaderHelpers.pause_preset?(settings.shadow_pause_seconds)
+          )
           |> assign(:form, to_form(Settings.change_user_settings(settings)))
           |> push_event("set-theme", %{theme: settings.theme})
           |> put_flash(:info, gettext("Settings saved."))
@@ -107,9 +137,16 @@ defmodule LanguageAppWeb.SettingsLive do
         {:noreply, socket}
 
       {:error, changeset} ->
+        shadow_pause_custom? =
+          case params["shadow_pause_seconds"] do
+            nil -> socket.assigns.shadow_pause_custom?
+            value -> socket.assigns.shadow_pause_custom? or not ReaderHelpers.pause_preset?(value)
+          end
+
         socket =
           socket
           |> assign(:pending, params)
+          |> assign(:shadow_pause_custom?, shadow_pause_custom?)
           |> assign(:form, to_form(changeset))
 
         {:noreply, socket}
@@ -500,25 +537,44 @@ defmodule LanguageAppWeb.SettingsLive do
                     </span>
                   </div>
 
-                  <div class="grid grid-cols-4 gap-2">
+                  <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
                     <.option_chip
                       :for={preset <- @shadow_pause_presets}
                       id={preset.id}
                       field="shadow_pause_seconds"
                       value={preset.value}
                       label={preset.label}
-                      active={pause_active?(@form[:shadow_pause_seconds].value, preset.value)}
+                      active={
+                        not @shadow_pause_custom? and
+                          pause_active?(@form[:shadow_pause_seconds].value, preset.value)
+                      }
+                    />
+                    <.option_chip
+                      id="shadow-pause-preset-custom"
+                      field="shadow_pause_seconds"
+                      value="custom"
+                      label={gettext("Custom")}
+                      active={@shadow_pause_custom?}
                     />
                   </div>
 
+                  <input
+                    :if={not @shadow_pause_custom?}
+                    type="hidden"
+                    id="shadow-pause-hidden"
+                    name="user_settings[shadow_pause_seconds]"
+                    value={@form[:shadow_pause_seconds].value}
+                  />
+
                   <.input
+                    :if={@shadow_pause_custom?}
                     field={@form[:shadow_pause_seconds]}
                     type="number"
                     id="shadow-pause-seconds"
                     label={gettext("Custom pause (1–30 seconds)")}
                     min="1"
                     max="30"
-                    step="0.5"
+                    step="any"
                     inputmode="decimal"
                     class="w-full input bg-base-100/60 font-medium tabular-nums"
                   />

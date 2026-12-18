@@ -532,6 +532,7 @@ defmodule LanguageAppWeb.ReaderComponents do
   @doc "Reader settings bottom sheet."
   attr :settings, :map, required: true
   attr :signed_in?, :boolean, default: false
+  attr :shadow_pause_custom?, :boolean, default: false
 
   def settings_sheet(assigns) do
     ~H"""
@@ -865,25 +866,47 @@ defmodule LanguageAppWeb.ReaderComponents do
                 aria-label={gettext("Pause after each sentence")}
               >
                 <button
-                  :for={seconds <- [2.0, 3.0, 5.0, 8.0]}
+                  :for={seconds <- ReaderHelpers.shadow_pause_presets()}
                   type="button"
                   id={"shadow-pause-option-#{pause_id(seconds)}"}
                   phx-click={shadow_pause_option_js("shadow-pause-option-#{pause_id(seconds)}")}
+                  phx-value-preset="true"
                   phx-value-seconds={seconds}
-                  aria-pressed={to_string(speed_close?(@settings.shadow_pause_seconds, seconds))}
-                  class={pill_class(speed_close?(@settings.shadow_pause_seconds, seconds))}
+                  aria-pressed={
+                    to_string(
+                      not @shadow_pause_custom? and
+                        speed_close?(@settings.shadow_pause_seconds, seconds)
+                    )
+                  }
+                  class={
+                    pill_class(
+                      not @shadow_pause_custom? and
+                        speed_close?(@settings.shadow_pause_seconds, seconds)
+                    )
+                  }
                 >
                   {ReaderHelpers.format_speed(seconds)}s
                 </button>
+                <button
+                  type="button"
+                  id="shadow-pause-option-custom"
+                  phx-click={shadow_pause_option_js("shadow-pause-option-custom")}
+                  phx-value-custom="true"
+                  aria-pressed={to_string(@shadow_pause_custom?)}
+                  class={pill_class(@shadow_pause_custom?)}
+                >
+                  {gettext("Custom")}
+                </button>
               </div>
               <input
+                :if={@shadow_pause_custom?}
                 type="number"
                 id="shadow-pause-seconds"
                 name="seconds"
                 value={ReaderHelpers.format_speed(@settings.shadow_pause_seconds)}
                 min="1"
                 max="30"
-                step="0.5"
+                step="any"
                 inputmode="decimal"
                 phx-change="set_shadow_pause"
                 aria-label={gettext("Custom pause in seconds")}
@@ -1096,10 +1119,10 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.sentenceTimer = null;
           this.pendingSeekMs = null;
           this.userSeeked = false;
-          this.sentences = [];
+          this.pausePoints = [];
           this.lastShadowMs = null;
           this.shadowPaused = false;
-          this.shadowPausedSentenceId = null;
+          this.shadowPausedPointId = null;
           this.shadowDurationMs = 0;
           this.shadowPauseEndsAt = 0;
           this.shadowResumeTimer = null;
@@ -1154,10 +1177,12 @@ defmodule LanguageAppWeb.ReaderComponents do
           };
           this.onEnded = () => this.endChapter();
           this.onClick = (e) => this.handleClick(e);
+          this.onResize = () => this.refreshPausePoints();
 
           this.el.addEventListener("pointerdown", this.onFirstGesture);
           this.el.addEventListener("touchstart", this.onFirstGesture, {passive: true});
           this.el.addEventListener("click", this.onClick);
+          window.addEventListener("resize", this.onResize);
           document.addEventListener("pointerdown", this.onDocGesture, {once: true});
 
           this.audio.addEventListener("timeupdate", this.onTimeUpdate);
@@ -1167,6 +1192,10 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.audio.addEventListener("ended", this.onEnded);
 
           this.sync();
+
+          if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+            document.fonts.ready.then(() => this.refreshPausePoints()).catch(() => {});
+          }
         },
 
         updated() {
@@ -1180,6 +1209,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.el.removeEventListener("pointerdown", this.onFirstGesture);
           this.el.removeEventListener("touchstart", this.onFirstGesture);
           this.el.removeEventListener("click", this.onClick);
+          window.removeEventListener("resize", this.onResize);
           document.removeEventListener("pointerdown", this.onDocGesture);
           if (this.audio) {
             this.audio.removeEventListener("timeupdate", this.onTimeUpdate);
@@ -1277,7 +1307,7 @@ defmodule LanguageAppWeb.ReaderComponents do
             this.lastAutoScrolledToken = null;
             this.cancelSentencePush();
             this.resetShadowPause();
-            this.shadowPausedSentenceId = null;
+            this.shadowPausedPointId = null;
             this.lastSeekRequest = seekRequest;
 
             if (url) {
@@ -1300,7 +1330,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           }
 
           this.refreshTimeline();
-          this.refreshSentences();
+          this.refreshPausePoints();
 
           const serverSentenceId = this.serverSentenceId();
           if (urlChanged) {
@@ -1343,7 +1373,7 @@ defmodule LanguageAppWeb.ReaderComponents do
               ) {
                 try { this.audio.currentTime = 0; } catch (_e) {}
                 this.resetShadowPause();
-                this.shadowPausedSentenceId = null;
+                this.shadowPausedPointId = null;
               }
             }
             if (this.shadowPaused) {
@@ -1365,7 +1395,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           if (!this.audio) return;
           this.endedPushed = false;
           this.resetShadowPause();
-          this.shadowPausedSentenceId = null;
+          this.shadowPausedPointId = null;
           this.seekToken = (this.seekToken || 0) + 1;
           try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
         },
@@ -1450,31 +1480,67 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.updateWordTotal();
         },
 
-        refreshSentences() {
+        refreshPausePoints() {
           const root = document.getElementById("reader-content");
-          if (!root) {
-            this.sentences = [];
+          if (!root || !this.el || !this.el.isConnected) {
+            this.pausePoints = [];
             return;
           }
 
+          const points = [];
           const nodes = Array.from(root.querySelectorAll("[data-sentence-id][data-position]"));
-          const sentences = [];
-          const seen = new Set();
 
-          nodes.forEach((el) => {
-            const id = el.dataset.sentenceId || "";
-            if (!id || seen.has(id)) return;
+          nodes.forEach((sentenceEl) => {
+            const sentenceId = sentenceEl.dataset.sentenceId || "";
+            if (!sentenceId) return;
 
-            const start = parseInt(el.dataset.startMs || "", 10);
-            const end = parseInt(el.dataset.endMs || "", 10);
+            const chapterEl = sentenceEl.closest("[data-chapter-id]");
+            const chapterId =
+              sentenceEl.dataset.chapterId ||
+              (chapterEl ? chapterEl.dataset.chapterId : "") ||
+              "";
+            if (this.currentChapterId && chapterId && chapterId !== this.currentChapterId) return;
+
+            // Shadow pauses must land where the UI breaks the Chinese into
+            // visual lines, so group the rendered token buttons by row.
+            const rows = [];
+            sentenceEl.querySelectorAll("[data-token-id]").forEach((tokenEl) => {
+              const start = parseInt(tokenEl.dataset.startMs || "", 10);
+              const end = parseInt(tokenEl.dataset.endMs || "", 10);
+              if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return;
+
+              const rect = tokenEl.getBoundingClientRect();
+              const lastRow = rows[rows.length - 1];
+              let row = lastRow;
+
+              if (!row || Math.abs(rect.top - row.top) > 6) {
+                row = {top: rect.top, endMs: end};
+                rows.push(row);
+              }
+
+              if (end > row.endMs) row.endMs = end;
+            });
+
+            if (rows.length > 0) {
+              rows.forEach((row) => {
+                points.push({
+                  id: `${sentenceId}:${row.endMs}`,
+                  startMs: parseInt(sentenceEl.dataset.startMs || "0", 10) || 0,
+                  endMs: row.endMs
+                });
+              });
+              return;
+            }
+
+            const start = parseInt(sentenceEl.dataset.startMs || "", 10);
+            const end = parseInt(sentenceEl.dataset.endMs || "", 10);
             if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
 
-            seen.add(id);
-            sentences.push({id: id, startMs: start, endMs: end});
+            points.push({id: `${sentenceId}:${end}`, startMs: start, endMs: end});
           });
 
-          sentences.sort((a, b) => (a.startMs - b.startMs) || (a.endMs - b.endMs));
-          this.sentences = sentences;
+          points.sort((a, b) => (a.endMs - b.endMs) || (a.startMs - b.startMs));
+          this.pausePoints = points;
         },
 
         updateWordTotal() {
@@ -1518,7 +1584,7 @@ defmodule LanguageAppWeb.ReaderComponents do
             return false;
           }
           if (this.shadowPaused) return false;
-          if (this.sentences.length === 0) {
+          if (this.pausePoints.length === 0) {
             this.lastShadowMs = ms;
             return false;
           }
@@ -1528,10 +1594,10 @@ defmodule LanguageAppWeb.ReaderComponents do
           if (previous === null || previous === undefined) return false;
           if (ms < previous) return false;
 
-          for (const sentence of this.sentences) {
-            if (sentence.endMs > previous && sentence.endMs <= ms) {
-              if (this.shadowPausedSentenceId === sentence.id) continue;
-              this.startShadowPause(sentence);
+          for (const point of this.pausePoints) {
+            if (point.endMs > previous && point.endMs <= ms) {
+              if (this.shadowPausedPointId === point.id) continue;
+              this.startShadowPause(point);
               return true;
             }
           }
@@ -1539,14 +1605,14 @@ defmodule LanguageAppWeb.ReaderComponents do
           return false;
         },
 
-        startShadowPause(sentence) {
+        startShadowPause(point) {
           if (!this.audio) return;
           this.shadowPaused = true;
-          this.shadowPausedSentenceId = sentence.id;
+          this.shadowPausedPointId = point.id;
           this.lastShadowMs = null;
           this.stopFrame();
 
-          const pauseAtMs = Math.max(sentence.startMs || 0, sentence.endMs - 1);
+          const pauseAtMs = Math.max(point.startMs || 0, point.endMs - 1);
           try { this.audio.currentTime = pauseAtMs / 1000; } catch (_e) {}
           this.audio.pause();
 
@@ -1604,7 +1670,7 @@ defmodule LanguageAppWeb.ReaderComponents do
 
         resetShadowPause() {
           this.cancelShadowPause(false);
-          this.shadowPausedSentenceId = null;
+          this.shadowPausedPointId = null;
           this.lastShadowMs = null;
           this.shadowDurationMs = 0;
           this.shadowPauseEndsAt = 0;
@@ -1934,8 +2000,12 @@ defmodule LanguageAppWeb.ReaderComponents do
   end
 
   defp shadow_pause_option_js(active_id) do
-    [2.0, 3.0, 5.0, 8.0]
-    |> Enum.map(&"shadow-pause-option-#{pause_id(&1)}")
+    ids =
+      ReaderHelpers.shadow_pause_presets()
+      |> Enum.map(&"shadow-pause-option-#{pause_id(&1)}")
+      |> Kernel.++(["shadow-pause-option-custom"])
+
+    ids
     |> select_option_js(active_id, @pill_active_classes, @pill_inactive_classes)
     |> JS.push("set_shadow_pause")
   end

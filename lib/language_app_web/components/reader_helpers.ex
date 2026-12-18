@@ -309,6 +309,25 @@ defmodule LanguageAppWeb.ReaderHelpers do
 
   def parse_pause_seconds(_), do: nil
 
+  @shadow_pause_presets [2.0, 3.0, 5.0, 8.0]
+
+  @doc "Built-in shadow-reading pause presets in seconds."
+  def shadow_pause_presets, do: @shadow_pause_presets
+
+  @doc "Returns true when the value matches a built-in shadow-reading pause preset."
+  def pause_preset?(seconds) when is_number(seconds) do
+    Enum.any?(@shadow_pause_presets, fn preset -> abs(seconds * 1.0 - preset) < 0.001 end)
+  end
+
+  def pause_preset?(value) when is_binary(value) do
+    case parse_pause_seconds(value) do
+      nil -> false
+      seconds -> pause_preset?(seconds)
+    end
+  end
+
+  def pause_preset?(_value), do: false
+
   defp validate_pause_seconds(seconds)
        when is_float(seconds) and seconds >= 1.0 and seconds <= 30.0,
        do: seconds

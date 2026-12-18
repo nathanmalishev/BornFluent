@@ -255,6 +255,14 @@ defmodule LanguageAppWeb.LibraryLive do
             <.icon name="hero-sparkles" class="size-4" />
             {gettext("Create story")}
           </.link>
+          <.link
+            id="library-car-mode-link"
+            navigate={~p"/car-mode"}
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+          >
+            <.icon name="hero-truck" class="size-4" />
+            {gettext("Car mode")}
+          </.link>
         </div>
 
         <nav
