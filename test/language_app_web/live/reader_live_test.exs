@@ -449,8 +449,15 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       view |> element("#shadow-pause-option-5") |> render_click()
       assert has_element?(view, "#reader-page[data-shadow-pause-seconds='5.0']")
       assert has_element?(view, "#audio-player[data-shadow-pause-seconds='5.0']")
+      assert has_element?(view, "#shadow-pause-option-5[aria-pressed='true']")
       assert view |> element("#settings-shadow-pause-label") |> render() =~ "5s"
       assert Settings.get_user_settings(user.id).shadow_pause_seconds == 5.0
+      refute has_element?(view, "#shadow-pause-seconds")
+
+      view |> element("#shadow-pause-option-custom") |> render_click()
+      assert has_element?(view, "#shadow-pause-option-custom[aria-pressed='true']")
+      refute has_element?(view, "#shadow-pause-option-5[aria-pressed='true']")
+      assert has_element?(view, "#shadow-pause-seconds[value='5']")
 
       view
       |> element("#shadow-pause-seconds")
@@ -458,6 +465,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(view, "#reader-page[data-shadow-pause-seconds='7.5']")
       assert has_element?(view, "#audio-player[data-shadow-pause-seconds='7.5']")
+      assert has_element?(view, "#shadow-pause-option-custom[aria-pressed='true']")
       assert view |> element("#settings-shadow-pause-label") |> render() =~ "7.5s"
       assert Settings.get_user_settings(user.id).shadow_pause_seconds == 7.5
 
@@ -509,6 +517,16 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       view |> element("#shadow-pause-option-8") |> render_click()
       assert has_element?(view, "#reader-page[data-shadow-pause-seconds='8.0']")
       assert has_element?(view, "#audio-player[data-shadow-pause-seconds='8.0']")
+      refute has_element?(view, "#shadow-pause-seconds")
+
+      view |> element("#shadow-pause-option-custom") |> render_click()
+      assert has_element?(view, "#shadow-pause-seconds[value='8']")
+
+      view
+      |> element("#shadow-pause-seconds")
+      |> render_change(%{"value" => "4"})
+
+      assert has_element?(view, "#reader-page[data-shadow-pause-seconds='4.0']")
 
       assert Repo.aggregate(UserSettings, :count, :id) == 0
     end

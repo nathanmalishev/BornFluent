@@ -67,6 +67,7 @@ defmodule LanguageAppWeb.Router do
     live_session :current_user,
       on_mount: [{LanguageAppWeb.UserAuth, :mount_current_scope}] do
       live "/", LibraryLive, :index
+      live "/car-mode", CarModeLive, :index
       live "/stories/:id", ReaderLive, :show
       live "/community", CommunityLive, :index
     end

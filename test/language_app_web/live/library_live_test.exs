@@ -79,6 +79,7 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       # Signed-out visitors get a sign-in affordance and no Continue state.
       assert has_element?(view, "#library-sign-in[href='/users/log-in']")
       refute has_element?(view, "#library-account-link")
+      assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
     end
 
     test "falls back to a placeholder for an invalid cover key", %{conn: conn} do
@@ -194,6 +195,13 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert greeting =~ user.username
       assert has_element?(view, "#library-account-link[href='/account']")
       refute has_element?(view, "#library-sign-in")
+      assert has_element?(view, "#library-custom-link[href='/custom']")
+      assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
+
+      rendered = render(view)
+      {custom_position, _} = :binary.match(rendered, "library-custom-link")
+      {car_position, _} = :binary.match(rendered, "library-car-mode-link")
+      assert custom_position < car_position
 
       # Story with progress: Continue badge, progress bar, chapter position, percent.
       assert has_element?(view, "#story-card-#{story.id}")

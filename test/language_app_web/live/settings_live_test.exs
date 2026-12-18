@@ -35,11 +35,11 @@ defmodule LanguageAppWeb.SettingsLiveTest do
            auto-scroll-input
            continuous-reading-input
            shadow-reading-input
-           shadow-pause-seconds
            shadow-pause-preset-2-0
            shadow-pause-preset-3-0
            shadow-pause-preset-5-0
            shadow-pause-preset-8-0
+           shadow-pause-preset-custom
            theme-dark
            theme-warm
            theme-light
@@ -65,8 +65,9 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       refute has_element?(view, "#show-english-input[checked]")
       refute has_element?(view, "#continuous-reading-input[checked]")
       refute has_element?(view, "#shadow-reading-input[checked]")
-      assert has_element?(view, "#shadow-pause-seconds[value='3.0']")
       assert has_element?(view, "#shadow-pause-preset-3-0[aria-pressed='true']")
+      refute has_element?(view, "#shadow-pause-preset-custom[aria-pressed='true']")
+      refute has_element?(view, "#shadow-pause-seconds")
 
       # Avoid `phx-value-value`: LiveView's JS extractMeta overwrites it with
       # the button's native (empty) `value` property before pushing the event.
@@ -97,8 +98,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(view, "#playback-speed[value='1.5']")
 
       view |> element("#shadow-pause-preset-5-0") |> render_click()
-      assert has_element?(view, "#shadow-pause-seconds[value='5.0']")
       assert has_element?(view, "#shadow-pause-preset-5-0[aria-pressed='true']")
+      refute has_element?(view, "#shadow-pause-seconds")
 
       view |> form("#settings-form") |> render_submit()
 
@@ -115,6 +116,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
 
     test "saving toggles and playback speed persists them", %{conn: conn, user: user} do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view |> element("#shadow-pause-preset-custom") |> render_click()
 
       view
       |> form("#settings-form",
@@ -156,7 +159,41 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(reloaded, "#playback-speed[value='1.25']")
       assert has_element?(reloaded, "#continuous-reading-input[checked]")
       assert has_element?(reloaded, "#shadow-reading-input[checked]")
+      assert has_element?(reloaded, "#shadow-pause-preset-custom[aria-pressed='true']")
       assert has_element?(reloaded, "#shadow-pause-seconds[value='7.5']")
+    end
+
+    test "custom shadow pause reveals the input and saves an arbitrary value", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      refute has_element?(view, "#shadow-pause-seconds")
+
+      view |> element("#shadow-pause-preset-custom") |> render_click()
+      assert has_element?(view, "#shadow-pause-preset-custom[aria-pressed='true']")
+      refute has_element?(view, "#shadow-pause-preset-3-0[aria-pressed='true']")
+      assert has_element?(view, "#shadow-pause-seconds[value='3.0']")
+
+      view
+      |> form("#settings-form", user_settings: %{"shadow_pause_seconds" => "12.5"})
+      |> render_change()
+
+      assert has_element?(view, "#shadow-pause-preset-custom[aria-pressed='true']")
+      assert has_element?(view, "#shadow-pause-seconds[value='12.5']")
+
+      view |> form("#settings-form") |> render_submit()
+      assert has_element?(view, "#flash-info")
+      assert Settings.get_user_settings(user.id).shadow_pause_seconds == 12.5
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+      assert has_element?(reloaded, "#shadow-pause-preset-custom[aria-pressed='true']")
+      assert has_element?(reloaded, "#shadow-pause-seconds[value='12.5']")
+
+      reloaded |> element("#shadow-pause-preset-5-0") |> render_click()
+      assert has_element?(reloaded, "#shadow-pause-preset-5-0[aria-pressed='true']")
+      refute has_element?(reloaded, "#shadow-pause-seconds")
     end
 
     test "toggling checkboxes updates the form state before saving", %{
@@ -241,6 +278,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       user: user
     } do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view |> element("#shadow-pause-preset-custom") |> render_click()
 
       view
       |> form("#settings-form", user_settings: %{"shadow_pause_seconds" => "99"})
