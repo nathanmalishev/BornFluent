@@ -631,6 +631,61 @@ defmodule LanguageApp.CustomStoriesTest do
       assert {:ok, %{upvotes_count: 1}} = CustomStories.toggle_upvote(story.id, user.id)
       assert_receive {:community_stories_updated}
     end
+
+    test "lists liked community stories for a viewer and filters by HSK level", %{user: user} do
+      other = user_fixture()
+
+      level_one =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          hsk_level: 1
+        })
+
+      level_three =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          hsk_level: 3
+        })
+
+      not_liked =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          hsk_level: 1
+        })
+
+      liked_by_other =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          hsk_level: 1
+        })
+
+      {:ok, _} = CustomStories.toggle_upvote(level_one.id, user.id)
+      {:ok, _} = CustomStories.toggle_upvote(level_three.id, user.id)
+      {:ok, _} = CustomStories.toggle_upvote(liked_by_other.id, other.id)
+
+      liked = CustomStories.list_liked_community_stories(user.id)
+
+      assert MapSet.new(Enum.map(liked, & &1.story.id)) ==
+               MapSet.new([level_one.id, level_three.id])
+
+      assert Enum.all?(liked, & &1.upvoted?)
+      assert Enum.all?(liked, &(&1.upvotes_count == 1))
+
+      assert Enum.map(CustomStories.list_liked_community_stories(user.id, 1), & &1.story.id) == [
+               level_one.id
+             ]
+
+      assert CustomStories.list_liked_community_stories(user.id, 2) == []
+      refute Enum.any?(liked, &(&1.story.id == not_liked.id))
+
+      assert Enum.map(CustomStories.list_liked_community_stories(other.id), & &1.story.id) == [
+               liked_by_other.id
+             ]
+    end
   end
 
   describe "broadcasts" do

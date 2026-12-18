@@ -408,18 +408,44 @@ defmodule LanguageApp.CustomStories do
   def list_community_stories(level \\ nil, opts \\ []) do
     chapters_query = from c in Chapter, order_by: c.position
 
-    stories =
-      Story
-      |> where([s], s.status == "published" and s.source == "custom")
-      |> filter_hsk_level(level)
-      |> order_by([s], desc_nulls_last: s.published_at, desc: s.id)
-      |> preload([:author, chapters: ^chapters_query])
-      |> Repo.all()
+    Story
+    |> where([s], s.status == "published" and s.source == "custom")
+    |> filter_hsk_level(level)
+    |> order_by([s], desc_nulls_last: s.published_at, desc: s.id)
+    |> preload([:author, chapters: ^chapters_query])
+    |> Repo.all()
+    |> decorate_community_stories(Keyword.get(opts, :viewer_id))
+  end
 
+  @doc """
+  Lists published community stories liked (upvoted) by `user_id`, most
+  recently liked first, optionally filtered by discrete HSK level.
+
+  Entries use the same shape as `list_community_stories/2` with `upvoted?`
+  always true.
+  """
+  @spec list_liked_community_stories(integer(), integer() | String.t() | nil) ::
+          [community_story()]
+  def list_liked_community_stories(user_id, level \\ nil) when is_integer(user_id) do
+    chapters_query = from c in Chapter, order_by: c.position
+
+    Story
+    |> join(:inner, [s], v in Vote, on: v.story_id == s.id and v.user_id == ^user_id)
+    |> where([s], s.status == "published" and s.source == "custom")
+    |> filter_hsk_level(level)
+    |> order_by([s, v], desc: v.inserted_at, desc: s.id)
+    |> preload([:author, chapters: ^chapters_query])
+    |> Repo.all()
+    |> decorate_community_stories(user_id)
+  end
+
+  defp decorate_community_stories([], _viewer_id), do: []
+
+  defp decorate_community_stories(stories, viewer_id) do
     story_ids = Enum.map(stories, & &1.id)
     word_lists_by_story = word_lists_by_story_id(story_ids)
     counts_by_story = upvote_counts_by_story_id(story_ids)
-    upvoted_story_ids = upvoted_story_ids(story_ids, Keyword.get(opts, :viewer_id))
+    upvoted_story_ids = upvoted_story_ids(story_ids, viewer_id)
 
     Enum.map(stories, fn story ->
       %{

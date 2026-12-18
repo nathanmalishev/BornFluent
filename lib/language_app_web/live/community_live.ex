@@ -4,12 +4,14 @@ defmodule LanguageAppWeb.CommunityLive do
 
   Public page listing published user-generated stories (`source: "custom"`,
   created through `/custom`) newest first in a simple vertical scroller with
-  HSK level filters. Each card shows the author, cover, title, description,
-  the word list used for generation, an upvote button (signed-in users can
-  toggle one upvote per story), and a link to the reader at `/stories/:id`.
+  HSK level filters. Signed-in learners also see a "Liked stories" section with
+  the stories they have upvoted. Each card shows the author, cover, title,
+  description, the word list used for generation, an upvote button (signed-in
+  users can toggle one upvote per story), and a link to the reader at
+  `/stories/:id`.
 
-  The list is a LiveView stream (`:stories`) and refreshes via PubSub when a
-  custom story is published or upvoted.
+  Both lists are LiveView streams (`:stories` and `:liked_stories`) and refresh
+  via PubSub when a custom story is published or upvoted.
   """
   use LanguageAppWeb, :live_view
 
@@ -20,7 +22,9 @@ defmodule LanguageAppWeb.CommunityLive do
     if connected?(socket), do: CustomStories.subscribe_community()
 
     levels = CustomStories.list_community_hsk_levels()
-    cards = load_cards(nil, viewer_id(socket))
+    viewer_id = viewer_id(socket)
+    cards = load_cards(nil, viewer_id)
+    liked_cards = load_liked_cards(nil, viewer_id)
 
     socket =
       socket
@@ -30,8 +34,13 @@ defmodule LanguageAppWeb.CommunityLive do
       |> assign(:selected_level, nil)
       |> assign(:story_count, length(cards))
       |> assign(:empty?, cards == [])
+      |> assign(:show_liked?, not is_nil(viewer_id))
+      |> assign(:liked_count, length(liked_cards))
+      |> assign(:liked_empty?, liked_cards == [])
       |> stream_configure(:stories, dom_id: &"community-story-#{&1.id}")
+      |> stream_configure(:liked_stories, dom_id: &"community-liked-story-#{&1.id}")
       |> stream(:stories, cards, reset: true)
+      |> stream(:liked_stories, liked_cards, reset: true)
 
     {:ok, socket}
   end
@@ -80,18 +89,31 @@ defmodule LanguageAppWeb.CommunityLive do
   end
 
   defp assign_filtered(socket, selected_level) do
-    cards = load_cards(selected_level, viewer_id(socket))
+    viewer_id = viewer_id(socket)
+    cards = load_cards(selected_level, viewer_id)
+    liked_cards = load_liked_cards(selected_level, viewer_id)
 
     socket
     |> assign(:selected_level, selected_level)
     |> assign(:story_count, length(cards))
     |> assign(:empty?, cards == [])
+    |> assign(:liked_count, length(liked_cards))
+    |> assign(:liked_empty?, liked_cards == [])
     |> stream(:stories, cards, reset: true)
+    |> stream(:liked_stories, liked_cards, reset: true)
   end
 
   defp load_cards(level, viewer_id) do
     level
     |> CustomStories.list_community_stories(viewer_id: viewer_id)
+    |> Enum.map(&build_card/1)
+  end
+
+  defp load_liked_cards(_level, nil), do: []
+
+  defp load_liked_cards(level, viewer_id) do
+    viewer_id
+    |> CustomStories.list_liked_community_stories(level)
     |> Enum.map(&build_card/1)
   end
 
@@ -170,6 +192,10 @@ defmodule LanguageAppWeb.CommunityLive do
   defp count_label(0), do: "No community stories"
   defp count_label(1), do: "1 community story"
   defp count_label(count), do: "#{count} community stories"
+
+  defp liked_count_label(0), do: gettext("No liked stories")
+  defp liked_count_label(1), do: gettext("1 liked story")
+  defp liked_count_label(count), do: gettext("%{count} liked stories", count: count)
 
   defp filter_pill_class(true) do
     "flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-all duration-200"
@@ -252,6 +278,41 @@ defmodule LanguageAppWeb.CommunityLive do
           </button>
         </nav>
 
+        <section :if={@show_liked?} id="community-liked-section" class="space-y-3">
+          <div class="flex items-end justify-between gap-3 px-0.5">
+            <h2 class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/55">
+              {gettext("Liked stories")}
+            </h2>
+            <p
+              id="community-liked-count"
+              class="text-xs font-medium tabular-nums text-base-content/45"
+            >
+              {liked_count_label(@liked_count)}
+            </p>
+          </div>
+
+          <div id="community-liked-list" phx-update="stream" class="space-y-3">
+            <.story_card
+              :for={{dom_id, card} <- @streams.liked_stories}
+              card={card}
+              dom_id={dom_id}
+              prefix="community-liked-story"
+              upvote_prefix="community-liked-upvote"
+            />
+          </div>
+
+          <div
+            :if={@liked_empty?}
+            id="community-liked-empty"
+            class="rounded-2xl border border-dashed border-base-300 bg-base-200/30 px-4 py-5 text-center"
+          >
+            <.icon name="hero-arrow-up" class="mx-auto size-5 text-base-content/30" />
+            <p class="mt-2 text-xs leading-relaxed text-base-content/55">
+              {gettext("Stories you like will appear here.")}
+            </p>
+          </div>
+        </section>
+
         <div class="flex items-end justify-between gap-3 px-0.5">
           <h2 class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/55">
             {gettext("Latest")}
@@ -262,118 +323,13 @@ defmodule LanguageAppWeb.CommunityLive do
         </div>
 
         <div id="community-list" phx-update="stream" class="space-y-3">
-          <article
+          <.story_card
             :for={{dom_id, card} <- @streams.stories}
-            id={dom_id}
-            class="group overflow-hidden rounded-2xl border border-base-300/60 bg-base-200/40 shadow-sm transition-shadow duration-300 hover:shadow-md"
-          >
-            <div class="flex gap-3 p-3">
-              <.link
-                navigate={~p"/stories/#{card.id}"}
-                id={"community-story-cover-link-#{card.id}"}
-                class="relative aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-xl border border-base-300/40 bg-base-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:w-32"
-              >
-                <%= if card.cover_url do %>
-                  <img
-                    id={"community-story-cover-#{card.id}"}
-                    src={card.cover_url}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    class="absolute inset-0 h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.04]"
-                  />
-                <% else %>
-                  <div
-                    id={"community-story-cover-placeholder-#{card.id}"}
-                    class={[
-                      "absolute inset-0 flex h-full w-full items-center justify-center bg-linear-to-br",
-                      level_gradient(card.hsk_level)
-                    ]}
-                  >
-                    <.icon name="hero-book-open" class="size-7 text-white/75" />
-                  </div>
-                <% end %>
-              </.link>
-
-              <div class="min-w-0 flex-1 space-y-1">
-                <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem]">
-                  <span class="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">
-                    HSK {card.hsk_level}
-                  </span>
-                  <span id={"community-story-author-#{card.id}"} class="text-base-content/55">
-                    {gettext("by")} {card.author_username || gettext("learner")}
-                  </span>
-                </div>
-
-                <h3
-                  id={"community-story-title-#{card.id}"}
-                  class="line-clamp-2 text-sm font-semibold leading-snug text-base-content transition-colors group-hover:text-primary sm:text-base"
-                >
-                  <.link
-                    navigate={~p"/stories/#{card.id}"}
-                    id={"community-story-link-#{card.id}"}
-                    class="outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-                  >
-                    {card.title_en || card.title_zh}
-                  </.link>
-                </h3>
-                <p
-                  :if={card.title_en not in [nil, ""] && card.title_zh not in [nil, ""]}
-                  class="font-cjk truncate text-xs text-base-content/55"
-                >
-                  {card.title_zh}
-                </p>
-                <p
-                  :if={card.description not in [nil, ""]}
-                  class="line-clamp-2 text-xs leading-relaxed text-base-content/60"
-                >
-                  {card.description}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-1.5 border-t border-base-300/50 px-3 py-2.5">
-              <span
-                :for={word <- Enum.take(card.word_list, 6)}
-                class="font-cjk rounded-md bg-base-100/70 px-1.5 py-0.5 text-[0.7rem] text-base-content/70 ring-1 ring-base-300/60"
-              >
-                {word}
-              </span>
-              <span
-                :if={length(card.word_list) > 6}
-                class="text-[0.7rem] text-base-content/45"
-              >
-                +{length(card.word_list) - 6}
-              </span>
-              <span class="ml-auto shrink-0 text-[0.7rem] text-base-content/50">
-                {chapter_count_label(card.chapter_count)}
-              </span>
-              <button
-                type="button"
-                id={"community-upvote-#{card.id}"}
-                phx-click="toggle_upvote"
-                phx-value-story-id={card.id}
-                aria-pressed={to_string(card.upvoted?)}
-                aria-label={gettext("Upvote story")}
-                class={[
-                  "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-95",
-                  if(card.upvoted?,
-                    do: "border-primary/40 bg-primary/15 text-primary",
-                    else:
-                      "border-base-300/70 bg-base-100/50 text-base-content/65 hover:border-primary/35 hover:text-primary"
-                  )
-                ]}
-              >
-                <.icon
-                  name={if(card.upvoted?, do: "hero-arrow-up-solid", else: "hero-arrow-up")}
-                  class="size-4"
-                />
-                <span id={"community-upvote-count-#{card.id}"} class="tabular-nums">
-                  {card.upvotes_count}
-                </span>
-              </button>
-            </div>
-          </article>
+            card={card}
+            dom_id={dom_id}
+            prefix="community-story"
+            upvote_prefix="community-upvote"
+          />
         </div>
 
         <div
@@ -398,6 +354,127 @@ defmodule LanguageAppWeb.CommunityLive do
         </div>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :card, :map, required: true
+  attr :dom_id, :string, required: true
+  attr :prefix, :string, required: true
+  attr :upvote_prefix, :string, required: true
+
+  defp story_card(assigns) do
+    ~H"""
+    <article
+      id={@dom_id}
+      class="group overflow-hidden rounded-2xl border border-base-300/60 bg-base-200/40 shadow-sm transition-shadow duration-300 hover:shadow-md"
+    >
+      <div class="flex gap-3 p-3">
+        <.link
+          navigate={~p"/stories/#{@card.id}"}
+          id={"#{@prefix}-cover-link-#{@card.id}"}
+          class="relative aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-xl border border-base-300/40 bg-base-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:w-32"
+        >
+          <%= if @card.cover_url do %>
+            <img
+              id={"#{@prefix}-cover-#{@card.id}"}
+              src={@card.cover_url}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              class="absolute inset-0 h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.04]"
+            />
+          <% else %>
+            <div
+              id={"#{@prefix}-cover-placeholder-#{@card.id}"}
+              class={[
+                "absolute inset-0 flex h-full w-full items-center justify-center bg-linear-to-br",
+                level_gradient(@card.hsk_level)
+              ]}
+            >
+              <.icon name="hero-book-open" class="size-7 text-white/75" />
+            </div>
+          <% end %>
+        </.link>
+
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem]">
+            <span class="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+              HSK {@card.hsk_level}
+            </span>
+            <span id={"#{@prefix}-author-#{@card.id}"} class="text-base-content/55">
+              {gettext("by")} {@card.author_username || gettext("learner")}
+            </span>
+          </div>
+
+          <h3
+            id={"#{@prefix}-title-#{@card.id}"}
+            class="line-clamp-2 text-sm font-semibold leading-snug text-base-content transition-colors group-hover:text-primary sm:text-base"
+          >
+            <.link
+              navigate={~p"/stories/#{@card.id}"}
+              id={"#{@prefix}-link-#{@card.id}"}
+              class="outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            >
+              {@card.title_en || @card.title_zh}
+            </.link>
+          </h3>
+          <p
+            :if={@card.title_en not in [nil, ""] && @card.title_zh not in [nil, ""]}
+            class="font-cjk truncate text-xs text-base-content/55"
+          >
+            {@card.title_zh}
+          </p>
+          <p
+            :if={@card.description not in [nil, ""]}
+            class="line-clamp-2 text-xs leading-relaxed text-base-content/60"
+          >
+            {@card.description}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 border-t border-base-300/50 px-3 py-2.5">
+        <span
+          :for={word <- Enum.take(@card.word_list, 6)}
+          class="font-cjk rounded-md bg-base-100/70 px-1.5 py-0.5 text-[0.7rem] text-base-content/70 ring-1 ring-base-300/60"
+        >
+          {word}
+        </span>
+        <span
+          :if={length(@card.word_list) > 6}
+          class="text-[0.7rem] text-base-content/45"
+        >
+          +{length(@card.word_list) - 6}
+        </span>
+        <span class="ml-auto shrink-0 text-[0.7rem] text-base-content/50">
+          {chapter_count_label(@card.chapter_count)}
+        </span>
+        <button
+          type="button"
+          id={"#{@upvote_prefix}-#{@card.id}"}
+          phx-click="toggle_upvote"
+          phx-value-story-id={@card.id}
+          aria-pressed={to_string(@card.upvoted?)}
+          aria-label={gettext("Upvote story")}
+          class={[
+            "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-95",
+            if(@card.upvoted?,
+              do: "border-primary/40 bg-primary/15 text-primary",
+              else:
+                "border-base-300/70 bg-base-100/50 text-base-content/65 hover:border-primary/35 hover:text-primary"
+            )
+          ]}
+        >
+          <.icon
+            name={if(@card.upvoted?, do: "hero-arrow-up-solid", else: "hero-arrow-up")}
+            class="size-4"
+          />
+          <span id={"#{@upvote_prefix}-count-#{@card.id}"} class="tabular-nums">
+            {@card.upvotes_count}
+          </span>
+        </button>
+      </div>
+    </article>
     """
   end
 
