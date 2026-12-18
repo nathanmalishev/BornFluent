@@ -131,10 +131,20 @@ defmodule LanguageApp.Accounts do
     update_credits(user, %{credits: credits})
   end
 
-  def update_credits(%User{} = user, attrs) when is_map(attrs) or is_list(attrs) do
-    user
-    |> User.credits_changeset(attrs)
-    |> Repo.update()
+  def update_credits(%User{} = user, attrs) when is_list(attrs) do
+    update_credits(user, Map.new(attrs))
+  end
+
+  def update_credits(%User{} = user, attrs) when is_map(attrs) do
+    changeset = User.credits_changeset(user, attrs)
+
+    if changeset.valid? do
+      changeset
+      |> Ecto.Changeset.force_change(:credits, Ecto.Changeset.get_field(changeset, :credits))
+      |> Repo.update()
+    else
+      {:error, changeset}
+    end
   end
 
   @doc """

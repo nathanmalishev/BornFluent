@@ -12,14 +12,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
        (`queued` -> `processing` -> `published` / `failed`) via Oban + PubSub
 
   Valid submissions create a `CustomStories.Request` and enqueue
-  `GenerateStoryWorker` on the Oban `:content` queue (unique per request,
-  `max_attempts: 3`, default backoff).
+  `GenerateStoryWorker` on the Oban `:content` queue atomically (unique per
+  request, `max_attempts: 3`, default backoff).
   """
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.{Accounts, CustomStories, Vocabulary}
   alias LanguageApp.Content.Speech
-  alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.CustomStories.Request
 
   @kinds ~w(prompt word_list known_words)
@@ -202,43 +201,33 @@ defmodule LanguageAppWeb.CustomStoryLive do
   defp submit_custom_story(socket, user, params, kind) do
     case CustomStories.create_request(user.id, params) do
       {:ok, request} ->
-        case enqueue_generation(request) do
-          :ok ->
-            next_defaults =
-              default_params()
-              |> Map.put("hsk_level", request.hsk_level)
-              |> Map.put("vocab_preference", request.vocab_preference)
-              |> Map.put("voice", request.voice)
+        next_defaults =
+          default_params()
+          |> Map.put("hsk_level", request.hsk_level)
+          |> Map.put("vocab_preference", request.vocab_preference)
+          |> Map.put("voice", request.voice)
 
-            updated_user = Accounts.get_user(user.id) || user
+        socket =
+          socket
+          |> refresh_current_user(user.id)
+          |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
+          |> assign(:hsk_hint, nil)
+          |> assign(:kind, nil)
+          |> assign(:step, :stories)
+          |> put_flash(
+            :info,
+            gettext("Your story is queued. You can keep browsing while it generates.")
+          )
+          |> assign_requests(user.id)
 
-            socket =
-              socket
-              |> assign(:current_user, updated_user)
-              |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
-              |> assign(:hsk_hint, nil)
-              |> assign(:kind, nil)
-              |> assign(:step, :stories)
-              |> put_flash(
-                :info,
-                gettext("Your story is queued. You can keep browsing while it generates.")
-              )
-              |> assign_requests(user.id)
+        {:noreply, socket}
 
-            {:noreply, socket}
-
-          {:error, reason} ->
-            _ =
-              CustomStories.mark_failed(
-                request,
-                "Could not enqueue generation job: #{inspect(reason)}"
-              )
-
-            {:noreply,
-             socket
-             |> put_flash(:error, gettext("Could not queue story generation. Please try again."))
-             |> assign_requests(user.id)}
-        end
+      {:error, {:enqueue_failed, _reason}} ->
+        {:noreply,
+         socket
+         |> refresh_current_user(user.id)
+         |> put_flash(:error, gettext("Could not queue story generation. Please try again."))
+         |> assign_requests(user.id)}
 
       {:error, changeset} ->
         socket =
@@ -249,13 +238,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
         socket =
           if Keyword.has_key?(changeset.errors, :credits) do
-            put_flash(
-              socket,
+            socket
+            |> put_flash(
               :error,
               gettext(
                 "You don't have enough credits to generate a story. Ask an administrator to add credits."
               )
             )
+            |> refresh_current_user(user.id)
           else
             socket
           end
@@ -270,14 +260,12 @@ defmodule LanguageAppWeb.CustomStoryLive do
     {:noreply, assign_requests(socket, user.id)}
   end
 
-  defp enqueue_generation(%Request{} = request) do
-    %{"request_id" => request.id}
-    |> GenerateStoryWorker.new()
-    |> Oban.insert()
-    |> case do
-      {:ok, _job} -> :ok
-      {:error, reason} -> {:error, reason}
-    end
+  defp refresh_current_user(socket, user_id) do
+    user = Accounts.get_user(user_id) || socket.assigns.current_user
+
+    socket
+    |> assign(:current_user, user)
+    |> assign(:current_scope, Accounts.scope_for_user(user))
   end
 
   defp assign_requests(socket, user_id) do

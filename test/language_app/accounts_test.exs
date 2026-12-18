@@ -170,11 +170,29 @@ defmodule LanguageApp.AccountsTest do
       assert {:ok, updated} = Accounts.update_credits(updated, %{"credits" => "0"})
       assert updated.credits == 0
 
+      assert {:ok, updated} = Accounts.update_credits(updated, credits: 30)
+      assert updated.credits == 30
+      assert Accounts.get_user(user.id).credits == 30
+
       assert {:error, changeset} = Accounts.update_credits(updated, -1)
       assert Map.has_key?(errors_on(changeset), :credits)
 
       assert {:error, changeset} = Accounts.update_credits(updated, %{"credits" => "abc"})
       assert Map.has_key?(errors_on(changeset), :credits)
+    end
+
+    test "update_credits/2 persists an explicit value even when it matches the cached struct" do
+      user = user_fixture()
+      stale_user = Accounts.get_user(user.id)
+      assert stale_user.credits == 150
+
+      # Simulate another process consuming a credit after the admin loaded the page.
+      assert {:ok, depleted} = Accounts.update_credits(stale_user, 149)
+      assert depleted.credits == 149
+
+      assert {:ok, restored} = Accounts.update_credits(stale_user, 150)
+      assert restored.credits == 150
+      assert Accounts.get_user(user.id).credits == 150
     end
   end
 

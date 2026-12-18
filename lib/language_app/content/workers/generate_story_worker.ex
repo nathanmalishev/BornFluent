@@ -72,19 +72,22 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         avoid_words: normalize_avoid_words(args["avoid_words"])
       ]
 
+      persist_opts =
+        Keyword.put(opts, :after_persist, fn story ->
+          with :ok <- enqueue_audio(story.id, slug, args) do
+            enqueue_verification(story.id, %{
+              "slug" => slug,
+              "base_slug" => base_slug,
+              "key_prefix" => key_prefix,
+              "regeneration_attempt" => regeneration_attempt
+            })
+          end
+        end)
+
       case Pipeline.generate_draft(level, opts) do
         {:ok, draft} ->
-          case Pipeline.persist_draft(level, draft, opts) do
+          case Pipeline.persist_draft(level, draft, persist_opts) do
             {:ok, story} ->
-              enqueue_audio(story.id, slug, args)
-
-              enqueue_verification(story.id, %{
-                "slug" => slug,
-                "base_slug" => base_slug,
-                "key_prefix" => key_prefix,
-                "regeneration_attempt" => regeneration_attempt
-              })
-
               {:ok,
                %{
                  story_id: story.id,
@@ -92,6 +95,9 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
                  level: level,
                  regeneration_attempt: regeneration_attempt
                }}
+
+            {:error, {:after_persist_failed, reason}} ->
+              {:error, {:prerequisite_enqueue_failed, reason}}
 
             {:error, reason} ->
               failure_notes = "Persisting draft failed: #{inspect(reason)}"
@@ -252,40 +258,52 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
          base_slug,
          regeneration_attempt
        ) do
-    case Pipeline.persist_draft(level, draft, opts) do
-      {:ok, story} ->
-        {:ok, request} = CustomStories.attach_story(request, story.id)
-        voice = CustomStories.resolve_voice(request.voice)
+    voice = CustomStories.resolve_voice(request.voice)
 
+    persist_opts =
+      Keyword.put(opts, :after_persist, fn story ->
         audio_args =
           %{"story_id" => story.id, "slug" => slug}
           |> Map.put("key_prefix", key_prefix)
           |> Map.put("voice", voice)
           |> Map.put("request_id", request.id)
 
-        insert_job(Workers.GenerateAudioWorker, audio_args)
+        verify_args = %{
+          "story_id" => story.id,
+          "slug" => slug,
+          "base_slug" => base_slug,
+          "key_prefix" => key_prefix,
+          "regeneration_attempt" => regeneration_attempt,
+          "request_id" => request.id,
+          "voice" => voice
+        }
 
-        insert_job(
-          Workers.VerifyStoryWorker,
-          %{
-            "story_id" => story.id,
-            "slug" => slug,
-            "base_slug" => base_slug,
-            "key_prefix" => key_prefix,
-            "regeneration_attempt" => regeneration_attempt,
-            "request_id" => request.id,
-            "voice" => voice
-          }
-        )
+        with :ok <- insert_job(Workers.GenerateAudioWorker, audio_args) do
+          insert_job(Workers.VerifyStoryWorker, verify_args)
+        end
+      end)
 
-        {:ok,
-         %{
-           story_id: story.id,
-           request_id: request.id,
-           slug: slug,
-           level: level,
-           regeneration_attempt: regeneration_attempt
-         }}
+    case Pipeline.persist_draft(level, draft, persist_opts) do
+      {:ok, story} ->
+        case CustomStories.attach_story(request, story.id) do
+          {:ok, request} ->
+            {:ok,
+             %{
+               story_id: story.id,
+               request_id: request.id,
+               slug: slug,
+               level: level,
+               regeneration_attempt: regeneration_attempt
+             }}
+
+          {:error, changeset} ->
+            notes = "Attaching custom request failed: #{inspect(changeset.errors)}"
+            _ = CustomStories.mark_failed(request, notes)
+            {:cancel, notes}
+        end
+
+      {:error, {:after_persist_failed, reason}} ->
+        {:error, {:prerequisite_enqueue_failed, reason}}
 
       {:error, reason} ->
         notes = "Persisting draft failed: #{inspect(reason)}"
@@ -316,20 +334,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
     insert_job(Workers.VerifyStoryWorker, Map.put(extra_args, "story_id", story_id))
   end
 
-  defp insert_job(worker, args) do
-    result = args |> worker.new() |> Oban.insert()
-
-    case result do
-      {:ok, _job} ->
-        :ok
-
-      {:error, reason} ->
-        # Unique conflicts (or insert issues) should not fail generation; the
-        # corresponding job already exists or will be retried separately.
-        Logger.warning("#{inspect(worker)} could not be enqueued: #{inspect(reason)}")
-        :ok
-    end
-  end
+  defp insert_job(worker, args), do: Workers.JobEnqueuer.insert(worker, args)
 
   defp record_failed_draft(level, slug, notes, regeneration_attempt, extra \\ []) do
     title_zh = "未完成的故事（HSK #{level}）"

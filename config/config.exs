@@ -17,6 +17,10 @@ config :language_app,
 config :language_app, :admin_prefix, "admin"
 config :language_app, :admin_usernames, []
 config :language_app, :admin_basic_auth, nil
+# Fail closed by default: an empty ADMIN_USERNAMES allowlist must not grant
+# admin access unless local development explicitly opts in (config/dev.exs and
+# config/test.exs set this true).
+config :language_app, :admin_allow_unlisted, false
 
 # Cloudflare Turnstile defaults. Development uses Cloudflare's always-pass
 # test keys (config/dev.exs); production reads TURNSTILE_SITE_KEY and

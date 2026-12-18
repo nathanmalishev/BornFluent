@@ -36,7 +36,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
   require Logger
 
   alias LanguageApp.Content.{Cast, Pipeline, Tokenizer, Validator, Verifier}
-  alias LanguageApp.Content.Workers.GenerateStoryWorker
+  alias LanguageApp.Content.Workers.{GenerateStoryWorker, JobEnqueuer}
   alias LanguageApp.CustomStories
   alias LanguageApp.Library
 
@@ -156,17 +156,21 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
         |> maybe_put("request_id", args["request_id"])
         |> maybe_put("voice", args["voice"])
 
-      enqueue_regeneration(regen_args)
+      case enqueue_regeneration(regen_args) do
+        :ok ->
+          {:ok,
+           %{
+             story_id: story.id,
+             passed: false,
+             status: updated.status,
+             score: score,
+             regenerated: true,
+             regeneration_attempt: next_attempt
+           }}
 
-      {:ok,
-       %{
-         story_id: story.id,
-         passed: false,
-         status: updated.status,
-         score: score,
-         regenerated: true,
-         regeneration_attempt: next_attempt
-       }}
+        {:error, reason} ->
+          {:error, {:regeneration_enqueue_failed, reason}}
+      end
     else
       updated = maybe_append_limit_note(story, updated)
 
@@ -215,8 +219,8 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp enqueue_regeneration(args) do
-    case args |> GenerateStoryWorker.new() |> Oban.insert() do
-      {:ok, _job} ->
+    case JobEnqueuer.insert(GenerateStoryWorker, args) do
+      :ok ->
         :ok
 
       {:error, reason} ->
@@ -224,7 +228,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
           "VerifyStoryWorker could not enqueue regeneration for story args #{inspect(Map.take(args, ["hsk_level", "slug"]))}: #{inspect(reason)}"
         )
 
-        :ok
+        {:error, reason}
     end
   end
 

@@ -272,6 +272,13 @@ defmodule LanguageApp.Content.Pipeline do
   Persists a validated draft (from `generate_draft/2`) as an unpublished
   `source: "generated"` story with chapters, sentences, tokens and a cover.
 
+  Options:
+
+    * `:after_persist` - optional 1-arity callback run inside the same
+      transaction after the story tree is inserted. It must return `:ok`,
+      `{:ok, term}` or `{:error, reason}`. Any error rolls back the story tree
+      and returns `{:error, {:after_persist_failed, reason}}`.
+
   Returns `{:ok, %Story{}}` or `{:error, reason}`.
   """
   @spec persist_draft(1..9, map(), keyword()) :: {:ok, Story.t()} | {:error, term()}
@@ -362,7 +369,10 @@ defmodule LanguageApp.Content.Pipeline do
           end)
         end)
 
-        story
+        case run_after_persist(opts[:after_persist], story) do
+          :ok -> story
+          {:error, reason} -> Repo.rollback({:after_persist_failed, reason})
+        end
       end)
 
     case transaction_result do
@@ -371,6 +381,17 @@ defmodule LanguageApp.Content.Pipeline do
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  defp run_after_persist(nil, _story), do: :ok
+
+  defp run_after_persist(callback, story) when is_function(callback, 1) do
+    case callback.(story) do
+      :ok -> :ok
+      {:ok, _result} -> :ok
+      {:error, reason} -> {:error, reason}
+      other -> {:error, {:unexpected_after_persist_result, other}}
     end
   end
 

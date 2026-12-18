@@ -2,6 +2,7 @@ defmodule LanguageApp.CustomStoriesTest do
   use LanguageApp.DataCase, async: false
 
   alias LanguageApp.{Accounts, CustomStories, Library, Vocabulary}
+  alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.ContentFixtures
   alias LanguageApp.CustomStories.Request
 
@@ -72,6 +73,33 @@ defmodule LanguageApp.CustomStoriesTest do
 
       assert Enum.any?(errors_on(changeset).credits, &(&1 =~ "not enough credits"))
       assert credits!(user) == 0
+    end
+
+    test "creates the request and enqueues its generation job atomically", %{user: user} do
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1
+               })
+
+      assert [job] = all_enqueued(worker: GenerateStoryWorker)
+      assert job.queue == "content"
+      assert job.args == %{"request_id" => request.id}
+    end
+
+    test "rolls back the request and credit when enqueueing the job fails", %{user: user} do
+      {:ok, user} = Accounts.update_credits(user, 3)
+
+      assert {:error, {:enqueue_failed, :boom}} =
+               CustomStories.create_request(
+                 user.id,
+                 %{"word_list" => "学校", "hsk_level" => 1},
+                 enqueue_fun: fn _request -> {:error, :boom} end
+               )
+
+      assert Accounts.get_user(user.id).credits == 3
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
     end
 
     test "requires the user to have accepted the current custom-story terms" do

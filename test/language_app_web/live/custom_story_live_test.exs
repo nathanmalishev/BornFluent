@@ -215,6 +215,40 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert Accounts.get_user(user.id).credits == 0
     end
 
+    test "refreshes the displayed balance when a credit check fails after DB drift", %{
+      conn: conn,
+      user: user
+    } do
+      user = user |> give_credits!(1) |> accept_terms!()
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      assert has_element?(view, "#custom-credits-balance", "1")
+      refute has_element?(view, "#custom-credits-notice")
+
+      open_kind(view, "word_list")
+
+      # Another tab consumes the last credit after this LiveView mounted.
+      {:ok, _} = Accounts.update_credits(user, 0)
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "word_list" => "学校",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert has_element?(view, "#custom-credits-balance", "0")
+      assert has_element?(view, "#custom-credits-notice")
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+      assert Accounts.get_user(user.id).credits == 0
+    end
+
     test "submitting a prompt request queues generation and create another returns to step 1",
          %{conn: conn, user: user} do
       user = accept_terms!(user)

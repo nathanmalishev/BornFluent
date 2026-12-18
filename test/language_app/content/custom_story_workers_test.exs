@@ -108,6 +108,19 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
     end)
   end
 
+  defp put_job_enqueuer(fun) do
+    previous = Application.get_env(:language_app, :worker_job_enqueuer)
+    Application.put_env(:language_app, :worker_job_enqueuer, fun)
+
+    on_exit(fn ->
+      if is_nil(previous) do
+        Application.delete_env(:language_app, :worker_job_enqueuer)
+      else
+        Application.put_env(:language_app, :worker_job_enqueuer, previous)
+      end
+    end)
+  end
+
   describe "GenerateStoryWorker custom requests" do
     test "generates a custom draft using target/preferred words and propagates voice",
          %{user: user} = context do
@@ -170,6 +183,28 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert verify_job.args["base_slug"] == "custom-#{request.id}"
       assert verify_job.args["key_prefix"] == context.prefix
       assert verify_job.args["regeneration_attempt"] == 0
+    end
+
+    test "rolls back the custom draft when prerequisite enqueue fails",
+         %{user: user} = context do
+      request = create_request!(user)
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+
+      put_job_enqueuer(fn
+        GenerateAudioWorker, _args -> {:error, :audio_boom}
+        worker, args -> worker.new(args) |> Oban.insert()
+      end)
+
+      assert {:error, {:prerequisite_enqueue_failed, :audio_boom}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      assert Repo.aggregate(Library.Story, :count, :id) == 0
+      assert all_enqueued(worker: GenerateAudioWorker) == []
+      assert all_enqueued(worker: VerifyStoryWorker) == []
+      assert CustomStories.get_request(request.id).story_id == nil
     end
 
     test "audio worker uses the selected voice, verifies, publishes, and marks the request published",
@@ -409,6 +444,31 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
   end
 
   describe "VerifyStoryWorker custom regeneration" do
+    test "returns retryable error and keeps the request processing when regeneration enqueue fails",
+         %{user: user} = context do
+      request = create_request!(user)
+      story_id = generate!(context, request)
+      verify_job = enqueued_job!(VerifyStoryWorker, "story_id", story_id)
+      DeepSeekFake.set(verify: [@verification_fail])
+
+      put_job_enqueuer(fn
+        GenerateStoryWorker, _args -> {:error, :regen_boom}
+        worker, args -> worker.new(args) |> Oban.insert()
+      end)
+
+      assert {:error, {:regeneration_enqueue_failed, :regen_boom}} =
+               perform_job(VerifyStoryWorker, verify_job.args)
+
+      request = CustomStories.get_request(request.id)
+      assert request.status == "processing"
+      assert request.error == nil
+
+      refute Enum.any?(
+               all_enqueued(worker: GenerateStoryWorker),
+               &(&1.args["regeneration_attempt"] == 1)
+             )
+    end
+
     test "propagates request id/voice on regeneration and marks the request failed at the limit",
          %{user: user} = context do
       request = create_request!(user)

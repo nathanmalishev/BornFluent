@@ -80,7 +80,7 @@ Required only for `mix content.generate_stories` / `mix content.publish`:
 
 - `ADMIN_PREFIX` (default `admin`) — single-segment URL prefix for the admin portal (for example `/admin`).
 - `ADMIN_USERNAME` / `ADMIN_PASSWORD` — required HTTP Basic Auth credentials. When either is missing or blank, admin requests are denied with 401.
-- `ADMIN_USERNAMES` (optional) — comma-separated allowlist of signed-in usernames allowed into the portal. When blank, any signed-in user can access it (recommended for local development only).
+- `ADMIN_USERNAMES` — comma-separated allowlist of signed-in usernames allowed into the portal. Required in production (the app refuses to boot when empty); locally, when blank, any signed-in user can access the portal for development.
 
 The portal at `/<ADMIN_PREFIX>` is protected by HTTP Basic Auth and a signed-in account, then shows an overview dashboard, a user directory with per-user reading/vocabulary detail, the official Oban Web dashboard embedded at `/<ADMIN_PREFIX>/oban`, and (when `dev_routes` is enabled) embedded LiveDashboard and Swoosh mailbox views with the admin navigation kept alongside.
 
@@ -95,12 +95,17 @@ Required by the production release:
 - `PORT`
 - `PHX_SERVER`
 - `DNS_CLUSTER_QUERY`
+- `ADMIN_USERNAME`
+- `ADMIN_PASSWORD`
+- `ADMIN_USERNAMES`
+- `TURNSTILE_SITE_KEY`
+- `TURNSTILE_SECRET_KEY`
 - `R2_ACCOUNT_ID`
 - `R2_BUCKET`
 - `R2_ACCESS_KEY_ID`
 - `R2_SECRET_ACCESS_KEY`
 
-Production requires all four `R2_*` variables and refuses to boot if any are missing. The R2 bucket is private; there is no `R2_PUBLIC_BASE_URL` configuration. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full Fly.io launch checklist.
+Production requires all four `R2_*` variables, both `TURNSTILE_*` variables, and a non-empty `ADMIN_USERNAMES` allowlist, and refuses to boot if any are missing. The R2 bucket is private; there is no `R2_PUBLIC_BASE_URL` configuration. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full Fly.io launch checklist.
 
 For local development, copy `.env.example` to `.env` and fill in values as needed (never commit `.env`).
 
@@ -250,6 +255,11 @@ fly apps create <your-app-name>
 fly volumes create data --region <region> --size 1 --app <your-app-name>
 fly secrets set --app <your-app-name> \
   SECRET_KEY_BASE="$(mix phx.gen.secret)" \
+  ADMIN_USERNAME="..." \
+  ADMIN_PASSWORD="..." \
+  ADMIN_USERNAMES="your_admin_username" \
+  TURNSTILE_SITE_KEY="..." \
+  TURNSTILE_SECRET_KEY="..." \
   R2_ACCOUNT_ID=... \
   R2_BUCKET=... \
   R2_ACCESS_KEY_ID=... \

@@ -34,6 +34,9 @@ config :oban_met, auto_testing_modes: [:disabled, :manual]
 # Keep password hashing fast in tests. Never use this value in production.
 config :pbkdf2_elixir, rounds: 1
 
+# Preserve local dev fallback behavior for admin tests unless a test overrides it.
+config :language_app, :admin_allow_unlisted, true
+
 # Cloudflare Turnstile test keys. Verification is bypassed by default in
 # tests; verification-specific tests enable it with a stubbed HTTP client.
 config :language_app, :turnstile,

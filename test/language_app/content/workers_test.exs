@@ -89,6 +89,19 @@ defmodule LanguageApp.Content.WorkersTest do
     story_id
   end
 
+  defp put_job_enqueuer(fun) do
+    previous = Application.get_env(:language_app, :worker_job_enqueuer)
+    Application.put_env(:language_app, :worker_job_enqueuer, fun)
+
+    on_exit(fn ->
+      if is_nil(previous) do
+        Application.delete_env(:language_app, :worker_job_enqueuer)
+      else
+        Application.put_env(:language_app, :worker_job_enqueuer, previous)
+      end
+    end)
+  end
+
   describe "GenerateStoryWorker" do
     test "generates a draft, persists tokens, stores a cover, and enqueues audio + verification",
          context do
@@ -152,6 +165,50 @@ defmodule LanguageApp.Content.WorkersTest do
 
       # No verifier call happens in this worker (separate queue).
       assert DeepSeekFake.calls() |> Enum.filter(&(&1.type == :verify)) == []
+    end
+
+    test "rolls back the draft and returns retryable error when audio enqueue fails", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+
+      put_job_enqueuer(fn
+        GenerateAudioWorker, _args -> {:error, :audio_boom}
+        worker, args -> worker.new(args) |> Oban.insert()
+      end)
+
+      args = %{
+        "hsk_level" => 1,
+        "slug" => context.slug,
+        "key_prefix" => context.prefix
+      }
+
+      assert {:error, {:prerequisite_enqueue_failed, :audio_boom}} =
+               perform_job(GenerateStoryWorker, args)
+
+      assert Repo.aggregate(Library.Story, :count, :id) == 0
+      assert all_enqueued(worker: GenerateAudioWorker) == []
+      assert all_enqueued(worker: VerifyStoryWorker) == []
+    end
+
+    test "rolls back the draft and audio job when verification enqueue fails", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+
+      put_job_enqueuer(fn
+        VerifyStoryWorker, _args -> {:error, :verify_boom}
+        worker, args -> worker.new(args) |> Oban.insert()
+      end)
+
+      args = %{
+        "hsk_level" => 1,
+        "slug" => context.slug,
+        "key_prefix" => context.prefix
+      }
+
+      assert {:error, {:prerequisite_enqueue_failed, :verify_boom}} =
+               perform_job(GenerateStoryWorker, args)
+
+      assert Repo.aggregate(Library.Story, :count, :id) == 0
+      assert all_enqueued(worker: GenerateAudioWorker) == []
+      assert all_enqueued(worker: VerifyStoryWorker) == []
     end
 
     test "keeps a failed draft with notes and cancels when generation keeps failing", context do
@@ -397,6 +454,27 @@ defmodule LanguageApp.Content.WorkersTest do
       assert published.status == "published"
       assert %DateTime{} = published.published_at
       assert Pipeline.audio_complete?(published)
+    end
+
+    test "returns retryable error and does not claim regeneration when enqueue fails", context do
+      story_id = create_story_via_worker(context)
+      DeepSeekFake.set(verify: [@verification_fail])
+      verify_job = enqueued_job!(VerifyStoryWorker, story_id)
+
+      put_job_enqueuer(fn
+        GenerateStoryWorker, _args -> {:error, :regen_boom}
+        worker, args -> worker.new(args) |> Oban.insert()
+      end)
+
+      assert {:error, {:regeneration_enqueue_failed, :regen_boom}} =
+               perform_job(VerifyStoryWorker, verify_job.args)
+
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+
+      story = Library.get_story(story_id)
+      assert story.status == "draft"
+      assert story.verification_status == "failed"
+      assert story.published_at == nil
     end
 
     test "keeps the story as a failed draft with notes and enqueues regeneration when verification fails",

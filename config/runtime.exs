@@ -44,6 +44,15 @@ admin_usernames =
 
 config :language_app, :admin_usernames, admin_usernames
 
+if config_env() == :prod and admin_usernames == [] do
+  raise """
+  Missing production admin configuration: ADMIN_USERNAMES must be set to a non-empty
+  comma-separated allowlist of signed-in admin usernames.
+  """
+end
+
+config :language_app, :admin_allow_unlisted, config_env() != :prod
+
 admin_username = System.get_env("ADMIN_USERNAME")
 admin_password = System.get_env("ADMIN_PASSWORD")
 

@@ -4,8 +4,9 @@ defmodule LanguageAppWeb.AdminAuth do
 
   Access requires a signed-in user. When `config :language_app, :admin_usernames`
   is non-empty (populated from the `ADMIN_USERNAMES` env var), the user's
-  username must be in that allowlist. When it is empty, any signed-in user is
-  allowed — intended for local development with the secret `ADMIN_PREFIX`.
+  username must be in that allowlist. When it is empty, access is denied unless
+  `config :language_app, :admin_allow_unlisted` is explicitly true (local
+  development/test only; production fails closed and requires `ADMIN_USERNAMES`).
   """
 
   use LanguageAppWeb, :verified_routes
@@ -17,12 +18,16 @@ defmodule LanguageAppWeb.AdminAuth do
   @spec admin?(User.t() | term()) :: boolean()
   def admin?(%User{username: username}) when is_binary(username) do
     case allowed_usernames() do
-      [] -> true
+      [] -> allow_unlisted?()
       allowed -> String.downcase(username) in allowed
     end
   end
 
   def admin?(_), do: false
+
+  defp allow_unlisted? do
+    Application.get_env(:language_app, :admin_allow_unlisted, false) == true
+  end
 
   @doc "Returns the normalized configured admin username allowlist."
   @spec allowed_usernames() :: [String.t()]

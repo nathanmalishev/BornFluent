@@ -6,9 +6,10 @@ defmodule LanguageApp.CustomStories do
   format (`story` or `dialogue`), plus details and generation settings
   (`hsk_level`, `vocab_preference`, `voice`).
   The request is persisted as a `LanguageApp.CustomStories.Request`
-  (`status: "queued"`) and the caller enqueues
-  `LanguageApp.Content.Workers.GenerateStoryWorker` with the request id on the
-  Oban `:content` queue.
+  (`status: "queued"`), and the credit debit, request insert, and
+  `LanguageApp.Content.Workers.GenerateStoryWorker` job insert on the Oban
+  `:content` queue happen atomically in one transaction. A failed enqueue
+  leaves no request and does not charge the user.
 
   The worker runs the normal draft -> audio -> verification pipeline with
   `source: "custom"` and `author_id` set. When verification and audio both pass
@@ -41,15 +42,15 @@ defmodule LanguageApp.CustomStories do
           "voice" => "zh-CN-XiaoxiaoNeural"
         })
 
-      %{"request_id" => request.id}
-      |> LanguageApp.Content.Workers.GenerateStoryWorker.new()
-      |> Oban.insert()
+      # The generation job is already enqueued in the same transaction.
+      request.status
   """
 
   import Ecto.Query
 
   alias LanguageApp.Accounts.User
   alias LanguageApp.Content.Speech
+  alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.CustomStories.{Request, Vote, WordPool}
   alias LanguageApp.Library.{Chapter, Story}
   alias LanguageApp.Repo
@@ -97,11 +98,20 @@ defmodule LanguageApp.CustomStories do
   above the chosen HSK level are accepted as part of the word pool (see
   `hsk_level_hint/2` for a non-blocking level suggestion).
 
-  Returns `{:ok, %Request{}}`, or `{:error, changeset}`. Insufficient credits
-  add an error on `:credits`; validation failures never deduct credits.
+  Returns `{:ok, %Request{}}`, `{:error, changeset}` for validation/credit
+  failures, or `{:error, {:enqueue_failed, reason}}` when the generation job
+  could not be enqueued (in which case the transaction rolls back the debit and
+  request). Insufficient credits add an error on `:credits`; validation failures
+  never deduct credits.
+
+  Options: `:enqueue_fun` (default enqueues `GenerateStoryWorker` via Oban);
+  mainly used by tests to simulate enqueue failures.
   """
-  @spec create_request(integer(), map()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
-  def create_request(user_id, attrs)
+  @spec create_request(integer(), map(), keyword()) ::
+          {:ok, Request.t()}
+          | {:error, Ecto.Changeset.t()}
+          | {:error, {:enqueue_failed, term()}}
+  def create_request(user_id, attrs, opts \\ [])
       when is_integer(user_id) and is_map(attrs) do
     attrs =
       attrs
@@ -120,7 +130,7 @@ defmodule LanguageApp.CustomStories do
       |> ensure_known_words_available(user_id)
 
     if changeset.valid? do
-      insert_with_credit_deduction(changeset, user_id)
+      insert_with_credit_deduction(changeset, user_id, opts)
     else
       {:error, changeset}
     end
@@ -468,7 +478,9 @@ defmodule LanguageApp.CustomStories do
 
   ## Internal
 
-  defp insert_with_credit_deduction(changeset, user_id) do
+  defp insert_with_credit_deduction(changeset, user_id, opts) do
+    enqueue_fun = Keyword.get(opts, :enqueue_fun, &enqueue_generation_job/1)
+
     result =
       Repo.transaction(fn ->
         {updated, _} =
@@ -490,13 +502,32 @@ defmodule LanguageApp.CustomStories do
         end
 
         case Repo.insert(changeset) do
-          {:ok, request} -> request
-          {:error, changeset} -> Repo.rollback(changeset)
+          {:ok, request} ->
+            case enqueue_fun.(request) do
+              :ok -> request
+              {:ok, _job} -> request
+              {:error, reason} -> Repo.rollback({:enqueue_failed, reason})
+            end
+
+          {:error, changeset} ->
+            Repo.rollback(changeset)
         end
       end)
 
     case result do
       {:ok, request} -> {:ok, request}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp enqueue_generation_job(%Request{} = request) do
+    result =
+      %{"request_id" => request.id}
+      |> GenerateStoryWorker.new()
+      |> Oban.insert()
+
+    case result do
+      {:ok, _job} -> :ok
       {:error, reason} -> {:error, reason}
     end
   end
