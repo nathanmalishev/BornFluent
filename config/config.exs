@@ -30,6 +30,12 @@ config :language_app, :turnstile,
   secret_key: nil,
   verify: true
 
+# Lifetime of the signed session cookie in seconds. Matches the 14-day
+# database-backed session token validity (LanguageApp.Accounts.UserToken) so
+# login persists across browser restarts and deployments instead of being
+# dropped as a browser-session-only cookie.
+config :language_app, :session_max_age_seconds, 14 * 24 * 60 * 60
+
 # Shared SQLite settings for all environments. The database file path is
 # configured per environment in config/dev.exs, config/test.exs, and via
 # DATABASE_PATH in config/runtime.exs.
