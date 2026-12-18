@@ -15,6 +15,14 @@ defmodule LanguageApp.Content.StoryLength do
   @max_tokens 500
   @default_tokens 200
 
+  # Provider output tokens are not the same as Chinese word tokens: the story
+  # JSON also contains pinyin, English translations, speakers and markup. Scale
+  # the story-word limit into a safe provider output-token budget and clamp it
+  # to the 500-story-token cap.
+  @output_tokens_per_story_token 12
+  @min_output_tokens 512
+  @max_output_tokens @max_tokens * @output_tokens_per_story_token
+
   @doc "Minimum allowed story size in Chinese word tokens."
   @spec min_tokens() :: pos_integer()
   def min_tokens, do: @min_tokens
@@ -67,6 +75,31 @@ defmodule LanguageApp.Content.StoryLength do
     ]
   end
 
-  defp normalize_max_tokens(max_tokens) when is_integer(max_tokens), do: max_tokens
+  @doc """
+  Returns the provider output-token budget for generating a custom story with
+  the given maximum Chinese word token count.
+
+  The story-word limit is clamped to this module's `min_tokens/0`..`max_tokens/0`
+  range (falling back to the `max_tokens/0` cap when missing), then converted to
+  a provider token budget that leaves room for pinyin, translations and JSON.
+  """
+  @spec max_output_tokens(integer() | nil) :: pos_integer()
+  def max_output_tokens(max_tokens) do
+    story_tokens =
+      case max_tokens do
+        value when is_integer(value) -> value |> max(@min_tokens) |> min(@max_tokens)
+        _ -> @max_tokens
+      end
+
+    story_tokens
+    |> Kernel.*(@output_tokens_per_story_token)
+    |> max(@min_output_tokens)
+    |> min(@max_output_tokens)
+  end
+
+  defp normalize_max_tokens(max_tokens) when is_integer(max_tokens) do
+    max_tokens |> max(@min_tokens) |> min(@max_tokens)
+  end
+
   defp normalize_max_tokens(_max_tokens), do: @default_tokens
 end

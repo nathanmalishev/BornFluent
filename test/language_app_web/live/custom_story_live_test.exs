@@ -78,6 +78,79 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-hsk-level option[value='9']")
     end
 
+    test "each wizard step is reachable at its own URL", %{conn: conn, user: user} do
+      user = accept_terms!(user)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+      assert has_element?(view, "#custom-kind-step")
+      assert has_element?(view, "#custom-kind-prompt[href='/custom/new/prompt']")
+      assert has_element?(view, "#custom-kind-word_list[href='/custom/new/word_list']")
+      assert has_element?(view, "#custom-kind-known_words[href='/custom/new/known_words']")
+
+      view |> element("#custom-kind-word_list") |> render_click()
+      assert_patch(view, "/custom/new/word_list")
+      assert has_element?(view, "#custom-details-step")
+
+      view |> element("#custom-details-back") |> render_click()
+      assert_patch(view, "/custom")
+      assert has_element?(view, "#custom-kind-step")
+
+      {:ok, details_view, _html} =
+        conn |> log_in_user(user) |> live(~p"/custom/new/prompt")
+
+      assert has_element?(details_view, "#custom-details-step")
+      assert has_element?(details_view, "#custom-story-prompt")
+
+      {:ok, stories_view, _html} =
+        conn |> log_in_user(user) |> live(~p"/custom/stories")
+
+      assert has_element?(stories_view, "#custom-stories-step")
+
+      assert {:error, {:live_redirect, %{to: "/custom"}}} =
+               conn |> log_in_user(user) |> live(~p"/custom/new/not-a-kind")
+    end
+
+    test "details form draft is kept in the URL and restored on reload", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/custom/new/word_list")
+
+      params = %{
+        "title" => "My Trip",
+        "format" => "dialogue",
+        "word_list" => "学校 火星词",
+        "hsk_level" => "2",
+        "max_story_tokens" => "120",
+        "vocab_preference" => "my_words",
+        "voice" => "zh-CN-YunxiNeural"
+      }
+
+      view |> form("#custom-story-form", custom_story: params) |> render_change()
+
+      path = assert_patch(view)
+      assert String.starts_with?(path, "/custom/new/word_list?")
+      query = URI.parse(path).query |> URI.decode_query()
+      assert query["title"] == "My Trip"
+      assert query["word_list"] == "学校 火星词"
+      assert query["hsk_level"] == "2"
+      assert query["max_story_tokens"] == "120"
+      assert has_element?(view, "#custom-unrecognized-words", "火星词")
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(path)
+      assert has_element?(reloaded, "#custom-details-step")
+      assert reloaded |> element("#custom-story-title") |> render() =~ "My Trip"
+      assert reloaded |> element("#custom-word-list") |> render() =~ "学校 火星词"
+      assert has_element?(reloaded, "#custom-hsk-level option[value='2'][selected]")
+      assert has_element?(reloaded, "#custom-max-story-tokens[value='120']")
+      assert has_element?(reloaded, "#custom-vocab-preference-my_words[checked]")
+      assert has_element?(reloaded, "#custom-format-dialogue[checked]")
+      assert has_element?(reloaded, "#custom-unrecognized-words", "火星词")
+    end
+
     test "details back button returns to the story kind step", %{conn: conn, user: user} do
       user = accept_terms!(user)
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
