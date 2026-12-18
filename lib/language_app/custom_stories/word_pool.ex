@@ -13,6 +13,10 @@ defmodule LanguageApp.CustomStories.WordPool do
   without needing a dedicated headword for every combination. The HSK level of
   a phrase is the highest level among its tokens (used only for non-blocking
   level suggestions).
+
+  Words that cannot be recognized are discarded by custom-story requests and
+  surfaced to the learner as an "Unrecognized words" list rather than blocking
+  submission (`partition_recognized/1`).
   """
 
   import Ecto.Query
@@ -20,6 +24,27 @@ defmodule LanguageApp.CustomStories.WordPool do
   alias LanguageApp.Content.Tokenizer
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
+
+  @han_word_regex ~r/^\p{Han}+$/u
+
+  @doc """
+  Splits `words` into `{recognized, unrecognized}` preserving order.
+
+  A word is recognized when it is a Han-only string that is either an exact
+  HSK dictionary headword with an HSK level or a phrase that tokenizes
+  completely into HSK dictionary words with HSK levels. Everything else is
+  returned in the unrecognized list so callers can discard and report it.
+  """
+  @spec partition_recognized([String.t()]) :: {[String.t()], [String.t()]}
+  def partition_recognized(words) when is_list(words) do
+    candidates = Enum.filter(words, &is_binary/1)
+    levels = levels_by_word(candidates)
+
+    Enum.split_with(words, fn word ->
+      is_binary(word) and Regex.match?(@han_word_regex, word) and
+        is_integer(Map.get(levels, word))
+    end)
+  end
 
   @doc """
   Parses raw word-list input (string separated by whitespace/commas/newlines,

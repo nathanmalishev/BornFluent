@@ -57,6 +57,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:kind, nil)
       |> assign(:form, form)
       |> assign(:hsk_hint, nil)
+      |> assign(:unrecognized_words, [])
+      |> assign(:word_list_text, "")
       |> assign(:hsk_options, hsk_options())
       |> assign(:voice_options, Speech.voice_options())
       |> assign(:vocab_options, @vocab_options)
@@ -108,6 +110,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:kind, kind)
       |> assign(:form, to_form(fresh_changeset(defaults), as: :custom_story))
       |> assign(:hsk_hint, nil)
+      |> assign(:unrecognized_words, [])
+      |> assign(:word_list_text, "")
       |> assign(:known_words_count, known_words_count(user.id, defaults["hsk_level"]))
 
     {:noreply, socket}
@@ -123,6 +127,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:step, :choose)
       |> assign(:kind, nil)
       |> assign(:hsk_hint, nil)
+      |> assign(:unrecognized_words, [])
+      |> assign(:word_list_text, "")
       |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
 
     {:noreply, socket}
@@ -136,6 +142,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:step, :stories)
       |> assign(:kind, nil)
       |> assign(:hsk_hint, nil)
+      |> assign(:unrecognized_words, [])
+      |> assign(:word_list_text, "")
       |> assign_requests(user.id)
 
     {:noreply, socket}
@@ -149,6 +157,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:step, :choose)
       |> assign(:kind, nil)
       |> assign(:hsk_hint, nil)
+      |> assign(:unrecognized_words, [])
+      |> assign(:word_list_text, "")
       |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
 
     {:noreply, socket}
@@ -167,6 +177,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       socket
       |> assign(:form, to_form(changeset, as: :custom_story))
       |> assign(:hsk_hint, hsk_hint_for(params, kind))
+      |> assign(:unrecognized_words, unrecognized_words_for(params, kind))
+      |> assign(:word_list_text, to_string(params["word_list"] || ""))
       |> assign(
         :known_words_count,
         known_words_count(socket.assigns.current_user.id, params["hsk_level"])
@@ -213,6 +225,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
           |> refresh_current_user(user.id)
           |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
           |> assign(:hsk_hint, nil)
+          |> assign(:unrecognized_words, [])
+          |> assign(:word_list_text, "")
           |> assign(:kind, nil)
           |> assign(:step, :stories)
           |> put_flash(
@@ -235,6 +249,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
           socket
           |> assign(:form, to_form(%{changeset | action: :insert}, as: :custom_story))
           |> assign(:hsk_hint, hsk_hint_for(params, kind))
+          |> assign(:unrecognized_words, unrecognized_words_for(params, kind))
+          |> assign(:word_list_text, to_string(params["word_list"] || ""))
           |> assign(:known_words_count, known_words_count(user.id, params["hsk_level"]))
 
         socket =
@@ -314,6 +330,12 @@ defmodule LanguageAppWeb.CustomStoryLive do
   end
 
   defp hsk_hint_for(_params, _kind), do: nil
+
+  defp unrecognized_words_for(params, "word_list") do
+    CustomStories.unrecognized_words(Map.get(params, "word_list"))
+  end
+
+  defp unrecognized_words_for(_params, _kind), do: []
 
   defp known_words_count(user_id, level) do
     case parse_level(level) do
@@ -617,12 +639,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       field={@form[:word_list]}
                       id="custom-word-list"
                       label={gettext("Word list")}
+                      value={@word_list_text}
                       rows="3"
                       placeholder="你好，学习，朋友"
                     />
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
                       {gettext(
-                        "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
+                        "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
                       )}
                     </p>
                   <% end %>
@@ -830,6 +853,29 @@ defmodule LanguageAppWeb.CustomStoryLive do
                   <p :if={@form[:kind].errors != []} id="custom-kind-error" class="text-sm text-error">
                     {translate_error(hd(@form[:kind].errors))}
                   </p>
+
+                  <div
+                    :if={@kind == "word_list" and @unrecognized_words != []}
+                    id="custom-unrecognized-words"
+                    class="rounded-2xl border border-base-300/70 bg-base-100/40 px-3 py-2.5 text-xs leading-relaxed text-base-content/65"
+                  >
+                    <p class="font-semibold text-base-content/75">
+                      {gettext("Unrecognized words")}
+                    </p>
+                    <div class="mt-1.5 flex flex-wrap gap-1">
+                      <span
+                        :for={word <- @unrecognized_words}
+                        class="font-cjk rounded-md bg-base-200 px-1.5 py-0.5 text-[0.7rem] text-base-content/70 ring-1 ring-base-300/60"
+                      >
+                        {word}
+                      </span>
+                    </div>
+                    <p class="mt-1.5 text-[0.7rem] text-base-content/50">
+                      {gettext(
+                        "These words aren't in the HSK dictionary and will be discarded when you generate the story."
+                      )}
+                    </p>
+                  </div>
 
                   <div class="flex flex-col gap-2 border-t border-base-300/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <p class="text-xs leading-relaxed text-base-content/50">

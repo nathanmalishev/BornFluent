@@ -394,7 +394,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       view
       |> form("#custom-story-form",
         custom_story: %{
-          "word_list" => "火星词",
+          "word_list" => " , ",
           "hsk_level" => "1",
           "vocab_preference" => "level",
           "voice" => "zh-CN-XiaoxiaoNeural"
@@ -403,12 +403,46 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       |> render_submit()
 
       assert has_element?(view, "#custom-story-form .text-error")
-      assert view |> element("#custom-story-form") |> render() =~ "火星词"
+      assert view |> element("#custom-story-form") |> render() =~ "at least one"
 
       assert CustomStories.list_user_requests(user.id) == []
       assert all_enqueued(worker: GenerateStoryWorker) == []
       assert all_enqueued(worker: GenerateAudioWorker) == []
       assert all_enqueued(worker: VerifyStoryWorker) == []
+    end
+
+    test "lists unrecognized words and discards them instead of blocking submission", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "word_list")
+
+      params = %{
+        "word_list" => "学校 火星词 对了",
+        "hsk_level" => "1",
+        "vocab_preference" => "level",
+        "voice" => "zh-CN-XiaoxiaoNeural"
+      }
+
+      view |> form("#custom-story-form", custom_story: params) |> render_change()
+
+      assert has_element?(view, "#custom-unrecognized-words", "Unrecognized words")
+      assert has_element?(view, "#custom-unrecognized-words", "火星词")
+      refute has_element?(view, "#custom-unrecognized-words", "学校")
+      refute has_element?(view, "#custom-story-form .text-error")
+      assert view |> element("#custom-word-list") |> render() =~ "学校 火星词 对了"
+
+      view |> form("#custom-story-form", custom_story: params) |> render_submit()
+
+      assert has_element?(view, "#custom-stories-step")
+      refute has_element?(view, "#custom-unrecognized-words")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.word_list == ["学校", "对了"]
+      assert_enqueued(worker: GenerateStoryWorker, args: %{"request_id" => request.id})
     end
 
     test "allows words above the selected HSK level with a non-blocking suggestion", %{

@@ -43,7 +43,7 @@ defmodule LanguageApp.CustomStoriesTest do
 
       assert {:error, _changeset} =
                CustomStories.create_request(user.id, %{
-                 "word_list" => "火星词",
+                 "word_list" => " , ",
                  "hsk_level" => 1
                })
 
@@ -182,14 +182,31 @@ defmodule LanguageApp.CustomStoriesTest do
       assert errors_on(changeset).word_list |> Enum.any?(&(&1 =~ "at least one"))
     end
 
-    test "rejects words not in the dictionary", %{user: user} do
-      assert {:error, changeset} =
+    test "discards words not in the dictionary and reports them as unrecognized", %{
+      user: user
+    } do
+      assert CustomStories.word_list_breakdown("学校 火星词 对了") == %{
+               recognized: ["学校", "对了"],
+               unrecognized: ["火星词"]
+             }
+
+      assert CustomStories.unrecognized_words("学校 火星词") == ["火星词"]
+
+      assert {:ok, request} =
                CustomStories.create_request(user.id, %{
                  "word_list" => "学校 火星词",
                  "hsk_level" => 1
                })
 
-      assert Enum.any?(errors_on(changeset).word_list, &(&1 =~ "火星词"))
+      assert request.word_list == ["学校"]
+
+      assert {:ok, all_unrecognized} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "火星词",
+                 "hsk_level" => 1
+               })
+
+      assert all_unrecognized.word_list == []
     end
 
     test "allows words above the selected HSK level and accepts unlimited words", %{

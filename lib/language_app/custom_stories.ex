@@ -96,10 +96,12 @@ defmodule LanguageApp.CustomStories do
   `story_credit_cost/0` (1) credit atomically in the same transaction.
 
   Normalizes the submitted word list (splitting on whitespace/punctuation and
-  de-duplicating), validates that every word exists in the HSK dictionary, and
-  validates the voice/vocabulary preference. Word count is unlimited and words
-  above the chosen HSK level are accepted as part of the word pool (see
-  `hsk_level_hint/2` for a non-blocking level suggestion).
+  de-duplicating), discards words that are not in the HSK dictionary (or fully
+  tokenizable into HSK words) instead of rejecting the request, and validates
+  the voice/vocabulary preference. Word count is unlimited and words above the
+  chosen HSK level are accepted as part of the word pool (see
+  `hsk_level_hint/2` for a non-blocking level suggestion). Unrecognized words
+  can be previewed with `word_list_breakdown/1` / `unrecognized_words/1`.
 
   Returns `{:ok, %Request{}}`, `{:error, changeset}` for validation/credit
   failures, or `{:error, {:enqueue_failed, reason}}` when the generation job
@@ -129,6 +131,7 @@ defmodule LanguageApp.CustomStories do
     changeset =
       %Request{user_id: user_id}
       |> Request.changeset(attrs)
+      |> discard_unrecognized_words()
       |> ensure_user_exists(user_id)
       |> ensure_terms_accepted(user_id)
       |> ensure_known_words_available(user_id)
@@ -248,6 +251,36 @@ defmodule LanguageApp.CustomStories do
   """
   @spec parse_word_list(term()) :: [String.t()]
   def parse_word_list(input), do: WordPool.parse(input)
+
+  @doc """
+  Parses raw word-list input and splits it into recognized and unrecognized
+  words, preserving order.
+
+  Recognized words are in the HSK dictionary (or tokenize completely into HSK
+  dictionary words); unrecognized words are discarded from custom-story
+  requests and shown to the learner as an "Unrecognized words" list.
+
+  Returns `%{recognized: [String.t()], unrecognized: [String.t()]}`.
+  """
+  @spec word_list_breakdown(term()) :: %{
+          recognized: [String.t()],
+          unrecognized: [String.t()]
+        }
+  def word_list_breakdown(input) do
+    {recognized, unrecognized} =
+      input
+      |> parse_word_list()
+      |> WordPool.partition_recognized()
+
+    %{recognized: recognized, unrecognized: unrecognized}
+  end
+
+  @doc """
+  Returns the parsed words from raw word-list input that are not recognized in
+  the HSK dictionary (or tokenizable entirely into HSK words).
+  """
+  @spec unrecognized_words(term()) :: [String.t()]
+  def unrecognized_words(input), do: word_list_breakdown(input).unrecognized
 
   @doc """
   Returns a non-blocking suggestion when a submitted word list contains words
@@ -637,6 +670,22 @@ defmodule LanguageApp.CustomStories do
     )
     |> Enum.uniq_by(& &1.story_id)
     |> Map.new(fn request -> {request.story_id, request.word_list || []} end)
+  end
+
+  defp discard_unrecognized_words(%Ecto.Changeset{valid?: false} = changeset), do: changeset
+
+  defp discard_unrecognized_words(changeset) do
+    if Ecto.Changeset.get_field(changeset, :kind) == "word_list" do
+      {recognized, _unrecognized} =
+        changeset
+        |> Ecto.Changeset.get_field(:word_list)
+        |> parse_word_list()
+        |> WordPool.partition_recognized()
+
+      Ecto.Changeset.put_change(changeset, :word_list, recognized)
+    else
+      changeset
+    end
   end
 
   defp normalize_attrs(attrs) when is_map(attrs) do
