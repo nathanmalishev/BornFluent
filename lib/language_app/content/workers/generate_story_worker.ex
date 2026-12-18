@@ -38,7 +38,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
   require Logger
 
-  alias LanguageApp.Content.{Pipeline, Workers}
+  alias LanguageApp.Content.{Pipeline, StoryLength, Workers}
   alias LanguageApp.CustomStories
   alias LanguageApp.CustomStories.Request
   alias LanguageApp.Library
@@ -150,19 +150,21 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
       case custom_generation_inputs(request, level) do
         {:ok, {target_words, preferred_words, story_prompt}} ->
-          opts = [
-            slug: slug,
-            source: "custom",
-            author_id: request.user_id,
-            key_prefix: key_prefix,
-            target_words: target_words,
-            preferred_words: preferred_words,
-            story_prompt: story_prompt,
-            story_format: request.format,
-            custom_title: request.title,
-            feedback: normalize_feedback(args["feedback"]),
-            avoid_words: normalize_avoid_words(args["avoid_words"])
-          ]
+          opts =
+            [
+              slug: slug,
+              source: "custom",
+              author_id: request.user_id,
+              key_prefix: key_prefix,
+              target_words: target_words,
+              preferred_words: preferred_words,
+              story_prompt: story_prompt,
+              story_format: request.format,
+              custom_title: request.title,
+              feedback: normalize_feedback(args["feedback"]),
+              avoid_words: normalize_avoid_words(args["avoid_words"])
+            ]
+            |> Keyword.merge(StoryLength.options(request.max_story_tokens))
 
           generate_custom_draft(
             level,

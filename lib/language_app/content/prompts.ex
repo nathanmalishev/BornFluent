@@ -8,8 +8,8 @@ defmodule LanguageApp.Content.Prompts do
   %{type: "json_object"}` on the provider side) and spell out the exact schema.
   """
 
-  @story_prompt_version "story-gen-v5"
-  @verify_prompt_version "story-verify-v4"
+  @story_prompt_version "story-gen-v6"
+  @verify_prompt_version "story-verify-v5"
 
   @type message :: %{role: String.t(), content: String.t()}
 
@@ -127,11 +127,27 @@ defmodule LanguageApp.Content.Prompts do
     * `:avoid_words` - optional list of out-of-level words surfaced by the
       validator.
     * `:chapter_count` - defaults to 3.
+    * `:min_sentences_per_chapter` / `:max_sentences_per_chapter` - sentence
+      count bounds per chapter (defaults 4 and 6).
+    * `:min_tokens_total` / `:max_tokens_total` - optional total Chinese word
+      token bounds; when present the prompt instructs the model to stay within
+      them and aim near the maximum.
   """
   @spec story_generation_messages(1..9, keyword()) :: [message()]
   def story_generation_messages(level, opts \\ []) when level in 1..9 do
     guidance = Map.fetch!(level_guidance(), level)
-    chapter_count = Keyword.get(opts, :chapter_count, 3)
+    chapter_count = Keyword.get(opts, :chapter_count) || 3
+    min_sentences = Keyword.get(opts, :min_sentences_per_chapter) || 4
+    max_sentences = Keyword.get(opts, :max_sentences_per_chapter) || 6
+
+    token_rule =
+      token_rule(
+        Keyword.get(opts, :min_tokens_total),
+        Keyword.get(opts, :max_tokens_total)
+      )
+
+    token_rule_line = if token_rule, do: "\n    - #{token_rule}", else: ""
+
     story_format = normalize_story_format(Keyword.get(opts, :story_format))
     format_rule = format_rule(story_format, level)
     format_structure = format_structure(story_format)
@@ -149,8 +165,8 @@ defmodule LanguageApp.Content.Prompts do
     - Before finalizing, check every sentence word by word against the allowed vocabulary and HSK level. Any unknown word, or too many/too-high out-of-level tokens, causes the entire story to be rejected and regenerated.
     - Write pinyin with tone marks for the whole sentence, word-by-word (spaces between words, punctuation retained, no Chinese characters).
     - en_text is a faithful, natural English translation of the sentence.
-    - Exactly #{chapter_count} chapters, each with 4 to 6 sentences. Each sentence is 1 short clause or 2 short clauses.
-    - Keep a coherent story arc across the three chapters (beginning, middle, end). Reuse important vocabulary naturally for repetition.
+    - Exactly #{chapter_count} chapters, each with #{min_sentences} to #{max_sentences} sentences. Each sentence is 1 short clause or 2 short clauses.#{token_rule_line}
+    - Keep a coherent story arc across all #{chapter_count} chapters (beginning, middle, end). Reuse important vocabulary naturally for repetition.
     - #{format_rule}
     - GENDER FROM CONTEXT: choose each character's gender from their role and the story context. Fixed-gender role nouns MUST match: 爸爸/父亲/爷爷/外公/哥哥/弟弟/儿子/丈夫/叔叔/伯伯/舅舅/先生/男孩/男人 are "male"; 妈妈/母亲/奶奶/外婆/姐姐/妹妹/女儿/妻子/太太/女士/阿姨/姑姑/舅妈/女孩/女人 are "female". For gender-neutral role nouns (老师, 同学, 朋友, 医生, 学生, 服务员, etc.) choose the gender that fits the character's role in the story and keep it consistent. Use 他 for a male character and 她 for a female character, and he/she correspondingly in English.
     - NARRATOR GENDER: include "narrator_gender": "male" or "female". Choose it from the story context and narrator's identity; if the narrator is one of the people in the story, it must match that person's gender. Keep narrator pronouns consistent with it.
@@ -188,7 +204,7 @@ defmodule LanguageApp.Content.Prompts do
       - Grammar: #{guidance.grammar}
       - Style and topics: #{guidance.style}
 
-      Structure: exactly #{chapter_count} chapters; each chapter has 4 to 6 sentences; each sentence has speaker, zh_text, pinyin and en_text. #{format_structure}
+      Structure: exactly #{chapter_count} chapters; each chapter has #{min_sentences} to #{max_sentences} sentences; each sentence has speaker, zh_text, pinyin and en_text. #{format_structure}#{if token_rule, do: "\n\n#{token_rule}", else: ""}
       """
     ]
 
@@ -318,10 +334,36 @@ defmodule LanguageApp.Content.Prompts do
   and deterministic stats — never the generator's hidden reasoning.
 
   Options: `:stats` (map from the deterministic validator, included for
-  context), `:target_words`.
+  context), `:target_words`, plus optional structure/length bounds
+  (`:chapter_count`, `:min_sentences_per_chapter`,
+  `:max_sentences_per_chapter`, `:min_tokens_total`, `:max_tokens_total`).
   """
   @spec verification_messages(map(), 1..9, keyword()) :: [message()]
   def verification_messages(story, level, opts \\ []) when is_map(story) and level in 1..9 do
+    chapter_count = Keyword.get(opts, :chapter_count) || 3
+    min_sentences = Keyword.get(opts, :min_sentences_per_chapter) || 4
+    max_sentences = Keyword.get(opts, :max_sentences_per_chapter) || 6
+    min_tokens = Keyword.get(opts, :min_tokens_total)
+    max_tokens = Keyword.get(opts, :max_tokens_total)
+
+    token_expectation =
+      case {min_tokens, max_tokens} do
+        {min, max} when is_integer(min) and is_integer(max) and min == max ->
+          " and exactly #{max} Chinese word tokens total"
+
+        {min, max} when is_integer(min) and is_integer(max) ->
+          " and #{min}-#{max} Chinese word tokens total"
+
+        {_min, max} when is_integer(max) ->
+          " and at most #{max} Chinese word tokens total"
+
+        {min, _max} when is_integer(min) ->
+          " and at least #{min} Chinese word tokens total"
+
+        _ ->
+          ""
+      end
+
     system = """
     You are an independent, strict Mandarin language quality reviewer for a graded-reader app.
     You did NOT write this story. Your job is to verify it before automatic publication.
@@ -332,7 +374,7 @@ defmodule LanguageApp.Content.Prompts do
     2. Pinyin: are tone marks and polyphone readings correct for the sentence context? Flag missing or wrong pinyin.
     3. Translation: is en_text an accurate, natural English translation of zh_text?
     4. Level compliance: the story is labelled HSK level #{level}. Most Chinese words should be at or below HSK #{level}; a small number of slightly higher-level words (up to ~5 tokens and at most 2 levels above) is acceptable if the story remains a comprehensible, slightly harder graded reader. Flag any proper names, unknown words, or stories substantially above the target level.
-    5. Structure/coherence: exactly 3 chapters of 4-6 sentences, a coherent story arc, no duplicate or contradictory content. Verify "characters" contains only 0-3 HSK role nouns (no proper names), every sentence has a valid "speaker" ("narrator" or listed in "characters"), every listed character speaks at least once, and dialogue lines sound natural when read by that character.
+    5. Structure/coherence: exactly #{chapter_count} chapters of #{min_sentences}-#{max_sentences} sentences#{token_expectation}, a coherent story arc, no duplicate or contradictory content. Verify "characters" contains only 0-3 HSK role nouns (no proper names), every sentence has a valid "speaker" ("narrator" or listed in "characters"), every listed character speaks at least once, and dialogue lines sound natural when read by that character.
     6. Gender consistency: every character is an object with "name" and "gender" ("male" or "female"), and "narrator_gender" is "male" or "female". Each declared gender must match the role noun and story context (for example 爸爸 must be male and 妈妈 must be female; for 老师/同学/朋友/医生 etc. the chosen gender must fit the story). Pronouns (他/她, he/she) and descriptions must agree with each character's and narrator's declared gender. Flag any mismatch.
     7. Safety: family-friendly, no violence, medical/legal advice, hate, sexual content or politics.
 
@@ -377,6 +419,25 @@ defmodule LanguageApp.Content.Prompts do
     """
 
     [%{role: "system", content: String.trim(system)}, %{role: "user", content: String.trim(user)}]
+  end
+
+  defp token_rule(min, max) do
+    cond do
+      is_integer(min) and is_integer(max) and min == max ->
+        "Story length: exactly #{max} Chinese word tokens total."
+
+      is_integer(min) and is_integer(max) ->
+        "Story length: between #{min} and #{max} Chinese word tokens total. Aim close to #{max} tokens without exceeding it; shorter sentences are acceptable if needed to stay within the limit."
+
+      is_integer(max) ->
+        "Story length: at most #{max} Chinese word tokens total; aim close to #{max}."
+
+      is_integer(min) ->
+        "Story length: at least #{min} Chinese word tokens total."
+
+      true ->
+        nil
+    end
   end
 
   defp normalize_story_format(format) when format in ["story", :story], do: :story

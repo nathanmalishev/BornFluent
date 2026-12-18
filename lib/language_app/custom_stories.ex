@@ -4,7 +4,7 @@ defmodule LanguageApp.CustomStories do
 
   A learner submits a story kind (`prompt`, `word_list`, or `known_words`), a
   format (`story` or `dialogue`), plus details and generation settings
-  (`hsk_level`, `vocab_preference`, `voice`).
+  (`hsk_level`, `max_story_tokens`, `vocab_preference`, `voice`).
   The request is persisted as a `LanguageApp.CustomStories.Request`
   (`status: "queued"`), and the credit debit, request insert, and
   `LanguageApp.Content.Workers.GenerateStoryWorker` job insert on the Oban
@@ -22,6 +22,9 @@ defmodule LanguageApp.CustomStories do
 
     * `hsk_level` - target HSK level 1..9. Submitted words must be at or below
       this level (otherwise the form returns a clear error).
+    * `max_story_tokens` - maximum story length in Chinese word tokens
+      (30..500, default 200). The validator enforces the 30-token minimum and
+      the selected maximum.
     * `vocab_preference` - `"level"` (default) or `"my_words"`.
       `"my_words"` includes the user's saved words (known, learning, and needs
       practice) as preferred vocabulary in the generation prompt
@@ -49,7 +52,7 @@ defmodule LanguageApp.CustomStories do
   import Ecto.Query
 
   alias LanguageApp.Accounts.User
-  alias LanguageApp.Content.Speech
+  alias LanguageApp.Content.{Speech, StoryLength}
   alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.CustomStories.{Request, Vote, WordPool}
   alias LanguageApp.Library.{Chapter, Story}
@@ -118,6 +121,7 @@ defmodule LanguageApp.CustomStories do
       |> normalize_attrs()
       |> Map.put_new("kind", "word_list")
       |> Map.put_new("format", "story")
+      |> Map.put_new("max_story_tokens", StoryLength.default_tokens())
       |> Map.put_new("vocab_preference", @default_vocab_preference)
       |> Map.put_new("voice", Speech.voice([]))
       |> Map.put_new("word_list", [])
@@ -642,6 +646,7 @@ defmodule LanguageApp.CustomStories do
       "prompt",
       "title",
       "hsk_level",
+      "max_story_tokens",
       "vocab_preference",
       "voice",
       "word_list"
@@ -687,6 +692,13 @@ defmodule LanguageApp.CustomStories do
     end
   end
 
+  defp normalize_attr("max_story_tokens", value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {int, _} -> int
+      :error -> nil
+    end
+  end
+
   defp normalize_attr(_key, value), do: value
 
   defp fetch_attr(attrs, key) do
@@ -702,6 +714,7 @@ defmodule LanguageApp.CustomStories do
   defp attr_atom("prompt"), do: :prompt
   defp attr_atom("title"), do: :title
   defp attr_atom("hsk_level"), do: :hsk_level
+  defp attr_atom("max_story_tokens"), do: :max_story_tokens
   defp attr_atom("vocab_preference"), do: :vocab_preference
   defp attr_atom("voice"), do: :voice
   defp attr_atom("word_list"), do: :word_list

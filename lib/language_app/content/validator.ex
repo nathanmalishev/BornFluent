@@ -5,7 +5,8 @@ defmodule LanguageApp.Content.Validator do
   Runs before any AI verification and before persistence/publishing. Checks:
 
     * story schema (`title_zh`, `title_en`, `description`, chapters);
-    * exactly 3 chapters, each with 4..6 sentences;
+    * exactly 3 chapters (configurable via `:chapter_count`), each with the
+      configured sentence range (default 4..6);
     * each sentence has non-empty `zh_text`, `pinyin`, `en_text`; `zh_text`
       contains only Han characters and Chinese punctuation/whitespace (no
       latin letters, digits or pinyin); pinyin has latin letters and no Han;
@@ -17,8 +18,9 @@ defmodule LanguageApp.Content.Validator do
       `:max_level_delta` levels above the target (default 2) is accepted so a
       story can be slightly harder than its nominal level. Words above that
       tolerance or more than the delta are rejected;
-    * token counts: at least 2 tokens per sentence and at least 24 tokens per
-      story (HSK 1..9 sample stories have 12 sentences).
+    * token counts: at least 2 tokens per sentence, at least 24 tokens per
+      story by default (`:min_tokens_total`), and at most `:max_tokens_total`
+      when configured (HSK 1..9 sample stories have 12 sentences).
 
   Unknown/non-dictionary tokens are always rejected: every story token must
   resolve to a dictionary entry so the reader can show pinyin/definitions,
@@ -83,6 +85,10 @@ defmodule LanguageApp.Content.Validator do
   Options:
 
     * `:min_tokens_total` - minimum token count per story (default 24)
+    * `:max_tokens_total` - optional maximum token count per story
+    * `:chapter_count` - expected chapter count (default 3)
+    * `:min_sentences_per_chapter` / `:max_sentences_per_chapter` - per-chapter
+      sentence count bounds (defaults 4 and 6)
     * `:max_out_of_level_tokens` - tolerated token occurrences above `level`
       (default 5); pass `0` for strict level checking
     * `:max_level_delta` - how many HSK levels above `level` a single token
@@ -163,28 +169,20 @@ defmodule LanguageApp.Content.Validator do
 
   defp validate_story(story, level, index, opts) when is_map(story) do
     errors = []
-    min_tokens_total = Keyword.get(opts, :min_tokens_total, @min_tokens_total)
+    min_tokens_total = Keyword.get(opts, :min_tokens_total) || @min_tokens_total
+    max_tokens_total = Keyword.get(opts, :max_tokens_total)
 
-    {errors, chapters} = validate_story_fields(story, errors)
+    {errors, chapters} = validate_story_fields(story, errors, opts)
     errors = validate_narrator_gender(errors, fetch(story, "narrator_gender"))
     {errors, characters} = validate_characters(fetch(story, "characters"), level, index, errors)
 
     {errors, chapters_tokens, total_sentences, all_tokens, speakers} =
-      validate_chapters(chapters, level, index, characters, errors)
+      validate_chapters(chapters, level, index, characters, errors, opts)
 
     errors = validate_character_usage(characters, speakers, errors)
 
     errors =
-      if length(all_tokens) < min_tokens_total do
-        add_error(
-          errors,
-          :too_few_tokens_total,
-          "chapters",
-          "story has #{length(all_tokens)} tokens, minimum is #{min_tokens_total}"
-        )
-      else
-        errors
-      end
+      validate_token_count(errors, length(all_tokens), min_tokens_total, max_tokens_total)
 
     errors = apply_hsk_tolerance(errors, all_tokens, level, opts)
 
@@ -224,7 +222,34 @@ defmodule LanguageApp.Content.Validator do
     end
   end
 
-  defp validate_story_fields(story, errors) do
+  defp validate_token_count(errors, total_tokens, min_tokens_total, max_tokens_total) do
+    errors =
+      if total_tokens < min_tokens_total do
+        add_error(
+          errors,
+          :too_few_tokens_total,
+          "chapters",
+          "story has #{total_tokens} tokens, minimum is #{min_tokens_total}"
+        )
+      else
+        errors
+      end
+
+    if is_integer(max_tokens_total) and total_tokens > max_tokens_total do
+      add_error(
+        errors,
+        :too_many_tokens_total,
+        "chapters",
+        "story has #{total_tokens} tokens, maximum is #{max_tokens_total}"
+      )
+    else
+      errors
+    end
+  end
+
+  defp validate_story_fields(story, errors, opts) do
+    chapter_count = Keyword.get(opts, :chapter_count) || @chapter_count
+
     errors =
       ["title_zh", "title_en", "description"]
       |> Enum.reduce(errors, fn field, acc ->
@@ -248,12 +273,12 @@ defmodule LanguageApp.Content.Validator do
       not is_list(chapters) ->
         {add_error(errors, :missing_field, "chapters", "chapters must be a list"), []}
 
-      length(chapters) != @chapter_count ->
+      length(chapters) != chapter_count ->
         {add_error(
            errors,
            :invalid_chapter_count,
            "chapters",
-           "expected exactly #{@chapter_count} chapters, got #{length(chapters)}"
+           "expected exactly #{chapter_count} chapters, got #{length(chapters)}"
          ), chapters}
 
       true ->
@@ -261,8 +286,11 @@ defmodule LanguageApp.Content.Validator do
     end
   end
 
-  defp validate_chapters(chapters, level, index, characters, errors)
+  defp validate_chapters(chapters, level, index, characters, errors, opts)
        when is_list(chapters) do
+    min_sentences = Keyword.get(opts, :min_sentences_per_chapter) || @min_sentences
+    max_sentences = Keyword.get(opts, :max_sentences_per_chapter) || @max_sentences
+
     {errors, chapters_tokens, total_sentences, all_tokens, speakers} =
       chapters
       |> Enum.with_index()
@@ -277,12 +305,12 @@ defmodule LanguageApp.Content.Validator do
 
           if is_list(sentences) do
             errs =
-              if length(sentences) < @min_sentences or length(sentences) > @max_sentences do
+              if length(sentences) < min_sentences or length(sentences) > max_sentences do
                 add_error(
                   errs,
                   :invalid_sentence_count,
                   path <> ".sentences",
-                  "expected #{@min_sentences}..#{@max_sentences} sentences, got #{length(sentences)}"
+                  "expected #{min_sentences}..#{max_sentences} sentences, got #{length(sentences)}"
                 )
               else
                 errs
@@ -330,7 +358,7 @@ defmodule LanguageApp.Content.Validator do
     {errors, Enum.reverse(chapters_tokens), total_sentences, all_tokens, speakers}
   end
 
-  defp validate_chapters(_chapters, _level, _index, _characters, errors) do
+  defp validate_chapters(_chapters, _level, _index, _characters, errors, _opts) do
     {errors, [], 0, [], MapSet.new()}
   end
 

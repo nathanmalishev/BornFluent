@@ -2,6 +2,7 @@ defmodule LanguageApp.Content.PromptsTest do
   use ExUnit.Case, async: true
 
   alias LanguageApp.Content.{Prompts, Tokenizer}
+  alias LanguageApp.ContentFixtures
 
   test "uses story vs dialogue format rules" do
     story_messages = Prompts.story_generation_messages(2, story_format: "story")
@@ -33,6 +34,35 @@ defmodule LanguageApp.Content.PromptsTest do
 
     assert user.content =~ "我的旅行"
     assert user.content =~ "exact story name/title"
+  end
+
+  test "includes custom token limits and sentence bounds in generation and verification prompts" do
+    generation =
+      Prompts.story_generation_messages(1,
+        min_tokens_total: 30,
+        max_tokens_total: 80,
+        min_sentences_per_chapter: 2,
+        max_sentences_per_chapter: 4
+      )
+
+    [%{role: "system", content: system}, %{role: "user", content: user}] = generation
+    assert system =~ "each with 2 to 4 sentences"
+    assert system =~ "between 30 and 80 Chinese word tokens total"
+    assert user =~ "2 to 4 sentences"
+    assert user =~ "Aim close to 80 tokens"
+
+    verification =
+      Prompts.verification_messages(ContentFixtures.valid_story(), 1,
+        stats: %{total_tokens: 52},
+        min_tokens_total: 30,
+        max_tokens_total: 80,
+        min_sentences_per_chapter: 2,
+        max_sentences_per_chapter: 4
+      )
+
+    assert [%{role: "system", content: verify_system}, _] = verification
+    assert verify_system =~ "exactly 3 chapters of 2-4 sentences"
+    assert verify_system =~ "30-80 Chinese word tokens total"
   end
 
   test "level guidance cites only HSK words at or below that level" do

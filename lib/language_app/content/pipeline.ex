@@ -72,8 +72,12 @@ defmodule LanguageApp.Content.Pipeline do
     * `:author_id` - optional user id for user-submitted custom stories
     * `:allowed_words` / `:prompt_word_limit` / `:prompt_word_max_level` -
       control the vocabulary list embedded in the generation prompt
-    * `:min_tokens_total` / `:max_out_of_level_tokens` / `:max_level_delta` -
-      deterministic validator overrides (see `LanguageApp.Content.Validator`)
+    * `:min_tokens_total` / `:max_tokens_total` /
+      `:min_sentences_per_chapter` / `:max_sentences_per_chapter` /
+      `:chapter_count` - structure and story-length constraints passed to the
+      prompt, validator, and verifier (used by custom-story length controls)
+    * `:max_out_of_level_tokens` / `:max_level_delta` - deterministic validator
+      overrides (see `LanguageApp.Content.Validator`)
     * `:verifier_min_score` - minimum verifier score (default 70)
   """
 
@@ -184,7 +188,12 @@ defmodule LanguageApp.Content.Pipeline do
         preferred_words: Keyword.get(opts, :preferred_words) || [],
         custom_title: Keyword.get(opts, :custom_title),
         story_prompt: Keyword.get(opts, :story_prompt),
-        story_format: Keyword.get(opts, :story_format)
+        story_format: Keyword.get(opts, :story_format),
+        chapter_count: Keyword.get(opts, :chapter_count),
+        min_sentences_per_chapter: Keyword.get(opts, :min_sentences_per_chapter),
+        max_sentences_per_chapter: Keyword.get(opts, :max_sentences_per_chapter),
+        min_tokens_total: Keyword.get(opts, :min_tokens_total),
+        max_tokens_total: Keyword.get(opts, :max_tokens_total)
       ]
 
     verifier_opts =
@@ -192,11 +201,22 @@ defmodule LanguageApp.Content.Pipeline do
         [
           target_words: Keyword.get(opts, :target_words) || [],
           verifier_min_score: Keyword.get(opts, :verifier_min_score, 70)
-        ]
+        ] ++
+        Keyword.take(opts, [
+          :chapter_count,
+          :min_sentences_per_chapter,
+          :max_sentences_per_chapter,
+          :min_tokens_total,
+          :max_tokens_total
+        ])
 
     validator_opts =
       Keyword.take(opts, [
         :min_tokens_total,
+        :max_tokens_total,
+        :chapter_count,
+        :min_sentences_per_chapter,
+        :max_sentences_per_chapter,
         :max_out_of_level_tokens,
         :max_level_delta
       ])
@@ -243,12 +263,21 @@ defmodule LanguageApp.Content.Pipeline do
         custom_title: Keyword.get(opts, :custom_title),
         story_prompt: Keyword.get(opts, :story_prompt),
         story_format: Keyword.get(opts, :story_format),
-        avoid_words: Keyword.get(opts, :avoid_words) || []
+        avoid_words: Keyword.get(opts, :avoid_words) || [],
+        chapter_count: Keyword.get(opts, :chapter_count),
+        min_sentences_per_chapter: Keyword.get(opts, :min_sentences_per_chapter),
+        max_sentences_per_chapter: Keyword.get(opts, :max_sentences_per_chapter),
+        min_tokens_total: Keyword.get(opts, :min_tokens_total),
+        max_tokens_total: Keyword.get(opts, :max_tokens_total)
       ]
 
     validator_opts =
       Keyword.take(opts, [
         :min_tokens_total,
+        :max_tokens_total,
+        :chapter_count,
+        :min_sentences_per_chapter,
+        :max_sentences_per_chapter,
         :max_out_of_level_tokens,
         :max_level_delta
       ])

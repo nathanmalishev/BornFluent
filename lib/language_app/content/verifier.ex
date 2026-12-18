@@ -45,7 +45,17 @@ defmodule LanguageApp.Content.Verifier do
   """
   @spec verify(map(), 1..9, keyword()) :: {:ok, map()} | {:error, term()}
   def verify(story, level, opts \\ []) when is_map(story) and level in 1..9 do
-    prompt_opts = Keyword.take(opts, [:stats, :target_words])
+    prompt_opts =
+      Keyword.take(opts, [
+        :stats,
+        :target_words,
+        :chapter_count,
+        :min_sentences_per_chapter,
+        :max_sentences_per_chapter,
+        :min_tokens_total,
+        :max_tokens_total
+      ])
+
     call_opts = Keyword.drop(opts, [:verifier_min_score])
 
     case DeepSeek.verify_story(story, level, call_opts ++ prompt_opts) do

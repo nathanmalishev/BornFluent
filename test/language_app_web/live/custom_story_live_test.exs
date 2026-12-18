@@ -58,6 +58,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-word-list")
       assert has_element?(view, "#custom-hsk-level")
       assert has_element?(view, "#custom-voice")
+      assert has_element?(view, "#custom-max-story-tokens[min='30'][max='500'][value='200']")
       assert has_element?(view, "#custom-story-submit")
 
       for pref <- ~w(level my_words) do
@@ -150,6 +151,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
           "format" => "dialogue",
           "word_list" => "学校，老师\n学校",
           "hsk_level" => "1",
+          "max_story_tokens" => "120",
           "vocab_preference" => "my_words",
           "voice" => "zh-CN-YunxiNeural"
         }
@@ -166,6 +168,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert request.title == "My School Day"
       assert request.status == "queued"
       assert request.hsk_level == 1
+      assert request.max_story_tokens == 120
       assert request.vocab_preference == "my_words"
       assert request.voice == "zh-CN-YunxiNeural"
       assert request.word_list == ["学校", "老师"]

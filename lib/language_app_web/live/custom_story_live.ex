@@ -18,7 +18,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.{Accounts, CustomStories, Vocabulary}
-  alias LanguageApp.Content.Speech
+  alias LanguageApp.Content.{Speech, StoryLength}
   alias LanguageApp.CustomStories.Request
 
   @kinds ~w(prompt word_list known_words)
@@ -204,6 +204,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
         next_defaults =
           default_params()
           |> Map.put("hsk_level", request.hsk_level)
+          |> Map.put("max_story_tokens", request.max_story_tokens)
           |> Map.put("vocab_preference", request.vocab_preference)
           |> Map.put("voice", request.voice)
 
@@ -286,6 +287,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       "title" => "",
       "word_list" => "",
       "hsk_level" => 3,
+      "max_story_tokens" => StoryLength.default_tokens(),
       "vocab_preference" => "level",
       "voice" => Speech.voice([])
     }
@@ -299,6 +301,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       prompt: params["prompt"],
       title: params["title"],
       hsk_level: params["hsk_level"],
+      max_story_tokens: params["max_story_tokens"],
       vocab_preference: params["vocab_preference"],
       voice: params["voice"],
       word_list: CustomStories.parse_word_list(params["word_list"])
@@ -740,6 +743,26 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     )}
                   </p>
 
+                  <div class="space-y-1">
+                    <.input
+                      type="number"
+                      field={@form[:max_story_tokens]}
+                      id="custom-max-story-tokens"
+                      label={gettext("Maximum story length (tokens)")}
+                      min={StoryLength.min_tokens()}
+                      max={StoryLength.max_tokens()}
+                      step="1"
+                      required
+                    />
+                    <p class="text-xs leading-relaxed text-base-content/55">
+                      {gettext(
+                        "Choose %{min}-%{max} Chinese word tokens. Higher values create longer stories and take longer to generate.",
+                        min: StoryLength.min_tokens(),
+                        max: StoryLength.max_tokens()
+                      )}
+                    </p>
+                  </div>
+
                   <div
                     :if={@kind == "word_list" and @hsk_hint}
                     id="custom-hsk-suggestion"
@@ -887,6 +910,9 @@ defmodule LanguageAppWeb.CustomStoryLive do
                           </span>
                           <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
                             HSK {request.hsk_level}
+                          </span>
+                          <span class="rounded-full bg-base-200 px-2 py-0.5 text-[0.68rem] font-semibold text-base-content/60">
+                            {gettext("≤ %{tokens} tokens", tokens: request.max_story_tokens)}
                           </span>
                           <span
                             id={"custom-request-status-#{request.id}"}

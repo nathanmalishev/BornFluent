@@ -329,6 +329,35 @@ defmodule LanguageApp.CustomStoriesTest do
       assert CustomStories.known_words(user.id, 5) == ["学校"]
     end
 
+    test "stores max_story_tokens with default 200 and validates the 30..500 range", %{
+      user: user
+    } do
+      assert {:ok, default_request} =
+               CustomStories.create_request(user.id, %{"word_list" => "学校", "hsk_level" => 1})
+
+      assert default_request.max_story_tokens == 200
+
+      assert {:ok, custom_request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1,
+                 "max_story_tokens" => "60"
+               })
+
+      assert custom_request.max_story_tokens == 60
+
+      for invalid <- ["29", "501", "", "not-a-number"] do
+        assert {:error, changeset} =
+                 CustomStories.create_request(user.id, %{
+                   "word_list" => "学校",
+                   "hsk_level" => 1,
+                   "max_story_tokens" => invalid
+                 })
+
+        assert Map.has_key?(errors_on(changeset), :max_story_tokens)
+      end
+    end
+
     test "stores story/dialogue format and validates it", %{user: user} do
       assert {:ok, dialogue} =
                CustomStories.create_request(user.id, %{

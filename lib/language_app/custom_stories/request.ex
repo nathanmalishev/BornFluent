@@ -5,7 +5,7 @@ defmodule LanguageApp.CustomStories.Request do
   Stores the story kind (`kind`), story format (`format`: `"story"` or
   `"dialogue"`), optional story prompt (`prompt`), submitted word list,
   optional story title (`title`), and generation settings
-  (`hsk_level`, `vocab_preference`, `voice`) plus queue lifecycle state
+  (`hsk_level`, `max_story_tokens`, `vocab_preference`, `voice`) plus queue lifecycle state
   (`queued`/`processing`/`published`/`failed`) and the latest generated
   `story_id`.
 
@@ -26,12 +26,17 @@ defmodule LanguageApp.CustomStories.Request do
   a list of simplified Chinese words. There is no maximum word count and words
   may be at any HSK level; the generator treats the list as a vocabulary pool
   and uses as many words as fit the chosen story HSK level.
+
+  `max_story_tokens` sets the maximum story length in Chinese word tokens
+  (minimum 30, maximum 500, default 200). The validator enforces both the
+  global minimum and this selected maximum.
   """
 
   use Ecto.Schema
   import Ecto.Changeset
 
   alias LanguageApp.Accounts.User
+  alias LanguageApp.Content.StoryLength
   alias LanguageApp.CustomStories.WordPool
   alias LanguageApp.Ecto.JSON
   alias LanguageApp.Library.Story
@@ -55,6 +60,7 @@ defmodule LanguageApp.CustomStories.Request do
     field :format, :string, default: "story"
     field :prompt, :string
     field :hsk_level, :integer
+    field :max_story_tokens, :integer, default: 200
     field :vocab_preference, :string, default: "level"
     field :voice, :string
     field :word_list, JSON, default: []
@@ -80,7 +86,7 @@ defmodule LanguageApp.CustomStories.Request do
   User-facing changeset for submitting a custom-story request.
 
   Casts `:kind`, `:format`, `:prompt`, `:title`, `:hsk_level`,
-  `:vocab_preference`, `:voice`, and `:word_list`.
+  `:max_story_tokens`, `:vocab_preference`, `:voice`, and `:word_list`.
   `user_id`, `story_id`, `status`, and `error` are managed by
   `LanguageApp.CustomStories`.
   """
@@ -92,11 +98,19 @@ defmodule LanguageApp.CustomStories.Request do
       :prompt,
       :title,
       :hsk_level,
+      :max_story_tokens,
       :vocab_preference,
       :voice,
       :word_list
     ])
-    |> validate_required([:kind, :format, :hsk_level, :vocab_preference, :voice])
+    |> validate_required([
+      :kind,
+      :format,
+      :hsk_level,
+      :max_story_tokens,
+      :vocab_preference,
+      :voice
+    ])
     |> validate_inclusion(:kind, @kinds)
     |> validate_inclusion(:format, @formats)
     |> validate_length(:title, max: 200)
@@ -106,6 +120,12 @@ defmodule LanguageApp.CustomStories.Request do
       greater_than_or_equal_to: 1,
       less_than_or_equal_to: 9,
       message: "must be between 1 and 9"
+    )
+    |> validate_number(:max_story_tokens,
+      greater_than_or_equal_to: StoryLength.min_tokens(),
+      less_than_or_equal_to: StoryLength.max_tokens(),
+      message:
+        "must be between #{StoryLength.min_tokens()} and #{StoryLength.max_tokens()} tokens"
     )
     |> validate_voice()
     |> validate_kind_fields()

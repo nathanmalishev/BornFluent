@@ -167,6 +167,10 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert story_call.opts[:target_words] == ["学校", "老师"]
       assert "午饭" in story_call.opts[:preferred_words]
       assert story_call.opts[:story_format] == "story"
+      assert story_call.opts[:min_tokens_total] == 30
+      assert story_call.opts[:max_tokens_total] == 200
+      assert story_call.opts[:min_sentences_per_chapter] == 4
+      assert story_call.opts[:max_sentences_per_chapter] == 6
 
       audio_job = enqueued_job!(GenerateAudioWorker, "story_id", story_id)
 
@@ -470,6 +474,24 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
   end
 
   describe "VerifyStoryWorker custom regeneration" do
+    test "re-runs deterministic validation with the request's max token bounds",
+         %{user: user} = context do
+      request = create_request!(user)
+      story_id = generate!(context, request)
+      verify_job = enqueued_job!(VerifyStoryWorker, "story_id", story_id)
+
+      request = CustomStories.get_request(request.id)
+      {:ok, _} = request |> Ecto.Changeset.change(max_story_tokens: 30) |> Repo.update()
+
+      assert {:ok, %{passed: false, regenerated: true}} =
+               perform_job(VerifyStoryWorker, verify_job.args)
+
+      story = Library.get_story(story_id)
+      assert story.verification_status == "failed"
+      assert story.verification_notes =~ "maximum is 30"
+      assert DeepSeekFake.calls() |> Enum.filter(&(&1.type == :verify)) == []
+    end
+
     test "returns retryable error and keeps the request processing when regeneration enqueue fails",
          %{user: user} = context do
       request = create_request!(user)

@@ -35,7 +35,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
 
   require Logger
 
-  alias LanguageApp.Content.{Cast, Pipeline, Tokenizer, Validator, Verifier}
+  alias LanguageApp.Content.{Cast, Pipeline, StoryLength, Tokenizer, Validator, Verifier}
   alias LanguageApp.Content.Workers.{GenerateStoryWorker, JobEnqueuer}
   alias LanguageApp.CustomStories
   alias LanguageApp.Library
@@ -56,10 +56,11 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
         story_json = story_payload(story)
         level = story.hsk_level
         index = Tokenizer.load_index()
-        validation = Validator.validate(story_json, level, index)
+        validation_opts = custom_story_validation_opts(story, args)
+        validation = Validator.validate(story_json, level, index, validation_opts)
 
         if validation.valid? do
-          case Verifier.verify(story_json, level, stats: validation.stats) do
+          case Verifier.verify(story_json, level, validation_opts ++ [stats: validation.stats]) do
             {:ok, verification} ->
               passed = verification.passed
               verified_at = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -211,6 +212,27 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
       updated
     end
   end
+
+  defp custom_story_validation_opts(%{source: "custom"} = story, args) do
+    request =
+      case parse_id(args["request_id"]) do
+        nil ->
+          CustomStories.get_request_by_story_id(story.id)
+
+        request_id ->
+          CustomStories.get_request(request_id) || CustomStories.get_request_by_story_id(story.id)
+      end
+
+    case request do
+      %{max_story_tokens: max_tokens} when is_integer(max_tokens) ->
+        StoryLength.options(max_tokens)
+
+      _ ->
+        []
+    end
+  end
+
+  defp custom_story_validation_opts(_story, _args), do: []
 
   defp default_key_prefix(%{source: "custom"}), do: "custom"
   defp default_key_prefix(_story), do: "seed"
