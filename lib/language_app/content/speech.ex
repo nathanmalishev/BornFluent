@@ -256,10 +256,16 @@ defmodule LanguageApp.Content.Speech do
         env
 
       true ->
-        cwd_path = Path.expand("scripts/azure_tts_timing.py")
-        source_path = Path.expand("../../../scripts/azure_tts_timing.py", __DIR__)
+        candidates = [
+          # Project root (development/test).
+          Path.expand("scripts/azure_tts_timing.py"),
+          # Release layout: the server script runs with cwd /app/bin and the
+          # Docker image copies the script to /app/scripts.
+          Path.expand("../scripts/azure_tts_timing.py"),
+          Path.expand("../../../scripts/azure_tts_timing.py", __DIR__)
+        ]
 
-        if File.exists?(cwd_path), do: cwd_path, else: source_path
+        Enum.find(candidates, &File.exists?/1) || hd(candidates)
     end
   end
 

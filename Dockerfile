@@ -77,7 +77,7 @@ RUN mix release
 FROM ${RUNNER_IMAGE} AS final
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates libsqlite3-0 \
+  && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates libsqlite3-0 python3 \
   && rm -rf /var/lib/apt/lists/*
 
 # Set the locale
@@ -96,6 +96,11 @@ ENV MIX_ENV="prod"
 
 # Only copy the final release from the build stage
 COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/language_app ./
+
+# Azure TTS timing script used at runtime by LanguageApp.Content.Speech.Azure
+# (invoked with python3 from PATH). Server runs with cwd /app/bin, so the
+# script is placed at /app/scripts/azure_tts_timing.py.
+COPY --chown=nobody:root scripts/azure_tts_timing.py /app/scripts/azure_tts_timing.py
 
 # Run as root in the container so the attached /data volume (owned by root)
 # is writable for the SQLite database.
