@@ -270,7 +270,7 @@ defmodule LanguageApp.Content.WorkersTest do
         |> Enum.map(& &1.dictionary_entry_id)
         |> Enum.uniq()
 
-      expected_calls = 12 + length(unique_entries)
+      expected_calls = 24 + length(unique_entries)
       assert length(SpeechFake.calls()) == expected_calls
 
       assert Enum.all?(unique_entries, fn entry_id ->
@@ -290,6 +290,8 @@ defmodule LanguageApp.Content.WorkersTest do
           Enum.map(chapter.sentences, fn sentence ->
             assert sentence.audio_url =~ "/chapter-"
             assert File.exists?(Path.join(Local.root(), sentence.audio_url))
+            assert sentence.english_audio_url =~ "-en.mp3"
+            assert File.exists?(Path.join(Local.root(), sentence.english_audio_url))
             assert is_integer(sentence.audio_start_ms)
             assert is_integer(sentence.audio_end_ms)
             assert sentence.audio_end_ms > sentence.audio_start_ms
@@ -386,8 +388,11 @@ defmodule LanguageApp.Content.WorkersTest do
 
     calls = SpeechFake.calls()
     sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
+    english_calls = Enum.filter(calls, &(&1.opts[:voice] == Speech.english_voice()))
+
     assert length(sentence_calls) == 12
-    assert length(calls) == 12 + length(story_word_audio(story))
+    assert length(english_calls) == 12
+    assert length(calls) == 24 + length(story_word_audio(story))
 
     for call <- sentence_calls do
       speaker = Map.fetch!(speaker_by_text, call.text)
@@ -399,6 +404,12 @@ defmodule LanguageApp.Content.WorkersTest do
     record = Pipeline.story_to_record(story)
     calls_before = length(calls)
 
+    assert record["chapters"]
+           |> hd()
+           |> get_in(["sentences"])
+           |> hd()
+           |> Map.has_key?("english_audio_url")
+
     assert {:ok, updated} =
              Pipeline.attach_audio(record,
                key_prefix: context.prefix,
@@ -408,9 +419,15 @@ defmodule LanguageApp.Content.WorkersTest do
     assert updated["cast"]["voices"] == voices
 
     new_calls = SpeechFake.calls() |> Enum.drop(calls_before)
-    assert length(new_calls) == 12
+    assert length(new_calls) == 24
 
-    for call <- new_calls do
+    {new_english_calls, new_chinese_calls} =
+      Enum.split_with(new_calls, &(&1.opts[:voice] == Speech.english_voice()))
+
+    assert length(new_chinese_calls) == 12
+    assert length(new_english_calls) == 12
+
+    for call <- new_chinese_calls do
       speaker = Map.fetch!(speaker_by_text, call.text)
       assert call.opts[:voice] == voices[speaker]
     end

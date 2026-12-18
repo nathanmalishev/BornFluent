@@ -10,6 +10,8 @@ defmodule LanguageApp.Content.SpeechTest do
       assert Speech.adapter(adapter: Fake) == Fake
       assert Speech.voice([]) == "zh-CN-XiaoxiaoNeural"
       assert Speech.voice(voice: "zh-CN-YunxiNeural") == "zh-CN-YunxiNeural"
+      assert Speech.english_voice([]) == "en-US-AriaNeural"
+      assert Speech.english_voice(english_voice: "en-US-GuyNeural") == "en-US-GuyNeural"
       assert File.exists?(Speech.script_path([]))
       assert Speech.script_path(script: "/tmp/custom.py") == "/tmp/custom.py"
     end

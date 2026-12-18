@@ -297,6 +297,52 @@ defmodule LanguageAppWeb.CarModeLive do
 
   def handle_event("car_toggle_play", _params, socket), do: {:noreply, socket}
 
+  def handle_event(
+        "car_media_play",
+        _params,
+        %{assigns: %{step: :play, finished?: false}} = socket
+      ) do
+    {:noreply,
+     socket
+     |> assign(:playing?, true)
+     |> sync_car_url()}
+  end
+
+  def handle_event("car_media_play", _params, socket), do: {:noreply, socket}
+
+  def handle_event(
+        "car_media_pause",
+        _params,
+        %{assigns: %{step: :play, finished?: false}} = socket
+      ) do
+    {:noreply,
+     socket
+     |> assign(:playing?, false)
+     |> sync_car_url()}
+  end
+
+  def handle_event("car_media_pause", _params, socket), do: {:noreply, socket}
+
+  def handle_event(
+        "car_seek_to_ms",
+        %{"time_ms" => time_ms},
+        %{assigns: %{step: :play, finished?: false}} = socket
+      ) do
+    case parse_integer(time_ms) do
+      ms when is_integer(ms) and ms >= 0 ->
+        {:noreply,
+         socket
+         |> assign(:seek_ms, ms)
+         |> assign(:seek_request, socket.assigns.seek_request + 1)
+         |> sync_car_url()}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("car_seek_to_ms", _params, socket), do: {:noreply, socket}
+
   def handle_event("car_playback_blocked", _params, socket) do
     {:noreply,
      socket
@@ -482,6 +528,7 @@ defmodule LanguageAppWeb.CarModeLive do
       zh_text: sentence.zh_text,
       pinyin: sentence.pinyin,
       en_text: sentence.en_text,
+      english_audio_url: resolve_audio_url(sentence.english_audio_url),
       start_ms: start_ms,
       end_ms: max(end_ms, start_ms + 1)
     }
@@ -1135,6 +1182,20 @@ defmodule LanguageAppWeb.CarModeLive do
     "#{story_play_number}/#{total}"
   end
 
+  defp car_media_title(story) do
+    (story && (story.title_en || story.title_zh)) || gettext("Car mode")
+  end
+
+  defp car_media_album(chapter, chapter_index, chapter_count) do
+    title = chapter && (chapter.title_en || chapter.title_zh)
+
+    if is_binary(title) and String.trim(title) != "" do
+      "#{title} · #{chapter_index + 1}/#{chapter_count}"
+    else
+      "#{gettext("Chapter")} #{chapter_index + 1}/#{chapter_count}"
+    end
+  end
+
   ## Render
 
   @impl true
@@ -1663,9 +1724,21 @@ defmodule LanguageAppWeb.CarModeLive do
               data-shadow-pause-seconds={@shadow_pause_seconds}
               data-repeat-sentence={to_string(@repeat_sentence)}
               data-speed={@playback_speed}
+              data-media-title={car_media_title(@current_story)}
+              data-media-artist={
+                car_media_album(
+                  @current_chapter,
+                  @chapter_index,
+                  length(@story_chapters)
+                )
+              }
+              data-media-album={gettext("BornFluent")}
+              data-media-chapter-index={@chapter_index}
+              data-media-chapter-count={length(@story_chapters)}
               class="space-y-4"
             >
               <audio id="car-audio" src={@chapter_audio_url} preload="auto" class="hidden"></audio>
+              <audio id="car-english-audio" preload="auto" class="hidden"></audio>
               <div id="car-sentence-data" class="hidden">
                 <span
                   :for={sentence <- @sentences}
@@ -1673,6 +1746,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   data-start-ms={sentence.start_ms}
                   data-end-ms={sentence.end_ms}
                   data-en-text={sentence.en_text}
+                  data-en-audio-url={sentence.english_audio_url || ""}
                 ></span>
               </div>
 
@@ -1833,6 +1907,8 @@ defmodule LanguageAppWeb.CarModeLive do
         export default {
           mounted() {
             this.audio = this.el.querySelector("#car-audio");
+            this.englishAudio = this.el.querySelector("#car-english-audio");
+            this.englishCleanup = null;
             this.currentUrl = "";
             this.currentChapterId = "";
             this.lastSeekRequest = 0;
@@ -1855,6 +1931,11 @@ defmodule LanguageAppWeb.CarModeLive do
             this.englishToken = 0;
             this.englishActive = false;
             this.speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+            this.mediaSession =
+              typeof navigator !== "undefined" && "mediaSession" in navigator
+                ? navigator.mediaSession
+                : null;
+            this.mediaMetadataKey = "";
             this.boundaryTimer = null;
             this.raf = null;
             this.endedPushed = false;
@@ -1862,12 +1943,17 @@ defmodule LanguageAppWeb.CarModeLive do
             this.lastPositionPushAt = 0;
             this.destroyedHook = false;
 
-            this.onTimeUpdate = () => this.updatePlaybackUI();
+            this.onTimeUpdate = () => {
+              this.updatePlaybackUI();
+              this.updateMediaPositionState();
+            };
             this.onPlay = () => {
               this.lastMs = this.currentTimeMs();
               this.scheduleFrame();
               this.updatePlaybackUI();
               this.scheduleBoundaryCheck();
+              this.updateMediaPlaybackState();
+              this.updateMediaPositionState();
             };
             this.onPause = () => {
               this.clearBoundaryTimer();
@@ -1875,6 +1961,8 @@ defmodule LanguageAppWeb.CarModeLive do
               this.stopFrame();
               this.updatePlaybackUI();
               this.maybePushPosition(true);
+              this.updateMediaPlaybackState();
+              this.updateMediaPositionState();
             };
             this.onLoadedMetadata = () => {
               if (this.pendingSeekMs !== null && this.audio) {
@@ -1883,11 +1971,27 @@ defmodule LanguageAppWeb.CarModeLive do
                 try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
               }
               this.updatePlaybackUI(true);
+              this.updateMediaPositionState();
             };
             this.onEnded = () => this.endChapter();
             this.onClick = (e) => this.handleClick(e);
+            this.onVisibilityChange = () => {
+              if (document.hidden) {
+                this.flushPosition();
+              } else {
+                this.resyncAfterVisibility();
+              }
+            };
+            this.onPageHide = () => this.flushPosition();
+            this.onEnglishStateChange = () => {
+              this.updateMediaPlaybackState();
+              this.updateMediaPositionState();
+            };
 
             this.el.addEventListener("click", this.onClick);
+            document.addEventListener("visibilitychange", this.onVisibilityChange);
+            window.addEventListener("pagehide", this.onPageHide);
+            document.addEventListener("freeze", this.onPageHide);
 
             if (this.audio) {
               this.audio.addEventListener("timeupdate", this.onTimeUpdate);
@@ -1897,6 +2001,14 @@ defmodule LanguageAppWeb.CarModeLive do
               this.audio.addEventListener("ended", this.onEnded);
             }
 
+            if (this.englishAudio) {
+              this.englishAudio.addEventListener("play", this.onEnglishStateChange);
+              this.englishAudio.addEventListener("pause", this.onEnglishStateChange);
+              this.englishAudio.addEventListener("timeupdate", this.onEnglishStateChange);
+              this.englishAudio.addEventListener("loadedmetadata", this.onEnglishStateChange);
+            }
+
+            this.setupMediaSession();
             this.sync();
           },
 
@@ -1910,14 +2022,26 @@ defmodule LanguageAppWeb.CarModeLive do
             this.clearBoundaryTimer();
             this.cancelEnglishTranslation();
             this.cancelShadowPause(false);
+            this.clearMediaSession();
             this.el.removeEventListener("click", this.onClick);
+            document.removeEventListener("visibilitychange", this.onVisibilityChange);
+            window.removeEventListener("pagehide", this.onPageHide);
+            document.removeEventListener("freeze", this.onPageHide);
             if (this.audio) {
-              this.audio.pause();
               this.audio.removeEventListener("timeupdate", this.onTimeUpdate);
               this.audio.removeEventListener("play", this.onPlay);
               this.audio.removeEventListener("pause", this.onPause);
               this.audio.removeEventListener("loadedmetadata", this.onLoadedMetadata);
               this.audio.removeEventListener("ended", this.onEnded);
+              this.audio.pause();
+            }
+
+            if (this.englishAudio) {
+              this.englishAudio.removeEventListener("play", this.onEnglishStateChange);
+              this.englishAudio.removeEventListener("pause", this.onEnglishStateChange);
+              this.englishAudio.removeEventListener("timeupdate", this.onEnglishStateChange);
+              this.englishAudio.removeEventListener("loadedmetadata", this.onEnglishStateChange);
+              this.englishAudio.pause();
             }
           },
 
@@ -1937,6 +2061,202 @@ defmodule LanguageAppWeb.CarModeLive do
             }
           },
 
+          setupMediaSession() {
+            if (!this.mediaSession) return;
+
+            const setHandler = (action, handler) => {
+              try {
+                this.mediaSession.setActionHandler(action, handler);
+              } catch (_e) {}
+            };
+
+            setHandler("play", () => {
+              this.cancelShadowPause(false);
+              this.pushEvent("car_media_play", {});
+            });
+            setHandler("pause", () => this.pushEvent("car_media_pause", {}));
+            setHandler("stop", () => this.pushEvent("car_media_pause", {}));
+            setHandler("previoustrack", () => this.pushEvent("car_prev_sentence", {}));
+            setHandler("nexttrack", () => this.pushEvent("car_next_sentence", {}));
+            setHandler("seekbackward", (details) => {
+              const offset = details && Number.isFinite(details.seekOffset) ? details.seekOffset : 10;
+              this.pushEvent("car_seek_to_ms", {
+                time_ms: Math.max(0, Math.round(this.currentTimeMs() - offset * 1000))
+              });
+            });
+            setHandler("seekforward", (details) => {
+              const offset = details && Number.isFinite(details.seekOffset) ? details.seekOffset : 10;
+              this.pushEvent("car_seek_to_ms", {
+                time_ms: Math.max(0, Math.round(this.currentTimeMs() + offset * 1000))
+              });
+            });
+            setHandler("seekto", (details) => {
+              if (details && Number.isFinite(details.seekTime)) {
+                this.pushEvent("car_seek_to_ms", {
+                  time_ms: Math.max(0, Math.round(details.seekTime * 1000))
+                });
+              }
+            });
+          },
+
+          clearMediaSession() {
+            if (!this.mediaSession) return;
+
+            const clearHandler = (action) => {
+              try {
+                this.mediaSession.setActionHandler(action, null);
+              } catch (_e) {}
+            };
+
+            try {
+              this.mediaSession.metadata = null;
+              this.mediaSession.playbackState = "none";
+            } catch (_e) {}
+
+            [
+              "play",
+              "pause",
+              "stop",
+              "previoustrack",
+              "nexttrack",
+              "seekbackward",
+              "seekforward",
+              "seekto"
+            ].forEach(clearHandler);
+            this.mediaMetadataKey = "";
+          },
+
+          updateMediaMetadata() {
+            if (!this.mediaSession) return;
+
+            const data = this.el.dataset;
+            const title = data.mediaTitle || "Car mode";
+            const artist = data.mediaArtist || "";
+            const album = data.mediaAlbum || "BornFluent";
+            const key = `${title}|${artist}|${album}`;
+            if (key === this.mediaMetadataKey) return;
+            this.mediaMetadataKey = key;
+
+            try {
+              if (typeof MediaMetadata !== "undefined") {
+                this.mediaSession.metadata = new MediaMetadata({
+                  title: title,
+                  artist: artist,
+                  album: album,
+                  artwork: [
+                    {
+                      src: "/android-chrome-192x192.png",
+                      sizes: "192x192",
+                      type: "image/png"
+                    },
+                    {
+                      src: "/android-chrome-512x512.png",
+                      sizes: "512x512",
+                      type: "image/png"
+                    }
+                  ]
+                });
+              }
+            } catch (_e) {}
+          },
+
+          activeMediaElement() {
+            if (this.englishAudio && !this.englishAudio.paused) return this.englishAudio;
+            return this.audio;
+          },
+
+          updateMediaPlaybackState() {
+            if (!this.mediaSession) return;
+
+            try {
+              const active = this.activeMediaElement();
+              const playing = active && !active.paused;
+              this.mediaSession.playbackState = playing ? "playing" : "paused";
+            } catch (_e) {}
+          },
+
+          updateMediaPositionState() {
+            if (!this.mediaSession) return;
+
+            try {
+              const active = this.activeMediaElement();
+              if (!active) return;
+              const duration = active.duration;
+              if (!Number.isFinite(duration) || duration <= 0) return;
+              const rate =
+                Number.isFinite(active.playbackRate) && active.playbackRate > 0
+                  ? active.playbackRate
+                  : 1;
+              const position = Math.min(
+                Math.max(0, Number.isFinite(active.currentTime) ? active.currentTime : 0),
+                duration
+              );
+              this.mediaSession.setPositionState({
+                duration: duration,
+                playbackRate: rate,
+                position: position
+              });
+            } catch (_e) {}
+          },
+
+          flushPosition() {
+            this.flushUrlPosition();
+            this.maybePushPosition(true);
+          },
+
+          flushUrlPosition() {
+            if (this.destroyedHook || !this.currentChapterId) return;
+
+            try {
+              const url = new URL(window.location.href);
+              if (url.pathname !== "/car-mode") return;
+              const t = Math.round(this.currentTimeMs());
+              if (t > 0 || url.searchParams.has("t")) url.searchParams.set("t", String(t));
+              if (url.searchParams.get("step") === "play") {
+                url.searchParams.set(
+                  "playing",
+                  this.el.dataset.playing === "true" ? "1" : "0"
+                );
+              }
+              window.history.replaceState(window.history.state, "", url.toString());
+            } catch (_e) {}
+          },
+
+          resyncAfterVisibility() {
+            if (!this.audio || this.destroyedHook) return;
+
+            const data = this.el.dataset;
+            const speed = parseFloat(data.speed || "1") || 1;
+            this.audio.playbackRate = speed;
+            this.audio.defaultPlaybackRate = speed;
+            this.updateMediaMetadata();
+            this.updatePlaybackUI(true);
+            this.updateMediaPlaybackState();
+            this.updateMediaPositionState();
+
+            if (this.shadowPaused) {
+              this.syncShadowPause();
+            } else if (this.shadowStage === "english") {
+              if (
+                this.englishActive &&
+                this.englishAudio &&
+                this.englishAudio.src &&
+                this.englishAudio.paused &&
+                data.playing === "true"
+              ) {
+                try {
+                  const promise = this.englishAudio.play();
+                  if (promise && promise.catch) promise.catch(() => {});
+                } catch (_e) {}
+              }
+            } else if (data.playing === "true" && data.audioUrl && this.audio.paused) {
+              this.tryPlay();
+            }
+
+            if (this.el.dataset.playing === "true") this.scheduleFrame();
+            this.scheduleBoundaryCheck();
+          },
+
           sync() {
             if (!this.audio) this.audio = this.el.querySelector("#car-audio");
             if (!this.audio) return;
@@ -1950,6 +2270,8 @@ defmodule LanguageAppWeb.CarModeLive do
             const seekMs = parseInt(data.seekMs || "0", 10) || 0;
             const shadowEnabled = data.shadowEnabled === "true";
             const urlChanged = this.currentUrl !== url || this.currentChapterId !== chapterId;
+
+            this.updateMediaMetadata();
 
             if (urlChanged) {
               this.currentUrl = url;
@@ -2045,6 +2367,8 @@ defmodule LanguageAppWeb.CarModeLive do
             }
 
             this.updatePlaybackUI(true);
+            this.updateMediaPlaybackState();
+            this.updateMediaPositionState();
           },
 
           applySeek(ms, playing) {
@@ -2059,7 +2383,12 @@ defmodule LanguageAppWeb.CarModeLive do
             this.lastMs = null;
             this.lastPushedSentenceId = "";
             this.activeSentenceId = "";
-            try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
+            const duration = this.audio.duration;
+            const maxMs =
+              Number.isFinite(duration) && duration > 0 ? Math.max(0, duration * 1000 - 50) : ms;
+            const targetMs = Math.min(Math.max(0, ms), maxMs);
+            try { this.audio.currentTime = targetMs / 1000; } catch (_e) {}
+            this.updateMediaPositionState();
 
             if (playing) {
               this.tryPlay();
@@ -2098,7 +2427,8 @@ defmodule LanguageAppWeb.CarModeLive do
                 id: id,
                 startMs: start,
                 endMs: end,
-                enText: el.dataset.enText || ""
+                enText: el.dataset.enText || "",
+                enAudioUrl: el.dataset.enAudioUrl || ""
               });
             });
 
@@ -2156,10 +2486,10 @@ defmodule LanguageAppWeb.CarModeLive do
 
           maybeHandleSentenceBoundary(ms) {
             if (!this.audio || this.audio.paused) {
-              if (!this.shadowPaused) this.lastMs = ms;
+              if (!this.shadowPaused && this.shadowStage !== "english") this.lastMs = ms;
               return false;
             }
-            if (this.shadowPaused) return false;
+            if (this.shadowPaused || this.shadowStage === "english") return false;
 
             const previous = this.lastMs;
             this.lastMs = ms;
@@ -2215,8 +2545,13 @@ defmodule LanguageAppWeb.CarModeLive do
           },
 
           shouldSpeakEnglish(sentence) {
-            if (!this.speechSupported) return false;
-            const text = sentence && sentence.enText ? sentence.enText.trim() : "";
+            if (!sentence) return false;
+            const clipUrl = sentence.enAudioUrl ? sentence.enAudioUrl.trim() : "";
+            if (clipUrl !== "") return true;
+
+            // Browser speech synthesis is only a visible-foreground fallback.
+            if (document.hidden || !this.speechSupported) return false;
+            const text = sentence.enText ? sentence.enText.trim() : "";
             return text !== "";
           },
 
@@ -2230,6 +2565,13 @@ defmodule LanguageAppWeb.CarModeLive do
             if (this.englishTimer) {
               window.clearTimeout(this.englishTimer);
               this.englishTimer = null;
+            }
+            if (this.englishCleanup) {
+              try { this.englishCleanup(); } catch (_e) {}
+              this.englishCleanup = null;
+            }
+            if (this.englishAudio) {
+              try { this.englishAudio.pause(); } catch (_e) {}
             }
             if (this.englishActive && this.speechSupported) {
               try { window.speechSynthesis.cancel(); } catch (_e) {}
@@ -2250,9 +2592,12 @@ defmodule LanguageAppWeb.CarModeLive do
             try { this.audio.currentTime = endMs / 1000; } catch (_e) {}
             this.audio.pause();
             this.showShadowStatusText("English");
+            this.updateMediaPlaybackState();
 
             const englishText = (sentence.enText || "").trim();
-            this.speakEnglish(englishText, (ok) => {
+            const clipUrl = sentence.enAudioUrl ? sentence.enAudioUrl.trim() : "";
+
+            const done = (ok) => {
               if (
                 this.shadowStageSentenceId !== sentence.id ||
                 this.shadowStage !== "english"
@@ -2287,7 +2632,72 @@ defmodule LanguageAppWeb.CarModeLive do
               this.pushSentence(sentence.id);
               this.tryPlay();
               this.scheduleBoundaryCheck();
-            });
+            };
+
+            if (clipUrl !== "" && this.englishAudio) {
+              this.playEnglishClip(clipUrl, done);
+            } else {
+              this.speakEnglish(englishText, done);
+            }
+          },
+
+          clearEnglishClipListeners() {
+            if (this.englishCleanup) {
+              try { this.englishCleanup(); } catch (_e) {}
+              this.englishCleanup = null;
+            }
+          },
+
+          playEnglishClip(url, done) {
+            const token = ++this.englishToken;
+            let finished = false;
+
+            const finish = (ok) => {
+              if (finished || this.englishToken !== token) return;
+              finished = true;
+              if (this.englishTimer) {
+                window.clearTimeout(this.englishTimer);
+                this.englishTimer = null;
+              }
+              this.clearEnglishClipListeners();
+              if (this.englishAudio) {
+                try { this.englishAudio.pause(); } catch (_e) {}
+              }
+              this.englishActive = false;
+              done(ok);
+            };
+
+            if (!this.englishAudio || !url) {
+              finish(false);
+              return;
+            }
+
+            try {
+              this.englishAudio.pause();
+              this.englishAudio.src = url;
+              this.englishAudio.currentTime = 0;
+              const audioRate = (this.audio && this.audio.playbackRate) || 1;
+              this.englishAudio.playbackRate = Math.max(0.5, Math.min(2, audioRate));
+              this.englishAudio.defaultPlaybackRate = this.englishAudio.playbackRate;
+
+              const onEnded = () => finish(true);
+              const onError = () => finish(false);
+              this.englishCleanup = () => {
+                this.englishAudio.removeEventListener("ended", onEnded);
+                this.englishAudio.removeEventListener("error", onError);
+              };
+              this.englishAudio.addEventListener("ended", onEnded, { once: true });
+              this.englishAudio.addEventListener("error", onError, { once: true });
+
+              this.englishTimer = window.setTimeout(() => finish(false), 20000);
+              this.englishActive = true;
+              const promise = this.englishAudio.play();
+              if (promise && promise.catch) {
+                promise.catch(() => finish(false));
+              }
+            } catch (_e) {
+              finish(false);
+            }
           },
 
           speakEnglish(text, done) {
@@ -2305,7 +2715,7 @@ defmodule LanguageAppWeb.CarModeLive do
               done(ok);
             };
 
-            if (!this.speechSupported || !text) {
+            if (!this.speechSupported || !text || document.hidden) {
               finish(false);
               return;
             }
@@ -2405,7 +2815,9 @@ defmodule LanguageAppWeb.CarModeLive do
 
             if (ms >= sentence.endMs) {
               // Timer ran late; let the regular boundary path handle it.
-              this.maybeHandleSentenceBoundary(ms);
+              if (!this.maybeHandleSentenceBoundary(ms)) {
+                this.scheduleBoundaryCheck();
+              }
               return;
             }
 
@@ -2437,15 +2849,43 @@ defmodule LanguageAppWeb.CarModeLive do
             const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
             this.shadowDurationMs = durationMs;
             this.shadowPauseEndsAt = Date.now() + durationMs;
-
-            if (this.shadowResumeTimer) window.clearTimeout(this.shadowResumeTimer);
-            this.shadowResumeTimer = window.setTimeout(() => {
-              this.shadowResumeTimer = null;
-              this.finishShadowPause();
-            }, durationMs);
-
+            this.armShadowResumeTimer(durationMs);
             this.startShadowCountdown();
             this.updatePlaybackUI(true);
+          },
+
+          armShadowResumeTimer(delayMs) {
+            if (this.shadowResumeTimer) {
+              window.clearTimeout(this.shadowResumeTimer);
+              this.shadowResumeTimer = null;
+            }
+            this.shadowResumeTimer = window.setTimeout(
+              () => this.onShadowResumeTimer(),
+              Math.max(0, delayMs)
+            );
+          },
+
+          onShadowResumeTimer() {
+            this.shadowResumeTimer = null;
+            if (!this.shadowPaused) return;
+            const remaining = Math.max(0, this.shadowPauseEndsAt - Date.now());
+            if (remaining <= 0) {
+              this.finishShadowPause();
+              return;
+            }
+            this.armShadowResumeTimer(remaining);
+            this.renderShadowStatus();
+          },
+
+          syncShadowPause() {
+            if (!this.shadowPaused) return;
+            const remaining = Math.max(0, this.shadowPauseEndsAt - Date.now());
+            if (remaining <= 0) {
+              this.finishShadowPause();
+              return;
+            }
+            this.armShadowResumeTimer(remaining);
+            this.renderShadowStatus();
           },
 
           finishShadowPause() {
@@ -2524,10 +2964,7 @@ defmodule LanguageAppWeb.CarModeLive do
               return;
             }
 
-            this.shadowResumeTimer = window.setTimeout(() => {
-              this.shadowResumeTimer = null;
-              this.finishShadowPause();
-            }, remaining);
+            this.armShadowResumeTimer(remaining);
             this.startShadowCountdown();
           },
 
@@ -2586,7 +3023,7 @@ defmodule LanguageAppWeb.CarModeLive do
             if (!this.audio || this.destroyedHook) return;
             if (!this.el || !this.el.isConnected) return;
             if (!this.currentChapterId) return;
-            if (this.shadowPaused || this.shadowStage === "english") return;
+            if ((this.shadowPaused || this.shadowStage === "english") && !force) return;
             if (!force && this.audio.paused) return;
 
             const now = Date.now();
@@ -2614,7 +3051,7 @@ defmodule LanguageAppWeb.CarModeLive do
           scheduleFrame() {
             if (this.raf) return;
             const tick = () => {
-              if (!this.audio || this.audio.paused) {
+              if (document.hidden || !this.audio || this.audio.paused) {
                 this.raf = null;
                 return;
               }

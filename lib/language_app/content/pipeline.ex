@@ -497,6 +497,7 @@ defmodule LanguageApp.Content.Pipeline do
               "en_text" => sentence.en_text,
               "speaker" => sentence.speaker || "narrator",
               "audio_url" => sentence.audio_url,
+              "english_audio_url" => sentence.english_audio_url,
               "audio_start_ms" => sentence.audio_start_ms,
               "audio_end_ms" => sentence.audio_end_ms,
               "tokens" => tokens
@@ -599,6 +600,7 @@ defmodule LanguageApp.Content.Pipeline do
             update_or_rollback!(
               Library.update_sentence(sentence, %{
                 audio_url: sentence_record["audio_url"],
+                english_audio_url: sentence_record["english_audio_url"],
                 audio_start_ms: sentence_record["audio_start_ms"],
                 audio_end_ms: sentence_record["audio_end_ms"]
               }),
@@ -842,6 +844,7 @@ defmodule LanguageApp.Content.Pipeline do
           updated_sentence =
             sentence
             |> Map.put("audio_url", result.clip_key)
+            |> Map.put("english_audio_url", result.english_clip_key)
             |> Map.put("audio_start_ms", offset.audio_start_ms)
             |> Map.put("audio_end_ms", offset.audio_end_ms)
             |> Map.put(
@@ -894,14 +897,25 @@ defmodule LanguageApp.Content.Pipeline do
           {:ok, _key} ->
             updated_tokens = apply_token_timings(tokens, result.words, result.audio_duration_ms)
 
-            {:ok,
-             %{
-               sentence: Map.put(sentence, "tokens", updated_tokens),
-               clip_key: clip_key,
-               duration_ms: result.audio_duration_ms,
-               audio: result.audio,
-               words: result.words
-             }}
+            with {:ok, english_clip_key} <-
+                   attach_english_clip(
+                     sentence,
+                     chapter_number,
+                     sentence_idx,
+                     slug,
+                     prefix,
+                     speech_opts
+                   ) do
+              {:ok,
+               %{
+                 sentence: Map.put(sentence, "tokens", updated_tokens),
+                 clip_key: clip_key,
+                 english_clip_key: english_clip_key,
+                 duration_ms: result.audio_duration_ms,
+                 audio: result.audio,
+                 words: result.words
+               }}
+            end
 
           {:error, reason} ->
             {:error, {:storage_put_failed, clip_key, reason}}
@@ -909,6 +923,37 @@ defmodule LanguageApp.Content.Pipeline do
 
       {:error, reason} ->
         {:error, {:speech_failed, chapter_number, sentence_idx + 1, reason}}
+    end
+  end
+
+  defp attach_english_clip(sentence, chapter_number, sentence_idx, slug, prefix, speech_opts) do
+    english_text = sentence["en_text"] || ""
+
+    if is_binary(english_text) and String.trim(english_text) != "" do
+      sentence_number = sentence_idx + 1
+
+      english_opts =
+        speech_opts
+        |> Keyword.put(:english_voice, Speech.english_voice(speech_opts))
+        |> Keyword.put(:voice, Speech.english_voice(speech_opts))
+
+      case Speech.synthesize(String.trim(english_text), english_opts) do
+        {:ok, result} ->
+          clip_key = sentence_english_audio_key(slug, chapter_number, sentence_number, prefix)
+
+          case Storage.put(clip_key, result.audio, "audio/mpeg") do
+            {:ok, _key} ->
+              {:ok, clip_key}
+
+            {:error, reason} ->
+              {:error, {:storage_put_failed, clip_key, reason}}
+          end
+
+        {:error, reason} ->
+          {:error, {:english_speech_failed, chapter_number, sentence_number, reason}}
+      end
+    else
+      {:ok, nil}
     end
   end
 
@@ -1395,6 +1440,7 @@ defmodule LanguageApp.Content.Pipeline do
               "en_text" => sentence["en_text"],
               "speaker" => sentence["speaker"] || "narrator",
               "audio_url" => nil,
+              "english_audio_url" => nil,
               "audio_start_ms" => nil,
               "audio_end_ms" => nil,
               "tokens" => manifest_tokens(tokens)
@@ -1769,6 +1815,15 @@ defmodule LanguageApp.Content.Pipeline do
 
   def sentence_audio_key(slug, chapter_number, sentence_number, prefix \\ @default_key_prefix) do
     "#{prefix}/audio/#{sanitize_slug(slug)}/chapter-#{chapter_number}/sentence-#{sentence_number}.mp3"
+  end
+
+  def sentence_english_audio_key(
+        slug,
+        chapter_number,
+        sentence_number,
+        prefix \\ @default_key_prefix
+      ) do
+    "#{prefix}/audio/#{sanitize_slug(slug)}/chapter-#{chapter_number}/sentence-#{sentence_number}-en.mp3"
   end
 
   def chapter_audio_key(slug, chapter_number, prefix \\ @default_key_prefix) do

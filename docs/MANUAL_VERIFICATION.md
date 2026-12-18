@@ -252,6 +252,19 @@ Use DevTools device toolbar (e.g. 375×667 and 393×852) and optionally a real p
 - [ ] Touch targets are comfortably tappable (pills/tabs/nav/buttons use `min-h-11`/44px-ish sizing); no hover-only affordances are required to use any feature.
 - [ ] All three themes (dark/light/warm) have readable contrast on key screens, including flash messages and disabled controls.
 
+### Car Mode background audio (Android)
+
+Manual check on a real Android Chrome device (and an installed PWA if available). Automated tests cover markup, URL params, LiveView events, and hook syntax, but not real background playback.
+
+- [ ] Start a Car Mode queue from a user tap, lock the screen, and confirm chapter audio continues playing. The Android media notification appears with story/chapter metadata and artwork (`/android-chrome-192x192.png`), and lock-screen play/pause/previous/next controls act on the queue without toggling incorrectly.
+- [ ] Background Chrome or the installed PWA (home/other app), wait 30s+, and confirm audio keeps playing. Confirm the URL `/car-mode?...` keeps `step=play`, `playing=1`, and a current `t` timestamp (`t` updates every few seconds and on screen hide).
+- [ ] Reload the page or toggle network to force a LiveView socket disconnect/reconnect; confirm it restores the same story/chapter/sentence and `t` position from URL params, then resumes playback at that spot (tap play if Android blocks autoplay).
+- [ ] Enable Shadow mode with a story that has English narration clips (`english_audio_url` / `#car-english-audio`, `data-en-audio-url`). Confirm each sentence cycles Chinese → English → Chinese → shadow pause countdown, then continues to the next sentence. Lock/background the screen during the cycle and confirm it does not stall on the English stage.
+- [ ] Story without English clips (legacy story before `mix content.backfill_english_audio`): shadow mode still works; English uses browser speech synthesis only while foreground/visible and is skipped in background rather than stalling.
+- [ ] During a shadow pause, lock/unlock: the countdown reflects elapsed wall-clock time and resumes when expected; changing pause length during a pause still updates remaining time.
+- [ ] Trigger a phone call or play another audio app, then return: audio pauses for audio focus, and resuming via the notification/LiveView control works without losing position.
+- [ ] Test on at least one aggressive OEM device if possible (Samsung/Xiaomi/Huawei): note if the OS kills background Chrome after long sessions; this is an OS/battery-optimization limitation, not an app error.
+
 ## 10. Automated verification
 
 Run from repo root.

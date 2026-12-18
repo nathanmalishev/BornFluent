@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.CarModeLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  defp add_chapter(story, texts, attrs \\ %{}) do
+  defp add_chapter(story, texts, attrs \\ %{}, sentence_attrs \\ %{}) do
     chapter =
       chapter_fixture(
         story,
@@ -19,13 +19,19 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       texts
       |> Enum.with_index()
       |> Enum.map(fn {zh_text, index} ->
-        sentence_fixture(chapter, %{
-          zh_text: zh_text,
-          pinyin: "pinyin #{index}",
-          en_text: "Sentence #{index + 1}",
-          audio_start_ms: index * 2000,
-          audio_end_ms: (index + 1) * 2000
-        })
+        sentence_fixture(
+          chapter,
+          Map.merge(
+            %{
+              zh_text: zh_text,
+              pinyin: "pinyin #{index}",
+              en_text: "Sentence #{index + 1}",
+              audio_start_ms: index * 2000,
+              audio_end_ms: (index + 1) * 2000
+            },
+            Map.new(sentence_attrs)
+          )
+        )
       end)
 
     {chapter, sentences}
@@ -248,6 +254,66 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert restored_play |> element("#car-current-zh-text") |> render() =~
                second_sentence.zh_text
+    end
+
+    test "media session events control playback idempotently and expose metadata", %{conn: conn} do
+      story =
+        story_fixture(%{
+          title_en: "Media Story",
+          title_zh: "媒体故事",
+          status: "published",
+          hsk_level: 1
+        })
+
+      {chapter, _sentences} =
+        add_chapter(story, ["第一句。", "第二句。"], %{}, %{
+          english_audio_url: "seed/audio/car-en/sentence-1-en.mp3"
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-start-button") |> render_click()
+      assert_patch(view)
+
+      assert has_element?(
+               view,
+               "#car-player[data-media-title='Media Story'][data-media-album='BornFluent'][data-media-chapter-index='0'][data-media-chapter-count='1']"
+             )
+
+      assert has_element?(view, "#car-player[data-media-artist='#{chapter.title_en} · 1/1']")
+
+      assert has_element?(
+               view,
+               "#car-sentence-data [data-en-audio-url^='/uploads/seed/audio/car-en/sentence-1-en.mp3?']"
+             )
+
+      render_hook(view, "car_media_pause", %{})
+      pause_path = assert_patch(view)
+      assert pause_path =~ "playing=0"
+      assert has_element?(view, "#car-player[data-playing='false']")
+
+      # Repeating the same media command is idempotent (no toggle back).
+      render_hook(view, "car_media_pause", %{})
+      assert has_element?(view, "#car-player[data-playing='false']")
+
+      render_hook(view, "car_media_play", %{})
+      play_path = assert_patch(view)
+      assert play_path =~ "playing=1"
+      assert has_element?(view, "#car-player[data-playing='true']")
+
+      render_hook(view, "car_seek_to_ms", %{"time_ms" => "1500"})
+      seek_path = assert_patch(view)
+      assert seek_path =~ "t=1500"
+      assert has_element?(view, "#car-player[data-seek-ms='1500']")
+
+      render_hook(view, "car_media_pause", %{})
+      paused_at_seek_path = assert_patch(view)
+      assert paused_at_seek_path =~ "playing=0"
+      assert paused_at_seek_path =~ "t=1500"
     end
 
     test "options configure shadow pause, sentence repeat, story repeat, and start playback", %{

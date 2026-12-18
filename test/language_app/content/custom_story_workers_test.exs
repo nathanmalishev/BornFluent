@@ -254,8 +254,12 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
                perform_job(GenerateAudioWorker, audio_job.args)
 
       calls = SpeechFake.calls()
-      assert length(calls) > 12
-      assert Enum.all?(calls, &(&1.opts[:voice] == "zh-CN-YunxiNeural"))
+      {english_calls, chinese_calls} =
+        Enum.split_with(calls, &(&1.opts[:voice] == Speech.english_voice()))
+
+      assert length(english_calls) == 12
+      assert length(chinese_calls) > 12
+      assert Enum.all?(chinese_calls, &(&1.opts[:voice] == "zh-CN-YunxiNeural"))
 
       DeepSeekFake.set(verify: [@verification_pass])
       verify_job = enqueued_job!(VerifyStoryWorker, "story_id", story_id)
@@ -380,8 +384,11 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
 
       calls = SpeechFake.calls()
       sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
+      english_calls = Enum.filter(calls, &(&1.opts[:voice] == Speech.english_voice()))
+
       assert length(sentence_calls) == 12
-      assert length(calls) > 12
+      assert length(english_calls) == 12
+      assert length(calls) > 24
 
       for call <- sentence_calls do
         speaker = Map.fetch!(speaker_by_text, call.text)
@@ -417,9 +424,15 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       calls = SpeechFake.calls()
       assert Enum.any?(calls, &(&1.opts[:voice] == chosen))
 
-      successful_tail = Enum.take(calls, -12)
-      assert length(successful_tail) == 12
-      assert Enum.all?(successful_tail, &(&1.opts[:voice] == Speech.voice([])))
+      successful_tail = Enum.take(calls, -24)
+      assert length(successful_tail) == 24
+
+      {english_tail, chinese_tail} =
+        Enum.split_with(successful_tail, &(&1.opts[:voice] == Speech.english_voice()))
+
+      assert length(chinese_tail) == 12
+      assert Enum.all?(chinese_tail, &(&1.opts[:voice] == Speech.voice([])))
+      assert length(english_tail) == 12
 
       story = Library.get_story_with_content(story_id)
       assert Enum.all?(Map.values(story.cast["voices"]), &(&1 == Speech.voice([])))
