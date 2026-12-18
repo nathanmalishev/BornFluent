@@ -58,7 +58,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-word-list")
       assert has_element?(view, "#custom-hsk-level")
       assert has_element?(view, "#custom-voice")
-      assert has_element?(view, "#custom-max-story-tokens[min='30'][max='500'][value='200']")
+      assert has_element?(view, "#custom-max-story-tokens[min='30'][max='500'][value='90']")
       assert has_element?(view, "#custom-story-submit")
 
       for pref <- ~w(level my_words) do
@@ -257,9 +257,9 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-request-#{request.id}", "Dialogue")
       assert view |> element("#custom-request-#{request.id}") |> render() =~ "学校"
 
-      # One credit was deducted and the updated balance is shown.
-      assert Accounts.get_user(user.id).credits == 149
-      assert has_element?(view, "#custom-credits-balance", "149")
+      # One credit per word token is reserved for the 120-token maximum.
+      assert Accounts.get_user(user.id).credits == 30
+      assert has_element?(view, "#custom-credits-balance", "30")
     end
 
     test "blocks generation with zero credits and explains the balance", %{
@@ -295,10 +295,10 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       conn: conn,
       user: user
     } do
-      user = user |> give_credits!(1) |> accept_terms!()
+      user = user |> give_credits!(90) |> accept_terms!()
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
 
-      assert has_element?(view, "#custom-credits-balance", "1")
+      assert has_element?(view, "#custom-credits-balance", "90")
       refute has_element?(view, "#custom-credits-notice")
 
       open_kind(view, "word_list")

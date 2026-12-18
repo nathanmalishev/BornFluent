@@ -394,5 +394,95 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#summary-hard-count", "1")
       assert has_element?(view, "#summary-easy-count", "1")
     end
+
+    test "encodes review position and controls in URL params and restores them on reload", %{
+      conn: conn,
+      user: user
+    } do
+      first =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1
+        })
+
+      second =
+        dictionary_entry_fixture(%{
+          simplified: "书",
+          pinyin: "shū",
+          definitions: ["book"],
+          hsk_level: 2
+        })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, first.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, second.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      # Revealing updates the URL.
+      view |> element("#show-answer-button") |> render_click()
+      reveal_path = assert_patch(view)
+      reveal_query = URI.parse(reveal_path).query |> URI.decode_query()
+
+      assert reveal_query["card"] == to_string(first.id)
+      assert reveal_query["revealed"] == "true"
+      assert reveal_query["completed"] == "0"
+      assert reveal_query["total"] == "2"
+
+      # Reloading the URL restores the revealed card.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(reveal_path)
+      assert has_element?(reloaded, "#flashcard-pinyin", "píng guǒ")
+      assert has_element?(reloaded, "#rate-good")
+
+      # Rating advances the card and encodes progress/ratings in the URL.
+      reloaded |> element("#rate-good") |> render_click()
+      next_path = assert_patch(reloaded)
+      next_query = URI.parse(next_path).query |> URI.decode_query()
+
+      assert next_query["card"] == to_string(second.id)
+      assert next_query["completed"] == "1"
+      assert next_query["total"] == "2"
+      assert next_query["good"] == "1"
+      refute Map.has_key?(next_query, "revealed")
+
+      {:ok, resumed, _html} = conn |> log_in_user(user) |> live(next_path)
+      assert resumed |> element("#flashcard") |> render() =~ "书"
+      assert resumed |> element("#flashcard-progress") |> render() =~ "1 of 2"
+      refute has_element?(resumed, "#flashcard-pinyin")
+
+      # Changing study mode is reflected in the URL and restored on reload.
+      resumed |> element("#flashcard-mode-listen") |> render_click()
+      mode_path = assert_patch(resumed)
+      mode_query = URI.parse(mode_path).query |> URI.decode_query()
+      assert mode_query["mode"] == "listen"
+      assert mode_query["card"] == to_string(second.id)
+      assert mode_query["completed"] == "1"
+      assert mode_query["good"] == "1"
+
+      {:ok, listened, _html} = conn |> log_in_user(user) |> live(mode_path)
+      assert has_element?(listened, "#flashcard-mode-listen[aria-pressed='true']")
+      assert has_element?(listened, "#flashcard-play-audio")
+      refute has_element?(listened, "#flashcard-hanzi")
+
+      # Revealing and finishing leaves a reloadable summary URL.
+      listened |> element("#show-answer-button") |> render_click()
+      revealed_path = assert_patch(listened)
+      assert URI.parse(revealed_path).query |> URI.decode_query() |> Map.get("revealed") == "true"
+      listened |> element("#rate-easy") |> render_click()
+      done_path = assert_patch(listened)
+      done_query = URI.parse(done_path).query |> URI.decode_query()
+
+      assert done_query["card"] == "done"
+      assert done_query["completed"] == "2"
+      assert done_query["total"] == "2"
+      assert done_query["good"] == "1"
+      assert done_query["easy"] == "1"
+
+      {:ok, summary, _html} = conn |> log_in_user(user) |> live(done_path)
+      assert has_element?(summary, "#flashcard-summary")
+      assert has_element?(summary, "#summary-good-count", "1")
+      assert has_element?(summary, "#summary-easy-count", "1")
+    end
   end
 end

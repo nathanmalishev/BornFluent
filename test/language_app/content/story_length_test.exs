@@ -16,6 +16,6 @@ defmodule LanguageApp.Content.StoryLengthTest do
     assert Keyword.get(StoryLength.options(30), :max_tokens_total) == 30
     assert Keyword.get(StoryLength.options(500), :max_tokens_total) == 500
     assert Keyword.get(StoryLength.options(999), :max_tokens_total) == 500
-    assert Keyword.get(StoryLength.options(nil), :max_tokens_total) == 200
+    assert Keyword.get(StoryLength.options(nil), :max_tokens_total) == 90
   end
 end

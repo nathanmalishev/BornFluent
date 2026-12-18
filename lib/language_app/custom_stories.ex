@@ -6,10 +6,15 @@ defmodule LanguageApp.CustomStories do
   format (`story` or `dialogue`), plus details and generation settings
   (`hsk_level`, `max_story_tokens`, `vocab_preference`, `voice`).
   The request is persisted as a `LanguageApp.CustomStories.Request`
-  (`status: "queued"`), and the credit debit, request insert, and
+  (`status: "queued"`), and the credit reservation, request insert, and
   `LanguageApp.Content.Workers.GenerateStoryWorker` job insert on the Oban
   `:content` queue happen atomically in one transaction. A failed enqueue
   leaves no request and does not charge the user.
+
+  Credits cost 1 credit per Chinese word token. At request time the selected
+  maximum story length is reserved; once a draft is persisted the charge is
+  settled to the story's actual token count and any unused credits are
+  refunded. Permanently failed requests release their remaining reservation.
 
   The worker runs the normal draft -> audio -> verification pipeline with
   `source: "custom"` and `author_id` set. When verification and audio both pass
@@ -23,8 +28,8 @@ defmodule LanguageApp.CustomStories do
     * `hsk_level` - target HSK level 1..9. Submitted words must be at or below
       this level (otherwise the form returns a clear error).
     * `max_story_tokens` - maximum story length in Chinese word tokens
-      (30..500, default 200). The validator enforces the 30-token minimum and
-      the selected maximum.
+      (30..500, default 90). The validator enforces the 30-token minimum and
+      the selected maximum. Credits are charged at 1 credit per word token.
     * `vocab_preference` - `"level"` (default) or `"my_words"`.
       `"my_words"` includes the user's saved words (known, learning, and needs
       practice) as preferred vocabulary in the generation prompt
@@ -63,14 +68,26 @@ defmodule LanguageApp.CustomStories do
   @default_vocab_preference "level"
   @max_preferred_words 60
   @max_error_length 2000
-  @story_credit_cost 1
 
   @doc "Delegates to `LanguageApp.Content.Speech.resolve_voice/1`."
   defdelegate resolve_voice(voice), to: Speech
 
-  @doc "Number of credits consumed when a custom story is requested."
+  @doc """
+  Number of credits reserved for a custom story. Credits are charged at one
+  credit per Chinese word token, so this is the story's maximum token count
+  (or a request's `max_story_tokens`). With no argument it returns the default
+  story token length.
+  """
   @spec story_credit_cost() :: pos_integer()
-  def story_credit_cost, do: @story_credit_cost
+  def story_credit_cost, do: StoryLength.default_tokens()
+
+  @spec story_credit_cost(Request.t() | integer()) :: pos_integer()
+  def story_credit_cost(%Request{max_story_tokens: max_tokens})
+      when is_integer(max_tokens) and max_tokens > 0,
+      do: max_tokens
+
+  def story_credit_cost(tokens) when is_integer(tokens) and tokens > 0, do: tokens
+  def story_credit_cost(_), do: StoryLength.default_tokens()
 
   @type community_story :: %{
           story: Story.t(),
@@ -92,8 +109,10 @@ defmodule LanguageApp.CustomStories do
   end
 
   @doc """
-  Creates a queued custom-story request for `user_id`, deducting
-  `story_credit_cost/0` (1) credit atomically in the same transaction.
+  Creates a queued custom-story request for `user_id`, reserving
+  `story_credit_cost/1` credits (1 credit per word of the selected maximum
+  story length) atomically in the same transaction. The reservation is settled
+  to the generated story's actual token count when its draft is saved.
 
   Normalizes the submitted word list (splitting on whitespace/punctuation and
   de-duplicating), discards words that are not in the HSK dictionary (or fully
@@ -207,7 +226,19 @@ defmodule LanguageApp.CustomStories do
   @spec mark_failed(Request.t() | Story.t(), term()) ::
           {:ok, Request.t()} | {:error, Ecto.Changeset.t()} | :ok
   def mark_failed(%Request{} = request, notes) do
-    update_status(request, "failed", %{error: truncate(notes)})
+    request
+    |> update_status("failed", %{error: truncate(notes), credits_charged: 0})
+    |> case do
+      {:ok, _failed} = ok ->
+        if request.credits_charged > 0 do
+          refund_user_credits(request.user_id, request.credits_charged)
+        end
+
+        ok
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
   end
 
   def mark_failed(%Story{} = story, notes) do
@@ -540,6 +571,42 @@ defmodule LanguageApp.CustomStories do
 
   def toggle_upvote(_story_id, _user_id), do: {:error, :invalid_input}
 
+  @doc """
+  Settles a request's reserved credits to the generated story's actual token
+  count (1 credit per Chinese word token), refunding or charging the
+  difference atomically.
+  """
+  @spec settle_credit_charge(Request.t(), non_neg_integer()) :: {:ok, Request.t()}
+  def settle_credit_charge(%Request{} = request, actual_tokens)
+      when is_integer(actual_tokens) and actual_tokens >= 0 do
+    current = Repo.get(Request, request.id) || request
+    already_charged = current.credits_charged || 0
+    delta = already_charged - actual_tokens
+
+    if delta != 0 do
+      Repo.update_all(
+        from(u in User, where: u.id == ^current.user_id),
+        inc: [credits: delta]
+      )
+
+      Repo.update_all(
+        from(r in Request, where: r.id == ^current.id),
+        set: [credits_charged: actual_tokens]
+      )
+    end
+
+    {:ok, %{current | credits_charged: actual_tokens}}
+  end
+
+  defp refund_user_credits(user_id, credits) when credits > 0 do
+    Repo.update_all(
+      from(u in User, where: u.id == ^user_id),
+      inc: [credits: credits]
+    )
+
+    :ok
+  end
+
   @doc "Subscribe a process to updates for a user's custom requests."
   @spec subscribe_user(integer()) :: :ok
   def subscribe_user(user_id) when is_integer(user_id) do
@@ -556,15 +623,16 @@ defmodule LanguageApp.CustomStories do
 
   defp insert_with_credit_deduction(changeset, user_id, opts) do
     enqueue_fun = Keyword.get(opts, :enqueue_fun, &enqueue_generation_job/1)
+    cost = Ecto.Changeset.get_field(changeset, :max_story_tokens)
 
     result =
       Repo.transaction(fn ->
         {updated, _} =
           Repo.update_all(
             from(u in User,
-              where: u.id == ^user_id and u.credits >= ^@story_credit_cost
+              where: u.id == ^user_id and u.credits >= ^cost
             ),
-            inc: [credits: -@story_credit_cost]
+            inc: [credits: -cost]
           )
 
         if updated == 0 do
@@ -572,10 +640,12 @@ defmodule LanguageApp.CustomStories do
             Ecto.Changeset.add_error(
               changeset,
               :credits,
-              "not enough credits — you need at least #{@story_credit_cost} credit to generate a story"
+              "not enough credits — a story of up to #{cost} words costs #{cost} credits (1 credit per word); lower the maximum story length or add credits"
             )
           )
         end
+
+        changeset = Ecto.Changeset.put_change(changeset, :credits_charged, cost)
 
         case Repo.insert(changeset) do
           {:ok, request} ->

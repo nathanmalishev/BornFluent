@@ -13,7 +13,7 @@ defmodule LanguageApp.Content.StoryLength do
 
   @min_tokens 30
   @max_tokens 500
-  @default_tokens 200
+  @default_tokens 90
 
   # Provider output tokens are not the same as Chinese word tokens: the story
   # JSON also contains pinyin, English translations, speakers and markup. Scale
@@ -39,7 +39,7 @@ defmodule LanguageApp.Content.StoryLength do
   Returns the allowed `{min_sentences, max_sentences}` per chapter for a given
   maximum token count.
 
-  The default maximum (200) keeps the existing 4..6 sentences per chapter.
+  The default maximum (90) fits a typical 30-90 credit custom story.
   """
   @spec sentence_range(integer() | nil) :: {pos_integer(), pos_integer()}
   def sentence_range(max_tokens) when is_integer(max_tokens) do

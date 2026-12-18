@@ -30,8 +30,10 @@ defmodule LanguageApp.CustomStories.Request do
   `LanguageApp.CustomStories` instead of blocking submission.
 
   `max_story_tokens` sets the maximum story length in Chinese word tokens
-  (minimum 30, maximum 500, default 200). The validator enforces both the
-  global minimum and this selected maximum.
+  (minimum 30, maximum 500, default 90). The validator enforces both the
+  global minimum and this selected maximum. Credits are charged at 1 credit
+  per Chinese word token; `credits_charged` tracks the credit balance
+  currently held or settled for the request.
   """
 
   use Ecto.Schema
@@ -61,7 +63,8 @@ defmodule LanguageApp.CustomStories.Request do
     field :format, :string, default: "story"
     field :prompt, :string
     field :hsk_level, :integer
-    field :max_story_tokens, :integer, default: 200
+    field :max_story_tokens, :integer, default: 90
+    field :credits_charged, :integer, default: 0
     field :vocab_preference, :string, default: "level"
     field :voice, :string
     field :word_list, JSON, default: []
@@ -135,7 +138,7 @@ defmodule LanguageApp.CustomStories.Request do
   @doc "Internal changeset for lifecycle/status fields managed by the server."
   def internal_changeset(request, attrs) do
     request
-    |> cast(attrs, [:status, :story_id, :error])
+    |> cast(attrs, [:status, :story_id, :error, :credits_charged])
     |> validate_required([:status])
     |> validate_inclusion(:status, @statuses)
   end

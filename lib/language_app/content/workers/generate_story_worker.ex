@@ -265,39 +265,48 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
        ) do
     voice = CustomStories.resolve_voice(request.voice)
 
+    total_tokens = get_in(draft.validation.stats, [:total_tokens]) || 0
+
     persist_opts =
       Keyword.put(opts, :after_persist, fn story ->
-        case CustomStories.attach_story(request, story.id, broadcast: false) do
-          {:ok, attached_request} ->
-            audio_args =
-              %{"story_id" => story.id, "slug" => slug}
-              |> Map.put("key_prefix", key_prefix)
-              |> Map.put("voice", voice)
-              |> Map.put("request_id", attached_request.id)
+        with {:ok, attached_request} <-
+               CustomStories.attach_story(request, story.id, broadcast: false),
+             {:ok, attached_request} <-
+               CustomStories.settle_credit_charge(attached_request, total_tokens) do
+          audio_args =
+            %{"story_id" => story.id, "slug" => slug}
+            |> Map.put("key_prefix", key_prefix)
+            |> Map.put("voice", voice)
+            |> Map.put("request_id", attached_request.id)
 
-            verify_args = %{
-              "story_id" => story.id,
-              "slug" => slug,
-              "base_slug" => base_slug,
-              "key_prefix" => key_prefix,
-              "regeneration_attempt" => regeneration_attempt,
-              "request_id" => attached_request.id,
-              "voice" => voice
-            }
+          verify_args = %{
+            "story_id" => story.id,
+            "slug" => slug,
+            "base_slug" => base_slug,
+            "key_prefix" => key_prefix,
+            "regeneration_attempt" => regeneration_attempt,
+            "request_id" => attached_request.id,
+            "voice" => voice
+          }
 
-            with :ok <- insert_job(Workers.GenerateAudioWorker, audio_args) do
-              insert_job(Workers.VerifyStoryWorker, verify_args)
-            end
-
-          {:error, changeset} ->
+          with :ok <- insert_job(Workers.GenerateAudioWorker, audio_args) do
+            insert_job(Workers.VerifyStoryWorker, verify_args)
+          end
+        else
+          {:error, %Ecto.Changeset{} = changeset} ->
             {:error, {:attach_failed, changeset}}
+
+          {:error, reason} ->
+            {:error, reason}
         end
       end)
 
     case Pipeline.persist_draft(level, draft, persist_opts) do
       {:ok, story} ->
+        updated_request = CustomStories.get_request(request.id) || request
+
         CustomStories.broadcast_request_update(%{
-          request
+          updated_request
           | story_id: story.id,
             status: "processing",
             error: nil
