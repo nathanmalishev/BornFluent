@@ -28,7 +28,7 @@ The repository ships with a complete, self-contained demo: **18 stories** (2 per
 
 - **Web:** Elixir, Phoenix 1.8, Phoenix LiveView 1.2, Bandit, Tailwind CSS v4, esbuild, colocated LiveView JS hooks
 - **Database:** SQLite via `ecto_sqlite3` in WAL mode; Oban with the SQLite engine
-- **Auth:** PBKDF2 password hashing and database-backed session tokens
+- **Auth:** PBKDF2 password hashing, database-backed 14-day session tokens, and a matching persistent 14-day signed session cookie (so logins survive deployments and browser restarts)
 - **Content providers:** DeepSeek (generation + independent AI verification) and Azure AI Speech (TTS + word-boundary timings), both behind behaviours with deterministic fakes for tests
 - **Deployment:** Docker and Fly.io (`fly.toml`, `Dockerfile`, release scripts)
 - **CI:** GitHub Actions (format, warnings-as-errors compile, dependency check, asset build, tests)

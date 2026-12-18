@@ -1,14 +1,18 @@
 defmodule LanguageAppWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :language_app
 
-  # The session will be stored in the cookie and signed,
-  # this means its contents can be read but not tampered with.
-  # Set :encryption_salt if you would also like to encrypt it.
+  # The session is stored in a signed cookie, so its contents can be read but
+  # not tampered with (set :encryption_salt to encrypt it too). These options
+  # apply to HTTP requests and LiveView socket connections. `max_age` makes the
+  # cookie persistent (rather than browser-session-only) for the same 14-day
+  # window as the database-backed session tokens, so signing in survives
+  # browser/OS restarts and deployments.
   @session_options [
     store: :cookie,
     key: "_language_app_key",
     signing_salt: "JdMj6cEG",
     same_site: "Lax",
+    max_age: Application.compile_env(:language_app, :session_max_age_seconds, 14 * 24 * 60 * 60),
     secure: Application.compile_env(:language_app, :secure_session_cookie, false)
   ]
 

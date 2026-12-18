@@ -321,6 +321,10 @@ defmodule LanguageAppWeb.AuthFlowTest do
       assert is_binary(token)
       assert {resolved, _} = Accounts.get_user_by_session_token(token)
       assert resolved.id == user.id
+
+      # The session cookie is persistent and lasts as long as the DB token.
+      cookie = conn.resp_cookies["_language_app_key"]
+      assert cookie.max_age == 14 * 24 * 60 * 60
     end
 
     test "rejects a wrong password without leaking details", %{conn: conn, user: _user} do
