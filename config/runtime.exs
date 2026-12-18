@@ -44,6 +44,8 @@ admin_usernames =
 
 config :language_app, :admin_usernames, admin_usernames
 
+config :language_app, :admin_allow_unlisted, config_env() != :prod
+
 admin_username = System.get_env("ADMIN_USERNAME")
 admin_password = System.get_env("ADMIN_PASSWORD")
 
@@ -54,7 +56,54 @@ admin_basic_auth =
     nil
   end
 
+if config_env() == :prod and not is_nil(admin_basic_auth) and admin_usernames == [] do
+  raise """
+  Missing production admin configuration: ADMIN_USERNAMES must be set to a non-empty
+  comma-separated allowlist of signed-in admin usernames when the admin portal is enabled.
+  """
+end
+
 config :language_app, :admin_basic_auth, admin_basic_auth
+
+# Cloudflare Turnstile registration verification. Development defaults to
+# Cloudflare's always-pass test keys; production requires real keys.
+base_turnstile = Application.get_env(:language_app, :turnstile, [])
+
+turnstile_env = fn name, fallback ->
+  case System.get_env(name) do
+    nil -> fallback
+    value -> if String.trim(value) == "", do: fallback, else: String.trim(value)
+  end
+end
+
+turnstile_site_key = turnstile_env.("TURNSTILE_SITE_KEY", base_turnstile[:site_key])
+
+turnstile_secret_key =
+  turnstile_env.("TURNSTILE_SECRET_KEY", base_turnstile[:secret_key])
+
+if config_env() == :prod do
+  missing_turnstile =
+    for {name, value} <- [
+          {"TURNSTILE_SITE_KEY", turnstile_site_key},
+          {"TURNSTILE_SECRET_KEY", turnstile_secret_key}
+        ],
+        value in [nil, ""],
+        do: name
+
+  if missing_turnstile != [] do
+    raise """
+    Missing production Turnstile configuration: #{Enum.join(missing_turnstile, ", ")}.
+    Set the TURNSTILE_* environment variables to protect registration.
+    """
+  end
+end
+
+config :language_app, :turnstile,
+  site_key: turnstile_site_key,
+  secret_key: turnstile_secret_key,
+  verify: if(config_env() == :prod, do: true, else: Keyword.get(base_turnstile, :verify, true)),
+  verify_url: Keyword.get(base_turnstile, :verify_url),
+  http_client: Keyword.get(base_turnstile, :http_client)
 
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the

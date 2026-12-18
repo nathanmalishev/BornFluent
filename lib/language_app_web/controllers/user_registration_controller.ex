@@ -8,7 +8,7 @@ defmodule LanguageAppWeb.UserRegistrationController do
   """
   use LanguageAppWeb, :controller
 
-  alias LanguageApp.{Accounts, RateLimiter}
+  alias LanguageApp.{Accounts, RateLimiter, Turnstile}
   alias LanguageApp.Accounts.User
   alias LanguageAppWeb.UserAuth
 
@@ -23,13 +23,22 @@ defmodule LanguageAppWeb.UserRegistrationController do
 
   def new(conn, _params) do
     changeset = Accounts.change_user_registration(%User{})
-    render(conn, :new, form: Phoenix.Component.to_form(changeset), page_title: "Create account")
+    render_new(conn, changeset, 200)
   end
 
   def create(conn, params) do
     case check_register_rate_limit(conn) do
-      :ok -> create_within_limit(conn, params)
+      :ok -> verify_and_create(conn, params)
       {:limited, retry_after_ms} -> rate_limited(conn, retry_after_ms)
+    end
+  end
+
+  defp verify_and_create(conn, params) do
+    token = params["cf-turnstile-response"]
+
+    case Turnstile.verify(token, client_ip(conn)) do
+      :ok -> create_within_limit(conn, params)
+      {:error, _reason} -> turnstile_failed(conn)
     end
   end
 
@@ -56,8 +65,18 @@ defmodule LanguageAppWeb.UserRegistrationController do
 
     conn
     |> put_flash(:error, "Please enter a username and password.")
-    |> put_status(:unprocessable_entity)
-    |> render(:new, form: Phoenix.Component.to_form(changeset), page_title: "Create account")
+    |> render_new(changeset, 422)
+  end
+
+  defp turnstile_failed(conn) do
+    changeset = Accounts.change_user_registration(%User{})
+
+    conn
+    |> put_flash(
+      :error,
+      "Security check failed. Please complete the verification and try again."
+    )
+    |> render_new(changeset, 422)
   end
 
   defp do_register(conn, user_params) do
@@ -70,12 +89,18 @@ defmodule LanguageAppWeb.UserRegistrationController do
       {:error, %Ecto.Changeset{} = changeset} ->
         conn
         |> put_flash(:error, "Please fix the errors below.")
-        |> put_status(:unprocessable_entity)
-        |> render(:new,
-          form: Phoenix.Component.to_form(changeset),
-          page_title: "Create account"
-        )
+        |> render_new(changeset, 422)
     end
+  end
+
+  defp render_new(conn, changeset, status) do
+    conn
+    |> put_status(status)
+    |> render(:new,
+      form: Phoenix.Component.to_form(changeset),
+      page_title: "Create account",
+      turnstile_site_key: Turnstile.site_key()
+    )
   end
 
   defp check_register_rate_limit(conn) do
@@ -89,8 +114,7 @@ defmodule LanguageAppWeb.UserRegistrationController do
     conn
     |> put_resp_header("retry-after", Integer.to_string(retry_after_seconds))
     |> put_flash(:error, @rate_limit_message)
-    |> put_status(:too_many_requests)
-    |> render(:new, form: Phoenix.Component.to_form(changeset), page_title: "Create account")
+    |> render_new(changeset, 429)
   end
 
   defp client_ip(conn) do

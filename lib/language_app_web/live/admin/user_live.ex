@@ -10,7 +10,7 @@ defmodule LanguageAppWeb.Admin.UserLive do
 
   import LanguageAppWeb.AdminComponents
 
-  alias LanguageApp.Admin
+  alias LanguageApp.{Accounts, Admin}
   alias LanguageAppWeb.AdminRoutes
 
   @impl true
@@ -50,10 +50,33 @@ defmodule LanguageAppWeb.Admin.UserLive do
          socket
          |> assign(:page_title, "#{detail.user.username} · Admin")
          |> assign(:detail, detail)
+         |> assign(:credits_form, to_form(Accounts.change_user_credits(detail.user), as: :user))
          |> stream(:story_progress, detail.story_progress.entries, reset: true)
          |> stream(:words, detail.words.entries, reset: true)}
     end
   end
+
+  @impl true
+  def handle_event("set_credits", %{"user" => %{"credits" => credits}}, socket) do
+    detail = socket.assigns.detail
+
+    case Accounts.update_credits(detail.user, %{"credits" => credits}) do
+      {:ok, user} ->
+        {:noreply,
+         socket
+         |> assign(:detail, %{detail | user: user})
+         |> assign(:credits_form, to_form(Accounts.change_user_credits(user), as: :user))
+         |> put_flash(:info, gettext("Credits updated."))}
+
+      {:error, changeset} ->
+        {:noreply,
+         socket
+         |> assign(:credits_form, to_form(changeset, as: :user))
+         |> put_flash(:error, gettext("Enter a valid credit balance of zero or greater."))}
+    end
+  end
+
+  def handle_event("set_credits", _params, socket), do: {:noreply, socket}
 
   defp redirect_missing(socket) do
     {:ok,
@@ -138,6 +161,47 @@ defmodule LanguageAppWeb.Admin.UserLive do
             <p id="admin-user-active-sessions" class="mt-1.5 text-sm font-semibold">
               {@detail.active_sessions}
             </p>
+          </div>
+        </section>
+
+        <section id="admin-user-credits-section" class="space-y-2.5">
+          <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-base-content/55">
+            {gettext("Credits")}
+          </h2>
+          <div class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-base-300/70 bg-base-200/40 p-4 shadow-sm">
+            <div>
+              <p class="flex items-center gap-1.5 text-[0.65rem] font-medium uppercase tracking-wider text-base-content/50">
+                <.icon name="hero-bolt" class="size-3.5" />
+                {gettext("Current balance")}
+              </p>
+              <p id="admin-user-credits" class="mt-1.5 text-2xl font-semibold tabular-nums">
+                {@detail.user.credits}
+              </p>
+            </div>
+            <.form
+              for={@credits_form}
+              id="admin-user-credits-form"
+              phx-submit="set_credits"
+              class="flex flex-wrap items-end gap-2"
+            >
+              <.input
+                type="number"
+                field={@credits_form[:credits]}
+                id="admin-user-credits-input"
+                label={gettext("Set credits")}
+                min="0"
+                step="1"
+                class="w-32"
+              />
+              <button
+                type="submit"
+                id="admin-user-credits-submit"
+                class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-transform hover:brightness-105 active:scale-95"
+              >
+                <.icon name="hero-check" class="size-4" />
+                {gettext("Save")}
+              </button>
+            </.form>
           </div>
         </section>
 

@@ -35,8 +35,8 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
 
   require Logger
 
-  alias LanguageApp.Content.{Cast, Pipeline, Tokenizer, Validator, Verifier}
-  alias LanguageApp.Content.Workers.GenerateStoryWorker
+  alias LanguageApp.Content.{Cast, Pipeline, StoryLength, Tokenizer, Validator, Verifier}
+  alias LanguageApp.Content.Workers.{GenerateStoryWorker, JobEnqueuer}
   alias LanguageApp.CustomStories
   alias LanguageApp.Library
 
@@ -56,10 +56,11 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
         story_json = story_payload(story)
         level = story.hsk_level
         index = Tokenizer.load_index()
-        validation = Validator.validate(story_json, level, index)
+        validation_opts = custom_story_validation_opts(story, args)
+        validation = Validator.validate(story_json, level, index, validation_opts)
 
         if validation.valid? do
-          case Verifier.verify(story_json, level, stats: validation.stats) do
+          case Verifier.verify(story_json, level, validation_opts ++ [stats: validation.stats]) do
             {:ok, verification} ->
               passed = verification.passed
               verified_at = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -156,17 +157,21 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
         |> maybe_put("request_id", args["request_id"])
         |> maybe_put("voice", args["voice"])
 
-      enqueue_regeneration(regen_args)
+      case enqueue_regeneration(regen_args) do
+        :ok ->
+          {:ok,
+           %{
+             story_id: story.id,
+             passed: false,
+             status: updated.status,
+             score: score,
+             regenerated: true,
+             regeneration_attempt: next_attempt
+           }}
 
-      {:ok,
-       %{
-         story_id: story.id,
-         passed: false,
-         status: updated.status,
-         score: score,
-         regenerated: true,
-         regeneration_attempt: next_attempt
-       }}
+        {:error, reason} ->
+          {:error, {:regeneration_enqueue_failed, reason}}
+      end
     else
       updated = maybe_append_limit_note(story, updated)
 
@@ -208,6 +213,27 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
     end
   end
 
+  defp custom_story_validation_opts(%{source: "custom"} = story, args) do
+    request =
+      case parse_id(args["request_id"]) do
+        nil ->
+          CustomStories.get_request_by_story_id(story.id)
+
+        request_id ->
+          CustomStories.get_request(request_id) || CustomStories.get_request_by_story_id(story.id)
+      end
+
+    case request do
+      %{max_story_tokens: max_tokens} when is_integer(max_tokens) ->
+        StoryLength.options(max_tokens)
+
+      _ ->
+        []
+    end
+  end
+
+  defp custom_story_validation_opts(_story, _args), do: []
+
   defp default_key_prefix(%{source: "custom"}), do: "custom"
   defp default_key_prefix(_story), do: "seed"
 
@@ -215,8 +241,8 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp enqueue_regeneration(args) do
-    case args |> GenerateStoryWorker.new() |> Oban.insert() do
-      {:ok, _job} ->
+    case JobEnqueuer.insert(GenerateStoryWorker, args) do
+      :ok ->
         :ok
 
       {:error, reason} ->
@@ -224,7 +250,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
           "VerifyStoryWorker could not enqueue regeneration for story args #{inspect(Map.take(args, ["hsk_level", "slug"]))}: #{inspect(reason)}"
         )
 
-        :ok
+        {:error, reason}
     end
   end
 

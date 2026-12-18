@@ -112,6 +112,42 @@ defmodule LanguageApp.Accounts do
   end
 
   @doc """
+  Returns a changeset for the admin credit-balance form.
+  """
+  @spec change_user_credits(User.t(), map()) :: Ecto.Changeset.t()
+  def change_user_credits(%User{} = user, attrs \\ %{}) do
+    User.credits_changeset(user, attrs)
+  end
+
+  @doc """
+  Sets a user's credit balance to an arbitrary non-negative integer.
+
+  Accepts either an integer or a map/keyword with `:credits` (string or atom
+  keys). Returns `{:ok, user}` or `{:error, changeset}`.
+  """
+  @spec update_credits(User.t(), integer() | map() | keyword()) ::
+          {:ok, User.t()} | {:error, Ecto.Changeset.t()}
+  def update_credits(%User{} = user, credits) when is_integer(credits) do
+    update_credits(user, %{credits: credits})
+  end
+
+  def update_credits(%User{} = user, attrs) when is_list(attrs) do
+    update_credits(user, Map.new(attrs))
+  end
+
+  def update_credits(%User{} = user, attrs) when is_map(attrs) do
+    changeset = User.credits_changeset(user, attrs)
+
+    if changeset.valid? do
+      changeset
+      |> Ecto.Changeset.force_change(:credits, Ecto.Changeset.get_field(changeset, :credits))
+      |> Repo.update()
+    else
+      {:error, changeset}
+    end
+  end
+
+  @doc """
   Records a user's acceptance of the current (or given) custom-story Terms of
   Service version.
 

@@ -20,6 +20,34 @@ defmodule LanguageAppWeb.AuthFlowTest do
     document |> LazyHTML.query(selector) |> Enum.count() > 0
   end
 
+  defp put_turnstile(overrides) do
+    previous = Application.get_env(:language_app, :turnstile)
+
+    Application.put_env(
+      :language_app,
+      :turnstile,
+      Keyword.merge(previous || [], overrides)
+    )
+
+    on_exit(fn ->
+      if is_nil(previous) do
+        Application.delete_env(:language_app, :turnstile)
+      else
+        Application.put_env(:language_app, :turnstile, previous)
+      end
+    end)
+  end
+
+  defp registration_params(username) do
+    %{
+      "user" => %{
+        "username" => username,
+        "password" => @password,
+        "password_confirmation" => @password
+      }
+    }
+  end
+
   describe "GET /users/register" do
     test "renders the registration form", %{conn: conn} do
       conn = get(conn, ~p"/users/register")
@@ -35,8 +63,87 @@ defmodule LanguageAppWeb.AuthFlowTest do
              )
 
       assert has_selector?(document, "#registration-form input[name='_csrf_token']")
+      assert has_selector?(document, "#registration-form #turnstile-widget.cf-turnstile")
+      assert has_selector?(document, "#turnstile-widget[data-sitekey]")
       assert has_selector?(document, "#registration-submit")
       assert has_selector?(document, "a[href='/users/log-in']")
+    end
+  end
+
+  describe "POST /users/register Turnstile verification" do
+    setup do
+      RateLimiter.reset()
+      set_now(5_000_000)
+      :ok
+    end
+
+    test "rejects a missing Turnstile token", %{conn: conn} do
+      put_turnstile(verify: true)
+
+      conn = post(conn, ~p"/users/register", registration_params("missing_token"))
+
+      assert response(conn, 422)
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Security check failed"
+      assert Accounts.get_user_by_username("missing_token") == nil
+    end
+
+    test "rejects a failed Turnstile verification and sends the token to Cloudflare", %{
+      conn: conn
+    } do
+      test_pid = self()
+
+      put_turnstile(
+        verify: true,
+        site_key: "test-site-key",
+        secret_key: "test-secret-key",
+        http_client: fn url, opts ->
+          send(test_pid, {:turnstile_request, url, opts})
+
+          {:ok,
+           %{
+             status: 200,
+             body: %{"success" => false, "error-codes" => ["invalid-input-response"]}
+           }}
+        end
+      )
+
+      conn =
+        post(
+          conn,
+          ~p"/users/register",
+          Map.put(registration_params("bad_captcha"), "cf-turnstile-response", "bad-token")
+        )
+
+      assert response(conn, 422)
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Security check failed"
+      assert Accounts.get_user_by_username("bad_captcha") == nil
+
+      assert_receive {:turnstile_request, url, opts}
+      assert url == "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+      assert opts[:form][:secret] == "test-secret-key"
+      assert opts[:form][:response] == "bad-token"
+      assert opts[:form][:remoteip] == "127.0.0.1"
+    end
+
+    test "creates the account when Turnstile verification succeeds", %{conn: conn} do
+      put_turnstile(
+        verify: true,
+        site_key: "test-site-key",
+        secret_key: "test-secret-key",
+        http_client: fn _url, _opts ->
+          {:ok, %{status: 200, body: %{"success" => true}}}
+        end
+      )
+
+      conn =
+        post(
+          conn,
+          ~p"/users/register",
+          Map.put(registration_params("captcha_ok"), "cf-turnstile-response", "good-token")
+        )
+
+      assert redirected_to(conn) == "/"
+      assert Accounts.get_user_by_username("captcha_ok") != nil
     end
   end
 

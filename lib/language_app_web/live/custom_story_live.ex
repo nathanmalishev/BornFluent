@@ -12,14 +12,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
        (`queued` -> `processing` -> `published` / `failed`) via Oban + PubSub
 
   Valid submissions create a `CustomStories.Request` and enqueue
-  `GenerateStoryWorker` on the Oban `:content` queue (unique per request,
-  `max_attempts: 3`, default backoff).
+  `GenerateStoryWorker` on the Oban `:content` queue atomically (unique per
+  request, `max_attempts: 3`, default backoff).
   """
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.{Accounts, CustomStories, Vocabulary}
-  alias LanguageApp.Content.Speech
-  alias LanguageApp.Content.Workers.GenerateStoryWorker
+  alias LanguageApp.Content.{Speech, StoryLength}
   alias LanguageApp.CustomStories.Request
 
   @kinds ~w(prompt word_list known_words)
@@ -64,6 +63,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:word_counts, word_counts)
       |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
       |> assign(:known_words_count, 0)
+      |> assign(:story_credit_cost, CustomStories.story_credit_cost())
       |> assign(:requests_empty?, requests == [])
       |> stream_configure(:requests, dom_id: &"custom-request-#{&1.id}")
       |> stream(:requests, requests, reset: true)
@@ -201,40 +201,34 @@ defmodule LanguageAppWeb.CustomStoryLive do
   defp submit_custom_story(socket, user, params, kind) do
     case CustomStories.create_request(user.id, params) do
       {:ok, request} ->
-        case enqueue_generation(request) do
-          :ok ->
-            next_defaults =
-              default_params()
-              |> Map.put("hsk_level", request.hsk_level)
-              |> Map.put("vocab_preference", request.vocab_preference)
-              |> Map.put("voice", request.voice)
+        next_defaults =
+          default_params()
+          |> Map.put("hsk_level", request.hsk_level)
+          |> Map.put("max_story_tokens", request.max_story_tokens)
+          |> Map.put("vocab_preference", request.vocab_preference)
+          |> Map.put("voice", request.voice)
 
-            socket =
-              socket
-              |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
-              |> assign(:hsk_hint, nil)
-              |> assign(:kind, nil)
-              |> assign(:step, :stories)
-              |> put_flash(
-                :info,
-                gettext("Your story is queued. You can keep browsing while it generates.")
-              )
-              |> assign_requests(user.id)
+        socket =
+          socket
+          |> refresh_current_user(user.id)
+          |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
+          |> assign(:hsk_hint, nil)
+          |> assign(:kind, nil)
+          |> assign(:step, :stories)
+          |> put_flash(
+            :info,
+            gettext("Your story is queued. You can keep browsing while it generates.")
+          )
+          |> assign_requests(user.id)
 
-            {:noreply, socket}
+        {:noreply, socket}
 
-          {:error, reason} ->
-            _ =
-              CustomStories.mark_failed(
-                request,
-                "Could not enqueue generation job: #{inspect(reason)}"
-              )
-
-            {:noreply,
-             socket
-             |> put_flash(:error, gettext("Could not queue story generation. Please try again."))
-             |> assign_requests(user.id)}
-        end
+      {:error, {:enqueue_failed, _reason}} ->
+        {:noreply,
+         socket
+         |> refresh_current_user(user.id)
+         |> put_flash(:error, gettext("Could not queue story generation. Please try again."))
+         |> assign_requests(user.id)}
 
       {:error, changeset} ->
         socket =
@@ -242,6 +236,20 @@ defmodule LanguageAppWeb.CustomStoryLive do
           |> assign(:form, to_form(%{changeset | action: :insert}, as: :custom_story))
           |> assign(:hsk_hint, hsk_hint_for(params, kind))
           |> assign(:known_words_count, known_words_count(user.id, params["hsk_level"]))
+
+        socket =
+          if Keyword.has_key?(changeset.errors, :credits) do
+            socket
+            |> put_flash(
+              :error,
+              gettext(
+                "You don't have enough credits to generate a story. Ask an administrator to add credits."
+              )
+            )
+            |> refresh_current_user(user.id)
+          else
+            socket
+          end
 
         {:noreply, socket}
     end
@@ -253,14 +261,12 @@ defmodule LanguageAppWeb.CustomStoryLive do
     {:noreply, assign_requests(socket, user.id)}
   end
 
-  defp enqueue_generation(%Request{} = request) do
-    %{"request_id" => request.id}
-    |> GenerateStoryWorker.new()
-    |> Oban.insert()
-    |> case do
-      {:ok, _job} -> :ok
-      {:error, reason} -> {:error, reason}
-    end
+  defp refresh_current_user(socket, user_id) do
+    user = Accounts.get_user(user_id) || socket.assigns.current_user
+
+    socket
+    |> assign(:current_user, user)
+    |> assign(:current_scope, Accounts.scope_for_user(user))
   end
 
   defp assign_requests(socket, user_id) do
@@ -281,6 +287,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       "title" => "",
       "word_list" => "",
       "hsk_level" => 3,
+      "max_story_tokens" => StoryLength.default_tokens(),
       "vocab_preference" => "level",
       "voice" => Speech.voice([])
     }
@@ -294,6 +301,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       prompt: params["prompt"],
       title: params["title"],
       hsk_level: params["hsk_level"],
+      max_story_tokens: params["max_story_tokens"],
       vocab_preference: params["vocab_preference"],
       voice: params["voice"],
       word_list: CustomStories.parse_word_list(params["word_list"])
@@ -406,14 +414,23 @@ defmodule LanguageAppWeb.CustomStoryLive do
                 {gettext("Story / Dialogue creation")}
               </h1>
             </div>
-            <.link
-              id="custom-community-link"
-              navigate={~p"/community"}
-              class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/60 px-3 py-2 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
-            >
-              <.icon name="hero-users" class="size-4" />
-              {gettext("Community")}
-            </.link>
+            <div class="flex shrink-0 items-center gap-2">
+              <span
+                id="custom-credits-balance"
+                class="flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/60 px-3 py-2 text-xs font-semibold text-base-content/75"
+              >
+                <.icon name="hero-bolt" class="size-4 text-primary" />
+                {gettext("Credits")}: <span class="tabular-nums">{@current_user.credits}</span>
+              </span>
+              <.link
+                id="custom-community-link"
+                navigate={~p"/community"}
+                class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/60 px-3 py-2 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
+              >
+                <.icon name="hero-users" class="size-4" />
+                {gettext("Community")}
+              </.link>
+            </div>
           </div>
           <p class="text-sm leading-relaxed text-base-content/65">
             {gettext(
@@ -423,6 +440,20 @@ defmodule LanguageAppWeb.CustomStoryLive do
         </header>
 
         <%= if @terms_accepted? do %>
+          <div
+            :if={@current_user.credits < @story_credit_cost}
+            id="custom-credits-notice"
+            class="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200"
+          >
+            <.icon name="hero-bolt" class="mt-0.5 size-4 shrink-0" />
+            <span>
+              {gettext(
+                "You don't have any credits right now. Each custom story costs %{cost} credit — ask an administrator to add credits to your account.",
+                cost: @story_credit_cost
+              )}
+            </span>
+          </div>
+
           <%= cond do %>
             <% @step == :choose -> %>
               <section id="custom-kind-step" class="space-y-4">
@@ -712,6 +743,26 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     )}
                   </p>
 
+                  <div class="space-y-1">
+                    <.input
+                      type="number"
+                      field={@form[:max_story_tokens]}
+                      id="custom-max-story-tokens"
+                      label={gettext("Maximum story length (tokens)")}
+                      min={StoryLength.min_tokens()}
+                      max={StoryLength.max_tokens()}
+                      step="1"
+                      required
+                    />
+                    <p class="text-xs leading-relaxed text-base-content/55">
+                      {gettext(
+                        "Choose %{min}-%{max} Chinese word tokens. Higher values create longer stories and take longer to generate.",
+                        min: StoryLength.min_tokens(),
+                        max: StoryLength.max_tokens()
+                      )}
+                    </p>
+                  </div>
+
                   <div
                     :if={@kind == "word_list" and @hsk_hint}
                     id="custom-hsk-suggestion"
@@ -859,6 +910,9 @@ defmodule LanguageAppWeb.CustomStoryLive do
                           </span>
                           <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
                             HSK {request.hsk_level}
+                          </span>
+                          <span class="rounded-full bg-base-200 px-2 py-0.5 text-[0.68rem] font-semibold text-base-content/60">
+                            {gettext("≤ %{tokens} tokens", tokens: request.max_story_tokens)}
                           </span>
                           <span
                             id={"custom-request-status-#{request.id}"}

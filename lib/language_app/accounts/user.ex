@@ -13,6 +13,7 @@ defmodule LanguageApp.Accounts.User do
   @username_max 30
   @password_min 8
   @password_max 128
+  @signup_credits 150
 
   @type t :: %__MODULE__{}
 
@@ -24,6 +25,7 @@ defmodule LanguageApp.Accounts.User do
     field :last_login_at, :utc_datetime
     field :terms_accepted_at, :utc_datetime
     field :terms_version, :string
+    field :credits, :integer, default: 150
 
     has_many :tokens, LanguageApp.Accounts.UserToken
 
@@ -42,11 +44,13 @@ defmodule LanguageApp.Accounts.User do
 
   Usernames are trimmed and lowercased. Passwords must be #{@password_min}-#{@password_max}
   characters; `password_confirmation` is optional but must match when supplied.
+  New accounts are granted #{@signup_credits} free credits.
   """
   def registration_changeset(user, attrs, opts \\ []) do
     user
     |> cast(attrs, [:username, :password, :password_confirmation])
     |> normalize_username()
+    |> put_change(:credits, @signup_credits)
     |> validate_required([:username, :password])
     |> validate_username()
     |> validate_confirmation(:password, message: "does not match password")
@@ -64,6 +68,50 @@ defmodule LanguageApp.Accounts.User do
     |> cast(attrs, [:terms_accepted_at, :terms_version])
     |> validate_required([:terms_accepted_at, :terms_version])
   end
+
+  @doc """
+  Changeset for setting a user's credit balance from the admin portal.
+  Managed only by `LanguageApp.Accounts.update_credits/2` (or
+  `LanguageApp.Admin.set_user_credits/2`).
+  """
+  def credits_changeset(user, attrs) do
+    changeset =
+      user
+      |> cast(attrs, [:credits])
+      |> validate_required([:credits])
+      |> validate_number(:credits,
+        greater_than_or_equal_to: 0,
+        message: "must be zero or greater"
+      )
+
+    if blank_credits_attr?(attrs) and changeset.valid? do
+      add_error(changeset, :credits, "can't be blank")
+    else
+      changeset
+    end
+  end
+
+  defp blank_credits_attr?(attrs) when is_map(attrs) do
+    cond do
+      Map.has_key?(attrs, :credits) -> blank_credit_value?(Map.get(attrs, :credits))
+      Map.has_key?(attrs, "credits") -> blank_credit_value?(Map.get(attrs, "credits"))
+      true -> false
+    end
+  end
+
+  defp blank_credits_attr?(attrs) when is_list(attrs) do
+    if Keyword.has_key?(attrs, :credits) do
+      blank_credit_value?(Keyword.get(attrs, :credits))
+    else
+      false
+    end
+  end
+
+  defp blank_credits_attr?(_attrs), do: false
+
+  defp blank_credit_value?(nil), do: true
+  defp blank_credit_value?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank_credit_value?(_value), do: false
 
   @doc "Changeset for updating mutable user fields (username)."
   def username_changeset(user, attrs, opts \\ []) do

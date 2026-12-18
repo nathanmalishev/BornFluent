@@ -2,6 +2,7 @@ defmodule LanguageApp.CustomStoriesTest do
   use LanguageApp.DataCase, async: false
 
   alias LanguageApp.{Accounts, CustomStories, Library, Vocabulary}
+  alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.ContentFixtures
   alias LanguageApp.CustomStories.Request
 
@@ -9,8 +10,11 @@ defmodule LanguageApp.CustomStoriesTest do
     ContentFixtures.insert_test_dictionary!()
     user = user_fixture()
     {:ok, user} = Accounts.accept_terms(user)
+    {:ok, user} = Accounts.update_credits(user, 10_000)
     %{user: user}
   end
+
+  defp credits!(user), do: Accounts.get_user(user.id).credits
 
   defp entry!(word) do
     Vocabulary.get_dictionary_entry_by_simplified(word) ||
@@ -18,6 +22,86 @@ defmodule LanguageApp.CustomStoriesTest do
   end
 
   describe "create_request/2" do
+    test "new users start with 150 free credits and can generate a story" do
+      fresh = user_fixture()
+      assert fresh.credits == 150
+      {:ok, fresh} = Accounts.accept_terms(fresh)
+
+      assert {:ok, _request} =
+               CustomStories.create_request(fresh.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1
+               })
+
+      assert Accounts.get_user(fresh.id).credits == 149
+    end
+
+    test "deducts one credit for a valid request and does not deduct on validation errors", %{
+      user: user
+    } do
+      {:ok, user} = Accounts.update_credits(user, 2)
+
+      assert {:error, _changeset} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "火星词",
+                 "hsk_level" => 1
+               })
+
+      assert credits!(user) == 2
+
+      assert {:ok, _request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1
+               })
+
+      assert credits!(user) == 1
+
+      assert {:ok, _request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "老师",
+                 "hsk_level" => 1
+               })
+
+      assert credits!(user) == 0
+
+      assert {:error, changeset} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "今天",
+                 "hsk_level" => 1
+               })
+
+      assert Enum.any?(errors_on(changeset).credits, &(&1 =~ "not enough credits"))
+      assert credits!(user) == 0
+    end
+
+    test "creates the request and enqueues its generation job atomically", %{user: user} do
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1
+               })
+
+      assert [job] = all_enqueued(worker: GenerateStoryWorker)
+      assert job.queue == "content"
+      assert job.args == %{"request_id" => request.id}
+    end
+
+    test "rolls back the request and credit when enqueueing the job fails", %{user: user} do
+      {:ok, user} = Accounts.update_credits(user, 3)
+
+      assert {:error, {:enqueue_failed, :boom}} =
+               CustomStories.create_request(
+                 user.id,
+                 %{"word_list" => "学校", "hsk_level" => 1},
+                 enqueue_fun: fn _request -> {:error, :boom} end
+               )
+
+      assert Accounts.get_user(user.id).credits == 3
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+    end
+
     test "requires the user to have accepted the current custom-story terms" do
       unaccepted = user_fixture()
 
@@ -243,6 +327,35 @@ defmodule LanguageApp.CustomStoriesTest do
 
       assert CustomStories.known_words(user.id, 1) == ["学校"]
       assert CustomStories.known_words(user.id, 5) == ["学校"]
+    end
+
+    test "stores max_story_tokens with default 200 and validates the 30..500 range", %{
+      user: user
+    } do
+      assert {:ok, default_request} =
+               CustomStories.create_request(user.id, %{"word_list" => "学校", "hsk_level" => 1})
+
+      assert default_request.max_story_tokens == 200
+
+      assert {:ok, custom_request} =
+               CustomStories.create_request(user.id, %{
+                 "word_list" => "学校",
+                 "hsk_level" => 1,
+                 "max_story_tokens" => "60"
+               })
+
+      assert custom_request.max_story_tokens == 60
+
+      for invalid <- ["29", "501", "", "not-a-number"] do
+        assert {:error, changeset} =
+                 CustomStories.create_request(user.id, %{
+                   "word_list" => "学校",
+                   "hsk_level" => 1,
+                   "max_story_tokens" => invalid
+                 })
+
+        assert Map.has_key?(errors_on(changeset), :max_story_tokens)
+      end
     end
 
     test "stores story/dialogue format and validates it", %{user: user} do
@@ -534,6 +647,7 @@ defmodule LanguageApp.CustomStoriesTest do
     test "returns only the user's requests newest first with story preloaded", %{user: user} do
       other = user_fixture()
       {:ok, other} = Accounts.accept_terms(other)
+      {:ok, other} = Accounts.update_credits(other, 10)
 
       {:ok, first} =
         CustomStories.create_request(user.id, %{"word_list" => "学校", "hsk_level" => 1})

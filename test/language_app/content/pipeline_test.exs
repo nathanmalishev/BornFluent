@@ -387,6 +387,21 @@ defmodule LanguageApp.Content.PipelineTest do
       assert Enum.all?(speakers, &(&1 in ["narrator", "妈妈", "老师"]))
     end
 
+    test "persist_draft rolls back the story tree when after_persist fails", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+      assert {:ok, draft} = Pipeline.generate_draft(1, pipeline_opts(context))
+
+      opts = pipeline_opts(context, after_persist: fn _story -> {:error, :boom} end)
+
+      assert {:error, {:after_persist_failed, :boom}} =
+               Pipeline.persist_draft(1, draft, opts)
+
+      assert Repo.aggregate(Library.Story, :count, :id) == 0
+      assert Repo.aggregate(Library.Chapter, :count, :id) == 0
+      assert Repo.aggregate(Library.Sentence, :count, :id) == 0
+      assert Repo.aggregate(Library.Token, :count, :id) == 0
+    end
+
     test "uses one voice for every sentence in a story and honors a pinned voice", context do
       DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
 

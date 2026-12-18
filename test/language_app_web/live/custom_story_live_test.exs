@@ -15,6 +15,11 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
     user
   end
 
+  defp give_credits!(user, credits) do
+    {:ok, user} = Accounts.update_credits(user, credits)
+    user
+  end
+
   defp open_kind(view, kind) do
     view |> element("#custom-kind-#{kind}") |> render_click()
     view
@@ -36,6 +41,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
 
       assert has_element?(view, "#custom-story-page")
       assert has_element?(view, "#custom-brand[href='/']")
+      assert has_element?(view, "#custom-credits-balance", "150")
       assert has_element?(view, "#custom-kind-step")
       assert has_element?(view, "#custom-kind-prompt")
       assert has_element?(view, "#custom-kind-word_list")
@@ -52,6 +58,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-word-list")
       assert has_element?(view, "#custom-hsk-level")
       assert has_element?(view, "#custom-voice")
+      assert has_element?(view, "#custom-max-story-tokens[min='30'][max='500'][value='200']")
       assert has_element?(view, "#custom-story-submit")
 
       for pref <- ~w(level my_words) do
@@ -144,6 +151,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
           "format" => "dialogue",
           "word_list" => "学校，老师\n学校",
           "hsk_level" => "1",
+          "max_story_tokens" => "120",
           "vocab_preference" => "my_words",
           "voice" => "zh-CN-YunxiNeural"
         }
@@ -160,6 +168,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert request.title == "My School Day"
       assert request.status == "queued"
       assert request.hsk_level == 1
+      assert request.max_story_tokens == 120
       assert request.vocab_preference == "my_words"
       assert request.voice == "zh-CN-YunxiNeural"
       assert request.word_list == ["学校", "老师"]
@@ -174,6 +183,73 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-request-title-#{request.id}", "My School Day")
       assert has_element?(view, "#custom-request-#{request.id}", "Dialogue")
       assert view |> element("#custom-request-#{request.id}") |> render() =~ "学校"
+
+      # One credit was deducted and the updated balance is shown.
+      assert Accounts.get_user(user.id).credits == 149
+      assert has_element?(view, "#custom-credits-balance", "149")
+    end
+
+    test "blocks generation with zero credits and explains the balance", %{
+      conn: conn,
+      user: user
+    } do
+      user = user |> give_credits!(0) |> accept_terms!()
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      assert has_element?(view, "#custom-credits-balance", "0")
+      assert has_element?(view, "#custom-credits-notice")
+
+      open_kind(view, "word_list")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "word_list" => "学校",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+      assert Accounts.get_user(user.id).credits == 0
+    end
+
+    test "refreshes the displayed balance when a credit check fails after DB drift", %{
+      conn: conn,
+      user: user
+    } do
+      user = user |> give_credits!(1) |> accept_terms!()
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      assert has_element?(view, "#custom-credits-balance", "1")
+      refute has_element?(view, "#custom-credits-notice")
+
+      open_kind(view, "word_list")
+
+      # Another tab consumes the last credit after this LiveView mounted.
+      {:ok, _} = Accounts.update_credits(user, 0)
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "word_list" => "学校",
+          "hsk_level" => "1",
+          "vocab_preference" => "level",
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert has_element?(view, "#custom-credits-balance", "0")
+      assert has_element?(view, "#custom-credits-notice")
+      assert CustomStories.list_user_requests(user.id) == []
+      assert all_enqueued(worker: GenerateStoryWorker) == []
+      assert Accounts.get_user(user.id).credits == 0
     end
 
     test "submitting a prompt request queues generation and create another returns to step 1",
@@ -430,7 +506,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
   end
 
   test "a published custom story is readable in the reader but hidden from the curated library" do
-    user = accept_terms!(user_fixture())
+    user = user_fixture() |> accept_terms!()
 
     {:ok, request} =
       CustomStories.create_request(user.id, %{

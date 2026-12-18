@@ -23,6 +23,7 @@ defmodule LanguageApp.AccountsTest do
       refute user.hashed_password =~ @password
       assert is_nil(user.password)
       assert is_nil(user.password_confirmation)
+      assert user.credits == 150
 
       assert User.valid_password?(user, @password)
       refute User.valid_password?(user, "password1235")
@@ -156,6 +157,57 @@ defmodule LanguageApp.AccountsTest do
       assert updated.username == "new_name"
       assert {:error, changeset} = Accounts.update_username(updated, %{username: "x"})
       assert Map.has_key?(errors_on(changeset), :username)
+    end
+
+    test "update_credits/2 sets arbitrary non-negative balances" do
+      user = user_fixture()
+      assert user.credits == 150
+
+      assert {:ok, updated} = Accounts.update_credits(user, 25)
+      assert updated.credits == 25
+      assert Accounts.get_user(user.id).credits == 25
+
+      assert {:ok, updated} = Accounts.update_credits(updated, %{"credits" => "0"})
+      assert updated.credits == 0
+
+      assert {:ok, updated} = Accounts.update_credits(updated, credits: 30)
+      assert updated.credits == 30
+      assert Accounts.get_user(user.id).credits == 30
+
+      assert {:error, changeset} = Accounts.update_credits(updated, -1)
+      assert Map.has_key?(errors_on(changeset), :credits)
+
+      assert {:error, changeset} = Accounts.update_credits(updated, %{"credits" => "abc"})
+      assert Map.has_key?(errors_on(changeset), :credits)
+    end
+
+    test "update_credits/2 rejects blank balances" do
+      user = user_fixture()
+      {:ok, user} = Accounts.update_credits(user, 42)
+
+      for blank <- ["", "   ", nil] do
+        assert {:error, changeset} = Accounts.update_credits(user, %{"credits" => blank})
+        assert Map.has_key?(errors_on(changeset), :credits)
+        assert Accounts.get_user(user.id).credits == 42
+      end
+
+      assert {:error, changeset} = Accounts.update_credits(user, credits: "")
+      assert Map.has_key?(errors_on(changeset), :credits)
+      assert Accounts.get_user(user.id).credits == 42
+    end
+
+    test "update_credits/2 persists an explicit value even when it matches the cached struct" do
+      user = user_fixture()
+      stale_user = Accounts.get_user(user.id)
+      assert stale_user.credits == 150
+
+      # Simulate another process consuming a credit after the admin loaded the page.
+      assert {:ok, depleted} = Accounts.update_credits(stale_user, 149)
+      assert depleted.credits == 149
+
+      assert {:ok, restored} = Accounts.update_credits(stale_user, 150)
+      assert restored.credits == 150
+      assert Accounts.get_user(user.id).credits == 150
     end
   end
 

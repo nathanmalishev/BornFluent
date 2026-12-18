@@ -63,6 +63,32 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert hd(result.errors).code == :invalid_schema
   end
 
+  test "enforces max_tokens_total and configurable chapter/sentence bounds" do
+    too_long = Validator.validate(valid_story(), 1, index(), max_tokens_total: 40)
+    refute too_long.valid?
+    assert Enum.any?(too_long.errors, &(&1.code == :too_many_tokens_total))
+    assert too_long.feedback =~ "maximum is 40"
+
+    assert Validator.validate(valid_story(), 1, index(),
+             min_tokens_total: 30,
+             max_tokens_total: 60
+           ).valid?
+
+    assert Validator.validate(valid_story(), 1, index(),
+             min_sentences_per_chapter: 2,
+             max_sentences_per_chapter: 4
+           ).valid?
+
+    too_many_sentences =
+      Validator.validate(valid_story(), 1, index(),
+        min_sentences_per_chapter: 2,
+        max_sentences_per_chapter: 3
+      )
+
+    refute too_many_sentences.valid?
+    assert Enum.any?(too_many_sentences.errors, &(&1.code == :invalid_sentence_count))
+  end
+
   test "requires exactly 3 chapters and 4..6 sentences per chapter" do
     story = update_in(valid_story(), ["chapters"], fn chapters -> Enum.take(chapters, 2) end)
     result = Validator.validate(story, 1, index())

@@ -89,10 +89,23 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert get_session(conn, :user_return_to) == "/admin"
     end
 
-    test "allows any signed-in user when no ADMIN_USERNAMES allowlist is set", %{conn: conn} do
+    test "allows any signed-in user when no ADMIN_USERNAMES allowlist is set locally", %{
+      conn: conn
+    } do
       user = user_fixture()
       conn = conn |> log_in_user(user) |> get("/admin")
       assert html_response(conn, 200) =~ "admin-dashboard-page"
+    end
+
+    test "denies access when the allowlist is empty and unlisted admins are disabled", %{
+      conn: conn
+    } do
+      put_admin_env(:admin_allow_unlisted, false)
+      put_admin_env(:admin_usernames, [])
+
+      user = user_fixture()
+      conn = conn |> sign_in_conn(user) |> get("/admin")
+      assert conn.status == 404
     end
 
     test "enforces the ADMIN_USERNAMES allowlist", %{conn: conn} do
@@ -247,6 +260,71 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert has_element?(view, "#story-progress-#{progress.id}")
       assert has_element?(view, "#word-progress-#{word.id}")
       assert view |> element("#admin-user-settings") |> render() =~ "dark"
+      assert view |> element("#admin-user-credits") |> render() =~ "150"
+    end
+
+    test "sets an individual user's credit balance from the user detail page", %{
+      conn: conn
+    } do
+      learner = user_fixture(%{username: "credit_learner"})
+
+      {:ok, view, _html} = live(conn, "/admin/users/#{learner.id}")
+
+      assert has_element?(view, "#admin-user-credits-form")
+      assert has_element?(view, "#admin-user-credits-input")
+      assert view |> element("#admin-user-credits") |> render() =~ "150"
+
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => "42"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert view |> element("#admin-user-credits") |> render() =~ "42"
+      assert Accounts.get_user(learner.id).credits == 42
+
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => "7"})
+      |> render_submit()
+
+      assert view |> element("#admin-user-credits") |> render() =~ "7"
+      assert Accounts.get_user(learner.id).credits == 7
+
+      # Negative balances are rejected.
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => "-3"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert Accounts.get_user(learner.id).credits == 7
+
+      # Blank input is rejected instead of falling back to the schema default.
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => ""})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error")
+      assert Accounts.get_user(learner.id).credits == 7
+    end
+
+    test "persists the explicit balance even when it matches the stale page value", %{
+      conn: conn
+    } do
+      learner = user_fixture(%{username: "stale_credit_learner"})
+
+      {:ok, view, _html} = live(conn, "/admin/users/#{learner.id}")
+      assert view |> element("#admin-user-credits") |> render() =~ "150"
+
+      # Balance changes behind the mounted LiveView (e.g. the learner spends a credit).
+      {:ok, _} = Accounts.update_credits(learner, 149)
+      assert Accounts.get_user(learner.id).credits == 149
+
+      # Saving the originally displayed 150 must write 150 back to the database.
+      view
+      |> form("#admin-user-credits-form", user: %{"credits" => "150"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info")
+      assert Accounts.get_user(learner.id).credits == 150
     end
 
     test "paginates reading progress and vocabulary tables", %{conn: conn, user: user} do

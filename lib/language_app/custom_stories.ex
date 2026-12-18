@@ -4,11 +4,12 @@ defmodule LanguageApp.CustomStories do
 
   A learner submits a story kind (`prompt`, `word_list`, or `known_words`), a
   format (`story` or `dialogue`), plus details and generation settings
-  (`hsk_level`, `vocab_preference`, `voice`).
+  (`hsk_level`, `max_story_tokens`, `vocab_preference`, `voice`).
   The request is persisted as a `LanguageApp.CustomStories.Request`
-  (`status: "queued"`) and the caller enqueues
-  `LanguageApp.Content.Workers.GenerateStoryWorker` with the request id on the
-  Oban `:content` queue.
+  (`status: "queued"`), and the credit debit, request insert, and
+  `LanguageApp.Content.Workers.GenerateStoryWorker` job insert on the Oban
+  `:content` queue happen atomically in one transaction. A failed enqueue
+  leaves no request and does not charge the user.
 
   The worker runs the normal draft -> audio -> verification pipeline with
   `source: "custom"` and `author_id` set. When verification and audio both pass
@@ -21,6 +22,9 @@ defmodule LanguageApp.CustomStories do
 
     * `hsk_level` - target HSK level 1..9. Submitted words must be at or below
       this level (otherwise the form returns a clear error).
+    * `max_story_tokens` - maximum story length in Chinese word tokens
+      (30..500, default 200). The validator enforces the 30-token minimum and
+      the selected maximum.
     * `vocab_preference` - `"level"` (default) or `"my_words"`.
       `"my_words"` includes the user's saved words (known, learning, and needs
       practice) as preferred vocabulary in the generation prompt
@@ -41,15 +45,15 @@ defmodule LanguageApp.CustomStories do
           "voice" => "zh-CN-XiaoxiaoNeural"
         })
 
-      %{"request_id" => request.id}
-      |> LanguageApp.Content.Workers.GenerateStoryWorker.new()
-      |> Oban.insert()
+      # The generation job is already enqueued in the same transaction.
+      request.status
   """
 
   import Ecto.Query
 
   alias LanguageApp.Accounts.User
-  alias LanguageApp.Content.Speech
+  alias LanguageApp.Content.{Speech, StoryLength}
+  alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.CustomStories.{Request, Vote, WordPool}
   alias LanguageApp.Library.{Chapter, Story}
   alias LanguageApp.Repo
@@ -59,9 +63,14 @@ defmodule LanguageApp.CustomStories do
   @default_vocab_preference "level"
   @max_preferred_words 60
   @max_error_length 2000
+  @story_credit_cost 1
 
   @doc "Delegates to `LanguageApp.Content.Speech.resolve_voice/1`."
   defdelegate resolve_voice(voice), to: Speech
+
+  @doc "Number of credits consumed when a custom story is requested."
+  @spec story_credit_cost() :: pos_integer()
+  def story_credit_cost, do: @story_credit_cost
 
   @type community_story :: %{
           story: Story.t(),
@@ -83,7 +92,8 @@ defmodule LanguageApp.CustomStories do
   end
 
   @doc """
-  Creates a queued custom-story request for `user_id`.
+  Creates a queued custom-story request for `user_id`, deducting
+  `story_credit_cost/0` (1) credit atomically in the same transaction.
 
   Normalizes the submitted word list (splitting on whitespace/punctuation and
   de-duplicating), validates that every word exists in the HSK dictionary, and
@@ -91,26 +101,43 @@ defmodule LanguageApp.CustomStories do
   above the chosen HSK level are accepted as part of the word pool (see
   `hsk_level_hint/2` for a non-blocking level suggestion).
 
-  Returns `{:ok, %Request{}}` or `{:error, changeset}`.
+  Returns `{:ok, %Request{}}`, `{:error, changeset}` for validation/credit
+  failures, or `{:error, {:enqueue_failed, reason}}` when the generation job
+  could not be enqueued (in which case the transaction rolls back the debit and
+  request). Insufficient credits add an error on `:credits`; validation failures
+  never deduct credits.
+
+  Options: `:enqueue_fun` (default enqueues `GenerateStoryWorker` via Oban);
+  mainly used by tests to simulate enqueue failures.
   """
-  @spec create_request(integer(), map()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
-  def create_request(user_id, attrs)
+  @spec create_request(integer(), map(), keyword()) ::
+          {:ok, Request.t()}
+          | {:error, Ecto.Changeset.t()}
+          | {:error, {:enqueue_failed, term()}}
+  def create_request(user_id, attrs, opts \\ [])
       when is_integer(user_id) and is_map(attrs) do
     attrs =
       attrs
       |> normalize_attrs()
       |> Map.put_new("kind", "word_list")
       |> Map.put_new("format", "story")
+      |> Map.put_new("max_story_tokens", StoryLength.default_tokens())
       |> Map.put_new("vocab_preference", @default_vocab_preference)
       |> Map.put_new("voice", Speech.voice([]))
       |> Map.put_new("word_list", [])
 
-    %Request{user_id: user_id}
-    |> Request.changeset(attrs)
-    |> ensure_user_exists(user_id)
-    |> ensure_terms_accepted(user_id)
-    |> ensure_known_words_available(user_id)
-    |> Repo.insert()
+    changeset =
+      %Request{user_id: user_id}
+      |> Request.changeset(attrs)
+      |> ensure_user_exists(user_id)
+      |> ensure_terms_accepted(user_id)
+      |> ensure_known_words_available(user_id)
+
+    if changeset.valid? do
+      insert_with_credit_deduction(changeset, user_id, opts)
+    else
+      {:error, changeset}
+    end
   end
 
   @doc "Gets a request by id, or nil."
@@ -154,10 +181,23 @@ defmodule LanguageApp.CustomStories do
     update_status(request, "processing", %{error: nil})
   end
 
-  @doc "Links the request to its latest generated draft while staying processing."
-  @spec attach_story(Request.t(), integer()) :: {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
-  def attach_story(%Request{} = request, story_id) when is_integer(story_id) do
-    update_status(request, "processing", %{story_id: story_id, error: nil})
+  @doc """
+  Links the request to its latest generated draft while staying processing.
+
+  Options: `:broadcast` (default `true`). Set to `false` when the update runs
+  inside a transaction and the caller will broadcast after commit.
+  """
+  @spec attach_story(Request.t(), integer(), keyword()) ::
+          {:ok, Request.t()} | {:error, Ecto.Changeset.t()}
+  def attach_story(%Request{} = request, story_id, opts \\ [])
+      when is_integer(story_id) do
+    update_status(request, "processing", %{story_id: story_id, error: nil}, opts)
+  end
+
+  @doc "Broadcasts a request update to subscribers (e.g. after a transaction commits)."
+  @spec broadcast_request_update(Request.t()) :: :ok
+  def broadcast_request_update(%Request{} = request) do
+    broadcast_request(request)
   end
 
   @doc "Marks a request failed with bounded error notes."
@@ -455,12 +495,66 @@ defmodule LanguageApp.CustomStories do
 
   ## Internal
 
-  defp update_status(%Request{} = request, status, attrs) do
+  defp insert_with_credit_deduction(changeset, user_id, opts) do
+    enqueue_fun = Keyword.get(opts, :enqueue_fun, &enqueue_generation_job/1)
+
+    result =
+      Repo.transaction(fn ->
+        {updated, _} =
+          Repo.update_all(
+            from(u in User,
+              where: u.id == ^user_id and u.credits >= ^@story_credit_cost
+            ),
+            inc: [credits: -@story_credit_cost]
+          )
+
+        if updated == 0 do
+          Repo.rollback(
+            Ecto.Changeset.add_error(
+              changeset,
+              :credits,
+              "not enough credits — you need at least #{@story_credit_cost} credit to generate a story"
+            )
+          )
+        end
+
+        case Repo.insert(changeset) do
+          {:ok, request} ->
+            case enqueue_fun.(request) do
+              :ok -> request
+              {:ok, _job} -> request
+              {:error, reason} -> Repo.rollback({:enqueue_failed, reason})
+            end
+
+          {:error, changeset} ->
+            Repo.rollback(changeset)
+        end
+      end)
+
+    case result do
+      {:ok, request} -> {:ok, request}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp enqueue_generation_job(%Request{} = request) do
+    result =
+      %{"request_id" => request.id}
+      |> GenerateStoryWorker.new()
+      |> Oban.insert()
+
+    case result do
+      {:ok, _job} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp update_status(%Request{} = request, status, attrs, opts \\ []) do
     attrs = Map.put(attrs, :status, status)
 
     case request |> Request.internal_changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        broadcast_request(updated)
+        if Keyword.get(opts, :broadcast, true), do: broadcast_request(updated)
         if status == "published", do: broadcast_community()
         {:ok, updated}
 
@@ -552,6 +646,7 @@ defmodule LanguageApp.CustomStories do
       "prompt",
       "title",
       "hsk_level",
+      "max_story_tokens",
       "vocab_preference",
       "voice",
       "word_list"
@@ -597,6 +692,13 @@ defmodule LanguageApp.CustomStories do
     end
   end
 
+  defp normalize_attr("max_story_tokens", value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {int, _} -> int
+      :error -> nil
+    end
+  end
+
   defp normalize_attr(_key, value), do: value
 
   defp fetch_attr(attrs, key) do
@@ -612,6 +714,7 @@ defmodule LanguageApp.CustomStories do
   defp attr_atom("prompt"), do: :prompt
   defp attr_atom("title"), do: :title
   defp attr_atom("hsk_level"), do: :hsk_level
+  defp attr_atom("max_story_tokens"), do: :max_story_tokens
   defp attr_atom("vocab_preference"), do: :vocab_preference
   defp attr_atom("voice"), do: :voice
   defp attr_atom("word_list"), do: :word_list

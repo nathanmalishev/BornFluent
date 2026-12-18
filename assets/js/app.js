@@ -32,6 +32,21 @@ const liveSocket = new LiveSocket("/live", Socket, {
   hooks: {...colocatedHooks},
 })
 
+// Load Cloudflare Turnstile on pages that render the widget (registration).
+const loadTurnstile = () => {
+  if (!document.querySelector(".cf-turnstile")) return
+  if (document.querySelector("script[data-turnstile]")) return
+
+  const script = document.createElement("script")
+  script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js"
+  script.async = true
+  script.defer = true
+  script.dataset.turnstile = "true"
+  document.head.appendChild(script)
+}
+
+loadTurnstile()
+
 // Show progress bar on live navigation and form submits
 topbar.config({barColors: {0: "#E85A2A", 0.5: "#F5804E", 1: "#F6C453"}, shadowColor: "rgba(0, 0, 0, .25)"})
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))

@@ -39,6 +39,18 @@
           autocomplete="new-password"
           required
         />
+        <div
+          :if={@turnstile_site_key not in [nil, ""]}
+          class="flex justify-center"
+        >
+          <div
+            id="turnstile-widget"
+            class="cf-turnstile"
+            data-sitekey={@turnstile_site_key}
+            data-theme="auto"
+          >
+          </div>
+        </div>
         <.button type="submit" id="registration-submit" class="w-full">
           {gettext("Create account")}
         </.button>

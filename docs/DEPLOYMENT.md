@@ -25,18 +25,42 @@ The volume `data` is mounted at `/data`. `fly.toml` already declares the mount a
 
 ## 2. Set production secrets
 
+Provision these secrets **before** deploying a release that includes the Turnstile and admin-allowlist startup guards; otherwise the app refuses to boot.
+
+### Fresh deployment
+
 ```bash
 flyctl secrets set \
   SECRET_KEY_BASE="$(mix phx.gen.secret)" \
   PHX_HOST="your-domain.example" \
+  ADMIN_USERNAME="..." \
+  ADMIN_PASSWORD="..." \
+  ADMIN_USERNAMES="your_admin_username" \
+  TURNSTILE_SITE_KEY="..." \
+  TURNSTILE_SECRET_KEY="..." \
   R2_ACCOUNT_ID="..." \
   R2_BUCKET="..." \
   R2_ACCESS_KEY_ID="..." \
   R2_SECRET_ACCESS_KEY="..."
 ```
 
+### Existing deployment upgrade
+
+Do **not** regenerate `SECRET_KEY_BASE` — changing it invalidates existing signed session cookies and signs every user out. Set only the newly required secrets:
+
+```bash
+flyctl secrets set \
+  ADMIN_USERNAMES="your_admin_username" \
+  TURNSTILE_SITE_KEY="..." \
+  TURNSTILE_SECRET_KEY="..."
+```
+
+If the admin portal was not previously enabled, also set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (and `ADMIN_USERNAMES` if you want to use the portal). If the portal remains disabled, `ADMIN_USERNAMES` is not required and the portal stays closed with 401 responses.
+
 - `PHX_HOST` must be the real public hostname (custom domain or `*.fly.dev`); canonical URLs, sitemap URLs, and Open Graph URLs use it. Update `[env] PHX_HOST` in `fly.toml` for the default `fly.dev` host too.
 - `PHX_SERVER=true`, `PORT=8080`, `DATABASE_PATH`, and `POOL_SIZE` are set in `fly.toml`.
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD` are required HTTP Basic Auth credentials for the admin portal. `ADMIN_USERNAMES` is a comma-separated allowlist of signed-in admin usernames and is **required in production whenever the admin portal is enabled**; the app refuses to boot if the portal is enabled with an empty allowlist.
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` come from the Cloudflare Turnstile dashboard. Both are **required in production** for registration verification; the app fails closed at boot when either is missing.
 - Do not commit secrets; `.env` is ignored and never loaded in production.
 - Optional: `PBKDF2_ROUNDS` (integer >= 210000).
 
