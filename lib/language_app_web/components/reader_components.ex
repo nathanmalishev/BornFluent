@@ -349,6 +349,7 @@ defmodule LanguageAppWeb.ReaderComponents do
         "hover:bg-base-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
         "data-[active=true]:bg-primary/20 data-[active=true]:ring-1 data-[active=true]:ring-primary/40",
         @status == "known" && "bg-success/10",
+        @status == "saved" && "bg-base-300/40",
         @status == "learning" && "bg-primary/10",
         @status == "needs_practice" && "bg-warning/15"
       ]}
@@ -1878,6 +1879,7 @@ defmodule LanguageAppWeb.ReaderComponents do
   end
 
   defp status_label("known"), do: "Known"
+  defp status_label("saved"), do: "Saved"
   defp status_label("learning"), do: "Learning"
   defp status_label("needs_practice"), do: "Needs practice"
   defp status_label(_), do: "Not saved yet"
