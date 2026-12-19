@@ -276,6 +276,89 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#flashcard-study[data-audio-url*='sentence-1.mp3']")
     end
 
+    test "plays the standalone word clip and the original reference sentence", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1,
+          audio_url: "seed/audio/words/apple.mp3"
+        })
+
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "我吃苹果。",
+          audio_url: "seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+        })
+
+      token_fixture(sentence, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: entry.id,
+        hsk_level: 1,
+        start_ms: 50,
+        end_ms: 188
+      })
+
+      {:ok, _} =
+        Vocabulary.mark_word(user.id, entry.id, "needs_practice",
+          reference_sentence_id: sentence.id
+        )
+
+      {:ok, _} = Settings.update_user_settings(user.id, %{flashcard_mode: "both"})
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(
+               view,
+               "#flashcard-study[data-audio-url*='words/apple.mp3'][data-audio-start-ms='0'][data-audio-end-ms='0']"
+             )
+
+      assert has_element?(view, "#flashcard-sentence")
+      assert has_element?(view, "#flashcard-play-sentence")
+      refute has_element?(view, "#flashcard-sentence-text")
+
+      assert has_element?(
+               view,
+               "#flashcard-study[data-sentence-audio-url*='sentence-1.mp3'][data-sentence-audio-start-ms='0'][data-sentence-audio-end-ms='0']"
+             )
+
+      view |> element("#show-answer-button") |> render_click()
+      assert has_element?(view, "#flashcard-sentence-text", "我吃苹果。")
+    end
+
+    test "hides sentence playback when the word has no reference sentence", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1,
+          audio_url: "seed/audio/words/apple.mp3"
+        })
+
+      {:ok, _report} = Vocabulary.import_words(user.id, "苹果", status: "learning")
+      {:ok, _} = Settings.update_user_settings(user.id, %{flashcard_mode: "both"})
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(view, "#flashcard-play-audio")
+      refute has_element?(view, "#flashcard-sentence")
+      refute has_element?(view, "#flashcard-play-sentence")
+      assert has_element?(view, "#flashcard-study[data-sentence-audio-url='']")
+      assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == nil
+    end
+
     test "hard and easy ratings persist their SRS scheduling", %{conn: conn, user: user} do
       first = dictionary_entry_fixture(%{simplified: "茶", pinyin: "chá", definitions: ["tea"]})
 

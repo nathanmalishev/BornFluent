@@ -8,11 +8,16 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
   `lapses`, `last_reviewed_at`) are managed by `LanguageApp.Vocabulary.SRS` and
   `LanguageApp.Vocabulary.update_srs/3`.
 
+  `reference_sentence_id` records the sentence where the learner encountered
+  the word (for example when marking a token in the reader), so flashcards can
+  replay that sentence. Words imported without a sentence leave it nil.
+
   There is at most one row per `(user_id, dictionary_entry_id)`.
   """
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias LanguageApp.Library.Sentence
   alias LanguageApp.Vocabulary.{Category, DictionaryEntry}
 
   @statuses ~w(new saved learning known needs_practice)
@@ -24,6 +29,7 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
     belongs_to :user, LanguageApp.Accounts.User
     belongs_to :dictionary_entry, DictionaryEntry
     belongs_to :category, Category, foreign_key: :category_id
+    belongs_to :reference_sentence, Sentence
 
     field :status, :string, default: "new"
     field :due_at, :utc_datetime
@@ -54,7 +60,8 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
       :ease_factor,
       :reps,
       :lapses,
-      :last_reviewed_at
+      :last_reviewed_at,
+      :reference_sentence_id
     ])
     |> validate_required([:status, :interval_days, :ease_factor, :reps, :lapses])
     |> validate_inclusion(:status, @statuses)

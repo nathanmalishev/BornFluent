@@ -34,6 +34,7 @@ defmodule LanguageApp.Content.SeedManifest do
   alias LanguageApp.Library
   alias LanguageApp.Library.{Chapter, Story}
   alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @default_path "priv/repo/seed_data/stories.json"
@@ -227,6 +228,7 @@ defmodule LanguageApp.Content.SeedManifest do
 
     Enum.reduce(stories, initial, fn story, acc ->
       if find_existing_story(story_attrs(story)) do
+        restore_word_audio_for_existing!(story, entry_map)
         %{acc | skipped: acc.skipped + 1, existing: acc.existing + 1}
       else
         restored = restore_story(story, entry_map: entry_map)
@@ -387,7 +389,63 @@ defmodule LanguageApp.Content.SeedManifest do
       end)
     end)
 
+    restore_word_audio!(story, entry_map)
+
     story_struct
+  end
+
+  defp restore_word_audio_for_existing!(story, entry_map) do
+    case Repo.transaction(fn -> restore_word_audio!(story, entry_map) end) do
+      {:ok, _result} ->
+        :ok
+
+      {:error, message} when is_binary(message) ->
+        raise message
+
+      {:error, reason} ->
+        raise "could not restore word audio: #{inspect(reason)}"
+    end
+  end
+
+  defp restore_word_audio!(story, entry_map) do
+    story
+    |> story_get("word_audio")
+    |> case do
+      words when is_list(words) -> words
+      _ -> []
+    end
+    |> Enum.each(fn word ->
+      simplified = map_str(word, "simplified")
+      pinyin = map_str(word, "pinyin")
+      audio_url = map_nil_str(word, "audio_url")
+
+      if simplified != "" and is_binary(audio_url) do
+        case Map.fetch(entry_map, {simplified, pinyin}) do
+          {:ok, entry_id} ->
+            case Repo.get(DictionaryEntry, entry_id) do
+              nil ->
+                :ok
+
+              %DictionaryEntry{audio_url: ^audio_url} ->
+                :ok
+
+              %DictionaryEntry{} = entry ->
+                case Vocabulary.update_dictionary_entry(entry, %{audio_url: audio_url}) do
+                  {:ok, _entry} ->
+                    :ok
+
+                  {:error, changeset} ->
+                    Repo.rollback(
+                      "could not update word audio for #{simplified}: #{inspect(changeset.errors)}"
+                    )
+                end
+            end
+
+          :error ->
+            :ok
+        end
+      end
+    end)
   end
 
   @doc "Builds a `%{ {simplified, pinyin} => id }` lookup from the database."
@@ -575,6 +633,8 @@ defmodule LanguageApp.Content.SeedManifest do
   defp safe_atom("tokens"), do: :tokens
   defp safe_atom("position"), do: :position
   defp safe_atom("audio_url"), do: :audio_url
+  defp safe_atom("word_audio"), do: :word_audio
+  defp safe_atom("simplified"), do: :simplified
   defp safe_atom("audio_duration_ms"), do: :audio_duration_ms
   defp safe_atom("zh_text"), do: :zh_text
   defp safe_atom("pinyin"), do: :pinyin

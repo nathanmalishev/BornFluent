@@ -25,6 +25,7 @@ defmodule LanguageAppWeb.ReaderLive do
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.{Accounts, CustomStories, Library, Settings, Storage, Terms, Vocabulary}
+  alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Settings.UserSettings
   alias LanguageAppWeb.{ReaderComponents, ReaderHelpers}
 
@@ -307,11 +308,12 @@ defmodule LanguageAppWeb.ReaderLive do
 
   def handle_event("select_token", %{"token-id" => token_id}, socket) do
     with id when is_integer(id) <- parse_integer(token_id),
-         %{} = token <- find_token(rendered_sentences(socket), id) do
+         {sentence, token} <- find_token(rendered_sentences(socket), id) do
       status = Map.get(socket.assigns.word_statuses, token.entry_id, "new")
 
       word_sheet = %{
         token_id: token.id,
+        sentence_id: sentence.id,
         surface: token.surface,
         pinyin: token.pinyin,
         hsk_level: token.hsk_level,
@@ -334,8 +336,16 @@ defmodule LanguageAppWeb.ReaderLive do
     case {socket.assigns.current_user, socket.assigns.word_sheet} do
       {%{id: user_id}, %{entry_id: entry_id, surface: surface} = sheet}
       when is_integer(entry_id) ->
-        case Vocabulary.mark_word(user_id, entry_id, status) do
+        mark_opts =
+          case Map.get(sheet, :sentence_id) do
+            sentence_id when is_integer(sentence_id) -> [reference_sentence_id: sentence_id]
+            _ -> []
+          end
+
+        case Vocabulary.mark_word(user_id, entry_id, status, mark_opts) do
           {:ok, _progress} ->
+            _ = maybe_enqueue_word_audio(entry_id)
+
             socket =
               socket
               |> assign(
@@ -1130,8 +1140,19 @@ defmodule LanguageAppWeb.ReaderLive do
 
   defp find_token(sentences, token_id) do
     Enum.find_value(sentences, fn sentence ->
-      Enum.find(sentence.tokens, fn token -> token.id == token_id end)
+      case Enum.find(sentence.tokens, fn token -> token.id == token_id end) do
+        nil -> nil
+        token -> {sentence, token}
+      end
     end)
+  end
+
+  defp maybe_enqueue_word_audio(entry_id) do
+    case Vocabulary.get_dictionary_entry(entry_id) do
+      %{audio_url: url} when is_binary(url) and url != "" -> :ok
+      %{} -> GenerateWordAudioWorker.enqueue(entry_id)
+      _ -> :ok
+    end
   end
 
   defp sentence_index(sentences, sentence_id) do

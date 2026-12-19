@@ -335,6 +335,45 @@ defmodule LanguageApp.VocabularyTest do
       assert Vocabulary.count_due_words(user.id) == 0
     end
 
+    test "stores and preserves a reference sentence", %{user: user, entry: entry} do
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+      sentence_one = sentence_fixture(chapter, %{zh_text: "我吃苹果。"})
+      sentence_two = sentence_fixture(chapter, %{zh_text: "苹果很好吃。"})
+
+      assert {:ok, progress} =
+               Vocabulary.mark_word(user.id, entry.id, "learning",
+                 reference_sentence_id: sentence_one.id
+               )
+
+      assert progress.reference_sentence_id == sentence_one.id
+
+      # Marking from a screen without a sentence (e.g. vocabulary list) keeps it.
+      assert {:ok, updated} = Vocabulary.mark_word(user.id, entry.id, "known")
+      assert updated.reference_sentence_id == sentence_one.id
+
+      # Marking from a new sentence updates the reference.
+      assert {:ok, moved} =
+               Vocabulary.mark_word(user.id, entry.id, "needs_practice",
+                 sentence_id: sentence_two.id
+               )
+
+      assert moved.reference_sentence_id == sentence_two.id
+
+      assert {:error, changeset} =
+               Vocabulary.mark_word(user.id, entry.id, "learning", reference_sentence_id: 999_999)
+
+      assert "does not exist" in errors_on(changeset).reference_sentence_id
+    end
+
+    test "imported words have no reference sentence", %{user: user} do
+      assert {:ok, _report} = Vocabulary.import_words(user.id, "苹果")
+
+      entry = Vocabulary.get_dictionary_entry_by_simplified("苹果")
+      progress = Vocabulary.get_user_progress(user.id, entry.id)
+      assert progress.reference_sentence_id == nil
+    end
+
     test "rejects invalid statuses", %{user: user, entry: entry} do
       assert {:error, changeset} = Vocabulary.mark_word(user.id, entry.id, "bogus")
       assert "is invalid" in errors_on(changeset).status
@@ -583,6 +622,8 @@ defmodule LanguageApp.VocabularyTest do
       assert report.created_entries == 2
       assert report.invalid == []
       assert report.category.name == "Lesson 1"
+      assert length(report.entry_ids) == 3
+      assert existing.id in report.entry_ids
 
       progress = Vocabulary.get_user_progress(user.id, existing.id)
       assert progress.status == "learning"

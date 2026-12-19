@@ -129,6 +129,12 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
 
   defp speech_failure?(%{reason: {:speech_failed, _chapter, _sentence, _reason}}), do: true
   defp speech_failure?(%{reason: {:tts_task_exited, _reason}}), do: true
+  defp speech_failure?(%{reason: {:word_audio_task_exited, _reason}}), do: true
+
+  defp speech_failure?(%{reason: {:word_audio_failed, _word, reason}}) do
+    match?({:speech_failed, _, _}, reason)
+  end
+
   defp speech_failure?(_), do: false
 
   defp fallback_speech_opts(speech_opts) do

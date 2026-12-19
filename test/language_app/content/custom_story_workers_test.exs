@@ -251,7 +251,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
                perform_job(GenerateAudioWorker, audio_job.args)
 
       calls = SpeechFake.calls()
-      assert length(calls) == 12
+      assert length(calls) > 12
       assert Enum.all?(calls, &(&1.opts[:voice] == "zh-CN-YunxiNeural"))
 
       DeepSeekFake.set(verify: [@verification_pass])
@@ -376,9 +376,11 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
         end
 
       calls = SpeechFake.calls()
-      assert length(calls) == 12
+      sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
+      assert length(sentence_calls) == 12
+      assert length(calls) > 12
 
-      for call <- calls do
+      for call <- sentence_calls do
         speaker = Map.fetch!(speaker_by_text, call.text)
         assert call.opts[:voice] == voices[speaker]
       end

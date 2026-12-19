@@ -195,13 +195,26 @@ defmodule LanguageApp.Content.PipelineTest do
         assert byte_size(sentence_bytes) > 0
       end
 
+      # Each distinct dictionary word also gets a standalone pronunciation clip.
+      assert length(record["word_audio"]) > 0
+
+      for word <- record["word_audio"] do
+        assert word["audio_url"] =~ "#{context.prefix}/audio/words/"
+        assert File.exists?(Path.join(Local.root(), word["audio_url"]))
+
+        entry =
+          Vocabulary.get_dictionary_entry_by_simplified(word["simplified"], word["pinyin"])
+
+        assert entry.audio_url == word["audio_url"]
+      end
+
       # One generation call and one independent verification call.
       calls = DeepSeekFake.calls()
       assert Enum.map(calls, & &1.type) == [:story, :verify]
       [story_call, verify_call] = calls
       assert story_call.level == 1
       assert verify_call.level == 1
-      assert length(SpeechFake.calls()) == 12
+      assert length(SpeechFake.calls()) == 12 + length(record["word_audio"])
     end
 
     test "sentence offsets match Timing.sentence_offsets/1", context do
@@ -361,15 +374,20 @@ defmodule LanguageApp.Content.PipelineTest do
         end
 
       calls = SpeechFake.calls()
-      assert length(calls) == 12
+      sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
+      word_calls = Enum.filter(calls, &(not Map.has_key?(speaker_by_text, &1.text)))
 
-      for call <- calls do
+      assert length(sentence_calls) == 12
+      assert length(word_calls) == length(record["word_audio"])
+
+      for call <- sentence_calls do
         speaker = Map.fetch!(speaker_by_text, call.text)
         assert call.opts[:voice] == voices[speaker]
       end
 
-      assert Enum.any?(calls, &(&1.opts[:voice] == voices["妈妈"]))
-      assert Enum.any?(calls, &(&1.opts[:voice] == voices["老师"]))
+      assert Enum.all?(word_calls, &(&1.opts[:voice] == voices["narrator"]))
+      assert Enum.any?(sentence_calls, &(&1.opts[:voice] == voices["妈妈"]))
+      assert Enum.any?(sentence_calls, &(&1.opts[:voice] == voices["老师"]))
     end
 
     test "persist_draft stores cast characters and sentence speakers", context do

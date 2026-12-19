@@ -49,6 +49,7 @@ defmodule LanguageApp.Library do
   }
 
   alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary.DictionaryEntry
 
   @type level :: 1..9
 
@@ -305,46 +306,119 @@ defmodule LanguageApp.Library do
   def change_token(%Token{} = token \\ %Token{}, attrs \\ %{}), do: Token.changeset(token, attrs)
 
   @doc """
-  Finds a playable audio segment for a dictionary entry, or nil.
+  Finds playable audio for a dictionary entry, or nil.
 
-  Looks for a token linked to `dictionary_entry_id` inside a sentence that has
-  a stored audio clip and token timing offsets. Published stories are preferred,
-  then the earliest token. Returns a map with the storage key and offsets:
+  Prefers the standalone word clip stored on `dictionary_entries.audio_url`
+  (returned as `start_ms: 0, end_ms: 0` meaning "play the whole file"). When a
+  legacy entry has no dedicated word audio yet, falls back to a token-linked
+  sentence clip segment with token timing offsets. Published stories are
+  preferred, then the earliest token.
 
+  Returns a map with the storage key and offsets:
+
+      %{audio_key: "seed/audio/words/abc.mp3", start_ms: 0, end_ms: 0}
       %{audio_key: "seed/audio/.../sentence-1.mp3", start_ms: 50, end_ms: 188}
 
-  `start_ms`/`end_ms` are milliseconds into the sentence clip identified by
-  `audio_key`; resolve the key with `LanguageApp.Storage.signed_get_url/1`.
+  Resolve `audio_key` with `LanguageApp.Storage.signed_get_url/1`.
   """
   @spec get_word_audio(integer() | term()) ::
           %{audio_key: String.t(), start_ms: integer(), end_ms: integer()} | nil
   def get_word_audio(dictionary_entry_id) when is_integer(dictionary_entry_id) do
-    Repo.one(
-      from t in Token,
-        join: s in Sentence,
-        on: s.id == t.sentence_id,
-        join: c in Chapter,
-        on: c.id == s.chapter_id,
-        join: st in Story,
-        on: st.id == c.story_id,
-        where:
-          t.dictionary_entry_id == ^dictionary_entry_id and
-            not is_nil(s.audio_url) and s.audio_url != "" and
-            not is_nil(t.start_ms) and not is_nil(t.end_ms) and t.end_ms > t.start_ms,
-        order_by: [
-          asc: fragment("CASE WHEN ? = 'published' THEN 0 ELSE 1 END", st.status),
-          asc: t.id
-        ],
-        limit: 1,
-        select: %{
-          audio_key: s.audio_url,
-          start_ms: t.start_ms,
-          end_ms: t.end_ms
-        }
-    )
+    case Repo.one(
+           from d in DictionaryEntry,
+             where: d.id == ^dictionary_entry_id,
+             select: d.audio_url
+         ) do
+      key when is_binary(key) and key != "" ->
+        %{audio_key: key, start_ms: 0, end_ms: 0}
+
+      _ ->
+        Repo.one(
+          from t in Token,
+            join: s in Sentence,
+            on: s.id == t.sentence_id,
+            join: c in Chapter,
+            on: c.id == s.chapter_id,
+            join: st in Story,
+            on: st.id == c.story_id,
+            where:
+              t.dictionary_entry_id == ^dictionary_entry_id and
+                not is_nil(s.audio_url) and s.audio_url != "" and
+                not is_nil(t.start_ms) and not is_nil(t.end_ms) and t.end_ms > t.start_ms,
+            order_by: [
+              asc: fragment("CASE WHEN ? = 'published' THEN 0 ELSE 1 END", st.status),
+              asc: t.id
+            ],
+            limit: 1,
+            select: %{
+              audio_key: s.audio_url,
+              start_ms: t.start_ms,
+              end_ms: t.end_ms
+            }
+        )
+    end
   end
 
   def get_word_audio(_), do: nil
+
+  @doc """
+  Returns playable audio metadata for a sentence, or nil.
+
+  Prefers the sentence's own clip (`sentences.audio_url`), playing the whole
+  clip. Falls back to the parent chapter audio (`chapters.audio_url`) offset by
+  `audio_start_ms`/`audio_end_ms` when no sentence clip exists. Returns:
+
+      %{sentence_id: 1, zh_text: "我吃苹果。", audio_key: "seed/audio/.../sentence-1.mp3",
+        start_ms: 0, end_ms: nil}
+
+  Resolve `audio_key` with `LanguageApp.Storage.signed_get_url/1`.
+  """
+  @spec get_sentence_audio(integer() | term()) :: map() | nil
+  def get_sentence_audio(sentence_id) when is_integer(sentence_id) do
+    Repo.one(
+      from s in Sentence,
+        left_join: c in Chapter,
+        on: c.id == s.chapter_id,
+        where: s.id == ^sentence_id,
+        select: %{
+          id: s.id,
+          zh_text: s.zh_text,
+          audio_key: s.audio_url,
+          chapter_audio_key: c.audio_url,
+          start_ms: s.audio_start_ms,
+          end_ms: s.audio_end_ms
+        }
+    )
+    |> build_sentence_audio()
+  end
+
+  def get_sentence_audio(_), do: nil
+
+  defp build_sentence_audio(nil), do: nil
+
+  defp build_sentence_audio(%{audio_key: key} = row)
+       when is_binary(key) and key != "" do
+    %{
+      sentence_id: row.id,
+      zh_text: row.zh_text,
+      audio_key: key,
+      start_ms: 0,
+      end_ms: nil
+    }
+  end
+
+  defp build_sentence_audio(%{chapter_audio_key: key} = row)
+       when is_binary(key) and key != "" do
+    %{
+      sentence_id: row.id,
+      zh_text: row.zh_text,
+      audio_key: key,
+      start_ms: row.start_ms || 0,
+      end_ms: row.end_ms
+    }
+  end
+
+  defp build_sentence_audio(_row), do: nil
 
   ## User story progress
 

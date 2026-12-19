@@ -10,9 +10,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
   The card prompt supports three persisted study modes (`user_settings.flashcard_mode`):
   `"read"` shows the Mandarin characters, `"listen"` plays the word audio
   without showing the characters until reveal, and `"both"` shows the
-  characters and plays the audio. Word audio reuses the sentence clip and token
-  timings from `LanguageApp.Library.get_word_audio/1`, falling back to browser
-  speech synthesis when no clip exists.
+  characters and plays the audio.
+
+  Word audio prefers the standalone per-word clip stored on
+  `dictionary_entries.audio_url` (`LanguageApp.Library.get_word_audio/1`),
+  falling back to legacy sentence-clip timings and then browser speech
+  synthesis. When the word was saved from a sentence, the card also exposes a
+  "play sentence" control that replays the sentence where the learner heard
+  the word; imported words without a reference sentence simply omit it.
   """
   use LanguageAppWeb, :live_view
 
@@ -120,6 +125,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     |> assign(:current, current)
     |> assign(:current_entry, entry)
     |> assign(:current_audio, word_audio(entry))
+    |> assign(:current_sentence_audio, sentence_audio(current))
   end
 
   defp word_audio(%{id: entry_id}) when is_integer(entry_id) do
@@ -136,6 +142,30 @@ defmodule LanguageAppWeb.FlashcardsLive do
   end
 
   defp word_audio(_entry), do: nil
+
+  defp sentence_audio(%{reference_sentence_id: sentence_id}) when is_integer(sentence_id) do
+    case Library.get_sentence_audio(sentence_id) do
+      %{audio_key: key} = info ->
+        case resolve_audio_url(key) do
+          nil ->
+            nil
+
+          url ->
+            %{
+              url: url,
+              start_ms: info.start_ms || 0,
+              end_ms: info.end_ms || 0,
+              text: info.zh_text,
+              sentence_id: sentence_id
+            }
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  defp sentence_audio(_current), do: nil
 
   defp resolve_audio_url(key) when is_binary(key) do
     case String.trim(key) do
@@ -365,6 +395,13 @@ defmodule LanguageAppWeb.FlashcardsLive do
               data-audio-url={(@current_audio && @current_audio.url) || ""}
               data-audio-start-ms={(@current_audio && @current_audio.start_ms) || 0}
               data-audio-end-ms={(@current_audio && @current_audio.end_ms) || 0}
+              data-sentence-audio-url={(@current_sentence_audio && @current_sentence_audio.url) || ""}
+              data-sentence-audio-start-ms={
+                (@current_sentence_audio && @current_sentence_audio.start_ms) || 0
+              }
+              data-sentence-audio-end-ms={
+                (@current_sentence_audio && @current_sentence_audio.end_ms) || 0
+              }
               class="space-y-4"
             >
               <audio id="flashcard-audio" preload="auto" class="hidden"></audio>
@@ -459,6 +496,34 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   <% end %>
                 </div>
 
+                <div
+                  :if={@current_sentence_audio}
+                  id="flashcard-sentence"
+                  class="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-2.5"
+                >
+                  <div class="min-w-0 space-y-0.5">
+                    <p class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-base-content/50">
+                      {gettext("From the story")}
+                    </p>
+                    <p
+                      :if={@revealed?}
+                      id="flashcard-sentence-text"
+                      class="truncate font-cjk text-sm text-base-content/80"
+                    >
+                      {@current_sentence_audio.text}
+                    </p>
+                  </div>
+                  <button
+                    id="flashcard-play-sentence"
+                    type="button"
+                    aria-label={gettext("Play the sentence where you heard this word")}
+                    class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-all duration-150 hover:bg-primary/20 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <.icon name="hero-speaker-wave" class="size-4" />
+                    {gettext("Sentence")}
+                  </button>
+                </div>
+
                 <%= if @revealed? do %>
                   <div id="flashcard-ratings" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <button
@@ -510,6 +575,16 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   this.pendingLoaded = null;
 
                   this.onClick = (e) => {
+                    if (!e.target || !e.target.closest) return;
+
+                    const sentenceButton = e.target.closest("#flashcard-play-sentence");
+                    if (sentenceButton) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      this.playSentence();
+                      return;
+                    }
+
                     const button = e.target.closest("#flashcard-play-audio");
                     if (!button) return;
                     e.preventDefault();
@@ -562,6 +637,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
                     this.stopSpeech();
                   } else if (initial || changedCard || (modeChanged && wantsAudio)) {
                     this.playWord(false);
+                  } else if (changedCard) {
+                    this.stopAudio();
                   }
 
                   this.lastCardKey = cardKey;
@@ -572,16 +649,29 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   const mode = this.el.dataset.mode || "read";
                   if (!manual && mode !== "listen" && mode !== "both") return;
 
+                  const url = this.el.dataset.audioUrl || "";
+                  const text = this.el.dataset.text || "";
+                  const startMs = parseInt(this.el.dataset.audioStartMs || "0", 10) || 0;
+                  const endMs = parseInt(this.el.dataset.audioEndMs || "0", 10) || 0;
+
+                  this.playAudio(url, startMs, endMs, text, manual);
+                },
+
+                playSentence() {
+                  const url = this.el.dataset.sentenceAudioUrl || "";
+                  if (!url) return;
+
+                  const startMs = parseInt(this.el.dataset.sentenceAudioStartMs || "0", 10) || 0;
+                  const endMs = parseInt(this.el.dataset.sentenceAudioEndMs || "0", 10) || 0;
+
+                  this.playAudio(url, startMs, endMs, "", true);
+                },
+
+                playAudio(url, startMs, endMs, text, manual) {
                   this.stopAudio();
                   this.stopSpeech();
 
-                  const url = this.el.dataset.audioUrl || "";
-                  const text = this.el.dataset.text || "";
-
                   if (url && this.audio) {
-                    const startMs = parseInt(this.el.dataset.audioStartMs || "0", 10) || 0;
-                    const endMs = parseInt(this.el.dataset.audioEndMs || "0", 10) || 0;
-
                     let needsLoad = false;
                     if (this.currentUrl !== url) {
                       this.currentUrl = url;
