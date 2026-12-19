@@ -13,10 +13,10 @@ export const DEFAULT_F0_OPTIONS = {
   hopMs: 20,
   fmin: 65,
   fmax: 500,
-  clarityThreshold: 0.5,
-  rmsThreshold: 0.01,
-  rmsRelativeGate: 0.08,
-  maxPoints: 200,
+  clarityThreshold: 0.4,
+  rmsThreshold: 0.0025,
+  rmsRelativeGate: 0.025,
+  maxPoints: 400,
   maxSemitones: 12,
   smoothingWindow: 2,
 }
@@ -366,16 +366,7 @@ function finalizeContour(frames, settings) {
     return {t_ms: frame.t_ms, semitone: round2(clamped), voiced: true}
   })
 
-  if (points.length > settings.maxPoints) {
-    const stride = Math.ceil(points.length / settings.maxPoints)
-    const downsampled = []
-
-    for (let i = 0; i < points.length; i += stride) downsampled.push(points[i])
-
-    const last = points[points.length - 1]
-    if (downsampled[downsampled.length - 1] !== last) downsampled.push(last)
-    points = downsampled
-  }
+  points = downsamplePoints(points, settings.maxPoints)
 
   return {
     points,
@@ -383,6 +374,36 @@ function finalizeContour(frames, settings) {
     voicedRatio: Math.round((voicedValues.length / frames.length) * 1000) / 1000,
     error: null,
   }
+}
+
+function downsamplePoints(points, maxPoints) {
+  if (!points || points.length <= maxPoints) return points
+
+  const stride = Math.ceil(points.length / maxPoints)
+  const keep = new Set()
+
+  for (let i = 0; i < points.length; i += stride) keep.add(i)
+  keep.add(points.length - 1)
+
+  // Preserve every voiced run's endpoints (and a midpoint for longer runs) so
+  // short sentence syllables don't vanish between sampled frames.
+  let runStart = null
+
+  for (let i = 0; i < points.length; i++) {
+    const voiced = Boolean(points[i] && points[i].voiced)
+
+    if (voiced && runStart === null) runStart = i
+
+    if (runStart !== null && (!voiced || i === points.length - 1)) {
+      const runEnd = voiced ? i : i - 1
+      keep.add(runStart)
+      keep.add(runEnd)
+      if (runEnd - runStart >= 2) keep.add(Math.floor((runStart + runEnd) / 2))
+      runStart = null
+    }
+  }
+
+  return [...keep].sort((a, b) => a - b).map((index) => points[index])
 }
 
 export function extractContour(samples, sampleRate, opts = {}) {

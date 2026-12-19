@@ -114,8 +114,10 @@ defmodule LanguageAppWeb.PracticeLiveTest do
                "#practice-recorder[phx-hook='PitchRecorder'][phx-update='ignore'][data-kind='word'][data-target-id='#{first.id}'][data-max-duration-ms='15000'][data-assess-url='/practice/assess']"
              )
 
-      assert has_element?(view, "#practice-record-button")
-      assert has_element?(view, "#practice-stop-button[disabled]")
+      assert has_element?(view, "#practice-record-button[data-state='idle']")
+      assert has_element?(view, "#practice-record-idle-content")
+      assert has_element?(view, "#practice-record-stop-content[hidden]")
+      assert has_element?(view, "#practice-cancel-button[hidden]")
       assert has_element?(view, "#practice-mic-select")
       assert has_element?(view, "#practice-mic-level")
       refute has_element?(view, "#practice-listen-button")

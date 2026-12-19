@@ -76,6 +76,8 @@ export const PitchRecorder = {
     this.recordedExt = "webm"
     this.extractionToken = 0
     this.actualContour = null
+    this.starting = false
+    this.processing = false
     this.selectedDeviceId = ""
     this.detectedSound = false
     this.silenceWarned = false
@@ -87,7 +89,9 @@ export const PitchRecorder = {
     this.meterTimer = null
 
     this.recordButton = this.el.querySelector("#practice-record-button")
-    this.stopButton = this.el.querySelector("#practice-stop-button")
+    this.cancelButton = this.el.querySelector("#practice-cancel-button")
+    this.recordIdleContent = this.el.querySelector("#practice-record-idle-content")
+    this.recordStopContent = this.el.querySelector("#practice-record-stop-content")
     this.statusEl = this.el.querySelector("#practice-recorder-status")
     this.errorEl = this.el.querySelector("#practice-recorder-error")
     this.micSelect = this.el.querySelector("#practice-mic-select")
@@ -112,11 +116,14 @@ export const PitchRecorder = {
     if (this.micSelect) this.micSelect.addEventListener("change", this.onMicChange)
     this.refreshMicDevices()
 
-    this.onRecordClick = () => this.startRecording()
-    this.onStopClick = () => this.stopRecording()
+    this.onPrimaryClick = () => {
+      if (this.recording) this.stopRecording()
+      else this.startRecording()
+    }
+    this.onCancelClick = () => this.cancelRecording()
 
-    if (this.recordButton) this.recordButton.addEventListener("click", this.onRecordClick)
-    if (this.stopButton) this.stopButton.addEventListener("click", this.onStopClick)
+    if (this.recordButton) this.recordButton.addEventListener("click", this.onPrimaryClick)
+    if (this.cancelButton) this.cancelButton.addEventListener("click", this.onCancelClick)
 
     this.onPlayModel = () => {
       const audio =
@@ -132,7 +139,11 @@ export const PitchRecorder = {
     window.addEventListener("practice:play-model", this.onPlayModel)
 
     this.onReset = () => {
-      if (this.recording || this.uploading) return
+      if (this.uploading || this.processing) return
+      if (this.recording) {
+        this.cancelRecording()
+        return
+      }
       this.extractionToken += 1
       this.actualContour = null
       this.revokeBlobUrl()
@@ -165,8 +176,8 @@ export const PitchRecorder = {
     this.cleanupRecorder()
     this.revokeBlobUrl()
     this.teardownMeter()
-    if (this.recordButton) this.recordButton.removeEventListener("click", this.onRecordClick)
-    if (this.stopButton) this.stopButton.removeEventListener("click", this.onStopClick)
+    if (this.recordButton) this.recordButton.removeEventListener("click", this.onPrimaryClick)
+    if (this.cancelButton) this.cancelButton.removeEventListener("click", this.onCancelClick)
     if (this.micSelect) this.micSelect.removeEventListener("change", this.onMicChange)
     window.removeEventListener("practice:play-model", this.onPlayModel)
     window.removeEventListener("practice:reset", this.onReset)
@@ -194,11 +205,36 @@ export const PitchRecorder = {
   },
 
   syncDisabled() {
-    if (this.recording || this.uploading) return
+    this.updateRecorderControls()
+  },
+
+  updateRecorderControls() {
     const cfg = this.getConfig()
-    if (this.recordButton) this.recordButton.disabled = cfg.disabled
-    if (this.stopButton) this.stopButton.disabled = true
-    if (this.micSelect) this.micSelect.disabled = cfg.disabled
+    const recording = this.recording === true
+    const busy = this.starting === true || this.processing === true || this.uploading === true
+
+    if (this.recordButton) {
+      this.recordButton.disabled = cfg.disabled || busy
+      this.recordButton.setAttribute("aria-label", recording ? "Stop recording" : "Record")
+
+      this.recordButton.dataset.state = recording
+        ? "recording"
+        : this.starting
+          ? "starting"
+          : this.processing || this.uploading
+            ? "processing"
+            : "idle"
+    }
+
+    if (this.recordIdleContent) this.recordIdleContent.hidden = recording
+    if (this.recordStopContent) this.recordStopContent.hidden = !recording
+
+    if (this.cancelButton) {
+      this.cancelButton.hidden = !recording
+      this.cancelButton.disabled = !recording
+    }
+
+    if (this.micSelect) this.micSelect.disabled = cfg.disabled || recording || busy
   },
 
   async refreshMicDevices() {
@@ -344,8 +380,7 @@ export const PitchRecorder = {
 
   setBusy(busy) {
     this.uploading = busy
-    if (this.recordButton) this.recordButton.disabled = busy
-    if (this.stopButton) this.stopButton.disabled = true
+    this.updateRecorderControls()
   },
 
   applyPlaybackSpeed(audio) {
@@ -354,7 +389,7 @@ export const PitchRecorder = {
   },
 
   async startRecording() {
-    if (this.recording || this.uploading) return
+    if (this.recording || this.starting || this.processing || this.uploading) return
 
     const cfg = this.getConfig()
     if (cfg.disabled) {
@@ -384,10 +419,15 @@ export const PitchRecorder = {
       audioConstraints.deviceId = {exact: this.selectedDeviceId}
     }
 
+    this.starting = true
+    this.updateRecorderControls()
+
     let stream
     try {
       stream = await navigator.mediaDevices.getUserMedia({audio: audioConstraints})
     } catch (error) {
+      this.starting = false
+      this.updateRecorderControls()
       this.showError(micErrorMessage(error))
       return
     }
@@ -403,6 +443,8 @@ export const PitchRecorder = {
         recorder = new MediaRecorder(stream)
       } catch (_fallbackError) {
         this.stopStream(stream)
+        this.starting = false
+        this.updateRecorderControls()
         this.showError("Recording is not supported in this browser.")
         return
       }
@@ -428,7 +470,7 @@ export const PitchRecorder = {
     recorder.onerror = () => {
       this.showError("Recording failed — please try again.")
       this.cleanupRecorder()
-      this.syncDisabled()
+      this.updateRecorderControls()
     }
 
     try {
@@ -436,13 +478,12 @@ export const PitchRecorder = {
     } catch (_error) {
       this.cleanupRecorder()
       this.showError("Could not start recording — please try again.")
-      this.syncDisabled()
+      this.updateRecorderControls()
       return
     }
 
-    if (this.recordButton) this.recordButton.disabled = true
-    if (this.stopButton) this.stopButton.disabled = false
-    if (this.micSelect) this.micSelect.disabled = true
+    this.starting = false
+    this.updateRecorderControls()
     this.setupMeter(stream)
     this.setStatus("Recording… 0.0s")
 
@@ -461,9 +502,10 @@ export const PitchRecorder = {
     if (!this.recording || !this.mediaRecorder) return
 
     this.recording = false
+    this.processing = true
     this.clearTimers()
     this.setStatus("Processing recording…")
-    if (this.stopButton) this.stopButton.disabled = true
+    this.updateRecorderControls()
 
     try {
       if (this.mediaRecorder.state !== "inactive") {
@@ -474,8 +516,24 @@ export const PitchRecorder = {
     } catch (_error) {
       this.cleanupRecorder()
       this.showError("Could not finish recording — please try again.")
-      this.syncDisabled()
+      this.updateRecorderControls()
     }
+  },
+
+  cancelRecording() {
+    if (!this.recording) return
+
+    this.recording = false
+    this.processing = false
+    this.starting = false
+    this.clearTimers()
+    this.teardownMeter()
+    this.cleanupRecorder()
+    this.actualContour = null
+    this.extractionToken += 1
+    this.clearError()
+    this.setStatus("Ready")
+    this.updateRecorderControls()
   },
 
   finalizeRecording() {
@@ -498,22 +556,25 @@ export const PitchRecorder = {
     const soundDetected = this.detectedSound || (this.maxMeterRms || 0) > 0.001
 
     if (blob.size === 0) {
+      this.processing = false
       this.showError("Recording was empty — please try again.")
-      this.syncDisabled()
+      this.updateRecorderControls()
       return
     }
 
     if (durationMs < 150) {
+      this.processing = false
       this.showError("Recording was too short — hold for at least a moment and try again.")
-      this.syncDisabled()
+      this.updateRecorderControls()
       return
     }
 
     if (!soundDetected) {
+      this.processing = false
       this.showError(
         "No sound was detected in that recording — choose another microphone input or check system mic permissions and try again."
       )
-      this.syncDisabled()
+      this.updateRecorderControls()
       return
     }
 
@@ -529,11 +590,12 @@ export const PitchRecorder = {
 
   async uploadRecording(blob, durationMs) {
     const cfg = this.getConfig()
+    this.processing = false
 
     if (!cfg.url || !cfg.targetId || !cfg.kind) {
       this.showError("Practice item is missing — please pick a word and try again.")
       this.revokeBlobUrl()
-      this.syncDisabled()
+      this.updateRecorderControls()
       return
     }
 
@@ -643,6 +705,8 @@ export const PitchRecorder = {
     this.clearTimers()
     this.teardownMeter()
     this.recording = false
+    this.starting = false
+    this.processing = false
     if (this.mediaRecorder) {
       this.mediaRecorder.onstop = null
       this.mediaRecorder.onerror = null
@@ -688,7 +752,7 @@ function escapeHtml(value) {
 
 const CHART_WIDTH = 640
 const CHART_HEIGHT = 200
-const CHART_MARGIN = {left: 44, right: 16, top: 24, bottom: 28}
+const CHART_MARGIN = {left: 44, right: 16, top: 36, bottom: 28}
 
 export const PitchChart = {
   mounted() {
@@ -911,9 +975,26 @@ export const PitchChart = {
     const plotWidth = CHART_WIDTH - CHART_MARGIN.left - CHART_MARGIN.right
     const plotHeight = CHART_HEIGHT - CHART_MARGIN.top - CHART_MARGIN.bottom
 
+    // Zoom the visible timeline to the scored speech region (with a little
+    // padding) so sentence syllables and short words use the full chart width.
+    // Playback/seek still use absolute milliseconds on the full recording.
+    const speechStart = spans.reduce((min, span) => {
+      const value = Number(span.start_ms)
+      return Number.isFinite(value) ? Math.min(min, value) : min
+    }, Infinity)
+    const speechEnd = spans.reduce((max, span) => {
+      const value = Number(span.end_ms)
+      return Number.isFinite(value) ? Math.max(max, value) : max
+    }, 0)
+    const hasSpeechBounds = Number.isFinite(speechStart) && speechEnd > speechStart
+    const paddingMs = 150
+    const viewStartMs = hasSpeechBounds ? Math.max(0, speechStart - paddingMs) : 0
+    const viewEndMs = hasSpeechBounds ? Math.min(duration, speechEnd + paddingMs) : duration
+    const viewDuration = Math.max(1, viewEndMs - viewStartMs)
+
     const xFor = (tMs) => {
-      const clamped = Math.max(0, Math.min(duration, Number(tMs) || 0))
-      return CHART_MARGIN.left + (clamped / duration) * plotWidth
+      const clamped = Math.max(viewStartMs, Math.min(viewEndMs, Number(tMs) || 0))
+      return CHART_MARGIN.left + ((clamped - viewStartMs) / viewDuration) * plotWidth
     }
     const yFor = (semitone) => {
       const clamped = Math.max(yMin, Math.min(yMax, Number(semitone) || 0))
@@ -927,6 +1008,9 @@ export const PitchChart = {
       plotWidth,
       plotHeight,
       duration,
+      viewStartMs,
+      viewEndMs,
+      viewDuration,
       yMin,
       yMax,
       xFor,
@@ -951,6 +1035,7 @@ export const PitchChart = {
     const activeSpans = []
     const expectedParts = []
     const labelParts = []
+    let spanPosition = 0
 
     for (const span of spans) {
       const start = Number(span.start_ms) || 0
@@ -1004,23 +1089,26 @@ export const PitchChart = {
       }
 
       const heard = span.heard_tone == null ? "?" : span.heard_tone
-      const label = `${span.hanzi} T${span.surface_tone} → heard ${heard}`
+      const label = `${span.hanzi} T${span.surface_tone}→${heard}`
       const toneColors = !this.payload || this.payload.tone_colors !== false
       const labelClass =
         toneColors && TONE_LABEL_CLASSES[span.surface_tone]
           ? TONE_LABEL_CLASSES[span.surface_tone]
           : "fill-base-content/70"
+      const labelRow = spans.length > 4 ? spanPosition % 2 : 0
+      const labelY = CHART_MARGIN.top - (labelRow === 0 ? 8 : 22)
       labelParts.push(
-        `<text x="${Math.max(CHART_MARGIN.left + 2, xEnd - 2)}" y="${CHART_MARGIN.top - 9}" text-anchor="end" class="${labelClass} text-[10px]">${escapeHtml(label)}</text>`
+        `<text x="${Math.max(CHART_MARGIN.left + 2, xEnd - 2)}" y="${labelY}" text-anchor="end" class="${labelClass} text-[10px]">${escapeHtml(label)}</text>`
       )
+      spanPosition += 1
     }
 
     separatorLines.push(
       `<line x1="${xFor(spans[spans.length - 1].end_ms)}" x2="${xFor(spans[spans.length - 1].end_ms)}" y1="${CHART_MARGIN.top}" y2="${CHART_MARGIN.top + plotHeight}" class="stroke-base-300/50" stroke-width="1"/>`
     )
 
-    const actualPath = buildActualPath(actualPoints, xFor, yFor)
-    const referencePath = buildActualPath(referencePoints, xFor, yFor)
+    const actualPaths = buildActualPaths(actualPoints, xFor, yFor, spans)
+    const referencePath = buildActualPaths(referencePoints, xFor, yFor).solid
 
     const referenceSvg =
       referencePath !== ""
@@ -1028,8 +1116,11 @@ export const PitchChart = {
         : ""
 
     const actualSvg =
-      actualPath !== ""
-        ? `<g clip-path="url(#practice-actual-clip)"><path id="practice-actual-curve" d="${actualPath}" fill="none" class="stroke-amber-500 dark:stroke-amber-400" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>`
+      actualPaths.solid !== "" || actualPaths.bridged !== ""
+        ? `<g clip-path="url(#practice-actual-clip)">
+            ${actualPaths.bridged !== "" ? `<path id="practice-actual-bridge" d="${actualPaths.bridged}" fill="none" class="stroke-amber-500/60 dark:stroke-amber-400/60" stroke-width="1.8" stroke-dasharray="3 4" stroke-linecap="round"/>` : ""}
+            ${actualPaths.solid !== "" ? `<path id="practice-actual-curve" d="${actualPaths.solid}" fill="none" class="stroke-amber-500 dark:stroke-amber-400" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
+          </g>`
         : ""
 
     const summary =
@@ -1055,6 +1146,14 @@ export const PitchChart = {
         >
           Play model
         </button>
+        <span class="inline-flex items-center gap-1 text-xs text-base-content/55">
+          <span class="inline-block h-0.5 w-4 rounded bg-teal-600 dark:bg-teal-300"></span>
+          Target
+        </span>
+        <span class="inline-flex items-center gap-1 text-xs text-base-content/55">
+          <span class="inline-block h-0.5 w-4 rounded bg-amber-500 dark:bg-amber-400"></span>
+          You
+        </span>
         <span id="practice-chart-status" class="text-xs text-base-content/55" aria-live="polite"></span>
       </div>
       <div class="relative mt-2">
@@ -1283,7 +1382,14 @@ export const PitchChart = {
 
     const viewX = ((event.clientX - rect.left) / rect.width) * this.layout.width
     const frac = (viewX - CHART_MARGIN.left) / this.layout.plotWidth
-    const tMs = Math.max(0, Math.min(this.layout.duration, frac * this.layout.duration))
+    const viewSpan = this.layout.viewEndMs - this.layout.viewStartMs
+    const tMs = Math.max(
+      0,
+      Math.min(
+        this.layout.duration,
+        this.layout.viewStartMs + Math.max(0, Math.min(1, frac)) * viewSpan
+      )
+    )
 
     this.seekToMs(tMs, false)
   },
@@ -1396,33 +1502,95 @@ function extractReferencePoints(reference) {
   return []
 }
 
-function buildActualPath(points, xFor, yFor) {
-  if (!Array.isArray(points) || points.length === 0) return ""
+const ACTUAL_SOLID_GAP_MS = 220
+const ACTUAL_BRIDGED_GAP_MS = 600
 
-  const commands = []
+export function buildActualPaths(points, xFor, yFor, spans = []) {
+  if (!Array.isArray(points) || points.length === 0) return {solid: "", bridged: ""}
+
+  const solidCommands = []
+  const bridgeCommands = new Set()
+  const voiced = []
   let currentRun = []
+  let lastVoiced = null
 
-  const flush = () => {
+  const addBridge = (from, to) => {
+    bridgeCommands.add(
+      `M ${round1(from.x)} ${round1(from.y)} L ${round1(to.x)} ${round1(to.y)}`
+    )
+  }
+
+  const flushSolid = () => {
     if (currentRun.length === 0) return
     const path = currentRun
       .map(([x, y], index) => `${index === 0 ? "M" : "L"} ${round1(x)} ${round1(y)}`)
       .join(" ")
-    commands.push(path)
+    solidCommands.push(path)
     currentRun = []
   }
 
   for (const point of points) {
     if (point && point.voiced && point.semitone != null && Number.isFinite(Number(point.semitone))) {
-      const x = xFor(Number(point.t_ms) || 0)
+      const tMs = Number(point.t_ms) || 0
+      const x = xFor(tMs)
       const y = yFor(Number(point.semitone))
-      currentRun.push([x, y])
-    } else {
-      flush()
+      const current = {tMs, x, y}
+      voiced.push(current)
+
+      if (!lastVoiced) {
+        currentRun.push([x, y])
+        lastVoiced = current
+        continue
+      }
+
+      const gapMs = tMs - lastVoiced.tMs
+
+      if (gapMs <= ACTUAL_SOLID_GAP_MS) {
+        currentRun.push([x, y])
+      } else {
+        // Short consonants are bridged solid; a single missed/quiet syllable
+        // gets a dashed bridge so the word doesn't disappear, while real
+        // pauses (>600 ms) stay broken.
+        if (gapMs <= ACTUAL_BRIDGED_GAP_MS) {
+          addBridge(lastVoiced, current)
+        }
+        flushSolid()
+        currentRun.push([x, y])
+      }
+
+      lastVoiced = current
     }
   }
 
-  flush()
-  return commands.join(" ")
+  flushSolid()
+
+  // Guarantee every scored syllable has some amber ink: if F0 tracking
+  // produced no voiced point inside a span, bridge across it with a dashed
+  // line when there is pitch on both sides.
+  if (Array.isArray(spans) && spans.length > 0 && voiced.length > 1) {
+    for (const span of spans) {
+      const startMs = Number(span.start_ms)
+      const endMs = Number(span.end_ms)
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue
+
+      const covered = voiced.some((point) => point.tMs >= startMs && point.tMs <= endMs)
+      if (covered) continue
+
+      let before = null
+      let after = null
+
+      for (const point of voiced) {
+        if (point.tMs < startMs) before = point
+        if (point.tMs > endMs && !after) after = point
+      }
+
+      if (before && after && after.tMs - before.tMs <= 1800) {
+        addBridge(before, after)
+      }
+    }
+  }
+
+  return {solid: solidCommands.join(" "), bridged: [...bridgeCommands].join(" ")}
 }
 
 function buildSrTable(spans) {

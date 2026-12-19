@@ -349,19 +349,26 @@ defmodule LanguageAppWeb.PracticeComponents do
             id="practice-record-button"
             type="button"
             disabled={@disabled_attr}
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            data-state="idle"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <.icon name="hero-microphone" class="size-4" />
-            {gettext("Record")}
+            <span id="practice-record-idle-content" class="inline-flex items-center gap-1.5">
+              <.icon name="hero-microphone" class="size-4" />
+              {gettext("Record")}
+            </span>
+            <span id="practice-record-stop-content" class="inline-flex items-center gap-1.5" hidden>
+              <.icon name="hero-stop" class="size-4" />
+              {gettext("Stop")}
+            </span>
           </button>
           <button
-            id="practice-stop-button"
+            id="practice-cancel-button"
             type="button"
-            disabled
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300 bg-base-100 px-4 py-2 text-sm font-semibold text-base-content transition-colors hover:bg-base-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            hidden
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:text-rose-300"
           >
-            <.icon name="hero-stop" class="size-4" />
-            {gettext("Stop")}
+            <.icon name="hero-x-mark" class="size-4" />
+            {gettext("Cancel")}
           </button>
         </div>
         <p
@@ -377,7 +384,7 @@ defmodule LanguageAppWeb.PracticeComponents do
           role="alert"
         >
         </p>
-        <p class="mt-2 text-xs leading-snug text-base-content/45">
+        <p class="mt-1.5 text-[11px] leading-snug text-base-content/45">
           {gettext(
             "Recording is sent to our scoring processor (TonePerfect) for scoring; we do not store the audio on our servers. TonePerfect deletes audio after scoring and keeps results up to 24 hours for retries. We store scores, syllable feedback, and attempt metadata for your practice progress."
           )}
