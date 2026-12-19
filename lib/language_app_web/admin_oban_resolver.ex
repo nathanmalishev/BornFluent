@@ -3,19 +3,16 @@ defmodule LanguageAppWeb.AdminObanResolver do
   `Oban.Web.Resolver` implementation for the admin portal's embedded Oban Web
   dashboard.
 
-  Only signed-in users allowed by `LanguageAppWeb.AdminAuth.admin?/1` get full
-  access to the dashboard; everyone else is forbidden.
+  The `/oban-web` route is protected by the same admin HTTP Basic Auth gate as
+  the rest of the portal, so authenticated requests get full dashboard access
+  without requiring a learner account login.
   """
 
   @behaviour Oban.Web.Resolver
-
-  alias LanguageAppWeb.AdminAuth
 
   @impl Oban.Web.Resolver
   def resolve_user(conn), do: conn.assigns[:current_user]
 
   @impl Oban.Web.Resolver
-  def resolve_access(user) do
-    if AdminAuth.admin?(user), do: :all, else: {:forbidden, "/"}
-  end
+  def resolve_access(_user), do: :all
 end

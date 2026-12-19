@@ -5,7 +5,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
   Builds a session queue from `LanguageApp.Vocabulary.due_words/2` (up to 50
   due `learning`/`needs_practice` words). Cards reveal pinyin and definitions
   and rating buttons call `LanguageApp.Vocabulary.review_word/4`, advancing to
-  the next card until the queue is complete.
+  the next card until the queue is complete. Rating `again` re-inserts the card
+  at the end of the session deck instead of completing it, so a review only
+  finishes once every card is rated `hard`, `good`, or `easy`.
 
   The review UI is URL/query-param driven so reloading or reconnecting restores
   the exact place in the session: `mode`, `card` (current dictionary entry id or
@@ -33,8 +35,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   @session_limit 50
   @rating_keys ~w(again hard good easy)
+  @passing_rating_keys ~w(hard good easy)
   @modes ~w(read listen both)
-  @url_param_keys ~w(mode card revealed completed total again hard good easy)
+  @url_param_keys ~w(mode card revealed completed total again hard good easy requeue)
 
   def mount(_params, _session, socket) do
     socket =
@@ -51,6 +54,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:revealed?, false)
       |> assign(:finished?, false)
       |> assign(:ratings, empty_ratings())
+      |> assign(:requeued_ids, [])
       |> assign_current()
 
     {:ok, socket}
@@ -62,16 +66,26 @@ defmodule LanguageAppWeb.FlashcardsLive do
     mode = normalize_mode(params["mode"] || settings.flashcard_mode)
 
     ratings = parse_rating_counts(params)
-    ratings_total = ratings |> Map.values() |> Enum.sum()
-    completed = max(parse_non_negative_int(params["completed"]) || 0, ratings_total)
+
+    passing_total =
+      @passing_rating_keys
+      |> Enum.map(&Map.get(ratings, &1, 0))
+      |> Enum.sum()
+
+    completed = max(parse_non_negative_int(params["completed"]) || 0, passing_total)
 
     card_param = parse_card_param(params["card"])
+    requeued_ids = parse_requeue_ids(params["requeue"])
     due = Vocabulary.due_words(user.id, limit: @session_limit)
+    requeued_entries = load_requeued_entries(user.id, requeued_ids)
+    effective_requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
 
     {queue, card_matched?, finished?} =
-      due
-      |> resolve_queue(card_param, completed)
-      |> cap_session_queue(completed)
+      resolve_queue(
+        build_session_queue(due, requeued_entries, completed),
+        card_param,
+        completed
+      )
 
     current = List.first(queue)
     remaining = if finished?, do: 0, else: length(queue)
@@ -91,6 +105,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:revealed?, revealed?)
       |> assign(:finished?, finished?)
       |> assign(:ratings, ratings)
+      |> assign(:requeued_ids, effective_requeued_ids)
       |> assign_current()
 
     expected =
@@ -100,7 +115,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         revealed?,
         completed,
         total,
-        ratings
+        ratings,
+        effective_requeued_ids
       )
 
     if canonical_params_match?(params, expected) or not connected?(socket) do
@@ -147,15 +163,24 @@ defmodule LanguageAppWeb.FlashcardsLive do
            ) do
         {:ok, _progress} ->
           [_rated | rest] = socket.assigns.queue
+          entry_id = current.dictionary_entry_id
 
           ratings =
             Map.update!(socket.assigns.ratings, rating, &(&1 + 1))
 
-          completed = socket.assigns.completed + 1
-          total = max(socket.assigns.total, completed + length(rest))
+          {queue, completed, requeued_ids} =
+            if rating == "again" do
+              next_requeued = (socket.assigns.requeued_ids -- [entry_id]) ++ [entry_id]
+              {rest ++ [current], socket.assigns.completed, next_requeued}
+            else
+              next_requeued = List.delete(socket.assigns.requeued_ids, entry_id)
+              {rest, socket.assigns.completed + 1, next_requeued}
+            end
+
+          total = max(socket.assigns.total, completed + length(queue))
 
           {card_value, finished?} =
-            case rest do
+            case queue do
               [next | _] -> {next.dictionary_entry_id, false}
               [] -> {"done", true}
             end
@@ -167,15 +192,17 @@ defmodule LanguageAppWeb.FlashcardsLive do
               false,
               completed,
               total,
-              ratings
+              ratings,
+              requeued_ids
             )
 
           {:noreply,
            socket
-           |> assign(:queue, rest)
+           |> assign(:queue, queue)
            |> assign(:completed, completed)
-           |> assign(:remaining, length(rest))
+           |> assign(:remaining, length(queue))
            |> assign(:ratings, ratings)
+           |> assign(:requeued_ids, requeued_ids)
            |> assign(:revealed?, false)
            |> assign(:finished?, finished?)
            |> assign_current()
@@ -198,13 +225,40 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp entry_matches?(_value, _entry_id), do: false
 
-  defp cap_session_queue({queue, card_matched?, true}, _completed),
-    do: {queue, card_matched?, true}
+  defp build_session_queue(due, requeued_entries, completed) do
+    requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
+    due = Enum.reject(due, &(&1.dictionary_entry_id in requeued_ids))
 
-  defp cap_session_queue({queue, card_matched?, false}, completed) do
-    remaining_capacity = max(@session_limit - min(completed, @session_limit), 0)
-    {Enum.take(queue, remaining_capacity), card_matched?, false}
+    remaining_capacity =
+      max(@session_limit - min(completed, @session_limit) - length(requeued_entries), 0)
+
+    Enum.take(due, remaining_capacity) ++ requeued_entries
   end
+
+  defp load_requeued_entries(_user_id, []), do: []
+
+  defp load_requeued_entries(user_id, entry_ids) do
+    entry_ids
+    |> Enum.map(&Vocabulary.get_user_progress(user_id, &1))
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp parse_requeue_ids(value) when is_binary(value) do
+    value
+    |> String.split(",", trim: true)
+    |> Enum.map(&parse_non_negative_int/1)
+    |> Enum.filter(&(is_integer(&1) and &1 > 0))
+    |> Enum.uniq()
+  end
+
+  defp parse_requeue_ids(value) when is_list(value) do
+    value
+    |> Enum.map(&parse_non_negative_int/1)
+    |> Enum.filter(&(is_integer(&1) and &1 > 0))
+    |> Enum.uniq()
+  end
+
+  defp parse_requeue_ids(_value), do: []
 
   defp resolve_queue(_due, :done, _completed), do: {[], false, true}
 
@@ -266,6 +320,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     completed = assigns.completed
     total = assigns.total
     ratings = Keyword.get(overrides, :ratings, assigns.ratings)
+    requeued_ids = Keyword.get(overrides, :requeued_ids, assigns.requeued_ids)
 
     card_value =
       cond do
@@ -274,10 +329,26 @@ defmodule LanguageAppWeb.FlashcardsLive do
         true -> nil
       end
 
-    build_review_params(mode, card_value, revealed?, completed, total, ratings)
+    build_review_params(
+      mode,
+      card_value,
+      revealed?,
+      completed,
+      total,
+      ratings,
+      requeued_ids
+    )
   end
 
-  defp build_review_params(mode, card_value, revealed?, completed, total, ratings) do
+  defp build_review_params(
+         mode,
+         card_value,
+         revealed?,
+         completed,
+         total,
+         ratings,
+         requeued_ids
+       ) do
     params =
       %{
         "mode" => mode,
@@ -286,6 +357,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
       }
       |> maybe_put("card", card_value && to_string(card_value))
       |> maybe_put("revealed", if(revealed?, do: "true"))
+      |> maybe_put(
+        "requeue",
+        if(requeued_ids != [], do: Enum.join(requeued_ids, ","))
+      )
 
     Enum.reduce(@rating_keys, params, fn key, acc ->
       count = Map.get(ratings, key, 0)

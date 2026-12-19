@@ -94,9 +94,8 @@ defmodule LanguageAppWeb.Router do
   # /<ADMIN_PREFIX>/oban. Protected by the same admin gates as the portal.
   scope "/", LanguageAppWeb do
     pipe_through [
-      LanguageAppWeb.AdminBasicAuth,
       :browser,
-      :require_admin_user
+      LanguageAppWeb.AdminBasicAuth
     ]
 
     oban_dashboard("/oban-web", resolver: LanguageAppWeb.AdminObanResolver)
@@ -107,18 +106,13 @@ defmodule LanguageAppWeb.Router do
   # validate it against config, and links use LanguageAppWeb.AdminRoutes.path/1.
   scope "/", LanguageAppWeb.Admin do
     pipe_through [
-      LanguageAppWeb.AdminPrefix,
-      LanguageAppWeb.AdminBasicAuth,
       :browser,
-      :require_admin_user
+      LanguageAppWeb.AdminPrefix,
+      LanguageAppWeb.AdminBasicAuth
     ]
 
     live_session :admin,
-      on_mount: [
-        {LanguageAppWeb.AdminAuth, :ensure_admin_prefix},
-        {LanguageAppWeb.UserAuth, :ensure_authenticated},
-        {LanguageAppWeb.AdminAuth, :ensure_admin}
-      ] do
+      on_mount: [{LanguageAppWeb.AdminAuth, :ensure_admin_prefix}] do
       live "/:admin_prefix", DashboardLive, :index
       live "/:admin_prefix/users", UsersLive, :index
       live "/:admin_prefix/users/:id", UserLive, :show

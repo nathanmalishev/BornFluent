@@ -55,6 +55,11 @@ defmodule LanguageApp.Content.Validator do
   @max_title_length 200
   @max_prompt_errors 30
   @max_characters 3
+
+  # Common role nouns that are compound dictionary words (e.g. 服务 + 员)
+  # rather than a single dictionary headword. They are still valid characters
+  # when every component is an HSK dictionary word at or below the target level.
+  @compound_role_nouns ~w(服务员 营业员 售票员 邮递员)
   @default_max_out_of_level_tokens 5
   @default_max_level_delta 2
 
@@ -533,14 +538,60 @@ defmodule LanguageApp.Content.Validator do
             end
 
           _ ->
-            {add_error(
-               errors,
-               :invalid_character,
-               path,
-               "character \"#{name}\" must be a single HSK role-noun word"
-             ), false}
+            validate_compound_character_name(errors, name, path, level, tokens, length(graphemes))
         end
     end
+  end
+
+  defp validate_compound_character_name(errors, name, path, level, tokens, grapheme_count) do
+    cond do
+      String.trim(name) not in @compound_role_nouns ->
+        {add_error(
+           errors,
+           :invalid_character,
+           path,
+           "character \"#{name}\" must be a single HSK role-noun word"
+         ), false}
+
+      not full_token_coverage?(tokens, grapheme_count) ->
+        {add_error(
+           errors,
+           :invalid_character,
+           path,
+           "character \"#{name}\" must be a single HSK role-noun word"
+         ), false}
+
+      Enum.any?(tokens, &(is_nil(&1.dictionary_entry_id) or is_nil(&1.hsk_level))) ->
+        {add_error(
+           errors,
+           :unknown_character,
+           path,
+           "character \"#{name}\" is not in the HSK dictionary; use HSK role nouns (no names)"
+         ), false}
+
+      tokens |> Enum.map(& &1.hsk_level) |> Enum.max() > level ->
+        max_level = tokens |> Enum.map(& &1.hsk_level) |> Enum.max()
+
+        {add_error(
+           errors,
+           :out_of_level_character,
+           path,
+           "character \"#{name}\" is HSK #{max_level}, above target HSK #{level}"
+         ), false}
+
+      true ->
+        {errors, true}
+    end
+  end
+
+  defp full_token_coverage?(tokens, grapheme_count) do
+    first = List.first(tokens)
+    last = List.last(tokens)
+
+    first != nil and last != nil and first.char_start == 0 and last.char_end == grapheme_count and
+      Enum.all?(Enum.zip(tokens, tl(tokens)), fn {left, right} ->
+        left.char_end == right.char_start
+      end)
   end
 
   defp validate_character_usage(characters, speakers, errors) do

@@ -207,16 +207,20 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       view |> element("#car-continue-button") |> render_click()
       assert_patch(view)
-      view |> element("#car-shadow-toggle") |> render_click()
+      view |> element("#car-english-mode-toggle") |> render_click()
       assert_patch(view)
-      view |> element("#car-shadow-pause-option-5") |> render_click()
+      view |> element("#car-english-mode-pause-option-5") |> render_click()
       options_path = assert_patch(view)
 
       {:ok, restored_options, _html} = live(conn, options_path)
 
       assert has_element?(restored_options, "#car-mode-options")
-      assert has_element?(restored_options, "#car-shadow-toggle[aria-checked='true']")
-      assert has_element?(restored_options, "#car-shadow-pause-option-5[aria-pressed='true']")
+      assert has_element?(restored_options, "#car-english-mode-toggle[aria-checked='true']")
+
+      assert has_element?(
+               restored_options,
+               "#car-english-mode-pause-option-5[aria-pressed='true']"
+             )
 
       view |> element("#car-start-button") |> render_click()
       play_path = assert_patch(view)
@@ -248,7 +252,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert has_element?(
                restored_play,
-               "#car-player[data-chapter-id='#{chapter.id}'][data-shadow-enabled='true'][data-shadow-pause-seconds='5.0'][data-seek-ms='2600']"
+               "#car-player[data-chapter-id='#{chapter.id}'][data-shadow-enabled='true'][data-english-mode='true'][data-shadow-pause-seconds='5.0'][data-english-mode-pause-seconds='5.0'][data-seek-ms='2600']"
              )
 
       assert restored_play |> element("#car-sentence-progress") |> render() =~ "2/2"
@@ -678,9 +682,10 @@ defmodule LanguageAppWeb.CarModeLiveTest do
                )
     end
 
-    test "options configure shadow pause, sentence repeat, story repeat, and start playback", %{
-      conn: conn
-    } do
+    test "options configure English mode pause, sentence repeat, story repeat, and start playback",
+         %{
+           conn: conn
+         } do
       story =
         story_fixture(%{
           title_en: "Play Me",
@@ -696,26 +701,41 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       view |> element("#car-story-option-#{story.id}") |> render_click()
       view |> element("#car-continue-button") |> render_click()
 
-      assert has_element?(view, "#car-shadow-toggle[aria-checked='false']")
-      refute has_element?(view, "#car-shadow-pause-controls")
+      assert has_element?(view, "#car-english-mode-toggle[aria-checked='false']")
+      refute has_element?(view, "#car-english-mode-pause-controls")
 
-      view |> element("#car-shadow-toggle") |> render_click()
-      assert has_element?(view, "#car-shadow-toggle[aria-checked='true']")
-      assert has_element?(view, "#car-shadow-pause-controls")
+      view |> element("#car-english-mode-toggle") |> render_click()
+      assert has_element?(view, "#car-english-mode-toggle[aria-checked='true']")
+      assert has_element?(view, "#car-english-mode-pause-controls")
 
-      view |> element("#car-shadow-pause-option-5") |> render_click()
-      assert has_element?(view, "#car-shadow-pause-option-5[aria-pressed='true']")
-      assert view |> element("#car-shadow-pause-label") |> render() =~ "5s"
+      view |> element("#car-english-mode-pause-option-5") |> render_click()
+      assert has_element?(view, "#car-english-mode-pause-option-5[aria-pressed='true']")
+      assert view |> element("#car-english-mode-pause-label") |> render() =~ "5s"
 
-      view |> element("#car-shadow-pause-option-custom") |> render_click()
-      assert has_element?(view, "#car-shadow-pause-seconds")
-      refute has_element?(view, "#car-shadow-pause-option-5[aria-pressed='true']")
+      view |> element("#car-english-mode-pause-option-custom") |> render_click()
+      assert has_element?(view, "#car-english-mode-pause-seconds")
+      refute has_element?(view, "#car-english-mode-pause-option-5[aria-pressed='true']")
 
       view
-      |> element("#car-shadow-pause-seconds")
+      |> element("#car-english-mode-pause-seconds")
       |> render_change(%{"value" => "7.5"})
 
-      assert view |> element("#car-shadow-pause-label") |> render() =~ "7.5s"
+      assert view |> element("#car-english-mode-pause-label") |> render() =~ "7.5s"
+
+      view
+      |> element("#car-english-mode-pause-seconds")
+      |> render_change(%{"value" => "99"})
+
+      assert view |> element("#car-english-mode-pause-label") |> render() =~ "7.5s"
+
+      # Turning English mode off hides the pause controls; turning it back on keeps the value.
+      view |> element("#car-english-mode-toggle") |> render_click()
+      assert has_element?(view, "#car-english-mode-toggle[aria-checked='false']")
+      refute has_element?(view, "#car-english-mode-pause-controls")
+
+      view |> element("#car-english-mode-toggle") |> render_click()
+      assert has_element?(view, "#car-english-mode-toggle[aria-checked='true']")
+      assert view |> element("#car-english-mode-pause-label") |> render() =~ "7.5s"
 
       view |> element("#car-repeat-sentence-toggle") |> render_click()
       assert has_element?(view, "#car-repeat-sentence-toggle[aria-checked='true']")
@@ -727,6 +747,18 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       view
       |> element("#car-repeat-story-count")
       |> render_change(%{"value" => "3"})
+
+      assert has_element?(view, "#car-repeat-story-count[value='3']")
+
+      view
+      |> element("#car-repeat-story-count")
+      |> render_change(%{"value" => "0"})
+
+      assert has_element?(view, "#car-repeat-story-count[value='3']")
+
+      view
+      |> element("#car-repeat-story-count")
+      |> render_change(%{"value" => "51"})
 
       assert has_element?(view, "#car-repeat-story-count[value='3']")
 
@@ -742,7 +774,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert has_element?(
                view,
-               "#car-player[data-shadow-enabled='true'][data-shadow-pause-seconds='7.5'][data-repeat-sentence='true'][data-playing='true']"
+               "#car-player[data-shadow-enabled='true'][data-english-mode='true'][data-shadow-pause-seconds='7.5'][data-english-mode-pause-seconds='7.5'][data-repeat-sentence='true'][data-playing='true']"
              )
 
       assert view |> element("#car-current-zh-text") |> render() =~ sentence.zh_text
@@ -827,7 +859,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       refute has_element?(view, "#car-player")
     end
 
-    test "chapter-ended advance keeps shadow and repeat settings across chapters", %{
+    test "chapter-ended advance keeps English mode and repeat settings across chapters", %{
       conn: conn
     } do
       story = story_fixture(%{title_en: "Shadow Chapters", status: "published", hsk_level: 1})
@@ -840,7 +872,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert_patch(view)
       view |> element("#car-continue-button") |> render_click()
       assert_patch(view)
-      view |> element("#car-shadow-toggle") |> render_click()
+      view |> element("#car-english-mode-toggle") |> render_click()
       assert_patch(view)
       view |> element("#car-repeat-sentence-toggle") |> render_click()
       assert_patch(view)
@@ -849,7 +881,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert has_element?(
                view,
-               "#car-player[data-chapter-id='#{chapter_one.id}'][data-shadow-enabled='true'][data-repeat-sentence='true']"
+               "#car-player[data-chapter-id='#{chapter_one.id}'][data-shadow-enabled='true'][data-english-mode='true'][data-repeat-sentence='true']"
              )
 
       render_hook(view, "car_chapter_ended", %{"chapter_id" => to_string(chapter_one.id)})
@@ -857,7 +889,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert has_element?(
                view,
-               "#car-player[data-chapter-id='#{chapter_two.id}'][data-shadow-enabled='true'][data-repeat-sentence='true'][data-seek-ms='0']"
+               "#car-player[data-chapter-id='#{chapter_two.id}'][data-shadow-enabled='true'][data-english-mode='true'][data-repeat-sentence='true'][data-seek-ms='0']"
              )
     end
 
@@ -890,7 +922,11 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       view |> element("#car-continue-button") |> render_click()
       view |> element("#car-start-button") |> render_click()
 
-      assert has_element?(view, "#car-player[data-chapter-id='#{chapter_one_a.id}']")
+      assert has_element?(
+               view,
+               "#car-player[data-chapter-id='#{chapter_one_a.id}'][data-english-mode='false']"
+             )
+
       assert view |> element("#car-current-zh-text") |> render() =~ first_sentence.zh_text
       assert has_element?(view, "#car-prev-sentence-button[disabled]")
 
@@ -935,6 +971,51 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert has_element?(view, "#car-player[data-playing='false']")
       view |> element("#car-play-button") |> render_click()
       assert has_element?(view, "#car-player[data-playing='true']")
+    end
+
+    test "accepts english parameter alias and ignores invalid option values", %{conn: conn} do
+      story = story_fixture(%{title_en: "Alias Story", status: "published", hsk_level: 1})
+      add_chapter(story, ["第一句。"])
+
+      url =
+        "/car-mode?step=play&stories=#{story.id}&english=1&pause=6.5&repeat_sentence=1&repeat_story=1&repeat_count=3"
+
+      {:error, {:live_redirect, %{to: canonical_path}}} = live(conn, url)
+      assert canonical_path =~ "shadow=1"
+      assert canonical_path =~ "pause=6.5"
+      assert canonical_path =~ "repeat_sentence=1"
+      assert canonical_path =~ "repeat_story=1"
+      assert canonical_path =~ "repeat_count=3"
+
+      {:ok, view, _html} = live(conn, canonical_path)
+
+      assert has_element?(
+               view,
+               "#car-player[data-english-mode='true'][data-english-mode-pause-seconds='6.5'][data-repeat-sentence='true']"
+             )
+
+      assert view |> element("#car-story-play-progress") |> render() =~ "1/3"
+
+      # Unknown aliases fall back to the legacy shadow param; invalid values keep defaults.
+      invalid_url =
+        "/car-mode?step=play&stories=#{story.id}&english=maybe&shadow=1&pause=99&repeat_count=0"
+
+      {:error, {:live_redirect, %{to: fallback_path}}} = live(conn, invalid_url)
+      # Invalid `english` falls back to the legacy shadow param.
+      assert fallback_path =~ "shadow=1"
+      refute fallback_path =~ "pause=99"
+      refute fallback_path =~ "repeat_count=0"
+
+      {:ok, fallback_view, _html} = live(conn, fallback_path)
+      assert has_element?(fallback_view, "#car-player[data-english-mode='true']")
+
+      off_url = "/car-mode?step=play&stories=#{story.id}&english=0"
+
+      {:error, {:live_redirect, %{to: off_path}}} = live(conn, off_url)
+      assert off_path =~ "shadow=0"
+
+      {:ok, off_view, _html} = live(conn, off_path)
+      assert has_element?(off_view, "#car-player[data-english-mode='false']")
     end
   end
 end

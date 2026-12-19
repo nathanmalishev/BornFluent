@@ -31,27 +31,19 @@ defmodule LanguageAppWeb.AdminLiveTest do
     |> put_req_header("authorization", Plug.BasicAuth.encode_basic_auth(username, password))
   end
 
-  defp sign_in_conn(conn, user) do
-    conn
-    |> authorize_admin()
-    |> log_in_user(user)
-  end
-
   describe "access control" do
-    test "rejects requests without Basic Auth credentials", %{conn: _conn} do
-      user = user_fixture()
-      conn = build_conn() |> log_in_user(user) |> get("/admin")
+    test "rejects requests without Basic Auth credentials even when a learner is signed in", %{
+      conn: _conn
+    } do
+      conn = build_conn() |> log_in_user(user_fixture()) |> get("/admin")
 
       assert conn.status == 401
       assert get_resp_header(conn, "www-authenticate") == ["Basic realm=\"Admin\""]
     end
 
     test "rejects wrong Basic Auth credentials", %{conn: _conn} do
-      user = user_fixture()
-
       conn =
         build_conn()
-        |> log_in_user(user)
         |> authorize_admin(@admin_username, "wrong-password")
         |> get("/admin")
 
@@ -60,77 +52,43 @@ defmodule LanguageAppWeb.AdminLiveTest do
 
     test "denies admin access when Basic Auth is not configured", %{conn: _conn} do
       put_admin_env(:admin_basic_auth, nil)
-      user = user_fixture()
 
       conn =
         build_conn()
-        |> log_in_user(user)
         |> authorize_admin()
         |> get("/admin")
 
       assert conn.status == 401
     end
 
-    test "allows access with valid Basic Auth credentials", %{conn: _conn} do
-      user = user_fixture()
-
+    test "allows admin access with valid Basic Auth without user login", %{conn: _conn} do
       conn =
         build_conn()
-        |> log_in_user(user)
         |> authorize_admin()
         |> get("/admin")
 
+      assert conn.status == 200
       assert html_response(conn, 200) =~ "admin-dashboard-page"
     end
 
-    test "redirects signed-out visitors to the login page", %{conn: conn} do
-      conn = get(conn, "/admin")
-      assert redirected_to(conn) == "/users/log-in"
-      assert get_session(conn, :user_return_to) == "/admin"
-    end
-
-    test "allows any signed-in user when no ADMIN_USERNAMES allowlist is set locally", %{
-      conn: conn
-    } do
-      user = user_fixture()
-      conn = conn |> log_in_user(user) |> get("/admin")
-      assert html_response(conn, 200) =~ "admin-dashboard-page"
-    end
-
-    test "denies access when the allowlist is empty and unlisted admins are disabled", %{
-      conn: conn
-    } do
-      put_admin_env(:admin_allow_unlisted, false)
-      put_admin_env(:admin_usernames, [])
-
-      user = user_fixture()
-      conn = conn |> sign_in_conn(user) |> get("/admin")
-      assert conn.status == 404
-    end
-
-    test "enforces the ADMIN_USERNAMES allowlist", %{conn: conn} do
-      put_admin_env(:admin_usernames, ["boss"])
-      user = user_fixture(%{username: "not_boss"})
-      boss = user_fixture(%{username: "boss"})
-
-      conn = conn |> sign_in_conn(user) |> get("/admin")
-      assert conn.status == 404
-
-      conn = build_conn() |> sign_in_conn(boss) |> get("/admin")
-      assert html_response(conn, 200) =~ "admin-dashboard-page"
-    end
-
-    test "honors a runtime ADMIN_PREFIX and blocks the internal /admin path", %{conn: conn} do
-      user = user_fixture()
-      put_admin_env(:admin_prefix, "secret-console")
-
-      conn = conn |> sign_in_conn(user) |> get("/admin")
-      assert conn.status == 404
-
+    test "allows connected LiveView admin pages with Basic Auth only", %{conn: _conn} do
       {:ok, view, _html} =
         build_conn()
-        |> sign_in_conn(user)
-        |> live("/secret-console")
+        |> authorize_admin()
+        |> live("/admin")
+
+      assert has_element?(view, "#admin-dashboard-page")
+      assert has_element?(view, "#admin-shell")
+    end
+
+    test "honors a runtime ADMIN_PREFIX and blocks the internal /admin path", %{conn: _conn} do
+      put_admin_env(:admin_prefix, "secret-console")
+      conn = build_conn() |> authorize_admin()
+
+      blocked = get(conn, "/admin")
+      assert blocked.status == 404
+
+      {:ok, view, _html} = live(conn, "/secret-console")
 
       assert has_element?(view, "#admin-shell")
       assert has_element?(view, "#admin-nav-users[href='/secret-console/users']")
@@ -139,9 +97,8 @@ defmodule LanguageAppWeb.AdminLiveTest do
   end
 
   describe "dashboard" do
-    setup :register_and_log_in_user
-
     test "renders admin shell, navigation, and headline stats", %{conn: conn} do
+      user_fixture()
       story_fixture(%{status: "published", hsk_level: 1})
       {:ok, _job} = %{"value" => 1} |> TestWorker.new() |> Oban.insert()
 
@@ -184,9 +141,8 @@ defmodule LanguageAppWeb.AdminLiveTest do
   end
 
   describe "users directory and detail" do
-    setup :register_and_log_in_user
-
     test "lists users and links to the user detail page", %{conn: conn} do
+      user_fixture(%{username: "admin_viewer"})
       learner = user_fixture(%{username: "learner_two"})
       Accounts.record_login(learner)
 
@@ -205,7 +161,8 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert view |> element("#admin-users-count") |> render() =~ "2"
     end
 
-    test "paginates the users directory", %{conn: conn, user: signed_in_user} do
+    test "paginates the users directory", %{conn: conn} do
+      oldest_user = user_fixture(%{username: "oldest_user"})
       created = for i <- 1..10, do: user_fixture(%{username: "paged_user_#{i}"})
       newest = List.last(created)
 
@@ -216,7 +173,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert view |> element("#admin-users-pagination-summary") |> render() =~ "11 total"
       assert view |> element("#admin-users-count") |> render() =~ "11"
       assert has_element?(view, "#user-row-#{newest.id}")
-      refute has_element?(view, "#user-row-#{signed_in_user.id}")
+      refute has_element?(view, "#user-row-#{oldest_user.id}")
       assert has_element?(view, "#admin-users-pagination-next[href='/admin/users?page=2']")
       refute has_element?(view, "#admin-users-pagination-prev")
       assert has_element?(view, "#admin-users-pagination-prev-disabled")
@@ -224,7 +181,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
       render_patch(view, "/admin/users?page=2")
 
       assert view |> element("#admin-users-pagination-summary") |> render() =~ "Page 2 of 2"
-      assert has_element?(view, "#user-row-#{signed_in_user.id}")
+      assert has_element?(view, "#user-row-#{oldest_user.id}")
       refute has_element?(view, "#user-row-#{newest.id}")
       assert has_element?(view, "#admin-users-pagination-prev[href='/admin/users']")
       refute has_element?(view, "#admin-users-pagination-next")
@@ -327,7 +284,9 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert Accounts.get_user(learner.id).credits == 150
     end
 
-    test "paginates reading progress and vocabulary tables", %{conn: conn, user: user} do
+    test "paginates reading progress and vocabulary tables", %{conn: conn} do
+      user = user_fixture()
+
       progresses =
         for _ <- 1..11 do
           story = story_fixture(%{status: "published", hsk_level: 1})
@@ -404,8 +363,6 @@ defmodule LanguageAppWeb.AdminLiveTest do
       :ok
     end
 
-    setup :register_and_log_in_user
-
     test "embeds the official Oban Web dashboard inside the admin shell", %{conn: conn} do
       assert {:ok, _job} = %{"value" => 3} |> TestWorker.new() |> Oban.insert()
 
@@ -417,7 +374,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert has_element?(view, "#admin-oban-frame[src='/oban-web']")
       assert has_element?(view, "#admin-oban-open-new[href='/oban-web']")
 
-      oban_conn = build_conn() |> sign_in_conn(user_fixture())
+      oban_conn = build_conn() |> authorize_admin()
       {:ok, oban_view, _html} = live(oban_conn, "/oban-web")
 
       assert has_element?(oban_view, "#jobs-page")
@@ -425,38 +382,23 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert has_element?(oban_view, "#new-job-button")
     end
 
-    test "protects the embedded Oban Web dashboard with admin access rules", %{conn: _conn} do
-      user = user_fixture()
-
-      no_basic_auth = build_conn() |> log_in_user(user) |> get("/oban-web")
+    test "protects the embedded Oban Web dashboard with Basic Auth only", %{conn: _conn} do
+      no_basic_auth = build_conn() |> get("/oban-web")
       assert no_basic_auth.status == 401
 
       wrong_basic_auth =
         build_conn()
         |> authorize_admin(@admin_username, "wrong-password")
-        |> log_in_user(user)
         |> get("/oban-web")
 
       assert wrong_basic_auth.status == 401
 
-      signed_out = build_conn() |> authorize_admin() |> get("/oban-web")
-      assert redirected_to(signed_out) == "/users/log-in"
-
-      put_admin_env(:admin_usernames, ["boss"])
-      not_boss = user_fixture(%{username: "not_boss"})
-      boss = user_fixture(%{username: "boss"})
-
-      not_boss_conn = build_conn() |> sign_in_conn(not_boss) |> get("/oban-web")
-      assert not_boss_conn.status == 404
-
-      boss_conn = build_conn() |> sign_in_conn(boss) |> get("/oban-web")
-      assert boss_conn.status == 200
+      valid_basic_auth = build_conn() |> authorize_admin() |> get("/oban-web")
+      assert valid_basic_auth.status == 200
     end
   end
 
   describe "embedded dev tools" do
-    setup :register_and_log_in_user
-
     test "renders LiveDashboard inside an iframe with admin navigation", %{conn: conn} do
       put_admin_env(:dev_routes, true)
 

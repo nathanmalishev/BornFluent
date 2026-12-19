@@ -22,7 +22,8 @@ defmodule LanguageAppWeb.LibraryLive do
     levels = Library.list_hsk_levels()
     progress_by_story = load_progress(user)
     stories = Library.list_published_stories(nil)
-    cards = build_cards(stories, progress_by_story)
+    known_word_stats = load_known_word_stats(user, stories)
+    cards = build_cards(stories, progress_by_story, known_word_stats)
 
     socket =
       socket
@@ -35,6 +36,7 @@ defmodule LanguageAppWeb.LibraryLive do
       |> assign(:levels, levels)
       |> assign(:selected_level, nil)
       |> assign(:progress_by_story, progress_by_story)
+      |> assign(:known_word_stats, known_word_stats)
       |> assign(:story_count, length(cards))
       |> assign(:empty?, cards == [])
       |> stream_configure(:stories, dom_id: &"story-card-#{&1.id}")
@@ -47,7 +49,13 @@ defmodule LanguageAppWeb.LibraryLive do
   def handle_event("filter_hsk", %{"level" => level}, socket) do
     selected_level = parse_level(level)
     stories = Library.list_published_stories(selected_level)
-    cards = build_cards(stories, socket.assigns.progress_by_story)
+
+    cards =
+      build_cards(
+        stories,
+        socket.assigns.progress_by_story,
+        socket.assigns.known_word_stats
+      )
 
     socket =
       socket
@@ -61,7 +69,13 @@ defmodule LanguageAppWeb.LibraryLive do
 
   def handle_event("filter_hsk", _params, socket) do
     stories = Library.list_published_stories(nil)
-    cards = build_cards(stories, socket.assigns.progress_by_story)
+
+    cards =
+      build_cards(
+        stories,
+        socket.assigns.progress_by_story,
+        socket.assigns.known_word_stats
+      )
 
     {:noreply,
      socket
@@ -81,11 +95,19 @@ defmodule LanguageAppWeb.LibraryLive do
     |> Map.new(fn progress -> {progress.story_id, progress} end)
   end
 
-  defp build_cards(stories, progress_by_story) do
+  defp load_known_word_stats(nil, _stories), do: %{}
+
+  defp load_known_word_stats(%{id: user_id}, stories) do
+    story_ids = Enum.map(stories, & &1.id)
+    Library.story_known_word_stats(user_id, story_ids)
+  end
+
+  defp build_cards(stories, progress_by_story, known_word_stats) do
     Enum.map(stories, fn story ->
       chapters = story.chapters || []
       chapter_count = length(chapters)
       progress = Map.get(progress_by_story, story.id)
+      known_stats = Map.get(known_word_stats, story.id)
 
       %{
         id: story.id,
@@ -96,10 +118,15 @@ defmodule LanguageAppWeb.LibraryLive do
         cover_url: resolve_cover_url(story.cover_image_url),
         continue?: not is_nil(progress),
         progress_percent: progress_percent(progress),
-        progress_label: progress_label(progress, chapters, chapter_count)
+        progress_label: progress_label(progress, chapters, chapter_count),
+        known_word_percent: known_text_percent(known_stats),
+        known_word_stats: known_stats
       }
     end)
   end
+
+  defp known_text_percent(%{percent: percent}) when is_integer(percent), do: percent
+  defp known_text_percent(_), do: nil
 
   defp progress_percent(nil), do: 0
 
@@ -389,13 +416,23 @@ defmodule LanguageAppWeb.LibraryLive do
                   >
                     {card.progress_label}
                   </p>
-                  <span
-                    :if={card.continue?}
-                    id={"story-progress-label-#{card.id}"}
-                    class="shrink-0 text-[0.7rem] font-semibold tabular-nums text-primary"
-                  >
-                    {card.progress_percent}%
-                  </span>
+                  <div class="flex shrink-0 items-center gap-1.5">
+                    <span
+                      :if={not is_nil(card.known_word_percent)}
+                      id={"story-known-percent-#{card.id}"}
+                      class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-primary"
+                      title={gettext("Percentage of this story's words you have marked as known")}
+                    >
+                      {card.known_word_percent}% {gettext("known")}
+                    </span>
+                    <span
+                      :if={card.continue?}
+                      id={"story-progress-label-#{card.id}"}
+                      class="shrink-0 text-[0.7rem] font-semibold tabular-nums text-primary"
+                    >
+                      {card.progress_percent}%
+                    </span>
+                  </div>
                 </div>
               </div>
             </.link>

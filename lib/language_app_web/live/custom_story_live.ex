@@ -985,7 +985,15 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     <button
                       type="submit"
                       id="custom-story-submit"
-                      class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
+                      disabled={@current_user.credits < @story_credit_cost}
+                      aria-disabled={to_string(@current_user.credits < @story_credit_cost)}
+                      class={[
+                        "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150",
+                        if(@current_user.credits < @story_credit_cost,
+                          do: "cursor-not-allowed opacity-50",
+                          else: "hover:brightness-105 active:scale-95"
+                        )
+                      ]}
                     >
                       <.icon name="hero-sparkles" class="size-4" />
                       {gettext("Generate story")}

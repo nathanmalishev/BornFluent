@@ -59,7 +59,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-hsk-level")
       assert has_element?(view, "#custom-voice")
       assert has_element?(view, "#custom-max-story-tokens[min='30'][max='500'][value='90']")
-      assert has_element?(view, "#custom-story-submit")
+      assert has_element?(view, "#custom-story-submit:not([disabled])")
 
       for pref <- ~w(level my_words) do
         assert has_element?(view, "#custom-vocab-preference-#{pref}")
@@ -274,6 +274,8 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
 
       open_kind(view, "word_list")
 
+      assert has_element?(view, "#custom-story-submit[disabled]")
+
       view
       |> form("#custom-story-form",
         custom_story: %{
@@ -289,6 +291,33 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert CustomStories.list_user_requests(user.id) == []
       assert all_enqueued(worker: GenerateStoryWorker) == []
       assert Accounts.get_user(user.id).credits == 0
+    end
+
+    test "disables the submit button when the selected maximum exceeds available credits", %{
+      conn: conn,
+      user: user
+    } do
+      user = user |> give_credits!(60) |> accept_terms!()
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
+
+      open_kind(view, "word_list")
+
+      assert has_element?(view, "#custom-credits-notice")
+      assert has_element?(view, "#custom-story-submit[disabled]")
+
+      view
+      |> form("#custom-story-form", custom_story: %{"max_story_tokens" => "60"})
+      |> render_change()
+
+      refute has_element?(view, "#custom-credits-notice")
+      assert has_element?(view, "#custom-story-submit:not([disabled])")
+
+      view
+      |> form("#custom-story-form", custom_story: %{"max_story_tokens" => "120"})
+      |> render_change()
+
+      assert has_element?(view, "#custom-credits-notice")
+      assert has_element?(view, "#custom-story-submit[disabled]")
     end
 
     test "refreshes the displayed balance when a credit check fails after DB drift", %{

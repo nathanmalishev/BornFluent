@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.LibraryLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  alias LanguageApp.Library
+  alias LanguageApp.{Library, Vocabulary}
 
   describe "library home (/) for guests" do
     test "renders HSK filter pills, story cards, cover URLs, and no drafts", %{conn: conn} do
@@ -156,6 +156,18 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       refute has_element?(view, "#story-continue-#{story.id}")
       refute has_element?(view, "#story-progress-#{story.id}")
     end
+
+    test "does not show known-word percentages for guests", %{conn: conn} do
+      story = story_fixture(%{status: "published", hsk_level: 1})
+      chapter = chapter_fixture(story)
+      sentence = sentence_fixture(chapter)
+      entry = dictionary_entry_fixture(%{simplified: "你好", hsk_level: 1})
+      token_fixture(sentence, %{dictionary_entry_id: entry.id, hsk_level: 1})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      refute has_element?(view, "#story-known-percent-#{story.id}")
+    end
   end
 
   describe "library home (/) for signed-in users" do
@@ -249,6 +261,45 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert has_element?(view, "#story-card-#{story.id}")
       assert has_element?(view, "#story-continue-#{story.id}")
       refute has_element?(view, "#story-card-#{other.id}")
+    end
+
+    test "shows the percentage of known words for each story", %{
+      conn: conn,
+      user: user
+    } do
+      story_one =
+        story_fixture(%{title_en: "Half Known", hsk_level: 1, status: "published"})
+
+      chapter = chapter_fixture(story_one)
+      sentence = sentence_fixture(chapter)
+      entry_one = dictionary_entry_fixture(%{simplified: "你好", hsk_level: 1})
+      entry_two = dictionary_entry_fixture(%{simplified: "世界", hsk_level: 1})
+      token_fixture(sentence, %{dictionary_entry_id: entry_one.id, hsk_level: 1})
+      token_fixture(sentence, %{dictionary_entry_id: entry_two.id, hsk_level: 1})
+
+      story_two =
+        story_fixture(%{title_en: "Fully Known", hsk_level: 2, status: "published"})
+
+      chapter_two = chapter_fixture(story_two)
+      sentence_two = sentence_fixture(chapter_two)
+      entry_three = dictionary_entry_fixture(%{simplified: "学校", hsk_level: 2})
+      token_fixture(sentence_two, %{dictionary_entry_id: entry_three.id, hsk_level: 2})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_one.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_three.id, "known")
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert view |> element("#story-known-percent-#{story_one.id}") |> render() =~
+               "50% known"
+
+      assert view |> element("#story-known-percent-#{story_two.id}") |> render() =~
+               "100% known"
+
+      view |> element("#filter-hsk-1") |> render_click()
+
+      assert view |> element("#story-known-percent-#{story_one.id}") |> render() =~
+               "50% known"
     end
   end
 end

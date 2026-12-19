@@ -315,6 +315,31 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert Enum.any?(result.errors, &(&1.code == :out_of_level_character))
   end
 
+  test "accepts compound role nouns like 服务员 when all components are in-level HSK words" do
+    index =
+      Tokenizer.build_index(
+        ContentFixtures.valid_story_entries() ++
+          [
+            ContentFixtures.entry(204, "服务", "fúwù", 2),
+            ContentFixtures.entry(205, "员", "yuán", 3)
+          ]
+      )
+
+    story =
+      ContentFixtures.dialogue_story()
+      |> Map.put("characters", [
+        %{"name" => "服务员", "gender" => "female"},
+        %{"name" => "老师", "gender" => "male"}
+      ])
+      |> update_sentence(0, 1, fn sentence -> %{sentence | "speaker" => "服务员"} end)
+
+    assert Validator.validate(story, 3, index).valid?
+
+    result = Validator.validate(story, 2, index)
+    refute result.valid?
+    assert Enum.any?(result.errors, &(&1.code == :out_of_level_character and &1.message =~ "服务员"))
+  end
+
   test "validates explicit character genders and narrator_gender from the story context" do
     base = ContentFixtures.dialogue_story()
     assert Validator.validate(base, 1, index()).valid?

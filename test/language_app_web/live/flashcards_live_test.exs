@@ -100,11 +100,78 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert progress2.interval_days < 0.01
       assert DateTime.compare(progress2.due_at, DateTime.utc_now()) == :gt
 
+      # Rating Again re-inserts the card instead of finishing the session.
+      refute has_element?(view, "#flashcard-summary")
+      assert has_element?(view, "#flashcard")
+      assert view |> element("#flashcard") |> render() =~ "书"
+      assert has_element?(view, "#show-answer-button")
+      assert view |> element("#flashcard-progress") |> render() =~ "1 of 2"
+      assert view |> element("#flashcard-remaining") |> render() =~ "1 remaining"
+
+      view |> element("#show-answer-button") |> render_click()
+      view |> element("#rate-hard") |> render_click()
+
       assert has_element?(view, "#flashcard-summary")
       assert has_element?(view, "#flashcards-summary-back-link[href='/vocab']")
       refute has_element?(view, "#flashcard")
       assert has_element?(view, "#summary-good-count", "1")
       assert has_element?(view, "#summary-again-count", "1")
+      assert has_element?(view, "#summary-hard-count", "1")
+    end
+
+    test "again-rated cards return to the end of the deck and persist across reload",
+         %{conn: conn, user: user} do
+      first = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      second = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, first.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, second.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-again") |> render_click()
+
+      assert view |> element("#flashcard") |> render() =~ "书"
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 2"
+      assert view |> element("#flashcard-remaining") |> render() =~ "2 remaining"
+      assert has_element?(view, "#show-answer-button")
+
+      requeued_path = assert_patch(view)
+      requeue_query = URI.parse(requeued_path).query |> URI.decode_query()
+      assert requeue_query["card"] == to_string(second.id)
+      assert requeue_query["requeue"] == to_string(first.id)
+      assert requeue_query["completed"] == "0"
+
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-good") |> render_click()
+
+      assert view |> element("#flashcard") |> render() =~ "苹果"
+      assert view |> element("#flashcard-progress") |> render() =~ "1 of 2"
+      assert view |> element("#flashcard-remaining") |> render() =~ "1 remaining"
+
+      after_second_path = assert_patch(view)
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(after_second_path)
+      assert reloaded |> element("#flashcard") |> render() =~ "苹果"
+      assert has_element?(reloaded, "#show-answer-button")
+
+      reloaded |> element("#show-answer-button") |> render_click()
+      reloaded |> element("#rate-again") |> render_click()
+
+      refute has_element?(reloaded, "#flashcard-summary")
+      assert reloaded |> element("#flashcard") |> render() =~ "苹果"
+      assert reloaded |> element("#flashcard-progress") |> render() =~ "1 of 2"
+      assert reloaded |> element("#flashcard-remaining") |> render() =~ "1 remaining"
+
+      reloaded |> element("#show-answer-button") |> render_click()
+      reloaded |> element("#rate-hard") |> render_click()
+
+      assert has_element?(reloaded, "#flashcard-summary")
+      assert has_element?(reloaded, "#summary-good-count", "1")
+      assert has_element?(reloaded, "#summary-hard-count", "1")
+      assert has_element?(reloaded, "#summary-again-count", "2")
     end
 
     test "ignores ratings before reveal and stale double-tap ratings for the next card", %{
@@ -357,6 +424,49 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       refute has_element?(view, "#flashcard-play-sentence")
       assert has_element?(view, "#flashcard-study[data-sentence-audio-url='']")
       assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == nil
+    end
+
+    test "restores the revealed card, requeued deck, and counters from the URL on reconnect",
+         %{conn: conn, user: user} do
+      first = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      second = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, first.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, second.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-again") |> render_click()
+      assert_patch(view)
+
+      # Reveal the next card; the URL now captures both reveal state and requeue order.
+      view |> element("#show-answer-button") |> render_click()
+      revealed_path = assert_patch(view)
+      query = URI.parse(revealed_path).query |> URI.decode_query()
+
+      assert query["card"] == to_string(second.id)
+      assert query["revealed"] == "true"
+      assert query["requeue"] == to_string(first.id)
+      assert query["again"] == "1"
+      assert query["completed"] == "0"
+      assert query["total"] == "2"
+
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(revealed_path)
+
+      assert restored |> element("#flashcard") |> render() =~ "书"
+      assert has_element?(restored, "#flashcard-pinyin", "shū")
+      assert has_element?(restored, "#rate-good")
+      assert restored |> element("#flashcard-progress") |> render() =~ "0 of 2"
+      assert restored |> element("#flashcard-remaining") |> render() =~ "2 remaining"
+      assert has_element?(restored, "#summary-again-count") == false
+
+      restored |> element("#rate-good") |> render_click()
+      assert_patch(restored)
+      assert restored |> element("#flashcard") |> render() =~ "苹果"
+      assert restored |> element("#flashcard-progress") |> render() =~ "1 of 2"
+      assert restored |> element("#flashcard-remaining") |> render() =~ "1 remaining"
     end
 
     test "hard and easy ratings persist their SRS scheduling", %{conn: conn, user: user} do
