@@ -81,6 +81,7 @@ defmodule LanguageAppWeb.Router do
       on_mount: [{LanguageAppWeb.UserAuth, :ensure_authenticated}] do
       live "/vocab", VocabLive, :index
       live "/vocab/review", FlashcardsLive, :review
+      live "/vocab/tone-guess", ToneGuessLive, :index
       live "/settings", SettingsLive, :edit
       live "/account", AccountLive, :index
       live "/custom", CustomStoryLive, :new
