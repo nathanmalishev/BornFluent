@@ -36,6 +36,11 @@
         </li>
         <li>
           {gettext(
+            "Pronunciation practice data: attempt metadata, scores, per-syllable feedback, timings, and any optional pitch-contour data saved with your account for progress. We do not store your practice recordings."
+          )}
+        </li>
+        <li>
+          {gettext(
             "Local browser storage: your selected theme may be kept in localStorage on your device."
           )}
         </li>
@@ -54,6 +59,29 @@
           "BornFluent runs on Fly.io and stores media in a private Cloudflare R2 bucket. These providers process data on our behalf to host the application and its content."
         )}
       </p>
+      <p>
+        {gettext(
+          "Pronunciation assessment (Practice) uses TonePerfect as a third-party scoring processor. Practice recordings are sent to TonePerfect only to score your pronunciation; TonePerfect deletes the audio after scoring and keeps the scoring result for up to 24 hours so retries with the same idempotency key do not charge twice. See the"
+        )}
+        <a
+          href="https://toneperfect.app/privacy"
+          class="font-medium text-primary underline underline-offset-2"
+          target="_blank"
+          rel="noopener noreferrer"
+        >{gettext("TonePerfect privacy policy")}</a>
+        {gettext("and")}
+        <a
+          href="https://toneperfect.app/terms"
+          class="font-medium text-primary underline underline-offset-2"
+          target="_blank"
+          rel="noopener noreferrer"
+        >{gettext("terms")}</a>.
+      </p>
+      <p>
+        {gettext(
+          "Optional word model audio is generated with Azure AI Speech from the word text (not from learner recordings). Learner recordings are not sent to Azure or to content-generation providers."
+        )}
+      </p>
 
       <h2 class="text-base font-semibold text-base-content">{gettext("AI-generated content")}</h2>
       <p>
@@ -63,11 +91,20 @@
       </p>
 
       <h2 class="text-base font-semibold text-base-content">
+        {gettext("Pronunciation practice recordings")}
+      </h2>
+      <p>
+        {gettext(
+          "When you record a word or sentence in Practice, the audio is sent from your browser to our server and forwarded to TonePerfect for scoring. We do not write the recording to our database, object storage, or logs. The audio is processed in memory and TonePerfect deletes it after scoring; TonePerfect retains the scoring result for up to 24 hours for idempotent retries. We store derived scores, per-syllable feedback, timings, attempt metadata, and optional pitch-contour data with your account. Practice requires microphone permission in your browser; you can decline it and still browse items."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
         {gettext("Retention and deletion")}
       </h2>
       <p>
         {gettext(
-          "Account and learning data are kept while your account exists. To request deletion of your account or data, contact the site operator."
+          "Account and learning data are kept while your account exists. Deleting your account also deletes your practice attempts and per-syllable practice results (database cascade); practice audio is never stored by us. To request deletion of your account or data, contact the site operator."
         )}
       </p>
 

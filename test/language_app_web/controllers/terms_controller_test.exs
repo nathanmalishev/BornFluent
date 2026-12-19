@@ -13,6 +13,25 @@ defmodule LanguageAppWeb.TermsControllerTest do
     assert html =~ "Do not include personal, private, confidential, or sensitive information"
   end
 
+  test "privacy and terms describe pronunciation practice recordings and the scoring processor",
+       %{
+         conn: conn
+       } do
+    privacy = conn |> get(~p"/privacy") |> html_response(200)
+    assert privacy =~ "TonePerfect"
+    assert privacy =~ "toneperfect.app/privacy"
+    assert privacy =~ "toneperfect.app/terms"
+    assert privacy =~ "24 hours"
+    assert privacy =~ "do not store your practice recordings"
+    assert privacy =~ "deletes your practice attempts"
+
+    terms = build_conn() |> get(~p"/terms") |> html_response(200)
+    assert terms =~ "Pronunciation practice"
+    assert terms =~ "TonePerfect"
+    assert terms =~ "do not store the audio"
+    assert terms =~ "study aid"
+  end
+
   test "guests can accept the terms and store the version in their session", %{conn: conn} do
     conn =
       post(conn, ~p"/terms/accept", %{

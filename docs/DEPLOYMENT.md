@@ -37,6 +37,7 @@ flyctl secrets set \
   ADMIN_PASSWORD="..." \
   TURNSTILE_SITE_KEY="..." \
   TURNSTILE_SECRET_KEY="..." \
+  TONEPERFECT_API_KEY="tp_live_..." \
   R2_ACCOUNT_ID="..." \
   R2_BUCKET="..." \
   R2_ACCESS_KEY_ID="..." \
@@ -61,6 +62,24 @@ If the admin portal was not previously enabled, also set `ADMIN_USERNAME` and `A
 - `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` come from the Cloudflare Turnstile dashboard. Both are **required in production** for registration verification; the app fails closed at boot when either is missing.
 - Do not commit secrets; `.env` is ignored and never loaded in production.
 - Optional: `PBKDF2_ROUNDS` (integer >= 210000).
+
+### TonePerfect pronunciation assessment (Practice)
+
+- Set `TONEPERFECT_API_KEY` as a Fly secret with a **live** key (`tp_live_...`). Test keys (`tp_test_...`) return a fixed fixture, 0 credits and are for local dev/CI request-path wiring only; never use a test key in production. Optional `TONEPERFECT_BASE_URL` overrides `https://api.toneperfect.app`.
+- When `TONEPERFECT_API_KEY` is missing, Practice fails safe: items remain browsable, recording/assessment is disabled, `/practice` shows `#practice-disabled-notice`, and `POST /practice/assess` returns `503 {"error":{"code":"practice_unavailable"}}`; the app boots without a key.
+- Optional word model audio reuses existing `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` via Azure TTS REST (`Practice.WordAudio`); if absent, Listen is hidden and practice still works. No Python is required at runtime.
+- Never log or commit keys: `config :phoenix, :filter_parameters` filters authorization/key fields, and adapter logs/metrics never include audio, raw payloads, or API keys.
+- Key setup and vendor review are owner tasks — see `docs/OWNER_TASKS.md` §2.8.
+- Rollback: set `PRACTICE_ENABLED=false` in Fly secrets/env (or remove `TONEPERFECT_API_KEY`) and redeploy/restart; Practice recording/assessment returns 503 `practice_unavailable` while items stay browsable. The flag is read in `config/runtime.exs` and covered by tests.
+
+### Practice launch checklist
+
+- [ ] Production `TONEPERFECT_API_KEY` set to a live `tp_live_…` key (never a `tp_test_…` key); `PRACTICE_ENABLED` left true.
+- [ ] Optional `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` set (word model audio); verify Listen async/cache manually if word audio is desired at launch.
+- [ ] `/privacy` and `/terms` practice sections live with TonePerfect privacy/terms links and owner sign-off.
+- [ ] Live validation report (`docs/PITCH_TRAINER_VALIDATION.md`) reviewed; native/learner recordings + device/browser manual matrix completed (`docs/MANUAL_VERIFICATION.md` §11).
+- [ ] Rollback verified in staging/production: `PRACTICE_ENABLED=false` or missing key disables recording/assessment safely (`503 practice_unavailable`, items browsable).
+- [ ] TonePerfect/Azure budget/usage alerts configured; `language_app.practice.assess.*` metrics and error logs monitored.
 
 ## 3. Populate Cloudflare R2 with seed content
 
@@ -114,7 +133,9 @@ Also verify restore at least once: restore the latest snapshot to a new volume, 
 - Fly logs: `flyctl logs`
 - Health: `flyctl checks list` (ensure `/health` is green)
 - Set up an external uptime monitor against `/health` and optionally error tracking (Sentry/Bugsnag) via logger backend.
-- Review provider dashboards/budget alerts for DeepSeek/Azure/R2.
+- Review provider dashboards/budget alerts for DeepSeek/Azure/R2 and TonePerfect credits (Starter $10/2,500 credits; 1 credit per started 15 s; failed/unassessable requests are free). Consider a monthly credit budget alert/admin check; v1 logs/persists `billing.credits` per attempt and emits telemetry.
+- Practice operations: telemetry event `[:language_app, :practice, :assess]` (`duration_ms`, `credits`, `status`, `test?`; metadata provider/kind/engine_route/attempt_id) feeds `language_app.practice.assess.*` metrics (`duration_ms`, `credits`, `count`, tags provider/kind). Provider failures (402/429/5xx/timeouts/network errors) log warn/error with `attempt_id` and request id only — never audio, keys, or full provider payloads. There is intentionally no runtime `/v1/status` polling or `Practice.status/0` network call; check TonePerfect vendor status/dashboard externally. Reference pitch contours are dev-only (`mix practice.contours`; Python/librosa never runs in production).
+- Rate limiting is single-node ETS (`LanguageApp.RateLimiter`, default 30 Practice assessments / 10 min per user) plus a global 2-slot concurrency gate (`LanguageApp.Practice.Concurrency`, matching TonePerfect's 2 concurrent/account limit). Scale-out toward multiple Fly machines would need a shared limiter; current SQLite single-node MVP is fine.
 - Keep `mix precommit` green in CI; dependency updates via `/skill:phx-deps-update`.
 - Content pipeline runs are manual/offline; production Oban queues are lightweight.
 
