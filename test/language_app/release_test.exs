@@ -1,10 +1,11 @@
 defmodule LanguageApp.ReleaseTest do
   use LanguageApp.DataCase, async: false
 
-  alias LanguageApp.Content.SeedManifest
+  alias LanguageApp.Content.{SeedManifest, WordAudio}
   alias LanguageApp.Library
   alias LanguageApp.Library.Story
   alias LanguageApp.Release
+  alias LanguageApp.Vocabulary.DictionaryEntry
 
   defp temp_dir do
     dir =
@@ -100,7 +101,18 @@ defmodule LanguageApp.ReleaseTest do
 
     first_path = save_manifest!(dir, "stories-1.json", [story_record()])
 
-    first = Release.sync(manifest_path: first_path, dictionary_path: dictionary_path)
+    seed_audio_root = Path.join(dir, "seed-assets")
+    clip_key = WordAudio.key("今天", "jīntiān", "seed")
+    clip_path = Path.join(seed_audio_root, String.replace_prefix(clip_key, "seed/", ""))
+    File.mkdir_p!(Path.dirname(clip_path))
+    File.write!(clip_path, "mp3")
+
+    first =
+      Release.sync(
+        manifest_path: first_path,
+        dictionary_path: dictionary_path,
+        seed_audio_root: seed_audio_root
+      )
 
     assert %{
              dictionary_imported: 1,
@@ -109,8 +121,12 @@ defmodule LanguageApp.ReleaseTest do
              sentences: 1,
              tokens: 1,
              skipped: 0,
-             existing: 0
+             existing: 0,
+             word_audio_linked: 1
            } = first
+
+    assert Repo.get_by!(DictionaryEntry, simplified: "今天", pinyin: "jīntiān").audio_url ==
+             clip_key
 
     first_story = Repo.get_by!(Story, title_zh: "发布同步一")
     assert first_story.status == "published"
@@ -128,7 +144,11 @@ defmodule LanguageApp.ReleaseTest do
 
     # Dictionary is no longer empty, so the dictionary path is not read.
     second =
-      Release.sync(manifest_path: second_path, dictionary_path: "/nonexistent/hsk.json")
+      Release.sync(
+        manifest_path: second_path,
+        dictionary_path: "/nonexistent/hsk.json",
+        seed_audio_root: seed_audio_root
+      )
 
     assert %{
              dictionary_imported: 0,
@@ -144,7 +164,12 @@ defmodule LanguageApp.ReleaseTest do
     assert Repo.get_by!(Story, title_zh: "发布同步二").id != first_story.id
     assert Repo.aggregate(Story, :count) == 2
 
-    third = Release.sync(manifest_path: second_path, dictionary_path: "/nonexistent/hsk.json")
+    third =
+      Release.sync(
+        manifest_path: second_path,
+        dictionary_path: "/nonexistent/hsk.json",
+        seed_audio_root: seed_audio_root
+      )
 
     assert %{
              dictionary_imported: 0,

@@ -84,6 +84,38 @@ defmodule LanguageApp.Content.WordAudioTest do
     end
   end
 
+  describe "link_seed_audio!/1" do
+    test "links entries with existing seed clips without overwriting existing audio" do
+      root = Path.join(System.tmp_dir!(), "seed-audio-test-#{System.unique_integer([:positive])}")
+      on_exit(fn -> File.rm_rf(root) end)
+
+      linked_entry = dictionary_entry_fixture(%{simplified: "百", pinyin: "bǎi"})
+      missing_entry = dictionary_entry_fixture(%{simplified: "摆", pinyin: "bǎi"})
+
+      existing_entry =
+        dictionary_entry_fixture(%{
+          simplified: "白",
+          pinyin: "bái",
+          audio_url: "seed/audio/words/custom.mp3"
+        })
+
+      key = WordAudio.key("百", "bǎi", "seed")
+      path = Path.join(root, String.replace_prefix(key, "seed/", ""))
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, "mp3")
+
+      assert WordAudio.link_seed_audio!(root: root) == 1
+
+      assert Vocabulary.get_dictionary_entry(linked_entry.id).audio_url == key
+      assert Vocabulary.get_dictionary_entry(missing_entry.id).audio_url == nil
+
+      assert Vocabulary.get_dictionary_entry(existing_entry.id).audio_url ==
+               "seed/audio/words/custom.mp3"
+
+      assert WordAudio.link_seed_audio!(root: root) == 0
+    end
+  end
+
   describe "ensure_entries_for_record/2" do
     test "generates one clip per distinct token word and reuses entries", %{prefix: prefix} do
       apple = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})

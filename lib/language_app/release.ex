@@ -24,7 +24,7 @@ defmodule LanguageApp.Release do
 
   require Logger
 
-  alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest}
+  alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest, WordAudio}
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
 
@@ -119,7 +119,12 @@ defmodule LanguageApp.Release do
     manifest = SeedManifest.load!(manifest_path)
     stats = SeedManifest.restore_missing!(manifest, opts)
 
-    Map.put(stats, :dictionary_imported, dictionary_imported)
+    stats =
+      stats
+      |> Map.put(:dictionary_imported, dictionary_imported)
+      |> Map.put(:word_audio_linked, WordAudio.link_seed_audio!(link_opts(opts)))
+
+    stats
   end
 
   def migrate do
@@ -141,6 +146,13 @@ defmodule LanguageApp.Release do
   def rollback(repo, version) do
     load_app()
     {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :down, to: version))
+  end
+
+  defp link_opts(opts) do
+    case Keyword.fetch(opts, :seed_audio_root) do
+      {:ok, root} -> [root: root]
+      :error -> []
+    end
   end
 
   defp maybe_import_dictionary!(path, opts) do
