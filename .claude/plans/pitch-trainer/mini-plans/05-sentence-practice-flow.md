@@ -1,0 +1,32 @@
+# Mini-plan 05 — Sentence practice flow
+
+**Goal:** sentence mode on `/practice`: pick sentences from published stories, record, score against `connected_speech`, map per-character results to sentence tokens, show sentence-level and character-level feedback.
+**Depends on:** 04 (page/endpoint/recorder/result components). **Blocks:** 06 (sentence chart payload), 09.
+**Status:** COMPLETED. **Evidence:** `research/03-repo-surface.md`, `research/02-sandhi-grading.md`.
+
+## Tasks
+
+- [x] `[elixir]` Extend `Practice` context sentence queries:
+  - `list_practice_sentences(level, opts)` returns sentences from published, non-custom stories (join chapters → stories), with story title/level and chapter position, ordered deterministically; default limit 20; optional `story_id` filter; preload tokens (ordered) for word grouping and pinyin.
+  - `get_practice_sentence(id)` only if sentence's story is published and `source != "custom"`; include tokens.
+  - `sentence_character_map(sentence, result)` helper mapping TonePerfect `words[]` (one per Hanzi) to sentence grapheme indexes/tokens: iterate `String.graphemes(zh_text)` filtering Han characters; skip punctuation/whitespace; attach token surface/position by `char_start`/`char_end`; validate count matches; return error `{:mismatch, ...}` if not (do not misalign UI).
+  - `sentence_target_syllables(sentence)` → canonical syllable targets using token pinyin + `Practice.Pinyin` + `Practice.Sandhi` (surface/accept sets); fallback to TonePerfect response-derived targets after scoring if content pinyin alignment fails. — `list_practice_sentences` supports `:story_id`; `get_practice_sentence` unchanged; added `sentence_character_map/2` (grapheme index + token fields, `{:error, {:mismatch, expected, got}}` on count mismatch) and `sentence_target_syllables/1`; `result_for_attempt`/`assess_sentence` attach `characters` (or `alignment_error` + telemetry warning on mismatch).
+- [x] `[elixir]` Controller/context: accept `kind="sentence"` in `POST /practice/assess`; validate sentence via `Practice.get_practice_sentence/1`; `text = sentence.zh_text`; `task = connected_speech`; max upload/duration client cap ≤30s (recommend ≤15s for 1 credit); handle `different_content` (≥10 Hanzi refused) and `incomplete_reading` gracefully in payload/copy; persist attempt with `sentence_id`. — controller accepts both kinds, resolves published non-custom sentences via `get_practice_sentence`, calls `Practice.assess_sentence/6` (`connected_speech`, `zh_text` punctuation kept as stored, no sentence pinyin override); provider `different_content`/`incomplete_reading` errors become persisted unassessable payloads with friendly copy; attempts persist `sentence_id`.
+- [x] `[liveview]` Sentence mode in `PracticeLive`:
+  - mode switch `"words" | "sentences"` (URL patch optional; assigns `mode`, `level`, `items`, `current_item`, `model_audio_url` from `Storage.signed_get_url/2` on sentence `audio_url`, `result`, `chart_payload`);
+  - card: sentence Hanzi (tone-colored or plain per settings), pinyin (respect `settings.pinyin_mode`), English if `settings.show_english`, story title/HSK badge; model audio player (`#practice-model-audio-sentence`); recorder hook with `data-kind="sentence"`, `data-target-id={@current_item.id}`, `data-max-duration-ms="30000"` (or 15000 with note);
+  - result rendering: sentence scores incl. **Fluency**, per-character chips in sentence order (grouped by tokens where available; punctuation rendered as plain text), expected→heard tone chips, sandhi notes, different_content/incomplete reading messages, Try again/Next sentence; push chart payload with all syllable spans across the sentence. — implemented with `#practice-sentence-card`, model audio `#practice-model-audio-sentence`, recorder `data-kind="sentence"`/`data-max-duration-ms="30000"`, `#practice-score-fluency`, `#practice-sentence-characters` chips `#practice-char-N` (+ inner `#practice-syllable-N`, token position attrs), punctuation segments, settings-respecting pinyin/English, `#practice-next-sentence-button`, chart spans from sentence attempt.
+- [x] `[liveview]` Tests:
+  - context/controller: sentence mode only accepts published non-custom story sentences; rejects draft/custom/unknown; response maps chars/tokens correctly (include punctuation, multi-token sentence); `different_content` error/incomplete reading surfaces friendly copy; persists `sentence_id` attempt.
+  - LiveView: switch to Sentence mode renders sentence card + model audio button/recorder; `assessment_ready` with Fake sentence attempt shows fluency score, per-char chips (IDs), sandhi notes; next/prev updates item; no model audio handling when `audio_url` nil. — context tests (story filter, character map punctuation/multi-token + mismatch, sentence targets, assess_sentence persistence), controller tests (sentence success mapping, draft/custom/unknown rejection, different_content/incomplete_reading) and LiveView tests (sentence card/model audio/recorder, fluency/chips/punctuation/sandhi/chart push, next/prev, no-audio, pinyin/English settings, unassessable copy) added; Fake `:sentence_nihao` fixture added.
+- [x] `[config]` Confirm no changes needed to TonePerfect request (language zh-CN, text Hanzi, task connected_speech); keep punctuation in `text` as stored (document verifying with live key). — no adapter/request shape changes; `assess_sentence/6` keeps stored `zh_text` punctuation and sends `task: connected_speech` (no pinyin override); documented in `Practice.assess_sentence/6` and `docs/MANUAL_VERIFICATION.md` live-key verification note.
+
+## Acceptance / verification
+- `mix compile --warnings-as-errors`
+- `mix format --check-formatted`
+- `mix test test/language_app/practice_test.exs test/language_app_web/controllers/practice_controller_test.exs test/language_app_web/live/practice_live_test.exs`
+
+## Notes / risks
+- TonePerfect per-character `words[]` count must match sentence Hanzi count; if mismatch, render sentence-level feedback only (don't guess alignment) and log a telemetry warning.
+- Existing sentence audio may be chapter-relative? `sentences.audio_url` stores a sentence clip key (per docs); verify with `Storage` resolution; use `audio_start_ms`/`audio_end_ms` only if needed (not for sentence clip).
+- Punctuation and digits: TonePerfect reads digits as numbers and excludes Latin words; our content is Hanzi/punctuation; keep as stored, verify via `/v1/lint` for authored content.

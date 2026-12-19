@@ -1,5 +1,10 @@
 # Azure AI Speech TTS with WordBoundary timings
 
+> Runtime note: practice **word** model audio uses Azure TTS REST directly from
+> Elixir (`LanguageApp.Practice.WordAudio`, no Python) — this script is only for
+> the dev/content pipeline that needs WordBoundary timings. Optional offline
+> reference pitch contours are documented in `scripts/README_PITCH_REFERENCE.md`.
+
 Prototype/verified approach for generating Mandarin sentence audio plus
 token-level timings for reader highlighting with `zh-CN-XiaoxiaoNeural`.
 

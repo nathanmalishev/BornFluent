@@ -31,6 +31,14 @@ config :language_app, Oban, testing: :manual
 # Start Oban Met in manual mode so the embedded Oban Web dashboard can mount.
 config :oban_met, auto_testing_modes: [:disabled, :manual]
 
+# Never call the real TonePerfect API from tests; use the deterministic Fake.
+config :language_app, LanguageApp.Practice.Assessment,
+  adapter: LanguageApp.Practice.Assessment.Fake
+
+# Do not trigger Azure word-audio generation automatically in tests; tests
+# that exercise async audio override this with injected Req options.
+config :language_app, LanguageApp.Practice.WordAudio, auto_generate: false
+
 # Keep password hashing fast in tests. Never use this value in production.
 config :pbkdf2_elixir, rounds: 1
 

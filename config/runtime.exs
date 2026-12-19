@@ -56,6 +56,57 @@ admin_basic_auth =
 
 config :language_app, :admin_basic_auth, admin_basic_auth
 
+# TonePerfect pronunciation assessment runtime settings. Keys come from the
+# environment only (never committed or logged). An absent key is safe: the
+# adapter returns {:error, {:toneperfect, :not_configured}} instead of
+# crashing at boot. Test keys start with "tp_test_"; live keys with "tp_live_".
+toneperfect_api_key =
+  case System.get_env("TONEPERFECT_API_KEY") do
+    nil ->
+      nil
+
+    value ->
+      case String.trim(value) do
+        "" -> nil
+        trimmed -> trimmed
+      end
+  end
+
+if toneperfect_api_key do
+  config :language_app, LanguageApp.Practice.Assessment, api_key: toneperfect_api_key
+end
+
+case System.get_env("TONEPERFECT_BASE_URL") do
+  nil ->
+    :ok
+
+  value ->
+    case String.trim(value) do
+      "" -> :ok
+      url -> config :language_app, LanguageApp.Practice.Assessment, base_url: url
+    end
+end
+
+# Optional practice rollback flag. Unset/true keeps Practice enabled (subject
+# to TonePerfect key availability); false/0/no/off disables assessment and
+# recording while leaving items browsable.
+case System.get_env("PRACTICE_ENABLED") do
+  nil ->
+    :ok
+
+  value ->
+    case String.downcase(String.trim(value)) do
+      v when v in ["false", "0", "no", "off"] ->
+        config :language_app, :practice_enabled, false
+
+      v when v in ["true", "1", "yes", "on"] ->
+        config :language_app, :practice_enabled, true
+
+      _ ->
+        :ok
+    end
+end
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration

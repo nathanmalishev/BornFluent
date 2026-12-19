@@ -66,6 +66,29 @@ config :phoenix_live_view,
   # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
   root_tag_attribute: "phx-r"
 
+# Pronunciation assessment boundary (TonePerfect behind Practice.Assessment).
+# Secrets are injected at runtime from TONEPERFECT_API_KEY (see
+# config/runtime.exs); keys must never be committed or logged. Test keys start
+# with "tp_test_" and live keys start with "tp_live_".
+config :language_app, LanguageApp.Practice,
+  rate_limit: 30,
+  rate_window_ms: 600_000,
+  max_concurrency: 2
+
+# Rollback switch for pronunciation practice. Set PRACTICE_ENABLED=false in the
+# runtime environment to disable recording/assessment without removing the API
+# key or feature code (missing key also disables assessment).
+config :language_app, :practice_enabled, true
+
+config :language_app, LanguageApp.Practice.Assessment,
+  adapter: LanguageApp.Practice.Assessment.TonePerfect,
+  base_url: "https://api.toneperfect.app",
+  open_timeout_ms: 10_000,
+  receive_timeout_ms: 30_000,
+  retry_count: 1,
+  retry_delay_ms: 250,
+  user_agent: "language_app/1.0 (TonePerfect assessment)"
+
 # Configure the mailer
 #
 # By default it uses the "Local" adapter which stores the emails
@@ -111,7 +134,12 @@ config :phoenix, :filter_parameters, [
   "password_confirmation",
   "token",
   "secret",
-  "key"
+  "key",
+  "authorization",
+  "toneperfect_api_key",
+  "tonperfect_api_key",
+  "toneperfect",
+  "tonperfect"
 ]
 
 # Password hashing work factor. OWASP recommends at least 210,000 iterations

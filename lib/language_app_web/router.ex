@@ -12,7 +12,7 @@ defmodule LanguageAppWeb.Router do
     plug :protect_from_forgery
 
     plug :put_secure_browser_headers, %{
-      "permissions-policy" => "camera=(), microphone=(), geolocation=()"
+      "permissions-policy" => "camera=(), microphone=(self), geolocation=()"
     }
 
     plug :fetch_current_scope_for_user
@@ -20,6 +20,21 @@ defmodule LanguageAppWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
+  end
+
+  # Authenticated JSON API endpoints called from browser JS (fetch): keeps the
+  # session/CSRF/user plugs from :browser but accepts JSON Accept headers.
+  pipeline :practice_api do
+    plug :accepts, ["json", "html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :protect_from_forgery
+
+    plug :put_secure_browser_headers, %{
+      "permissions-policy" => "camera=(), microphone=(self), geolocation=()"
+    }
+
+    plug :fetch_current_scope_for_user
   end
 
   # SEO, health, and crawler endpoints.
@@ -80,10 +95,19 @@ defmodule LanguageAppWeb.Router do
       on_mount: [{LanguageAppWeb.UserAuth, :ensure_authenticated}] do
       live "/vocab", VocabLive, :index
       live "/vocab/review", FlashcardsLive, :review
+      live "/practice", PracticeLive, :index
       live "/settings", SettingsLive, :edit
       live "/account", AccountLive, :index
       live "/custom", CustomStoryLive, :new
     end
+  end
+
+  # Practice assessment endpoint (session-authenticated browser fetch,
+  # application/json responses).
+  scope "/", LanguageAppWeb do
+    pipe_through [:practice_api, :require_authenticated_user]
+
+    post "/practice/assess", PracticeController, :assess
   end
 
   # Official Oban Web dashboard. Mounted at a static path because Oban Web

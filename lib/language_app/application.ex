@@ -19,6 +19,7 @@ defmodule LanguageApp.Application do
       {DNSCluster, query: Application.get_env(:language_app, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: LanguageApp.PubSub},
       LanguageApp.RateLimiter,
+      LanguageApp.Practice.Concurrency,
       {Oban, Application.fetch_env!(:language_app, Oban)},
       # Start to serve requests, typically the last entry
       LanguageAppWeb.Endpoint
