@@ -268,7 +268,7 @@ defmodule LanguageApp.Content.Prompts do
           [
             """
             The learner chose this exact story name/title: #{title}
-            Use it verbatim for the matching title field (title_zh if the title contains Chinese characters, title_en if it contains Latin letters) and provide a natural translation for the other title field. Do not rewrite or shorten the learner-provided title.
+            The app will apply it verbatim to the matching title field (title_zh if the title contains Chinese characters, title_en if it contains Latin letters) after generation. Use its meaning for a natural title in the other language, but do not let unusual punctuation, Latin letters, or formatting derail story generation.
             """
             | user_parts
           ]

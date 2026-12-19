@@ -37,16 +37,38 @@ defmodule LanguageApp.Content.DeepSeek.Client do
     messages = Prompts.story_generation_messages(level, opts)
     model = DeepSeek.model(opts)
 
+    # Generated stories must be strict JSON. Disable hidden reasoning by
+    # default so a reasoning-heavy model does not spend the whole output
+    # budget before emitting the JSON content; callers can override :thinking.
     body =
       build_request_body(model, messages, %{
         temperature: opt(opts, :temperature, 0.6),
         max_tokens: opt(opts, :max_tokens, @default_max_tokens),
-        thinking: opt(opts, :thinking),
+        thinking: opt_with_default(opts, :thinking, %{type: "disabled"}),
         reasoning_effort: opt(opts, :reasoning_effort)
       })
 
-    with {:ok, content} <- chat_completion(body, opts) do
-      decode_json_content(content)
+    case call_and_decode(body, opts) do
+      {:error, {:response_truncated, _}} = error ->
+        # Safety net for providers that still produce reasoning or otherwise
+        # run out of output budget: retry once at the provider maximum with
+        # thinking explicitly disabled rather than failing the whole story.
+        fallback_body =
+          body
+          |> Map.put(
+            :max_tokens,
+            max(opt(opts, :max_tokens, @default_max_tokens), @default_max_tokens)
+          )
+          |> Map.put(:thinking, %{type: "disabled"})
+
+        if fallback_body == body do
+          {:error, error}
+        else
+          call_and_decode(fallback_body, opts)
+        end
+
+      other ->
+        other
     end
   end
 
@@ -141,6 +163,12 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   end
 
   ## Internal
+
+  defp call_and_decode(body, opts) do
+    with {:ok, content} <- chat_completion(body, opts) do
+      decode_json_content(content)
+    end
+  end
 
   defp chat_completion(body, opts) do
     case DeepSeek.api_key(opts) do

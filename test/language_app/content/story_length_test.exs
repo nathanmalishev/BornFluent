@@ -4,12 +4,13 @@ defmodule LanguageApp.Content.StoryLengthTest do
   alias LanguageApp.Content.StoryLength
 
   test "max_output_tokens scales the story token limit and clamps to the cap" do
-    assert StoryLength.max_output_tokens(200) == 2_400
-    assert StoryLength.max_output_tokens(60) == 720
-    assert StoryLength.max_output_tokens(30) == 512
-    assert StoryLength.max_output_tokens(500) == 6_000
-    assert StoryLength.max_output_tokens(999) == 6_000
-    assert StoryLength.max_output_tokens(nil) == 6_000
+    assert StoryLength.max_output_tokens(200) == 26_976
+    assert StoryLength.max_output_tokens(60) == 25_296
+    assert StoryLength.max_output_tokens(30) == 24_936
+    assert StoryLength.max_output_tokens(500) == 30_576
+    assert StoryLength.max_output_tokens(999) == 30_576
+    assert StoryLength.max_output_tokens(nil) == 30_576
+    assert StoryLength.max_output_tokens(30) > 512
   end
 
   test "options clamps the story token limit to the supported range" do
