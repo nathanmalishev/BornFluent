@@ -15,9 +15,9 @@ defmodule LanguageApp.DevSeed do
       one story in progress, one completed story, and non-default settings.
 
   Re-running is safe and preserves manual changes: existing accounts keep
-  their password, existing settings/progress rows are left untouched, and
-  only missing seed rows are inserted. Run through `mix dev.seed`, which
-  refuses to run in production.
+  their password (reported as `:unchanged`), existing settings/progress rows
+  are left untouched, and only missing seed rows are inserted. Run through
+  `mix dev.seed`, which refuses to run in production.
   """
 
   alias LanguageApp.{Accounts, Library, Release, Settings, Terms, Vocabulary}
@@ -92,8 +92,9 @@ defmodule LanguageApp.DevSeed do
   defp seed_account(username, active?) do
     {user, status} = ensure_user(username)
     stats = if active?, do: seed_active_state(user), else: %{}
+    password = if status == :created, do: @password, else: :unchanged
 
-    Map.merge(%{username: user.username, password: @password, status: status}, stats)
+    Map.merge(%{username: user.username, password: password, status: status}, stats)
   end
 
   defp ensure_user(username) do

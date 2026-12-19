@@ -65,7 +65,13 @@ defmodule Mix.Tasks.Dev.Seed do
             " (fresh empty account)"
         end
 
-      "    - #{account.username} / #{account.password} [#{account.status}]#{details}"
+      credentials =
+        case account.password do
+          :unchanged -> "#{account.username} (password unchanged)"
+          password -> "#{account.username} / #{password}"
+        end
+
+      "    - #{credentials} [#{account.status}]#{details}"
     end)
     |> Enum.join("\n")
   end

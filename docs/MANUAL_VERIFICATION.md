@@ -57,7 +57,7 @@ Open [http://localhost:4000](http://localhost:4000). (`iex -S mix phx.server` al
 
 ## 2. Test account
 
-For local/manual testing, run `mix dev.seed` (new workmux worktrees do this automatically via `.workmux.yaml`) to create two idempotent local accounts, both with password `password1234`:
+For local/manual testing, run `mix dev.seed` (new workmux worktrees do this automatically via `.workmux.yaml`) to create two idempotent local accounts with password `password1234` (existing accounts keep their current password):
 
 - `learner` — fresh empty account for empty-state and registration checks.
 - `learner_active` — populated account with accepted custom-story terms, sample vocabulary (including due words), one story in progress, one completed story, and non-default reader settings.
