@@ -57,7 +57,12 @@ Open [http://localhost:4000](http://localhost:4000). (`iex -S mix phx.server` al
 
 ## 2. Test account
 
-There is **no seeded user or default password**. Create an account in the browser:
+For local/manual testing, run `mix dev.seed` (new workmux worktrees do this automatically via `.workmux.yaml`) to create two idempotent local accounts, both with password `password1234`:
+
+- `learner` — fresh empty account for empty-state and registration checks.
+- `learner_active` — populated account with accepted custom-story terms, sample vocabulary (including due words), one story in progress, one completed story, and non-default reader settings.
+
+`mix dev.seed` is local-development only and refuses to run in production. `mix setup` alone still creates **no users**. You can also create your own account in the browser:
 
 1. Open [`/users/register`](http://localhost:4000/users/register) (or click "Sign in" on `/` and then "Create an account").
 2. Pick your own username and password. Usernames are trimmed/lowercased, 3–30 characters, `[a-z0-9_]` only. Passwords must be 8–128 characters; confirmation must match. Suggested: a username like `owner_check` and a password only you choose.
@@ -377,4 +382,4 @@ curl -sI -H 'Range: bytes=0-1' "http://localhost:4000${SIGNED_AUDIO}" | grep -E 
 - **No in-app attribution/licensing screen**: CC-CEDICT/HSK attribution notices exist in `priv/data/ATTRIBUTION.md` and must be surfaced in the product before public launch (CC BY-SA 4.0 requires attribution and share-alike for derived dictionary data).
 - **Auth scope**: username + password only; no email, password reset, or account recovery flows.
 - **Offline**: seeded content is served locally and works offline from local DB/assets, but there is no PWA/offline app shell or audio caching.
-- **No human/seed test account**: create your own account at `/users/register`; no default password exists.
+- **No production/seed test account**: `mix setup` creates no users; for local manual testing, `mix dev.seed` creates the two development-only accounts described above and refuses to run in production.
