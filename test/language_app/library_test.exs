@@ -680,4 +680,41 @@ defmodule LanguageApp.LibraryTest do
       assert Enum.all?(rows, &(&1.story != nil))
     end
   end
+
+  describe "story_known_word_stats/2" do
+    test "counts distinct story words and the user's known status per story" do
+      user = user_fixture()
+      other_user = user_fixture()
+      story = story_fixture(%{status: "published", hsk_level: 1})
+      chapter = chapter_fixture(story)
+      sentence = sentence_fixture(chapter)
+
+      entry_one = dictionary_entry_fixture(%{simplified: "你好", hsk_level: 1})
+      entry_two = dictionary_entry_fixture(%{simplified: "世界", hsk_level: 1})
+      entry_three = dictionary_entry_fixture(%{simplified: "学校", hsk_level: 1})
+
+      token_fixture(sentence, %{dictionary_entry_id: entry_one.id, hsk_level: 1})
+      token_fixture(sentence, %{dictionary_entry_id: entry_one.id, hsk_level: 1})
+      token_fixture(sentence, %{dictionary_entry_id: entry_two.id, hsk_level: 1})
+      token_fixture(sentence, %{dictionary_entry_id: entry_three.id, hsk_level: 1})
+
+      {:ok, _} = LanguageApp.Vocabulary.mark_word(user.id, entry_one.id, "known")
+      {:ok, _} = LanguageApp.Vocabulary.mark_word(user.id, entry_two.id, "learning")
+
+      assert Library.story_known_word_stats(user.id, [story.id])[story.id] == %{
+               known: 1,
+               total: 3,
+               percent: 33
+             }
+
+      assert Library.story_known_word_stats(other_user.id, [story.id])[story.id] == %{
+               known: 0,
+               total: 3,
+               percent: 0
+             }
+
+      assert Library.story_known_word_stats(user.id, []) == %{}
+      assert Library.story_known_word_stats(user.id, [999_999])[999_999].percent == 0
+    end
+  end
 end

@@ -441,6 +441,50 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert Enum.all?(story.chapters, &is_binary(&1.audio_url))
     end
 
+    test "generates a custom dialogue whose character is the compound role noun 服务员",
+         %{user: user} = context do
+      for {simplified, pinyin, level} <- [{"服务", "fúwù", 2}, {"员", "yuán", 3}] do
+        {:ok, _} =
+          Vocabulary.create_dictionary_entry(%{
+            simplified: simplified,
+            traditional: simplified,
+            pinyin: pinyin,
+            definitions: ["test gloss"],
+            hsk_level: level,
+            frequency_rank: 6000
+          })
+      end
+
+      story =
+        ContentFixtures.dialogue_story()
+        |> Map.put("characters", [
+          %{"name" => "服务员", "gender" => "female"},
+          %{"name" => "老师", "gender" => "male"}
+        ])
+        |> update_in(
+          ["chapters", Access.at(0), "sentences", Access.at(1)],
+          fn sentence -> %{sentence | "speaker" => "服务员"} end
+        )
+
+      request =
+        create_request!(user, %{
+          "hsk_level" => 3,
+          "format" => "dialogue",
+          "word_list" => "学校 老师"
+        })
+
+      DeepSeekFake.set(story: [story])
+
+      assert {:ok, %{story_id: story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      assert Library.get_story_with_content(story_id).cast["characters"] == ["服务员", "老师"]
+      assert CustomStories.get_request(request.id).status == "processing"
+    end
+
     test "marks the request failed and records a failed custom draft when generation fails",
          %{user: user} = context do
       request =

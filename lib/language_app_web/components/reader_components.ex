@@ -19,7 +19,10 @@ defmodule LanguageAppWeb.ReaderComponents do
 
   def reader_top_bar(assigns) do
     ~H"""
-    <header id="reader-top-bar" class="flex items-center justify-between gap-2">
+    <header
+      id="reader-top-bar"
+      class="sticky top-0 z-30 -mx-3 flex items-center justify-between gap-2 border-b border-base-300/60 bg-base-100/90 px-3 py-2 backdrop-blur-md sm:-mx-5 sm:px-5"
+    >
       <.link
         id="reader-back-link"
         navigate={~p"/"}
@@ -1164,17 +1167,45 @@ defmodule LanguageAppWeb.ReaderComponents do
             <.icon name="hero-chevron-double-right" class="size-4" />
           </button>
 
-          <button
-            type="button"
-            id="audio-speed-button"
-            phx-click={audio_speed_menu_js()}
-            aria-label={gettext("Change playback speed")}
-            aria-expanded="false"
-            aria-controls="audio-speed-menu"
-            class="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-base-300/70 bg-base-200/50 px-2 text-xs font-semibold tabular-nums text-primary transition-colors hover:bg-base-300 sm:ml-auto"
-          >
-            {ReaderHelpers.format_speed(@settings.playback_speed)}×
-          </button>
+          <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              id="audio-speed-button"
+              phx-click={audio_speed_menu_js()}
+              aria-label={gettext("Change playback speed")}
+              aria-expanded="false"
+              aria-controls="audio-speed-menu"
+              class="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-base-300/70 bg-base-200/50 px-2 text-xs font-semibold tabular-nums text-primary transition-colors hover:bg-base-300"
+            >
+              {ReaderHelpers.format_speed(@settings.playback_speed)}×
+            </button>
+
+            <button
+              type="button"
+              id="audio-translate-button"
+              phx-click={audio_translate_toggle_js()}
+              phx-value-field="show_english"
+              phx-value-setting="toggle"
+              aria-label={gettext("Toggle English translation")}
+              aria-pressed={to_string(@settings.show_english)}
+              title={gettext("Toggle English translation")}
+              class={[
+                "flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border p-1.5 transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                translate_button_class(@settings.show_english)
+              ]}
+            >
+              <img
+                src={~p"/images/logo-mark.svg"}
+                alt=""
+                width="28"
+                height="28"
+                class={[
+                  "size-7 rounded-[22%] shadow-sm transition-opacity duration-150",
+                  if(@settings.show_english, do: "opacity-100", else: "opacity-60 grayscale")
+                ]}
+              />
+            </button>
+          </div>
         </div>
 
         <div
@@ -2226,6 +2257,8 @@ defmodule LanguageAppWeb.ReaderComponents do
   @segment_inactive_classes "font-medium text-base-content/60 transition-colors hover:text-base-content"
   @pill_active_classes "border-primary bg-primary font-semibold text-primary-content"
   @pill_inactive_classes "border-base-300/70 bg-base-200/50 font-medium text-base-content/70 hover:bg-base-300 hover:text-base-content"
+  @translate_active_classes "border-primary/60 bg-primary/10 ring-1 ring-primary/25"
+  @translate_inactive_classes "border-base-300/70 bg-base-200/50 hover:border-primary/35 hover:bg-base-200"
   @toggle_button_state_classes "bg-primary bg-base-300"
   @toggle_knob_state_classes "translate-x-6 translate-x-1 bg-primary-content bg-base-100"
 
@@ -2277,6 +2310,15 @@ defmodule LanguageAppWeb.ReaderComponents do
     |> JS.push("set_shadow_pause")
   end
 
+  defp audio_translate_toggle_js do
+    JS.toggle_class(@translate_active_classes, to: "#audio-translate-button")
+    |> JS.toggle_class(@translate_inactive_classes, to: "#audio-translate-button")
+    |> JS.toggle_class("opacity-60 grayscale", to: "#audio-translate-button img")
+    |> JS.toggle_attribute({"aria-pressed", "true", "false"}, to: "#audio-translate-button")
+    |> JS.toggle_attribute({"data-show-english", "true", "false"}, to: "#reader-page")
+    |> JS.push("update_setting")
+  end
+
   defp toggle_setting_js(button_id, page_attr, extra_target \\ nil) do
     js =
       JS.toggle_class(@toggle_button_state_classes, to: "##{button_id}")
@@ -2309,6 +2351,9 @@ defmodule LanguageAppWeb.ReaderComponents do
       end
     end)
   end
+
+  defp translate_button_class(true), do: @translate_active_classes
+  defp translate_button_class(false), do: @translate_inactive_classes
 
   defp segment_class(true) do
     "min-h-11 rounded-lg bg-base-100 px-2 py-2 text-xs font-semibold text-base-content shadow-sm transition-all duration-150"

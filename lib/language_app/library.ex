@@ -49,7 +49,7 @@ defmodule LanguageApp.Library do
   }
 
   alias LanguageApp.Repo
-  alias LanguageApp.Vocabulary.DictionaryEntry
+  alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
 
   @type level :: 1..9
 
@@ -445,6 +445,68 @@ defmodule LanguageApp.Library do
         order_by: [desc: p.last_read_at, desc: p.updated_at, desc: p.id],
         preload: [:story, :chapter, :sentence]
     )
+  end
+
+  @doc """
+  Returns per-story known-word statistics for `user_id`.
+
+  Counts distinct dictionary words (`tokens.dictionary_entry_id`) in each
+  story and how many of those words the user has marked `"known"`. Returns a
+  map keyed by story id:
+
+      %{story_id => %{known: 3, total: 4, percent: 75}}
+
+  Unknown/missing tokens without a dictionary entry are excluded from the
+  denominator. Stories with no linked words report `0%`.
+  """
+  @spec story_known_word_stats(integer(), [integer()]) :: %{
+          integer() => %{known: non_neg_integer(), total: non_neg_integer(), percent: 0..100}
+        }
+  def story_known_word_stats(user_id, story_ids)
+      when is_integer(user_id) and is_list(story_ids) do
+    ids = story_ids |> Enum.filter(&is_integer/1) |> Enum.uniq()
+
+    if ids == [] do
+      %{}
+    else
+      totals =
+        Repo.all(
+          from t in Token,
+            join: s in Sentence,
+            on: s.id == t.sentence_id,
+            join: c in Chapter,
+            on: c.id == s.chapter_id,
+            where: c.story_id in ^ids and not is_nil(t.dictionary_entry_id),
+            group_by: c.story_id,
+            select: {c.story_id, count(fragment("DISTINCT ?", t.dictionary_entry_id))}
+        )
+        |> Map.new()
+
+      known =
+        Repo.all(
+          from t in Token,
+            join: s in Sentence,
+            on: s.id == t.sentence_id,
+            join: c in Chapter,
+            on: c.id == s.chapter_id,
+            join: p in UserWordProgress,
+            on:
+              p.dictionary_entry_id == t.dictionary_entry_id and
+                p.user_id == ^user_id and p.status == "known",
+            where: c.story_id in ^ids and not is_nil(t.dictionary_entry_id),
+            group_by: c.story_id,
+            select: {c.story_id, count(fragment("DISTINCT ?", t.dictionary_entry_id))}
+        )
+        |> Map.new()
+
+      Map.new(ids, fn story_id ->
+        total = Map.get(totals, story_id, 0)
+        known_count = min(Map.get(known, story_id, 0), total)
+        percent = if total > 0, do: round(known_count * 100 / total), else: 0
+
+        {story_id, %{known: known_count, total: total, percent: percent}}
+      end)
+    end
   end
 
   @doc """

@@ -188,7 +188,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
       assert has_element?(view, "#reader-page")
-      assert has_element?(view, "#reader-top-bar")
+      assert has_element?(view, "#reader-top-bar.sticky.top-0")
       assert has_element?(view, "#reader-back-link[href='/']")
       refute has_element?(view, "#reader-story-title")
       refute has_element?(view, "#reader-story-title-en")
@@ -485,6 +485,36 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       view |> element("#reader-settings-close") |> render_click()
       refute has_element?(view, "#reader-settings-sheet")
+    end
+
+    test "the player bar translation logo toggles English quickly and persists", %{
+      conn: conn
+    } do
+      user = user_fixture(%{username: "player_translate_user"})
+      %{story: story, sentence: sentence} = basic_story()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(
+               view,
+               "#audio-translate-button[aria-pressed='false'] img[src='/images/logo-mark.svg']"
+             )
+
+      refute has_element?(view, "#sentence-#{sentence.id}-en")
+
+      view |> element("#audio-translate-button") |> render_click()
+
+      assert has_element?(view, "#reader-page[data-show-english='true']")
+      assert has_element?(view, "#audio-translate-button[aria-pressed='true']")
+      assert view |> element("#sentence-#{sentence.id}-en") |> render() =~ "Hello, world!"
+      assert Settings.get_user_settings(user.id).show_english == true
+
+      view |> element("#audio-translate-button") |> render_click()
+
+      assert has_element?(view, "#reader-page[data-show-english='false']")
+      assert has_element?(view, "#audio-translate-button[aria-pressed='false']")
+      refute has_element?(view, "#sentence-#{sentence.id}-en")
+      assert Settings.get_user_settings(user.id).show_english == false
     end
 
     test "guests get live session-only settings and a sign-in note", %{conn: conn} do
