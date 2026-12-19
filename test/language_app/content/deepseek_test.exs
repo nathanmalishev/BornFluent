@@ -77,6 +77,78 @@ defmodule LanguageApp.Content.DeepSeekTest do
       assert {:ok, %{"title_zh" => "你好", "ok" => true}} = Client.decode_completion_body(body)
     end
 
+    test "returns the original truncation error when fallback would repeat the same request" do
+      parent = self()
+
+      plug = fn conn ->
+        send(parent, :request)
+
+        body =
+          Jason.encode!(%{
+            "choices" => [
+              %{
+                "finish_reason" => "length",
+                "message" => %{"content" => "", "reasoning_content" => "long reasoning"}
+              }
+            ]
+          })
+
+        Plug.Conn.send_resp(conn, 200, body)
+      end
+
+      assert {:error, {:response_truncated, _}} =
+               Client.generate_story(1,
+                 api_key: "test-key",
+                 base_url: "https://example.test",
+                 max_tokens: 32_768,
+                 req_options: [plug: plug]
+               )
+
+      assert_receive :request
+      refute_receive :request
+    end
+
+    test "retries a truncated story once with the full output budget" do
+      agent = start_supervised!({Agent, fn -> 0 end})
+
+      plug = fn conn ->
+        count = Agent.get_and_update(agent, fn n -> {n + 1, n + 1} end)
+
+        body =
+          if count == 1 do
+            Jason.encode!(%{
+              "choices" => [
+                %{
+                  "finish_reason" => "length",
+                  "message" => %{"content" => "", "reasoning_content" => "long reasoning"}
+                }
+              ]
+            })
+          else
+            Jason.encode!(%{
+              "choices" => [
+                %{
+                  "finish_reason" => "stop",
+                  "message" => %{"content" => ~s({"title_zh":"你好"})}
+                }
+              ]
+            })
+          end
+
+        Plug.Conn.send_resp(conn, 200, body)
+      end
+
+      assert {:ok, %{"title_zh" => "你好"}} =
+               Client.generate_story(1,
+                 api_key: "test-key",
+                 base_url: "https://example.test",
+                 max_tokens: 512,
+                 req_options: [plug: plug]
+               )
+
+      assert Agent.get(agent, & &1) == 2
+    end
+
     test "returns clear errors for invalid JSON and unexpected bodies" do
       invalid = %{"choices" => [%{"message" => %{"content" => "not json"}}]}
       assert {:error, {:invalid_json, "not json"}} = Client.decode_completion_body(invalid)

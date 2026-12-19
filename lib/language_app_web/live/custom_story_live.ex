@@ -284,8 +284,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
   @impl true
   def handle_info({:custom_request_updated, _request}, socket) do
-    user = socket.assigns.current_user
-    {:noreply, assign_requests(socket, user.id)}
+    user_id = socket.assigns.current_user.id
+
+    socket =
+      socket
+      |> refresh_current_user(user_id)
+      |> assign_requests(user_id)
+
+    {:noreply, socket}
   end
 
   defp refresh_current_user(socket, user_id) do

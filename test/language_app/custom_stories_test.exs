@@ -745,4 +745,94 @@ defmodule LanguageApp.CustomStoriesTest do
       assert Enum.map(requests, & &1.id) == [second.id, first.id]
     end
   end
+
+  describe "credit settlement and legacy compatibility" do
+    test "settling a shorter story refunds the difference", %{user: user} do
+      {:ok, user} = Accounts.update_credits(user, 150)
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "word_list" => "学校",
+          "hsk_level" => 1,
+          "max_story_tokens" => 90
+        })
+
+      assert credits!(user) == 60
+
+      assert {:ok, updated} = CustomStories.settle_credit_charge(request, 30)
+      assert updated.credits_charged == 30
+      assert credits!(user) == 120
+      assert CustomStories.get_request(request.id).credits_charged == 30
+    end
+
+    test "a longer regeneration cannot debit credits the user no longer has", %{user: user} do
+      {:ok, user} = Accounts.update_credits(user, 150)
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "word_list" => "学校",
+          "hsk_level" => 1,
+          "max_story_tokens" => 90
+        })
+
+      {:ok, _} = CustomStories.settle_credit_charge(request, 30)
+      assert credits!(user) == 120
+
+      # Simulate the user spending the refunded credits on other requests.
+      {:ok, _user} = Accounts.update_credits(user, 0)
+
+      assert {:error, :insufficient_credits} =
+               CustomStories.settle_credit_charge(
+                 CustomStories.get_request(request.id),
+                 60
+               )
+
+      assert Accounts.get_user(user.id).credits == 0
+      assert CustomStories.get_request(request.id).credits_charged == 30
+    end
+
+    test "legacy queued requests preserve their already-paid one credit", %{user: user} do
+      {:ok, user} = Accounts.update_credits(user, 30)
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "word_list" => "学校",
+          "hsk_level" => 1,
+          "max_story_tokens" => 30
+        })
+
+      # Simulate a pre-upgrade row: old code deducted 1 credit but recorded 0.
+      {:ok, _} = Accounts.update_credits(user, 29)
+      request = request |> Ecto.Changeset.change(credits_charged: 0) |> Repo.update!()
+
+      assert {:ok, settled} = CustomStories.settle_credit_charge(request, 30)
+      assert settled.credits_charged == 30
+      assert Accounts.get_user(user.id).credits == 0
+    end
+
+    test "failing a request refunds and clears its recorded charge atomically", %{user: user} do
+      {:ok, user} = Accounts.update_credits(user, 150)
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "word_list" => "学校",
+          "hsk_level" => 1,
+          "max_story_tokens" => 90
+        })
+
+      {:ok, _} = CustomStories.settle_credit_charge(request, 30)
+      assert credits!(user) == 120
+
+      CustomStories.subscribe_user(user.id)
+
+      assert {:ok, failed} =
+               CustomStories.mark_failed(CustomStories.get_request(request.id), "boom")
+
+      assert failed.status == "failed"
+      assert failed.credits_charged == 0
+      assert credits!(user) == 150
+      assert_receive {:custom_request_updated, %Request{status: "failed", credits_charged: 0}}
+      assert CustomStories.get_request(request.id).credits_charged == 0
+    end
+  end
 end

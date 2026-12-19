@@ -67,7 +67,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
     card_param = parse_card_param(params["card"])
     due = Vocabulary.due_words(user.id, limit: @session_limit)
-    {queue, card_matched?, finished?} = resolve_queue(due, card_param, completed)
+
+    {queue, card_matched?, finished?} =
+      due
+      |> resolve_queue(card_param, completed)
+      |> cap_session_queue(completed)
 
     current = List.first(queue)
     remaining = if finished?, do: 0, else: length(queue)
@@ -193,6 +197,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
   end
 
   defp entry_matches?(_value, _entry_id), do: false
+
+  defp cap_session_queue({queue, card_matched?, true}, _completed),
+    do: {queue, card_matched?, true}
+
+  defp cap_session_queue({queue, card_matched?, false}, completed) do
+    remaining_capacity = max(@session_limit - min(completed, @session_limit), 0)
+    {Enum.take(queue, remaining_capacity), card_matched?, false}
+  end
 
   defp resolve_queue(_due, :done, _completed), do: {[], false, true}
 
@@ -372,9 +384,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp progress_percent(completed, total) do
     completed
-    |> Kernel./(total)
     |> Kernel.*(100)
-    |> round()
+    |> div(total)
     |> min(100)
     |> max(0)
   end

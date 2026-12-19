@@ -326,6 +326,17 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         _ = CustomStories.mark_failed(request, notes)
         {:cancel, notes}
 
+      {:error, {:after_persist_failed, :insufficient_credits}} ->
+        notes = "Not enough credits to fund the regenerated story."
+
+        record_failed_draft(level, slug, notes, regeneration_attempt,
+          source: "custom",
+          author_id: request.user_id
+        )
+
+        _ = CustomStories.mark_failed(request, notes)
+        {:cancel, notes}
+
       {:error, {:after_persist_failed, reason}} ->
         {:error, {:prerequisite_enqueue_failed, reason}}
 
