@@ -10,7 +10,8 @@ defmodule LanguageApp.Library.Sentence do
 
   `audio_url` stores a storage object key (resolve it with
   `LanguageApp.Storage.signed_get_url/2` before rendering), not a permanent
-  public URL.
+  public URL. `english_audio_url` is an optional storage key for the sentence's
+  English narration clip.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -27,6 +28,7 @@ defmodule LanguageApp.Library.Sentence do
     field :en_text, :string
     field :speaker, :string, default: "narrator"
     field :audio_url, :string
+    field :english_audio_url, :string
     field :audio_start_ms, :integer
     field :audio_end_ms, :integer
 
@@ -45,6 +47,7 @@ defmodule LanguageApp.Library.Sentence do
       :en_text,
       :speaker,
       :audio_url,
+      :english_audio_url,
       :audio_start_ms,
       :audio_end_ms
     ])

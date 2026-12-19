@@ -48,6 +48,7 @@ defmodule LanguageApp.Content.SeedManifestTest do
               "en_text" => "Today.",
               "speaker" => "妈妈",
               "audio_url" => "seed/audio/manifest-test/chapter-1/sentence-1.mp3",
+              "english_audio_url" => "seed/audio/manifest-test/chapter-1/sentence-1-en.mp3",
               "audio_start_ms" => 0,
               "audio_end_ms" => 1200,
               "tokens" => [
@@ -167,6 +168,14 @@ defmodule LanguageApp.Content.SeedManifestTest do
              Access.at(0),
              "start_ms"
            ]) == 50
+
+    assert get_in(story, [
+             "chapters",
+             Access.at(0),
+             "sentences",
+             Access.at(0),
+             "english_audio_url"
+           ]) == "seed/audio/manifest-test/chapter-1/sentence-1-en.mp3"
   end
 
   test "restore! recreates stories/chapters/sentences/tokens and links dictionary entries" do
@@ -198,6 +207,7 @@ defmodule LanguageApp.Content.SeedManifestTest do
     assert sentence.zh_text == "今天。"
     assert sentence.speaker == "妈妈"
     assert sentence.audio_url == "seed/audio/manifest-test/chapter-1/sentence-1.mp3"
+    assert sentence.english_audio_url == "seed/audio/manifest-test/chapter-1/sentence-1-en.mp3"
     assert sentence.audio_start_ms == 0
     assert sentence.audio_end_ms == 1200
 

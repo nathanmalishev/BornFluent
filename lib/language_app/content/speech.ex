@@ -34,6 +34,7 @@ defmodule LanguageApp.Content.Speech do
   alias LanguageApp.Content.Speech.Azure
 
   @default_voice "zh-CN-XiaoxiaoNeural"
+  @default_english_voice "en-US-AriaNeural"
 
   # Curated adult Mandarin voices from Azure AI Speech, kept separate by
   # gender so cast assignment can match roles (for example, 爸爸 must use a
@@ -103,6 +104,28 @@ defmodule LanguageApp.Content.Speech do
   @doc "Built-in default Mandarin voice."
   @spec default_voice() :: String.t()
   def default_voice, do: @default_voice
+
+  @doc """
+  English narration voice: `opts[:english_voice]`, then
+  `AZURE_SPEECH_ENGLISH_VOICE`, otherwise `#{@default_english_voice}`.
+  """
+  @spec english_voice(keyword()) :: String.t()
+  def english_voice(opts \\ []) do
+    case Keyword.get(opts, :english_voice) do
+      value when is_binary(value) ->
+        case String.trim(value) do
+          "" -> env_english_voice() || @default_english_voice
+          trimmed -> trimmed
+        end
+
+      _ ->
+        env_english_voice() || @default_english_voice
+    end
+  end
+
+  @doc "Built-in default English narration voice."
+  @spec default_english_voice() :: String.t()
+  def default_english_voice, do: @default_english_voice
 
   @doc """
   True when `voice` is one of the configured candidate voices, the pinned
@@ -276,7 +299,15 @@ defmodule LanguageApp.Content.Speech do
   end
 
   defp env_voice do
-    case System.get_env("AZURE_SPEECH_VOICE") do
+    env_trimmed("AZURE_SPEECH_VOICE")
+  end
+
+  defp env_english_voice do
+    env_trimmed("AZURE_SPEECH_ENGLISH_VOICE")
+  end
+
+  defp env_trimmed(name) do
+    case System.get_env(name) do
       nil ->
         nil
 

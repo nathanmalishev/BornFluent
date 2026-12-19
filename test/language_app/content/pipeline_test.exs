@@ -145,6 +145,11 @@ defmodule LanguageApp.Content.PipelineTest do
             assert sentence["audio_url"] ==
                      "#{context.prefix}/audio/test-story/chapter-#{chapter_no}/sentence-#{sentence_no}.mp3"
 
+            assert sentence["english_audio_url"] ==
+                     "#{context.prefix}/audio/test-story/chapter-#{chapter_no}/sentence-#{sentence_no}-en.mp3"
+
+            assert File.exists?(Path.join(Local.root(), sentence["english_audio_url"]))
+
             assert sentence["audio_start_ms"] == offset
             assert is_integer(sentence["audio_end_ms"])
             assert sentence["audio_end_ms"] > sentence["audio_start_ms"]
@@ -214,7 +219,7 @@ defmodule LanguageApp.Content.PipelineTest do
       [story_call, verify_call] = calls
       assert story_call.level == 1
       assert verify_call.level == 1
-      assert length(SpeechFake.calls()) == 12 + length(record["word_audio"])
+      assert length(SpeechFake.calls()) == 24 + length(record["word_audio"])
     end
 
     test "sentence offsets match Timing.sentence_offsets/1", context do
@@ -375,9 +380,16 @@ defmodule LanguageApp.Content.PipelineTest do
 
       calls = SpeechFake.calls()
       sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
-      word_calls = Enum.filter(calls, &(not Map.has_key?(speaker_by_text, &1.text)))
+      english_calls = Enum.filter(calls, &(&1.opts[:voice] == Speech.english_voice()))
+
+      word_calls =
+        Enum.reject(calls, fn call ->
+          Map.has_key?(speaker_by_text, call.text) or
+            call.opts[:voice] == Speech.english_voice()
+        end)
 
       assert length(sentence_calls) == 12
+      assert length(english_calls) == 12
       assert length(word_calls) == length(record["word_audio"])
 
       for call <- sentence_calls do
@@ -425,7 +437,12 @@ defmodule LanguageApp.Content.PipelineTest do
 
       assert {:ok, _record} = Pipeline.generate_story(1, pipeline_opts(context))
 
-      [voice] = SpeechFake.calls() |> Enum.map(& &1.opts[:voice]) |> Enum.uniq()
+      [voice] =
+        SpeechFake.calls()
+        |> Enum.reject(&(&1.opts[:voice] == Speech.english_voice()))
+        |> Enum.map(& &1.opts[:voice])
+        |> Enum.uniq()
+
       assert voice in Speech.voices()
 
       SpeechFake.reset()
@@ -438,8 +455,13 @@ defmodule LanguageApp.Content.PipelineTest do
                )
 
       assert SpeechFake.calls()
+             |> Enum.reject(&(&1.opts[:voice] == Speech.english_voice()))
              |> Enum.map(& &1.opts[:voice])
              |> Enum.uniq() == ["zh-CN-YunxiNeural"]
+
+      assert SpeechFake.calls()
+             |> Enum.filter(&(&1.opts[:voice] == Speech.english_voice()))
+             |> length() == 12
     end
 
     test "fails cleanly when the speech provider fails", context do

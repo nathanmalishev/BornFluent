@@ -94,56 +94,107 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
     end
   end
 
+  @max_voice_fallbacks 2
+
   defp attach_audio_with_fallback(record, key_prefix, speech_opts) do
+    attach_with_voice_fallbacks(record, key_prefix, speech_opts, 0)
+  end
+
+  defp attach_with_voice_fallbacks(record, key_prefix, speech_opts, fallbacks) do
     case Pipeline.attach_audio(record, key_prefix: key_prefix, speech_opts: speech_opts) do
       {:ok, updated} ->
-        {:ok, updated, false}
+        {:ok, updated, fallbacks > 0}
 
       {:error, failure} ->
-        if speech_failure?(failure) do
-          case fallback_speech_opts(speech_opts) do
-            {:ok, fallback_opts} ->
-              key = speech_voice_key(speech_opts)
+        cond do
+          fallbacks >= @max_voice_fallbacks ->
+            {:error, failure}
 
-              Logger.warning(
-                "audio generation failed with voice #{inspect(Keyword.get(speech_opts, key))}; " <>
-                  "falling back to #{inspect(Keyword.get(fallback_opts, key))}"
-              )
+          chinese_speech_failure?(failure) ->
+            retry_with_voice_fallback(
+              failure,
+              record,
+              key_prefix,
+              fallbacks,
+              fallback_chinese_speech_opts(speech_opts)
+            )
 
-              case Pipeline.attach_audio(record,
-                     key_prefix: key_prefix,
-                     speech_opts: fallback_opts
-                   ) do
-                {:ok, updated} -> {:ok, updated, true}
-                {:error, fallback_failure} -> {:error, fallback_failure}
-              end
+          english_speech_failure?(failure) ->
+            retry_with_voice_fallback(
+              failure,
+              record,
+              key_prefix,
+              fallbacks,
+              fallback_english_speech_opts(speech_opts)
+            )
 
-            :no_fallback ->
-              {:error, failure}
-          end
-        else
-          {:error, failure}
+          true ->
+            {:error, failure}
         end
     end
   end
 
-  defp speech_failure?(%{reason: {:speech_failed, _chapter, _sentence, _reason}}), do: true
-  defp speech_failure?(%{reason: {:tts_task_exited, _reason}}), do: true
-  defp speech_failure?(%{reason: {:word_audio_task_exited, _reason}}), do: true
+  defp retry_with_voice_fallback(
+         failure,
+         record,
+         key_prefix,
+         fallbacks,
+         fallback_opts_result
+       ) do
+    case fallback_opts_result do
+      {:ok, fallback_opts, current_voice, fallback_voice} ->
+        Logger.warning(
+          "audio generation failed with voice #{inspect(current_voice)}; " <>
+            "falling back to #{inspect(fallback_voice)}"
+        )
 
-  defp speech_failure?(%{reason: {:word_audio_failed, _word, reason}}) do
+        attach_with_voice_fallbacks(
+          record,
+          key_prefix,
+          fallback_opts,
+          fallbacks + 1
+        )
+
+      :no_fallback ->
+        {:error, failure}
+    end
+  end
+
+  defp chinese_speech_failure?(%{reason: {:speech_failed, _chapter, _sentence, _reason}}),
+    do: true
+
+  defp chinese_speech_failure?(%{reason: {:tts_task_exited, _reason}}), do: true
+  defp chinese_speech_failure?(%{reason: {:word_audio_task_exited, _reason}}), do: true
+
+  defp chinese_speech_failure?(%{reason: {:word_audio_failed, _word, reason}}) do
     match?({:speech_failed, _, _}, reason)
   end
 
-  defp speech_failure?(_), do: false
+  defp chinese_speech_failure?(_), do: false
 
-  defp fallback_speech_opts(speech_opts) do
+  defp english_speech_failure?(%{reason: {:english_speech_failed, _chapter, _sentence, _reason}}),
+    do: true
+
+  defp english_speech_failure?(_), do: false
+
+  defp fallback_chinese_speech_opts(speech_opts) do
     key = speech_voice_key(speech_opts)
     current = if key, do: Keyword.get(speech_opts, key)
     default = Speech.voice([])
 
     if is_binary(current) and current != default do
-      {:ok, Keyword.put(speech_opts, key, default)}
+      {:ok, Keyword.put(speech_opts, key, default), current, default}
+    else
+      :no_fallback
+    end
+  end
+
+  defp fallback_english_speech_opts(speech_opts) do
+    current = Speech.english_voice(speech_opts)
+    default = Speech.default_english_voice()
+
+    if is_binary(current) and current != default do
+      {:ok, Keyword.put(speech_opts, :english_voice, default), current, default}
     else
       :no_fallback
     end

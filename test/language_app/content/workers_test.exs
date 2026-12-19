@@ -1,6 +1,8 @@
 defmodule LanguageApp.Content.WorkersTest do
   use LanguageApp.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias LanguageApp.Content.{DeepSeek, Pipeline, Speech}
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Speech.Fake, as: SpeechFake
@@ -63,6 +65,17 @@ defmodule LanguageApp.Content.WorkersTest do
 
   defp restore_env(module, nil), do: Application.delete_env(:language_app, module)
   defp restore_env(module, value), do: Application.put_env(:language_app, module, value)
+
+  defp with_speech_env(key, value, fun) do
+    previous = System.get_env(key)
+
+    try do
+      System.put_env(key, value)
+      fun.()
+    after
+      if previous, do: System.put_env(key, previous), else: System.delete_env(key)
+    end
+  end
 
   defp out_of_level_story do
     ContentFixtures.valid_story()
@@ -270,7 +283,7 @@ defmodule LanguageApp.Content.WorkersTest do
         |> Enum.map(& &1.dictionary_entry_id)
         |> Enum.uniq()
 
-      expected_calls = 12 + length(unique_entries)
+      expected_calls = 24 + length(unique_entries)
       assert length(SpeechFake.calls()) == expected_calls
 
       assert Enum.all?(unique_entries, fn entry_id ->
@@ -290,6 +303,8 @@ defmodule LanguageApp.Content.WorkersTest do
           Enum.map(chapter.sentences, fn sentence ->
             assert sentence.audio_url =~ "/chapter-"
             assert File.exists?(Path.join(Local.root(), sentence.audio_url))
+            assert sentence.english_audio_url =~ "-en.mp3"
+            assert File.exists?(Path.join(Local.root(), sentence.english_audio_url))
             assert is_integer(sentence.audio_start_ms)
             assert is_integer(sentence.audio_end_ms)
             assert sentence.audio_end_ms > sentence.audio_start_ms
@@ -332,6 +347,77 @@ defmodule LanguageApp.Content.WorkersTest do
       job = %Oban.Job{args: %{"story_id" => story_id, "key_prefix" => context.prefix}}
       assert {:error, %{stage: :audio, reason: reason}} = GenerateAudioWorker.perform(job)
       assert inspect(reason) =~ "rate_limited"
+    end
+
+    test "retries English synthesis with the default voice when the configured voice fails",
+         context do
+      story_id = create_story_via_worker(context)
+      configured_voice = "en-US-GuyNeural"
+
+      with_speech_env("AZURE_SPEECH_ENGLISH_VOICE", configured_voice, fn ->
+        SpeechFake.set(
+          speech: fn text, opts ->
+            if opts[:voice] == configured_voice do
+              {:error, :english_voice_unavailable}
+            else
+              SpeechFake.default_result(text)
+            end
+          end
+        )
+
+        log =
+          capture_log(fn ->
+            assert {:ok, %{story_id: ^story_id, skipped: false, fallback_voice: true}} =
+                     perform_job(GenerateAudioWorker, %{
+                       "story_id" => story_id,
+                       "key_prefix" => context.prefix
+                     })
+          end)
+
+        assert log =~ "falling back"
+        assert log =~ configured_voice
+        assert log =~ Speech.default_english_voice()
+
+        calls = SpeechFake.calls()
+        assert Enum.any?(calls, &(&1.opts[:voice] == configured_voice))
+
+        default_english_calls =
+          Enum.filter(calls, &(&1.opts[:voice] == Speech.default_english_voice()))
+
+        assert length(default_english_calls) >= 12
+
+        story = Library.get_story_with_content(story_id)
+        sentences = Enum.flat_map(story.chapters, & &1.sentences)
+        assert sentences != []
+        assert Enum.all?(sentences, &is_binary(&1.english_audio_url))
+      end)
+    end
+
+    test "returns a retryable error when the default English voice also fails", context do
+      story_id = create_story_via_worker(context)
+      configured_voice = "en-US-GuyNeural"
+      default_voice = Speech.default_english_voice()
+
+      with_speech_env("AZURE_SPEECH_ENGLISH_VOICE", configured_voice, fn ->
+        SpeechFake.set(
+          speech: fn text, opts ->
+            if opts[:voice] in [configured_voice, default_voice] do
+              {:error, :english_down}
+            else
+              SpeechFake.default_result(text)
+            end
+          end
+        )
+
+        job = %Oban.Job{args: %{"story_id" => story_id, "key_prefix" => context.prefix}}
+
+        assert {:error, %{stage: :audio, reason: reason}} = GenerateAudioWorker.perform(job)
+        assert inspect(reason) =~ "english_down"
+
+        calls = SpeechFake.calls()
+        assert Enum.any?(calls, &(&1.opts[:voice] == configured_voice))
+        assert Enum.any?(calls, &(&1.opts[:voice] == default_voice))
+      end)
     end
   end
 
@@ -386,8 +472,11 @@ defmodule LanguageApp.Content.WorkersTest do
 
     calls = SpeechFake.calls()
     sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
+    english_calls = Enum.filter(calls, &(&1.opts[:voice] == Speech.english_voice()))
+
     assert length(sentence_calls) == 12
-    assert length(calls) == 12 + length(story_word_audio(story))
+    assert length(english_calls) == 12
+    assert length(calls) == 24 + length(story_word_audio(story))
 
     for call <- sentence_calls do
       speaker = Map.fetch!(speaker_by_text, call.text)
@@ -399,6 +488,12 @@ defmodule LanguageApp.Content.WorkersTest do
     record = Pipeline.story_to_record(story)
     calls_before = length(calls)
 
+    assert record["chapters"]
+           |> hd()
+           |> get_in(["sentences"])
+           |> hd()
+           |> Map.has_key?("english_audio_url")
+
     assert {:ok, updated} =
              Pipeline.attach_audio(record,
                key_prefix: context.prefix,
@@ -408,9 +503,15 @@ defmodule LanguageApp.Content.WorkersTest do
     assert updated["cast"]["voices"] == voices
 
     new_calls = SpeechFake.calls() |> Enum.drop(calls_before)
-    assert length(new_calls) == 12
+    assert length(new_calls) == 24
 
-    for call <- new_calls do
+    {new_english_calls, new_chinese_calls} =
+      Enum.split_with(new_calls, &(&1.opts[:voice] == Speech.english_voice()))
+
+    assert length(new_chinese_calls) == 12
+    assert length(new_english_calls) == 12
+
+    for call <- new_chinese_calls do
       speaker = Map.fetch!(speaker_by_text, call.text)
       assert call.opts[:voice] == voices[speaker]
     end

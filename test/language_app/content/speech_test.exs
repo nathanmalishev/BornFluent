@@ -10,6 +10,12 @@ defmodule LanguageApp.Content.SpeechTest do
       assert Speech.adapter(adapter: Fake) == Fake
       assert Speech.voice([]) == "zh-CN-XiaoxiaoNeural"
       assert Speech.voice(voice: "zh-CN-YunxiNeural") == "zh-CN-YunxiNeural"
+      assert Speech.english_voice(english_voice: "en-US-GuyNeural") == "en-US-GuyNeural"
+
+      with_env(%{"AZURE_SPEECH_ENGLISH_VOICE" => nil}, fn ->
+        assert Speech.english_voice([]) == "en-US-AriaNeural"
+      end)
+
       assert File.exists?(Speech.script_path([]))
       assert Speech.script_path(script: "/tmp/custom.py") == "/tmp/custom.py"
     end
@@ -267,6 +273,112 @@ defmodule LanguageApp.Content.SpeechTest do
 
       assert {:error, :invalid_timing_json} =
                Azure.synthesize("你好", script: script, check_env: false)
+    end
+  end
+
+  describe "azure_tts_timing.py language derivation" do
+    test "derives SDK language and SSML xml:lang from the voice prefix" do
+      script = Speech.script_path([])
+
+      python = """
+      import importlib.util, sys
+
+      spec = importlib.util.spec_from_file_location("tts", sys.argv[1])
+      mod = importlib.util.module_from_spec(spec)
+      spec.loader.exec_module(mod)
+
+      assert mod._voice_language("en-US-AriaNeural") == "en-US"
+      assert mod._voice_language("zh-CN-XiaoxiaoNeural") == "zh-CN"
+
+      ssml_en = mod._build_ssml("Hello.", "en-US-AriaNeural")
+      assert 'xml:lang="en-US"' in ssml_en
+      assert '<voice name="en-US-AriaNeural">Hello.</voice>' in ssml_en
+
+      ssml_zh = mod._build_ssml("你好。", "zh-CN-XiaoxiaoNeural")
+      assert 'xml:lang="zh-CN"' in ssml_zh
+
+      captured = {}
+
+      class FakeSpeechConfig:
+          def __init__(self, subscription=None, region=None):
+              self.speech_synthesis_language = None
+              self.speech_synthesis_voice_name = None
+              captured["config"] = self
+
+          def set_speech_synthesis_output_format(self, fmt):
+              self.output_format = fmt
+
+      class FakeResult:
+          reason = "completed"
+          audio_data = b"ID3-FAKE"
+          audio_duration = None
+
+      class FakeFuture:
+          def get(self):
+              return FakeResult()
+
+      class FakeBoundary:
+          def connect(self, callback):
+              pass
+
+      class FakeSynthesizer:
+          def __init__(self, speech_config=None, audio_config=None):
+              self.speech_config = speech_config
+              self.synthesis_word_boundary = FakeBoundary()
+
+          def speak_text_async(self, text):
+              captured["text"] = text
+              return FakeFuture()
+
+      class FakeFormat:
+          class _Member:
+              name = "Audio24Khz48KBitRateMonoMp3"
+
+      FakeFormat.Audio24Khz48KBitRateMonoMp3 = FakeFormat._Member()
+
+      class FakeFormatEnum:
+          __members__ = {"Audio24Khz48KBitRateMonoMp3": FakeFormat.Audio24Khz48KBitRateMonoMp3}
+
+      class FakeResultReason:
+          SynthesizingAudioCompleted = "completed"
+          Canceled = "canceled"
+
+      class FakeSdk:
+          SpeechConfig = FakeSpeechConfig
+          SpeechSynthesizer = FakeSynthesizer
+          SpeechSynthesisOutputFormat = FakeFormatEnum
+          ResultReason = FakeResultReason
+
+      audio, boundaries, duration = mod._synthesize_with_sdk(
+          FakeSdk,
+          "Hello.",
+          voice="en-US-AriaNeural",
+          audio_format="audio-24khz-48kbitrate-mono-mp3",
+          key="unused",
+          region="unused",
+      )
+
+      assert captured["config"].speech_synthesis_language == "en-US"
+      assert captured["config"].speech_synthesis_voice_name == "en-US-AriaNeural"
+      assert audio == b"ID3-FAKE"
+
+      audio_zh, _, _ = mod._synthesize_with_sdk(
+          FakeSdk,
+          "你好。",
+          voice="zh-CN-XiaoxiaoNeural",
+          audio_format="audio-24khz-48kbitrate-mono-mp3",
+          key="unused",
+          region="unused",
+      )
+      assert captured["config"].speech_synthesis_language == "zh-CN"
+      print("OK")
+      """
+
+      {output, status} =
+        System.cmd("python3", ["-B", "-c", python, script], stderr_to_stdout: true)
+
+      assert status == 0, output
+      assert output =~ "OK"
     end
   end
 

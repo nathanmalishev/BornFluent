@@ -341,6 +341,7 @@ defmodule LanguageApp.Content.SeedManifest do
           en_text: map_str(sentence, "en_text"),
           speaker: speaker_str(sentence),
           audio_url: map_nil_str(sentence, "audio_url"),
+          english_audio_url: map_nil_str(sentence, "english_audio_url"),
           audio_start_ms: map_get(sentence, "audio_start_ms", nil),
           audio_end_ms: map_get(sentence, "audio_end_ms", nil)
         }
@@ -635,6 +636,7 @@ defmodule LanguageApp.Content.SeedManifest do
   defp safe_atom("audio_url"), do: :audio_url
   defp safe_atom("word_audio"), do: :word_audio
   defp safe_atom("simplified"), do: :simplified
+  defp safe_atom("english_audio_url"), do: :english_audio_url
   defp safe_atom("audio_duration_ms"), do: :audio_duration_ms
   defp safe_atom("zh_text"), do: :zh_text
   defp safe_atom("pinyin"), do: :pinyin
