@@ -1,6 +1,6 @@
 {
   "attribution": "HSK 3.0 terms: ivankra/hsk30 (MIT); English definitions: CC-CEDICT (CC BY-SA 4.0); frequency ranks: drkameleon/complete-hsk-vocabulary (MIT). Full notices: priv/data/ATTRIBUTION.md",
-  "generated_at": "2026-12-19T02:58:27Z",
+  "generated_at": "2026-12-19T23:10:40Z",
   "generator": "mix content.generate_stories",
   "schema_version": 1,
   "stories": [
@@ -1270,6 +1270,11 @@
           "simplified": "一起"
         },
         {
+          "audio_url": "seed/audio/words/0c236e3dca43e51b47d38e2e.mp3",
+          "pinyin": "shàngxué",
+          "simplified": "上学"
+        },
+        {
           "audio_url": "seed/audio/words/1e88d5200815f9bfbf8e5d7f.mp3",
           "pinyin": "gè",
           "simplified": "个"
@@ -1298,6 +1303,11 @@
           "audio_url": "seed/audio/words/955ea2bbb744adb475d3bcb7.mp3",
           "pinyin": "zuò",
           "simplified": "做"
+        },
+        {
+          "audio_url": "seed/audio/words/0ca3d43c1bb6861fc4aaa783.mp3",
+          "pinyin": "wǔfàn",
+          "simplified": "午饭"
         },
         {
           "audio_url": "seed/audio/words/2bb91c70869001e9a05db852.mp3",
@@ -1350,14 +1360,29 @@
           "simplified": "妈妈"
         },
         {
+          "audio_url": "seed/audio/words/f60d25055d83ff582aa48877.mp3",
+          "pinyin": "jiějie",
+          "simplified": "姐姐"
+        },
+        {
           "audio_url": "seed/audio/words/85754d2f65a7852ff7419d69.mp3",
           "pinyin": "xuéxiào",
           "simplified": "学校"
         },
         {
+          "audio_url": "seed/audio/words/90d423da43b41efe0a5f61aa.mp3",
+          "pinyin": "gōngzuò",
+          "simplified": "工作"
+        },
+        {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
           "pinyin": "hěn",
           "simplified": "很"
+        },
+        {
+          "audio_url": "seed/audio/words/7a64d7fd5a7cd88a7389a507.mp3",
+          "pinyin": "máng",
+          "simplified": "忙"
         },
         {
           "audio_url": "seed/audio/words/3b82a08a9b0c347ac7559759.mp3",
@@ -1408,6 +1433,16 @@
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
           "pinyin": "de",
           "simplified": "的"
+        },
+        {
+          "audio_url": "seed/audio/words/7946d3f562e31d2f53aad998.mp3",
+          "pinyin": "mǐfàn",
+          "simplified": "米饭"
+        },
+        {
+          "audio_url": "seed/audio/words/dfe0e00720ef3c6d137fe36f.mp3",
+          "pinyin": "lèi",
+          "simplified": "累"
         },
         {
           "audio_url": "seed/audio/words/32fd4c936c9db17c2af3795e.mp3",
@@ -2718,6 +2753,11 @@
           "audio_url": "seed/audio/words/f883276d2f205364da06378d.mp3",
           "pinyin": "māma",
           "simplified": "妈妈"
+        },
+        {
+          "audio_url": "seed/audio/words/4900ca68e15ec7701a64a118.mp3",
+          "pinyin": "mèimei",
+          "simplified": "妹妹"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -5801,6 +5841,11 @@
           "simplified": "他"
         },
         {
+          "audio_url": "seed/audio/words/38cf7a32aca6a9acdeee917a.mp3",
+          "pinyin": "men",
+          "simplified": "们"
+        },
+        {
           "audio_url": "seed/audio/words/f3210ff9d7741c43e85747bd.mp3",
           "pinyin": "nǐ",
           "simplified": "你"
@@ -5971,6 +6016,11 @@
           "simplified": "睡觉"
         },
         {
+          "audio_url": "seed/audio/words/dfe0e00720ef3c6d137fe36f.mp3",
+          "pinyin": "lèi",
+          "simplified": "累"
+        },
+        {
           "audio_url": "seed/audio/words/32fd4c936c9db17c2af3795e.mp3",
           "pinyin": "gěi",
           "simplified": "给"
@@ -5984,6 +6034,11 @@
           "audio_url": "seed/audio/words/44e0a8a7d39872b0b6a42493.mp3",
           "pinyin": "cài",
           "simplified": "菜"
+        },
+        {
+          "audio_url": "seed/audio/words/8b47c5a74bf9b26603470008.mp3",
+          "pinyin": "jiàn",
+          "simplified": "见"
         },
         {
           "audio_url": "seed/audio/words/ec2f3d34fc9cb8b5c13f165b.mp3",
@@ -12689,6 +12744,11 @@
           "simplified": "一"
         },
         {
+          "audio_url": "seed/audio/words/1d2be5de1ca13f129a40668e.mp3",
+          "pinyin": "yīxiē",
+          "simplified": "一些"
+        },
+        {
           "audio_url": "seed/audio/words/1245d03193c6baf9645b3455.mp3",
           "pinyin": "yīqǐ",
           "simplified": "一起"
@@ -12742,6 +12802,11 @@
           "audio_url": "seed/audio/words/049b26c03cdc97d8c942ad2a.mp3",
           "pinyin": "dànshì",
           "simplified": "但是"
+        },
+        {
+          "audio_url": "seed/audio/words/ec2af337931ecf5048d95f46.mp3",
+          "pinyin": "zuòfàn",
+          "simplified": "做饭"
         },
         {
           "audio_url": "seed/audio/words/f9c5152dd57db2dea639c172.mp3",
@@ -12972,6 +13037,11 @@
           "audio_url": "seed/audio/words/bc907c28c4d129c97c98e360.mp3",
           "pinyin": "xièxie",
           "simplified": "谢谢"
+        },
+        {
+          "audio_url": "seed/audio/words/fb2b4cb4f2003c4f1f8d770a.mp3",
+          "pinyin": "guì",
+          "simplified": "贵"
         },
         {
           "audio_url": "seed/audio/words/8839f4fe50c9aa45523672f4.mp3",
@@ -14653,6 +14723,11 @@
           "simplified": "一"
         },
         {
+          "audio_url": "seed/audio/words/1d2be5de1ca13f129a40668e.mp3",
+          "pinyin": "yīxiē",
+          "simplified": "一些"
+        },
+        {
           "audio_url": "seed/audio/words/1245d03193c6baf9645b3455.mp3",
           "pinyin": "yīqǐ",
           "simplified": "一起"
@@ -14708,9 +14783,19 @@
           "simplified": "出去"
         },
         {
+          "audio_url": "seed/audio/words/1e6c31d86cb87f535933f4aa.mp3",
+          "pinyin": "bàntiān",
+          "simplified": "半天"
+        },
+        {
           "audio_url": "seed/audio/words/c592d0b49496d25e5dc3c61a.mp3",
           "pinyin": "zhǐ",
           "simplified": "只"
+        },
+        {
+          "audio_url": "seed/audio/words/1df0340ac0a997ed866f8e0a.mp3",
+          "pinyin": "kě'ài",
+          "simplified": "可爱"
         },
         {
           "audio_url": "seed/audio/words/5ffea030515a3824814a56c3.mp3",
@@ -14773,9 +14858,19 @@
           "simplified": "小"
         },
         {
+          "audio_url": "seed/audio/words/40113375c2f0ecb80a85a918.mp3",
+          "pinyin": "xiǎopéngyǒu",
+          "simplified": "小朋友"
+        },
+        {
           "audio_url": "seed/audio/words/82a0eb456621c9eb99598b11.mp3",
           "pinyin": "dài",
           "simplified": "带"
+        },
+        {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -14818,6 +14913,11 @@
           "simplified": "有"
         },
         {
+          "audio_url": "seed/audio/words/bd52362b1a85c2688e2cc1bb.mp3",
+          "pinyin": "lóu xià",
+          "simplified": "楼下"
+        },
+        {
           "audio_url": "seed/audio/words/e0486a9fc81907bfd4260721.mp3",
           "pinyin": "zhèngzài",
           "simplified": "正在"
@@ -14836,6 +14936,16 @@
           "audio_url": "seed/audio/words/05a0877fc5dd181e32e5c9ac.mp3",
           "pinyin": "ránhòu",
           "simplified": "然后"
+        },
+        {
+          "audio_url": "seed/audio/words/6592d66a82ef67644be7c334.mp3",
+          "pinyin": "māo",
+          "simplified": "猫"
+        },
+        {
+          "audio_url": "seed/audio/words/40d48b0e5b70d05f55c7e661.mp3",
+          "pinyin": "wánr",
+          "simplified": "玩儿"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -14868,6 +14978,11 @@
           "simplified": "给"
         },
         {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
+        },
+        {
           "audio_url": "seed/audio/words/eb2f54cdcda0d98f8fd30f48.mp3",
           "pinyin": "shuō",
           "simplified": "说"
@@ -14876,6 +14991,11 @@
           "audio_url": "seed/audio/words/bc907c28c4d129c97c98e360.mp3",
           "pinyin": "xièxie",
           "simplified": "谢谢"
+        },
+        {
+          "audio_url": "seed/audio/words/f59175d51f79091820f284d6.mp3",
+          "pinyin": "gēn",
+          "simplified": "跟"
         },
         {
           "audio_url": "seed/audio/words/b66593ac9288044d9ff410ed.mp3",
@@ -19131,14 +19251,29 @@
           "simplified": "一起"
         },
         {
+          "audio_url": "seed/audio/words/27bafc7887c8be098937fc49.mp3",
+          "pinyin": "shàngbian",
+          "simplified": "上边"
+        },
+        {
           "audio_url": "seed/audio/words/97b55606c34b02409f8c75e1.mp3",
           "pinyin": "xià cì",
           "simplified": "下次"
         },
         {
+          "audio_url": "seed/audio/words/37f27c22a707771a181a8232.mp3",
+          "pinyin": "xiàbian",
+          "simplified": "下边"
+        },
+        {
           "audio_url": "seed/audio/words/f5e72061ac03f5779558d303.mp3",
           "pinyin": "bù",
           "simplified": "不"
+        },
+        {
+          "audio_url": "seed/audio/words/1738adb94c68f8e8c6b4f37f.mp3",
+          "pinyin": "bùyòng",
+          "simplified": "不用"
         },
         {
           "audio_url": "seed/audio/words/8bb67daf753ddc72b3a99f87.mp3",
@@ -19264,6 +19399,11 @@
           "audio_url": "seed/audio/words/33a1048c975c81ec0291fef7.mp3",
           "pinyin": "hǎo",
           "simplified": "好"
+        },
+        {
+          "audio_url": "seed/audio/words/61bdba1bf9fba387c5169ddb.mp3",
+          "pinyin": "hǎoshì",
+          "simplified": "好事"
         },
         {
           "audio_url": "seed/audio/words/f883276d2f205364da06378d.mp3",
@@ -19424,6 +19564,11 @@
           "audio_url": "seed/audio/words/dbd3d468b7628ddc5c05442f.mp3",
           "pinyin": "jìn",
           "simplified": "进"
+        },
+        {
+          "audio_url": "seed/audio/words/49c65634c53b8c1bd1525423.mp3",
+          "pinyin": "nàlǐ",
+          "simplified": "那里"
         },
         {
           "audio_url": "seed/audio/words/24fabf9ca936e1d49a3a5a79.mp3",
@@ -27869,9 +28014,29 @@
           "simplified": "妈妈"
         },
         {
+          "audio_url": "seed/audio/words/f60d25055d83ff582aa48877.mp3",
+          "pinyin": "jiějie",
+          "simplified": "姐姐"
+        },
+        {
+          "audio_url": "seed/audio/words/af7cef1b60cc6ca15d2c2d46.mp3",
+          "pinyin": "jiārén",
+          "simplified": "家人"
+        },
+        {
           "audio_url": "seed/audio/words/b856a8e8030c7ccc1d27c252.mp3",
           "pinyin": "xiǎoxīn",
           "simplified": "小心"
+        },
+        {
+          "audio_url": "seed/audio/words/aa908a8c1012e2b74954dbea.mp3",
+          "pinyin": "jiùshì",
+          "simplified": "就是"
+        },
+        {
+          "audio_url": "seed/audio/words/4cfd48b17e47a061491b42fe.mp3",
+          "pinyin": "bāngzhù",
+          "simplified": "帮助"
         },
         {
           "audio_url": "seed/audio/words/081f72eb0838fdce4cf032bc.mp3",
@@ -27902,6 +28067,11 @@
           "audio_url": "seed/audio/words/9bf44c12b33c4496d8ff010f.mp3",
           "pinyin": "xiǎng",
           "simplified": "想"
+        },
+        {
+          "audio_url": "seed/audio/words/c3514c0f9959192b4ae69500.mp3",
+          "pinyin": "gǎndòng",
+          "simplified": "感动"
         },
         {
           "audio_url": "seed/audio/words/3b82a08a9b0c347ac7559759.mp3",
@@ -27994,6 +28164,11 @@
           "simplified": "睡觉"
         },
         {
+          "audio_url": "seed/audio/words/d0606a2a4af5e2fdcdebfcde.mp3",
+          "pinyin": "wǎn",
+          "simplified": "碗"
+        },
+        {
           "audio_url": "seed/audio/words/c45b1d0293aac9d8e4182656.mp3",
           "pinyin": "lǐwù",
           "simplified": "礼物"
@@ -28002,6 +28177,11 @@
           "audio_url": "seed/audio/words/b1048795336f8a846488a9ae.mp3",
           "pinyin": "xiào",
           "simplified": "笑"
+        },
+        {
+          "audio_url": "seed/audio/words/c1f1ab8d0957688c2091ca7a.mp3",
+          "pinyin": "xiàohua",
+          "simplified": "笑话"
         },
         {
           "audio_url": "seed/audio/words/32fd4c936c9db17c2af3795e.mp3",
@@ -28022,6 +28202,11 @@
           "audio_url": "seed/audio/words/eb2f54cdcda0d98f8fd30f48.mp3",
           "pinyin": "shuō",
           "simplified": "说"
+        },
+        {
+          "audio_url": "seed/audio/words/fb2b4cb4f2003c4f1f8d770a.mp3",
+          "pinyin": "guì",
+          "simplified": "贵"
         },
         {
           "audio_url": "seed/audio/words/1d796b4eb4c85d62286c0e72.mp3",
@@ -28057,6 +28242,11 @@
           "audio_url": "seed/audio/words/46abc38524d2d1f9066a676c.mp3",
           "pinyin": "fēicháng",
           "simplified": "非常"
+        },
+        {
+          "audio_url": "seed/audio/words/bc039fb0bd8b3d0c11c7c422.mp3",
+          "pinyin": "miàntiáor",
+          "simplified": "面条儿"
         },
         {
           "audio_url": "seed/audio/words/ebbcd562e70b6d5e96537084.mp3",
@@ -30758,6 +30948,11 @@
           "simplified": "公园"
         },
         {
+          "audio_url": "seed/audio/words/8e21eac23144697a6676f496.mp3",
+          "pinyin": "guānshang",
+          "simplified": "关上"
+        },
+        {
           "audio_url": "seed/audio/words/0cac270eddc6c60979ae3865.mp3",
           "pinyin": "zhǔnbèi",
           "simplified": "准备"
@@ -30803,6 +30998,11 @@
           "simplified": "和"
         },
         {
+          "audio_url": "seed/audio/words/4d45e0366cd9361d23c1d544.mp3",
+          "pinyin": "kū",
+          "simplified": "哭"
+        },
+        {
           "audio_url": "seed/audio/words/d4a2b12862b5e416e49b53b5.mp3",
           "pinyin": "huídào",
           "simplified": "回到"
@@ -30838,6 +31038,11 @@
           "simplified": "天"
         },
         {
+          "audio_url": "seed/audio/words/47b75ca9357c9e26803c8dff.mp3",
+          "pinyin": "nǚ'ér",
+          "simplified": "女儿"
+        },
+        {
           "audio_url": "seed/audio/words/62b28cfed848cf08eb457530.mp3",
           "pinyin": "tā",
           "simplified": "她"
@@ -30853,6 +31058,11 @@
           "simplified": "家"
         },
         {
+          "audio_url": "seed/audio/words/af7cef1b60cc6ca15d2c2d46.mp3",
+          "pinyin": "jiārén",
+          "simplified": "家人"
+        },
+        {
           "audio_url": "seed/audio/words/7b7d1a74d21cc6273ae519c5.mp3",
           "pinyin": "duì",
           "simplified": "对"
@@ -30863,9 +31073,19 @@
           "simplified": "小"
         },
         {
+          "audio_url": "seed/audio/words/90d423da43b41efe0a5f61aa.mp3",
+          "pinyin": "gōngzuò",
+          "simplified": "工作"
+        },
+        {
           "audio_url": "seed/audio/words/272380c8d4dc0dcc120eda42.mp3",
           "pinyin": "yǐjīng",
           "simplified": "已经"
+        },
+        {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
         },
         {
           "audio_url": "seed/audio/words/20eb885552b31575177dbade.mp3",
@@ -30881,6 +31101,11 @@
           "audio_url": "seed/audio/words/4644c4995a5063095d73d6c4.mp3",
           "pinyin": "xīnlǐ",
           "simplified": "心里"
+        },
+        {
+          "audio_url": "seed/audio/words/7a64d7fd5a7cd88a7389a507.mp3",
+          "pinyin": "máng",
+          "simplified": "忙"
         },
         {
           "audio_url": "seed/audio/words/6f8fba2e3cc84c6cf42a5ccb.mp3",
@@ -30903,6 +31128,11 @@
           "simplified": "我们"
         },
         {
+          "audio_url": "seed/audio/words/1dc7d482df6f31819d30da12.mp3",
+          "pinyin": "shǒu",
+          "simplified": "手"
+        },
+        {
           "audio_url": "seed/audio/words/6ef3c314f1a597453156f7d0.mp3",
           "pinyin": "dǎkāi",
           "simplified": "打开"
@@ -30911,6 +31141,16 @@
           "audio_url": "seed/audio/words/3cb8b8e60350665a0880f279.mp3",
           "pinyin": "bǎ",
           "simplified": "把"
+        },
+        {
+          "audio_url": "seed/audio/words/e22871ae1af9e1548e3d6087.mp3",
+          "pinyin": "lā",
+          "simplified": "拉"
+        },
+        {
+          "audio_url": "seed/audio/words/0ac437b6d343275a853bcc59.mp3",
+          "pinyin": "ná",
+          "simplified": "拿"
         },
         {
           "audio_url": "seed/audio/words/8b6f03a18c9d5ef0b9296f71.mp3",
@@ -30953,6 +31193,11 @@
           "simplified": "晚上"
         },
         {
+          "audio_url": "seed/audio/words/e116018759ce6adba7c4e90d.mp3",
+          "pinyin": "gèng",
+          "simplified": "更"
+        },
+        {
           "audio_url": "seed/audio/words/674bc8f51b22e534ca571ffb.mp3",
           "pinyin": "zuì",
           "simplified": "最"
@@ -30961,6 +31206,11 @@
           "audio_url": "seed/audio/words/28426be004f8293feea3344e.mp3",
           "pinyin": "zuìhǎo",
           "simplified": "最好"
+        },
+        {
+          "audio_url": "seed/audio/words/4b965f72d4efdb3e3435d3cb.mp3",
+          "pinyin": "zuìjìn",
+          "simplified": "最近"
         },
         {
           "audio_url": "seed/audio/words/ec303613cb2290f2856dc7e7.mp3",
@@ -31021,6 +31271,16 @@
           "audio_url": "seed/audio/words/b1048795336f8a846488a9ae.mp3",
           "pinyin": "xiào",
           "simplified": "笑"
+        },
+        {
+          "audio_url": "seed/audio/words/85d69fd1e0a18e8b288354fe.mp3",
+          "pinyin": "néng bu néng",
+          "simplified": "能不能"
+        },
+        {
+          "audio_url": "seed/audio/words/7266f4e34147f995e77bc8a7.mp3",
+          "pinyin": "cǎodì",
+          "simplified": "草地"
         },
         {
           "audio_url": "seed/audio/words/df78964e405b19b72f8fdeb6.mp3",
@@ -31121,6 +31381,11 @@
           "audio_url": "seed/audio/words/ba82c4f826a374fa03bc1ff2.mp3",
           "pinyin": "mǎshàng",
           "simplified": "马上"
+        },
+        {
+          "audio_url": "seed/audio/words/55ebf519a52413586b41be34.mp3",
+          "pinyin": "gāo",
+          "simplified": "高"
         }
       ]
     },
@@ -44658,9 +44923,24 @@
           "simplified": "不"
         },
         {
+          "audio_url": "seed/audio/words/5b5fad34abfdef313e3aa212.mp3",
+          "pinyin": "bùjǐn",
+          "simplified": "不仅"
+        },
+        {
+          "audio_url": "seed/audio/words/1a276ac0583851703bc8ba96.mp3",
+          "pinyin": "bù dà",
+          "simplified": "不大"
+        },
+        {
           "audio_url": "seed/audio/words/d86d762fb2a864b18fecbf10.mp3",
           "pinyin": "bù shǎo",
           "simplified": "不少"
+        },
+        {
+          "audio_url": "seed/audio/words/a907314e48a9c01ac96785e9.mp3",
+          "pinyin": "bùxíng",
+          "simplified": "不行"
         },
         {
           "audio_url": "seed/audio/words/8bb67daf753ddc72b3a99f87.mp3",
@@ -44743,6 +45023,11 @@
           "simplified": "可能"
         },
         {
+          "audio_url": "seed/audio/words/0d0d0cecb22fbdd88aa44e7e.mp3",
+          "pinyin": "yèzi",
+          "simplified": "叶子"
+        },
+        {
           "audio_url": "seed/audio/words/f8887415815012cde51efaa6.mp3",
           "pinyin": "hòu",
           "simplified": "后"
@@ -44763,6 +45048,11 @@
           "simplified": "和"
         },
         {
+          "audio_url": "seed/audio/words/251e35037a655d7febee3692.mp3",
+          "pinyin": "shēngyīn",
+          "simplified": "声音"
+        },
+        {
           "audio_url": "seed/audio/words/be63253b9051bd739a9a49fd.mp3",
           "pinyin": "wàimiàn",
           "simplified": "外面"
@@ -44776,6 +45066,11 @@
           "audio_url": "seed/audio/words/33a1048c975c81ec0291fef7.mp3",
           "pinyin": "hǎo",
           "simplified": "好"
+        },
+        {
+          "audio_url": "seed/audio/words/61bdba1bf9fba387c5169ddb.mp3",
+          "pinyin": "hǎoshì",
+          "simplified": "好事"
         },
         {
           "audio_url": "seed/audio/words/ad00d708057db955cc9860b0.mp3",
@@ -44843,6 +45138,21 @@
           "simplified": "打算"
         },
         {
+          "audio_url": "seed/audio/words/a63e25cd499a65bc3bcc726a.mp3",
+          "pinyin": "dānxīn",
+          "simplified": "担心"
+        },
+        {
+          "audio_url": "seed/audio/words/1a8ce4b43f73f3f6e581e54f.mp3",
+          "pinyin": "xīnxiān",
+          "simplified": "新鲜"
+        },
+        {
+          "audio_url": "seed/audio/words/72002d9021316c7387b9ab31.mp3",
+          "pinyin": "wúlùn",
+          "simplified": "无论"
+        },
+        {
           "audio_url": "seed/audio/words/3687af82db756eaefca2818d.mp3",
           "pinyin": "zǎoshang",
           "simplified": "早上"
@@ -44876,6 +45186,11 @@
           "audio_url": "seed/audio/words/a0376f673c8b5199b9630a45.mp3",
           "pinyin": "péngyou",
           "simplified": "朋友"
+        },
+        {
+          "audio_url": "seed/audio/words/d7b2dc33b1b43efd977159dc.mp3",
+          "pinyin": "shù",
+          "simplified": "树"
         },
         {
           "audio_url": "seed/audio/words/291ed64b81afd82266d3a3ff.mp3",
@@ -44918,6 +45233,11 @@
           "simplified": "给"
         },
         {
+          "audio_url": "seed/audio/words/4d0b09994010f7bf3551d733.mp3",
+          "pinyin": "lǜ",
+          "simplified": "绿"
+        },
+        {
           "audio_url": "seed/audio/words/9699d7d86c27919389c346a2.mp3",
           "pinyin": "érqiě",
           "simplified": "而且"
@@ -44948,6 +45268,11 @@
           "simplified": "走"
         },
         {
+          "audio_url": "seed/audio/words/d2592cbf71ce7c48f132dbe6.mp3",
+          "pinyin": "zǒulù",
+          "simplified": "走路"
+        },
+        {
           "audio_url": "seed/audio/words/1d796b4eb4c85d62286c0e72.mp3",
           "pinyin": "qǐchuáng",
           "simplified": "起床"
@@ -44956,6 +45281,11 @@
           "audio_url": "seed/audio/words/564714c4926e6f9d39e5ea91.mp3",
           "pinyin": "yuè lái yuè",
           "simplified": "越来越"
+        },
+        {
+          "audio_url": "seed/audio/words/1dd74652eeda4e839fa65cd5.mp3",
+          "pinyin": "jìn",
+          "simplified": "近"
         },
         {
           "audio_url": "seed/audio/words/e824cb50ed9dbcc3f57de936.mp3",
@@ -44968,6 +45298,11 @@
           "simplified": "这"
         },
         {
+          "audio_url": "seed/audio/words/49c65634c53b8c1bd1525423.mp3",
+          "pinyin": "nàlǐ",
+          "simplified": "那里"
+        },
+        {
           "audio_url": "seed/audio/words/b0738a81912e90cafba11552.mp3",
           "pinyin": "dōu",
           "simplified": "都"
@@ -44976,6 +45311,11 @@
           "audio_url": "seed/audio/words/24fabf9ca936e1d49a3a5a79.mp3",
           "pinyin": "lǐ",
           "simplified": "里"
+        },
+        {
+          "audio_url": "seed/audio/words/06c787f9a8c7332ab6d81de4.mp3",
+          "pinyin": "zhōng",
+          "simplified": "钟"
         },
         {
           "audio_url": "seed/audio/words/ab01158b7ab442245ddad1de.mp3",
@@ -45001,6 +45341,11 @@
           "audio_url": "seed/audio/words/dbb8a98fd334d253cd0b2c47.mp3",
           "pinyin": "gāoxìng",
           "simplified": "高兴"
+        },
+        {
+          "audio_url": "seed/audio/words/54d18ef6f616d55f35496920.mp3",
+          "pinyin": "niǎo",
+          "simplified": "鸟"
         }
       ]
     },
@@ -48114,6 +48459,11 @@
           "simplified": "上"
         },
         {
+          "audio_url": "seed/audio/words/4b2f31363b93a8d0f38f652f.mp3",
+          "pinyin": "shàng ge yuè",
+          "simplified": "上个月"
+        },
+        {
           "audio_url": "seed/audio/words/f5e72061ac03f5779558d303.mp3",
           "pinyin": "bù",
           "simplified": "不"
@@ -48144,6 +48494,11 @@
           "simplified": "书店"
         },
         {
+          "audio_url": "seed/audio/words/85f67f1b0e80681a2908c8a3.mp3",
+          "pinyin": "luàn",
+          "simplified": "乱"
+        },
+        {
           "audio_url": "seed/audio/words/d70b18c117dad4fca3485a92.mp3",
           "pinyin": "le",
           "simplified": "了"
@@ -48162,6 +48517,11 @@
           "audio_url": "seed/audio/words/482fb51284562d0dba4773a1.mp3",
           "pinyin": "yǐqián",
           "simplified": "以前"
+        },
+        {
+          "audio_url": "seed/audio/words/44064e22fafbd15d6c5bc4c0.mp3",
+          "pinyin": "dàn",
+          "simplified": "但"
         },
         {
           "audio_url": "seed/audio/words/049b26c03cdc97d8c942ad2a.mp3",
@@ -48184,14 +48544,29 @@
           "simplified": "决定"
         },
         {
+          "audio_url": "seed/audio/words/d4c6012bf66e545b8d6f8806.mp3",
+          "pinyin": "gāng",
+          "simplified": "刚"
+        },
+        {
           "audio_url": "seed/audio/words/f9c5152dd57db2dea639c172.mp3",
           "pinyin": "dào",
           "simplified": "到"
         },
         {
+          "audio_url": "seed/audio/words/5ba0f9c011d3c0a8e42963d0.mp3",
+          "pinyin": "bàn",
+          "simplified": "办"
+        },
+        {
           "audio_url": "seed/audio/words/ae816a076a283d34ef7882ed.mp3",
           "pinyin": "bànfǎ",
           "simplified": "办法"
+        },
+        {
+          "audio_url": "seed/audio/words/1e6c31d86cb87f535933f4aa.mp3",
+          "pinyin": "bàntiān",
+          "simplified": "半天"
         },
         {
           "audio_url": "seed/audio/words/25ac4da978721e263b3b2bb0.mp3",
@@ -48229,6 +48604,11 @@
           "simplified": "和"
         },
         {
+          "audio_url": "seed/audio/words/3502a8bd26b39d52d886d5bb.mp3",
+          "pinyin": "shòuhuòyuán",
+          "simplified": "售货员"
+        },
+        {
           "audio_url": "seed/audio/words/b30556cdff1d97cf3819889e.mp3",
           "pinyin": "huí jiā",
           "simplified": "回家"
@@ -48259,9 +48639,19 @@
           "simplified": "多年"
         },
         {
+          "audio_url": "seed/audio/words/03a36b69cde1a02d2850cb4d.mp3",
+          "pinyin": "dàxué",
+          "simplified": "大学"
+        },
+        {
           "audio_url": "seed/audio/words/0df1e3b19722445b5901b788.mp3",
           "pinyin": "tiān",
           "simplified": "天"
+        },
+        {
+          "audio_url": "seed/audio/words/3a459bc3e60047f132924347.mp3",
+          "pinyin": "nǚháir",
+          "simplified": "女孩儿"
         },
         {
           "audio_url": "seed/audio/words/62b28cfed848cf08eb457530.mp3",
@@ -48294,14 +48684,29 @@
           "simplified": "就"
         },
         {
+          "audio_url": "seed/audio/words/aa908a8c1012e2b74954dbea.mp3",
+          "pinyin": "jiùshì",
+          "simplified": "就是"
+        },
+        {
           "audio_url": "seed/audio/words/33e8bf0b2eb03486cfe5a753.mp3",
           "pinyin": "bāng",
           "simplified": "帮"
         },
         {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
+        },
+        {
           "audio_url": "seed/audio/words/081f72eb0838fdce4cf032bc.mp3",
           "pinyin": "kāi",
           "simplified": "开"
+        },
+        {
+          "audio_url": "seed/audio/words/37f47b56ebf1d4103160d9bc.mp3",
+          "pinyin": "zhāng",
+          "simplified": "张"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -48357,6 +48762,16 @@
           "audio_url": "seed/audio/words/845566293acae331ae237fda.mp3",
           "pinyin": "zhǎodào",
           "simplified": "找到"
+        },
+        {
+          "audio_url": "seed/audio/words/a63e25cd499a65bc3bcc726a.mp3",
+          "pinyin": "dānxīn",
+          "simplified": "担心"
+        },
+        {
+          "audio_url": "seed/audio/words/0ac437b6d343275a853bcc59.mp3",
+          "pinyin": "ná",
+          "simplified": "拿"
         },
         {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
@@ -48419,6 +48834,11 @@
           "simplified": "桌子"
         },
         {
+          "audio_url": "seed/audio/words/bd52362b1a85c2688e2cc1bb.mp3",
+          "pinyin": "lóu xià",
+          "simplified": "楼下"
+        },
+        {
           "audio_url": "seed/audio/words/3b7477a3f4754bd558c7547e.mp3",
           "pinyin": "cì",
           "simplified": "次"
@@ -48434,6 +48854,11 @@
           "simplified": "正在"
         },
         {
+          "audio_url": "seed/audio/words/cd364da2444971ee9ee2526f.mp3",
+          "pinyin": "bǐjiào",
+          "simplified": "比较"
+        },
+        {
           "audio_url": "seed/audio/words/a4556ae034f334a2db7b1d12.mp3",
           "pinyin": "méiyǒu",
           "simplified": "没有"
@@ -48447,6 +48872,11 @@
           "audio_url": "seed/audio/words/7e44b76aa8162eb53fececfe.mp3",
           "pinyin": "xiànzài",
           "simplified": "现在"
+        },
+        {
+          "audio_url": "seed/audio/words/91b3579662e003643e40fdbc.mp3",
+          "pinyin": "shēngbìng",
+          "simplified": "生病"
         },
         {
           "audio_url": "seed/audio/words/ba5b341da1942fa9c4661ebb.mp3",
@@ -48479,6 +48909,26 @@
           "simplified": "着急"
         },
         {
+          "audio_url": "seed/audio/words/0fdea76114f271a00a76c2d3.mp3",
+          "pinyin": "líkāi",
+          "simplified": "离开"
+        },
+        {
+          "audio_url": "seed/audio/words/054d9674e74947f814c12311.mp3",
+          "pinyin": "liánxì",
+          "simplified": "联系"
+        },
+        {
+          "audio_url": "seed/audio/words/edc9829a4532dc1f6a9b2a02.mp3",
+          "pinyin": "nénggòu",
+          "simplified": "能够"
+        },
+        {
+          "audio_url": "seed/audio/words/6ee6143262824b8a2518802d.mp3",
+          "pinyin": "yào",
+          "simplified": "药"
+        },
+        {
           "audio_url": "seed/audio/words/45d51786622ec1a5e93b5fed.mp3",
           "pinyin": "suīrán",
           "simplified": "虽然"
@@ -48504,6 +48954,16 @@
           "simplified": "认真"
         },
         {
+          "audio_url": "seed/audio/words/075e3404eefb8b16bee047d0.mp3",
+          "pinyin": "rènshi",
+          "simplified": "认识"
+        },
+        {
+          "audio_url": "seed/audio/words/1b4976f6952f92afee00989d.mp3",
+          "pinyin": "zhèngjiàn",
+          "simplified": "证件"
+        },
+        {
           "audio_url": "seed/audio/words/eb2f54cdcda0d98f8fd30f48.mp3",
           "pinyin": "shuō",
           "simplified": "说"
@@ -48524,6 +48984,11 @@
           "simplified": "过"
         },
         {
+          "audio_url": "seed/audio/words/ba7f40718f11201568656808.mp3",
+          "pinyin": "guòlái",
+          "simplified": "过来"
+        },
+        {
           "audio_url": "seed/audio/words/a5df788c1ac1a8943f148406.mp3",
           "pinyin": "háishi",
           "simplified": "还是"
@@ -48537,6 +49002,11 @@
           "audio_url": "seed/audio/words/9b10aa2aa5f61593bbf1883e.mp3",
           "pinyin": "zhè",
           "simplified": "这"
+        },
+        {
+          "audio_url": "seed/audio/words/bfd52b956633c493d2ab18ce.mp3",
+          "pinyin": "yuǎn",
+          "simplified": "远"
         },
         {
           "audio_url": "seed/audio/words/035939f4debed7eddce90e9b.mp3",
@@ -48574,6 +49044,11 @@
           "simplified": "钱包"
         },
         {
+          "audio_url": "seed/audio/words/b19683d5929af3fd858057f8.mp3",
+          "pinyin": "yínhángkǎ",
+          "simplified": "银行卡"
+        },
+        {
           "audio_url": "seed/audio/words/ab01158b7ab442245ddad1de.mp3",
           "pinyin": "wèn",
           "simplified": "问"
@@ -48587,6 +49062,11 @@
           "audio_url": "seed/audio/words/46abc38524d2d1f9066a676c.mp3",
           "pinyin": "fēicháng",
           "simplified": "非常"
+        },
+        {
+          "audio_url": "seed/audio/words/bc039fb0bd8b3d0c11c7c422.mp3",
+          "pinyin": "miàntiáor",
+          "simplified": "面条儿"
         },
         {
           "audio_url": "seed/audio/words/dbb8a98fd334d253cd0b2c47.mp3",
@@ -55378,6 +55858,11 @@
           "simplified": "一起"
         },
         {
+          "audio_url": "seed/audio/words/dafdd7ca711ec0310b75d1f3.mp3",
+          "pinyin": "qī",
+          "simplified": "七"
+        },
+        {
           "audio_url": "seed/audio/words/8fb9ea0614af16075ca24a27.mp3",
           "pinyin": "shàng",
           "simplified": "上"
@@ -55478,6 +55963,21 @@
           "simplified": "做"
         },
         {
+          "audio_url": "seed/audio/words/6d1046283d73895f1033ca25.mp3",
+          "pinyin": "zuòdào",
+          "simplified": "做到"
+        },
+        {
+          "audio_url": "seed/audio/words/9b3beb6c8a18e0386b247592.mp3",
+          "pinyin": "gōngsī",
+          "simplified": "公司"
+        },
+        {
+          "audio_url": "seed/audio/words/c5b4b07bd439a5de7016d5da.mp3",
+          "pinyin": "liù",
+          "simplified": "六"
+        },
+        {
           "audio_url": "seed/audio/words/1863a003f1f9d014349141e8.mp3",
           "pinyin": "zài",
           "simplified": "再"
@@ -55543,6 +56043,11 @@
           "simplified": "周末"
         },
         {
+          "audio_url": "seed/audio/words/6c47bbf872aa067ebd439766.mp3",
+          "pinyin": "nǎpà",
+          "simplified": "哪怕"
+        },
+        {
           "audio_url": "seed/audio/words/2e89225a8dfd20e6775bcaf9.mp3",
           "pinyin": "xǐhuan",
           "simplified": "喜欢"
@@ -55553,9 +56058,19 @@
           "simplified": "回到"
         },
         {
+          "audio_url": "seed/audio/words/c99b9e89dbac6ba27baa8abe.mp3",
+          "pinyin": "huíqù",
+          "simplified": "回去"
+        },
+        {
           "audio_url": "seed/audio/words/b30556cdff1d97cf3819889e.mp3",
           "pinyin": "huí jiā",
           "simplified": "回家"
+        },
+        {
+          "audio_url": "seed/audio/words/23a72086527bec65e5ccd828.mp3",
+          "pinyin": "huílái",
+          "simplified": "回来"
         },
         {
           "audio_url": "seed/audio/words/31981b4ebd97b3f59c1c0f2d.mp3",
@@ -55571,6 +56086,11 @@
           "audio_url": "seed/audio/words/dd12ce41c147e4fe757e2431.mp3",
           "pinyin": "zuò",
           "simplified": "坐"
+        },
+        {
+          "audio_url": "seed/audio/words/701c2564916993a292c0bf52.mp3",
+          "pinyin": "zuò xia",
+          "simplified": "坐下"
         },
         {
           "audio_url": "seed/audio/words/d8600185b69d21ef6d4a7b29.mp3",
@@ -55593,6 +56113,11 @@
           "simplified": "好吃"
         },
         {
+          "audio_url": "seed/audio/words/bea480651b93fc92aa56afd0.mp3",
+          "pinyin": "hǎohǎo",
+          "simplified": "好好"
+        },
+        {
           "audio_url": "seed/audio/words/f883276d2f205364da06378d.mp3",
           "pinyin": "māma",
           "simplified": "妈妈"
@@ -55601,6 +56126,11 @@
           "audio_url": "seed/audio/words/1f9894ab62c2b2fd465f0b65.mp3",
           "pinyin": "jiā",
           "simplified": "家"
+        },
+        {
+          "audio_url": "seed/audio/words/af7cef1b60cc6ca15d2c2d46.mp3",
+          "pinyin": "jiārén",
+          "simplified": "家人"
         },
         {
           "audio_url": "seed/audio/words/7b7d1a74d21cc6273ae519c5.mp3",
@@ -55613,9 +56143,24 @@
           "simplified": "小时"
         },
         {
+          "audio_url": "seed/audio/words/61e5d386f113f16a8397f392.mp3",
+          "pinyin": "xiǎoshíhou",
+          "simplified": "小时候"
+        },
+        {
           "audio_url": "seed/audio/words/5426b27d5c694ac443a1d05c.mp3",
           "pinyin": "jiù",
           "simplified": "就"
+        },
+        {
+          "audio_url": "seed/audio/words/90d423da43b41efe0a5f61aa.mp3",
+          "pinyin": "gōngzuò",
+          "simplified": "工作"
+        },
+        {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
         },
         {
           "audio_url": "seed/audio/words/054ee39963d7b92eb9691d7d.mp3",
@@ -55648,6 +56193,11 @@
           "simplified": "忘记"
         },
         {
+          "audio_url": "seed/audio/words/7a64d7fd5a7cd88a7389a507.mp3",
+          "pinyin": "máng",
+          "simplified": "忙"
+        },
+        {
           "audio_url": "seed/audio/words/6896af8cbf12c1ae262759ae.mp3",
           "pinyin": "kuàilè",
           "simplified": "快乐"
@@ -55656,6 +56206,11 @@
           "audio_url": "seed/audio/words/6f8fba2e3cc84c6cf42a5ccb.mp3",
           "pinyin": "hūrán",
           "simplified": "忽然"
+        },
+        {
+          "audio_url": "seed/audio/words/5ac5a7036deaf5467835f6a1.mp3",
+          "pinyin": "zǒngshì",
+          "simplified": "总是"
         },
         {
           "audio_url": "seed/audio/words/9bf44c12b33c4496d8ff010f.mp3",
@@ -55688,6 +56243,16 @@
           "simplified": "拿出"
         },
         {
+          "audio_url": "seed/audio/words/231c0301deee6beb9e66a99f.mp3",
+          "pinyin": "nádào",
+          "simplified": "拿到"
+        },
+        {
+          "audio_url": "seed/audio/words/760063443f7e61176db9bdf3.mp3",
+          "pinyin": "zhèngqián",
+          "simplified": "挣钱"
+        },
+        {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
           "pinyin": "fàng",
           "simplified": "放"
@@ -55718,6 +56283,11 @@
           "simplified": "明白"
         },
         {
+          "audio_url": "seed/audio/words/9cfbb2c0db6ec30f1cf8b06b.mp3",
+          "pinyin": "xīngqī",
+          "simplified": "星期"
+        },
+        {
           "audio_url": "seed/audio/words/28fd9e52d1df3e0fdc459d76.mp3",
           "pinyin": "xīngqītiān",
           "simplified": "星期天"
@@ -55743,9 +56313,24 @@
           "simplified": "晚饭"
         },
         {
+          "audio_url": "seed/audio/words/5333e6b6ebeae6713ca609f8.mp3",
+          "pinyin": "pǔtōng",
+          "simplified": "普通"
+        },
+        {
+          "audio_url": "seed/audio/words/e116018759ce6adba7c4e90d.mp3",
+          "pinyin": "gèng",
+          "simplified": "更"
+        },
+        {
           "audio_url": "seed/audio/words/ec303613cb2290f2856dc7e7.mp3",
           "pinyin": "yǒu",
           "simplified": "有"
+        },
+        {
+          "audio_url": "seed/audio/words/e03c15afb93bb48688b085be.mp3",
+          "pinyin": "yǒushíhou",
+          "simplified": "有时候"
         },
         {
           "audio_url": "seed/audio/words/d8ec035307b63d8f800d3114.mp3",
@@ -55783,6 +56368,11 @@
           "simplified": "点"
         },
         {
+          "audio_url": "seed/audio/words/2ed1eb084b868e5999a0eac7.mp3",
+          "pinyin": "zhàopiàn",
+          "simplified": "照片"
+        },
+        {
           "audio_url": "seed/audio/words/858a731ed0511a67fd1d048d.mp3",
           "pinyin": "bàba",
           "simplified": "爸爸"
@@ -55793,9 +56383,29 @@
           "simplified": "生日"
         },
         {
+          "audio_url": "seed/audio/words/af3baaec21eddd800e655b4e.mp3",
+          "pinyin": "shēnghuó",
+          "simplified": "生活"
+        },
+        {
+          "audio_url": "seed/audio/words/f3fd6362803af2c7113d9c7d.mp3",
+          "pinyin": "diànhuà",
+          "simplified": "电话"
+        },
+        {
+          "audio_url": "seed/audio/words/8581b047e0fd188d22bfcc02.mp3",
+          "pinyin": "liú",
+          "simplified": "留"
+        },
+        {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
           "pinyin": "de",
           "simplified": "的"
+        },
+        {
+          "audio_url": "seed/audio/words/2b1df0906a17d11f7bf8def0.mp3",
+          "pinyin": "hézi",
+          "simplified": "盒子"
         },
         {
           "audio_url": "seed/audio/words/e8c34acd8aca8d2b26e52bde.mp3",
@@ -55828,9 +56438,19 @@
           "simplified": "终于"
         },
         {
+          "audio_url": "seed/audio/words/40325a7831fbee5ee3c5c6e9.mp3",
+          "pinyin": "jīnglǐ",
+          "simplified": "经理"
+        },
+        {
           "audio_url": "seed/audio/words/32fd4c936c9db17c2af3795e.mp3",
           "pinyin": "gěi",
           "simplified": "给"
+        },
+        {
+          "audio_url": "seed/audio/words/bb8977040bbe33a4d918b7b8.mp3",
+          "pinyin": "ér shì",
+          "simplified": "而是"
         },
         {
           "audio_url": "seed/audio/words/bd8767fb3ed879d94b32ca90.mp3",
@@ -55866,6 +56486,11 @@
           "audio_url": "seed/audio/words/53252ac3f413e4919ffc4c58.mp3",
           "pinyin": "zǒujìn",
           "simplified": "走进"
+        },
+        {
+          "audio_url": "seed/audio/words/f59175d51f79091820f284d6.mp3",
+          "pinyin": "gēn",
+          "simplified": "跟"
         },
         {
           "audio_url": "seed/audio/words/0602c08b0882970f0bae4390.mp3",
@@ -55941,6 +56566,11 @@
           "audio_url": "seed/audio/words/027514a38bd91ae29ef332c5.mp3",
           "pinyin": "péi",
           "simplified": "陪"
+        },
+        {
+          "audio_url": "seed/audio/words/94ef7ba29f9c6a658cf2d784.mp3",
+          "pinyin": "fànguǎn",
+          "simplified": "饭馆"
         }
       ]
     },
@@ -59532,6 +60162,11 @@
           "simplified": "也"
         },
         {
+          "audio_url": "seed/audio/words/335d57a4328ef7072ad02866.mp3",
+          "pinyin": "xíguàn",
+          "simplified": "习惯"
+        },
+        {
           "audio_url": "seed/audio/words/4c0f149b3d7c5f533fa5fd95.mp3",
           "pinyin": "shū",
           "simplified": "书"
@@ -59567,6 +60202,11 @@
           "simplified": "你"
         },
         {
+          "audio_url": "seed/audio/words/815fd37eb02266fa9d5b5d88.mp3",
+          "pinyin": "bǎochí",
+          "simplified": "保持"
+        },
+        {
           "audio_url": "seed/audio/words/bce1c5fe433dd6eaabb69bc8.mp3",
           "pinyin": "tíng",
           "simplified": "停"
@@ -59587,6 +60227,16 @@
           "simplified": "几"
         },
         {
+          "audio_url": "seed/audio/words/d4c6012bf66e545b8d6f8806.mp3",
+          "pinyin": "gāng",
+          "simplified": "刚"
+        },
+        {
+          "audio_url": "seed/audio/words/fbf637ed55b928d0912f46c6.mp3",
+          "pinyin": "jíshǐ",
+          "simplified": "即使"
+        },
+        {
           "audio_url": "seed/audio/words/25ac4da978721e263b3b2bb0.mp3",
           "pinyin": "qù",
           "simplified": "去"
@@ -59605,6 +60255,11 @@
           "audio_url": "seed/audio/words/c592d0b49496d25e5dc3c61a.mp3",
           "pinyin": "zhǐ",
           "simplified": "只"
+        },
+        {
+          "audio_url": "seed/audio/words/a38503c422e09e618afad997.mp3",
+          "pinyin": "zhǐ néng",
+          "simplified": "只能"
         },
         {
           "audio_url": "seed/audio/words/0ba03cd16eebf8b63fed2710.mp3",
@@ -59717,9 +60372,19 @@
           "simplified": "就"
         },
         {
+          "audio_url": "seed/audio/words/90d423da43b41efe0a5f61aa.mp3",
+          "pinyin": "gōngzuò",
+          "simplified": "工作"
+        },
+        {
           "audio_url": "seed/audio/words/272380c8d4dc0dcc120eda42.mp3",
           "pinyin": "yǐjīng",
           "simplified": "已经"
+        },
+        {
+          "audio_url": "seed/audio/words/ed3d6e8fb9e2d039228ead5f.mp3",
+          "pinyin": "píng'ān",
+          "simplified": "平安"
         },
         {
           "audio_url": "seed/audio/words/054ee39963d7b92eb9691d7d.mp3",
@@ -59730,6 +60395,16 @@
           "audio_url": "seed/audio/words/20eb885552b31575177dbade.mp3",
           "pinyin": "kāishǐ",
           "simplified": "开始"
+        },
+        {
+          "audio_url": "seed/audio/words/37f47b56ebf1d4103160d9bc.mp3",
+          "pinyin": "zhāng",
+          "simplified": "张"
+        },
+        {
+          "audio_url": "seed/audio/words/87dc537b64c78c1489dd8642.mp3",
+          "pinyin": "dāngrán",
+          "simplified": "当然"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -59752,6 +60427,11 @@
           "simplified": "心里"
         },
         {
+          "audio_url": "seed/audio/words/7a64d7fd5a7cd88a7389a507.mp3",
+          "pinyin": "máng",
+          "simplified": "忙"
+        },
+        {
           "audio_url": "seed/audio/words/a1f2c06c5b5b4d3268a4e3c9.mp3",
           "pinyin": "kuài",
           "simplified": "快"
@@ -59762,9 +60442,19 @@
           "simplified": "快乐"
         },
         {
+          "audio_url": "seed/audio/words/5ac5a7036deaf5467835f6a1.mp3",
+          "pinyin": "zǒngshì",
+          "simplified": "总是"
+        },
+        {
           "audio_url": "seed/audio/words/5a281d307a944801dc62821c.mp3",
           "pinyin": "nín",
           "simplified": "您"
+        },
+        {
+          "audio_url": "seed/audio/words/9200ed85b748a4910b99667c.mp3",
+          "pinyin": "yuànyì",
+          "simplified": "愿意"
         },
         {
           "audio_url": "seed/audio/words/e2d03972271a15d69ddbf2b3.mp3",
@@ -59787,6 +60477,11 @@
           "simplified": "所以"
         },
         {
+          "audio_url": "seed/audio/words/1dc7d482df6f31819d30da12.mp3",
+          "pinyin": "shǒu",
+          "simplified": "手"
+        },
+        {
           "audio_url": "seed/audio/words/6ef3c314f1a597453156f7d0.mp3",
           "pinyin": "dǎkāi",
           "simplified": "打开"
@@ -59795,6 +60490,11 @@
           "audio_url": "seed/audio/words/97486d6c1271e49086ae16b4.mp3",
           "pinyin": "náchū",
           "simplified": "拿出"
+        },
+        {
+          "audio_url": "seed/audio/words/1f354b9cbeb3822bd7d44a1c.mp3",
+          "pinyin": "guà",
+          "simplified": "挂"
         },
         {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
@@ -59832,6 +60532,11 @@
           "simplified": "时"
         },
         {
+          "audio_url": "seed/audio/words/4b965f72d4efdb3e3435d3cb.mp3",
+          "pinyin": "zuìjìn",
+          "simplified": "最近"
+        },
+        {
           "audio_url": "seed/audio/words/84b73cc50b4d07f77f43a6ad.mp3",
           "pinyin": "yuè",
           "simplified": "月"
@@ -59855,6 +60560,11 @@
           "audio_url": "seed/audio/words/a97bef996e8693224519dcdf.mp3",
           "pinyin": "guǒrán",
           "simplified": "果然"
+        },
+        {
+          "audio_url": "seed/audio/words/30aa65ec36b26a8c62305bd0.mp3",
+          "pinyin": "yǐzi",
+          "simplified": "椅子"
         },
         {
           "audio_url": "seed/audio/words/bf0047a84a99ff391ed034b1.mp3",
@@ -59920,6 +60630,16 @@
           "audio_url": "seed/audio/words/1918d022e2b070eab99d26a9.mp3",
           "pinyin": "zhǐ",
           "simplified": "纸"
+        },
+        {
+          "audio_url": "seed/audio/words/391e256925867585cd2610bd.mp3",
+          "pinyin": "liàn",
+          "simplified": "练"
+        },
+        {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
         },
         {
           "audio_url": "seed/audio/words/df78964e405b19b72f8fdeb6.mp3",
@@ -60002,6 +60722,11 @@
           "simplified": "那"
         },
         {
+          "audio_url": "seed/audio/words/49c65634c53b8c1bd1525423.mp3",
+          "pinyin": "nàlǐ",
+          "simplified": "那里"
+        },
+        {
           "audio_url": "seed/audio/words/b0738a81912e90cafba11552.mp3",
           "pinyin": "dōu",
           "simplified": "都"
@@ -60025,6 +60750,11 @@
           "audio_url": "seed/audio/words/99f04468b22baf3482e82498.mp3",
           "pinyin": "nán",
           "simplified": "难"
+        },
+        {
+          "audio_url": "seed/audio/words/c1f68a48c28023d4da3e7895.mp3",
+          "pinyin": "jìng",
+          "simplified": "静"
         },
         {
           "audio_url": "seed/audio/words/46abc38524d2d1f9066a676c.mp3",
@@ -63902,6 +64632,11 @@
           "simplified": "上"
         },
         {
+          "audio_url": "seed/audio/words/f39b2b63de62b13a079ad5bf.mp3",
+          "pinyin": "xiàbān",
+          "simplified": "下班"
+        },
+        {
           "audio_url": "seed/audio/words/f5e72061ac03f5779558d303.mp3",
           "pinyin": "bù",
           "simplified": "不"
@@ -63947,6 +64682,16 @@
           "simplified": "了"
         },
         {
+          "audio_url": "seed/audio/words/e7d3ff960effe1977bdb20cb.mp3",
+          "pinyin": "jiāohuàn",
+          "simplified": "交换"
+        },
+        {
+          "audio_url": "seed/audio/words/81054d086f1828dc0696eafa.mp3",
+          "pinyin": "liàng",
+          "simplified": "亮"
+        },
+        {
           "audio_url": "seed/audio/words/e6eea13c214c7119cf0e9175.mp3",
           "pinyin": "rén",
           "simplified": "人"
@@ -63972,6 +64717,11 @@
           "simplified": "位"
         },
         {
+          "audio_url": "seed/audio/words/9b3beb6c8a18e0386b247592.mp3",
+          "pinyin": "gōngsī",
+          "simplified": "公司"
+        },
+        {
           "audio_url": "seed/audio/words/621b511e35656647701d2c49.mp3",
           "pinyin": "xiě",
           "simplified": "写"
@@ -63992,6 +64742,11 @@
           "simplified": "前"
         },
         {
+          "audio_url": "seed/audio/words/59dbf1d0b938499ab45e9c2c.mp3",
+          "pinyin": "lìliàng",
+          "simplified": "力量"
+        },
+        {
           "audio_url": "seed/audio/words/4abc7d3373129b456a3cee05.mp3",
           "pinyin": "shí",
           "simplified": "十"
@@ -64007,6 +64762,11 @@
           "simplified": "发现"
         },
         {
+          "audio_url": "seed/audio/words/fcf9435b2c67a6750ba68729.mp3",
+          "pinyin": "shòu",
+          "simplified": "受"
+        },
+        {
           "audio_url": "seed/audio/words/7bc3ab228b28ead856db5060.mp3",
           "pinyin": "jù",
           "simplified": "句"
@@ -64015,6 +64775,11 @@
           "audio_url": "seed/audio/words/fa2d175ac24398173c618cae.mp3",
           "pinyin": "zhǐyǒu",
           "simplified": "只有"
+        },
+        {
+          "audio_url": "seed/audio/words/2b5cb680d30a886268d402a5.mp3",
+          "pinyin": "tóngyàng",
+          "simplified": "同样"
         },
         {
           "audio_url": "seed/audio/words/f8887415815012cde51efaa6.mp3",
@@ -64087,6 +64852,11 @@
           "simplified": "夜里"
         },
         {
+          "audio_url": "seed/audio/words/79401dd24d06be38fd1f3974.mp3",
+          "pinyin": "dàjiā",
+          "simplified": "大家"
+        },
+        {
           "audio_url": "seed/audio/words/0df1e3b19722445b5901b788.mp3",
           "pinyin": "tiān",
           "simplified": "天"
@@ -64105,6 +64875,11 @@
           "audio_url": "seed/audio/words/cfb4e753413d57b15d1f3a77.mp3",
           "pinyin": "ānjìng",
           "simplified": "安静"
+        },
+        {
+          "audio_url": "seed/audio/words/f8c459e18c5ed0744f301097.mp3",
+          "pinyin": "kèrén",
+          "simplified": "客人"
         },
         {
           "audio_url": "seed/audio/words/1f9894ab62c2b2fd465f0b65.mp3",
@@ -64127,9 +64902,29 @@
           "simplified": "小声"
         },
         {
+          "audio_url": "seed/audio/words/90d423da43b41efe0a5f61aa.mp3",
+          "pinyin": "gōngzuò",
+          "simplified": "工作"
+        },
+        {
+          "audio_url": "seed/audio/words/b90fb477e27306a2653cc19c.mp3",
+          "pinyin": "dàilái",
+          "simplified": "带来"
+        },
+        {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
+        },
+        {
           "audio_url": "seed/audio/words/054ee39963d7b92eb9691d7d.mp3",
           "pinyin": "niánqīng",
           "simplified": "年轻"
+        },
+        {
+          "audio_url": "seed/audio/words/800a8043e1e734a65902b29d.mp3",
+          "pinyin": "diàn",
+          "simplified": "店"
         },
         {
           "audio_url": "seed/audio/words/081f72eb0838fdce4cf032bc.mp3",
@@ -64140,6 +64935,11 @@
           "audio_url": "seed/audio/words/20eb885552b31575177dbade.mp3",
           "pinyin": "kāishǐ",
           "simplified": "开始"
+        },
+        {
+          "audio_url": "seed/audio/words/37f47b56ebf1d4103160d9bc.mp3",
+          "pinyin": "zhāng",
+          "simplified": "张"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -64162,6 +64962,11 @@
           "simplified": "忽然"
         },
         {
+          "audio_url": "seed/audio/words/9c6d62bd677d9fe52ab40417.mp3",
+          "pinyin": "xiǎngfǎ",
+          "simplified": "想法"
+        },
+        {
           "audio_url": "seed/audio/words/d313d5f7785916c8f407f6f7.mp3",
           "pinyin": "xiǎngqǐ",
           "simplified": "想起"
@@ -64170,6 +64975,11 @@
           "audio_url": "seed/audio/words/edc931abf1127e7c9d9dae52.mp3",
           "pinyin": "gǎndào",
           "simplified": "感到"
+        },
+        {
+          "audio_url": "seed/audio/words/c3514c0f9959192b4ae69500.mp3",
+          "pinyin": "gǎndòng",
+          "simplified": "感动"
         },
         {
           "audio_url": "seed/audio/words/e2d03972271a15d69ddbf2b3.mp3",
@@ -64190,6 +65000,16 @@
           "audio_url": "seed/audio/words/3cb8b8e60350665a0880f279.mp3",
           "pinyin": "bǎ",
           "simplified": "把"
+        },
+        {
+          "audio_url": "seed/audio/words/20ee095775db924d16a1758c.mp3",
+          "pinyin": "táitóu",
+          "simplified": "抬头"
+        },
+        {
+          "audio_url": "seed/audio/words/fc8714e43377707ce1b83a2b.mp3",
+          "pinyin": "tuīkāi",
+          "simplified": "推开"
         },
         {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
@@ -64222,6 +65042,11 @@
           "simplified": "时"
         },
         {
+          "audio_url": "seed/audio/words/a61da2f6b08e14bcb8268281.mp3",
+          "pinyin": "xīngxing",
+          "simplified": "星星"
+        },
+        {
           "audio_url": "seed/audio/words/fdbffaac36cb599a3b6aee72.mp3",
           "pinyin": "shì",
           "simplified": "是"
@@ -64247,9 +65072,19 @@
           "simplified": "有"
         },
         {
+          "audio_url": "seed/audio/words/d6dca47a805163af8ad8bf49.mp3",
+          "pinyin": "mùtou",
+          "simplified": "木头"
+        },
+        {
           "audio_url": "seed/audio/words/3cf3d7a616f70f0901115c44.mp3",
           "pinyin": "běn",
           "simplified": "本"
+        },
+        {
+          "audio_url": "seed/audio/words/33d51b490f0c35054705526d.mp3",
+          "pinyin": "tiáo",
+          "simplified": "条"
         },
         {
           "audio_url": "seed/audio/words/d8ec035307b63d8f800d3114.mp3",
@@ -64272,14 +65107,44 @@
           "simplified": "没有"
         },
         {
+          "audio_url": "seed/audio/words/d7d9858c9e856eda96c780b5.mp3",
+          "pinyin": "xiāoshī",
+          "simplified": "消失"
+        },
+        {
           "audio_url": "seed/audio/words/f805fc85c863dafb77c66cdb.mp3",
           "pinyin": "wēnnuǎn",
           "simplified": "温暖"
         },
         {
+          "audio_url": "seed/audio/words/61ddcbb52b8474f2d3da75f4.mp3",
+          "pinyin": "dēng",
+          "simplified": "灯"
+        },
+        {
+          "audio_url": "seed/audio/words/a738ace186e9667c0e200fc9.mp3",
+          "pinyin": "rè'ài",
+          "simplified": "热爱"
+        },
+        {
+          "audio_url": "seed/audio/words/0996551238e93ee8744f9f28.mp3",
+          "pinyin": "ài",
+          "simplified": "爱"
+        },
+        {
           "audio_url": "seed/audio/words/74b73cf57c8e0480d435e989.mp3",
           "pinyin": "tèbié",
           "simplified": "特别"
+        },
+        {
+          "audio_url": "seed/audio/words/af3baaec21eddd800e655b4e.mp3",
+          "pinyin": "shēnghuó",
+          "simplified": "生活"
+        },
+        {
+          "audio_url": "seed/audio/words/8c3a87340a0239e939008fca.mp3",
+          "pinyin": "liúxia",
+          "simplified": "留下"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -64312,6 +65177,11 @@
           "simplified": "短"
         },
         {
+          "audio_url": "seed/audio/words/0fdea76114f271a00a76c2d3.mp3",
+          "pinyin": "líkāi",
+          "simplified": "离开"
+        },
+        {
           "audio_url": "seed/audio/words/f9cc13bfbf794173a49a724b.mp3",
           "pinyin": "zhǒng",
           "simplified": "种"
@@ -64327,14 +65197,34 @@
           "simplified": "站"
         },
         {
+          "audio_url": "seed/audio/words/dfe0e00720ef3c6d137fe36f.mp3",
+          "pinyin": "lèi",
+          "simplified": "累"
+        },
+        {
           "audio_url": "seed/audio/words/1918d022e2b070eab99d26a9.mp3",
           "pinyin": "zhǐ",
           "simplified": "纸"
         },
         {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
+        },
+        {
+          "audio_url": "seed/audio/words/bb8977040bbe33a4d918b7b8.mp3",
+          "pinyin": "ér shì",
+          "simplified": "而是"
+        },
+        {
           "audio_url": "seed/audio/words/bd8767fb3ed879d94b32ca90.mp3",
           "pinyin": "zìjǐ",
           "simplified": "自己"
+        },
+        {
+          "audio_url": "seed/audio/words/7184cfeea0ab1c06d27eb797.mp3",
+          "pinyin": "jiēdào",
+          "simplified": "街道"
         },
         {
           "audio_url": "seed/audio/words/ec2f3d34fc9cb8b5c13f165b.mp3",
@@ -64365,6 +65255,11 @@
           "audio_url": "seed/audio/words/edea2c076134299ea6ef0de5.mp3",
           "pinyin": "dúshū",
           "simplified": "读书"
+        },
+        {
+          "audio_url": "seed/audio/words/df7295306cdbb06c84cfcd4a.mp3",
+          "pinyin": "dúzhě",
+          "simplified": "读者"
         },
         {
           "audio_url": "seed/audio/words/8839f4fe50c9aa45523672f4.mp3",
@@ -64422,6 +65317,11 @@
           "simplified": "里面"
         },
         {
+          "audio_url": "seed/audio/words/95d17e6f3e03b1a68ee8eb36.mp3",
+          "pinyin": "chóngfù",
+          "simplified": "重复"
+        },
+        {
           "audio_url": "seed/audio/words/6761879795baf22df09f4bdf.mp3",
           "pinyin": "chóngxīn",
           "simplified": "重新"
@@ -64445,6 +65345,11 @@
           "audio_url": "seed/audio/words/46abc38524d2d1f9066a676c.mp3",
           "pinyin": "fēicháng",
           "simplified": "非常"
+        },
+        {
+          "audio_url": "seed/audio/words/eafb92bda850897221bfd9dd.mp3",
+          "pinyin": "huángsè",
+          "simplified": "黄色"
         }
       ]
     },
@@ -68033,6 +68938,11 @@
           "simplified": "一"
         },
         {
+          "audio_url": "seed/audio/words/38063a654cfd51d71a12739f.mp3",
+          "pinyin": "yīyàng",
+          "simplified": "一样"
+        },
+        {
           "audio_url": "seed/audio/words/1245d03193c6baf9645b3455.mp3",
           "pinyin": "yīqǐ",
           "simplified": "一起"
@@ -68108,9 +69018,19 @@
           "simplified": "他"
         },
         {
+          "audio_url": "seed/audio/words/aca7b07f8ae5a45bf1a2602b.mp3",
+          "pinyin": "yǐwéi",
+          "simplified": "以为"
+        },
+        {
           "audio_url": "seed/audio/words/6e81b53ea8da620b67dff98e.mp3",
           "pinyin": "yǐhòu",
           "simplified": "以后"
+        },
+        {
+          "audio_url": "seed/audio/words/13bdc57edcf348dfdb45bbe8.mp3",
+          "pinyin": "jiàzhí",
+          "simplified": "价值"
         },
         {
           "audio_url": "seed/audio/words/049c51edc7cd215074ffbd58.mp3",
@@ -68133,6 +69053,11 @@
           "simplified": "关"
         },
         {
+          "audio_url": "seed/audio/words/f6e7be5597c58e5fe0bb704e.mp3",
+          "pinyin": "dōngtiān",
+          "simplified": "冬天"
+        },
+        {
           "audio_url": "seed/audio/words/b869334312eebcee6cefed9c.mp3",
           "pinyin": "jǐ",
           "simplified": "几"
@@ -68151,6 +69076,11 @@
           "audio_url": "seed/audio/words/25ac4da978721e263b3b2bb0.mp3",
           "pinyin": "qù",
           "simplified": "去"
+        },
+        {
+          "audio_url": "seed/audio/words/27e8e21a69f2ffe4b6cf8a31.mp3",
+          "pinyin": "qùnián",
+          "simplified": "去年"
         },
         {
           "audio_url": "seed/audio/words/fd2f38960f9264edd76dbc13.mp3",
@@ -68193,6 +69123,11 @@
           "simplified": "和"
         },
         {
+          "audio_url": "seed/audio/words/24801bdac3c1e8f5d7b76d53.mp3",
+          "pinyin": "nǎr",
+          "simplified": "哪儿"
+        },
+        {
           "audio_url": "seed/audio/words/d4a2b12862b5e416e49b53b5.mp3",
           "pinyin": "huídào",
           "simplified": "回到"
@@ -68206,6 +69141,16 @@
           "audio_url": "seed/audio/words/dd12ce41c147e4fe757e2431.mp3",
           "pinyin": "zuò",
           "simplified": "坐"
+        },
+        {
+          "audio_url": "seed/audio/words/1e1d3767d2a713d1e2b3a027.mp3",
+          "pinyin": "chéng",
+          "simplified": "城"
+        },
+        {
+          "audio_url": "seed/audio/words/2b9234550780cc51c3dd7917.mp3",
+          "pinyin": "chénglǐ",
+          "simplified": "城里"
         },
         {
           "audio_url": "seed/audio/words/59e4852bac3600699fb6c49d.mp3",
@@ -68231,6 +69176,16 @@
           "audio_url": "seed/audio/words/33a1048c975c81ec0291fef7.mp3",
           "pinyin": "hǎo",
           "simplified": "好"
+        },
+        {
+          "audio_url": "seed/audio/words/7a16b5217ce99f521efc15be.mp3",
+          "pinyin": "rújīn",
+          "simplified": "如今"
+        },
+        {
+          "audio_url": "seed/audio/words/6e42d277a1cdd105a0af8cb2.mp3",
+          "pinyin": "gūniang",
+          "simplified": "姑娘"
         },
         {
           "audio_url": "seed/audio/words/85754d2f65a7852ff7419d69.mp3",
@@ -68263,9 +69218,19 @@
           "simplified": "小时"
         },
         {
+          "audio_url": "seed/audio/words/61e5d386f113f16a8397f392.mp3",
+          "pinyin": "xiǎoshíhou",
+          "simplified": "小时候"
+        },
+        {
           "audio_url": "seed/audio/words/5426b27d5c694ac443a1d05c.mp3",
           "pinyin": "jiù",
           "simplified": "就"
+        },
+        {
+          "audio_url": "seed/audio/words/aa908a8c1012e2b74954dbea.mp3",
+          "pinyin": "jiùshì",
+          "simplified": "就是"
         },
         {
           "audio_url": "seed/audio/words/272380c8d4dc0dcc120eda42.mp3",
@@ -68273,9 +69238,24 @@
           "simplified": "已经"
         },
         {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
+        },
+        {
+          "audio_url": "seed/audio/words/c6e6a1990f30bce8e98d03ab.mp3",
+          "pinyin": "píngjìng",
+          "simplified": "平静"
+        },
+        {
           "audio_url": "seed/audio/words/054ee39963d7b92eb9691d7d.mp3",
           "pinyin": "niánqīng",
           "simplified": "年轻"
+        },
+        {
+          "audio_url": "seed/audio/words/800a8043e1e734a65902b29d.mp3",
+          "pinyin": "diàn",
+          "simplified": "店"
         },
         {
           "audio_url": "seed/audio/words/081f72eb0838fdce4cf032bc.mp3",
@@ -68323,6 +69303,16 @@
           "simplified": "把"
         },
         {
+          "audio_url": "seed/audio/words/06ff486359bb98422e572d13.mp3",
+          "pinyin": "bān",
+          "simplified": "搬"
+        },
+        {
+          "audio_url": "seed/audio/words/52a0f809f31dc77bc6b87e16.mp3",
+          "pinyin": "shōu",
+          "simplified": "收"
+        },
+        {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
           "pinyin": "fàng",
           "simplified": "放"
@@ -68358,6 +69348,11 @@
           "simplified": "明白"
         },
         {
+          "audio_url": "seed/audio/words/5ca17e7301914ab152087d53.mp3",
+          "pinyin": "chūntiān",
+          "simplified": "春天"
+        },
+        {
           "audio_url": "seed/audio/words/fdbffaac36cb599a3b6aee72.mp3",
           "pinyin": "shì",
           "simplified": "是"
@@ -68383,6 +69378,11 @@
           "simplified": "本"
         },
         {
+          "audio_url": "seed/audio/words/33d51b490f0c35054705526d.mp3",
+          "pinyin": "tiáo",
+          "simplified": "条"
+        },
+        {
           "audio_url": "seed/audio/words/d8ec035307b63d8f800d3114.mp3",
           "pinyin": "lái",
           "simplified": "来"
@@ -68398,9 +69398,29 @@
           "simplified": "每"
         },
         {
+          "audio_url": "seed/audio/words/b2dcb4218f488e74f1874d91.mp3",
+          "pinyin": "yǒngyuǎn",
+          "simplified": "永远"
+        },
+        {
           "audio_url": "seed/audio/words/a4556ae034f334a2db7b1d12.mp3",
           "pinyin": "méiyǒu",
           "simplified": "没有"
+        },
+        {
+          "audio_url": "seed/audio/words/28f16ee33e4d98a80481dc99.mp3",
+          "pinyin": "miè",
+          "simplified": "灭"
+        },
+        {
+          "audio_url": "seed/audio/words/61ddcbb52b8474f2d3da75f4.mp3",
+          "pinyin": "dēng",
+          "simplified": "灯"
+        },
+        {
+          "audio_url": "seed/audio/words/db4a6efd03d6309dadadf5be.mp3",
+          "pinyin": "yéye",
+          "simplified": "爷爷"
         },
         {
           "audio_url": "seed/audio/words/7e44b76aa8162eb53fececfe.mp3",
@@ -68428,6 +69448,11 @@
           "simplified": "着"
         },
         {
+          "audio_url": "seed/audio/words/05426ef81f8c15b9932ec7c9.mp3",
+          "pinyin": "zhīdào",
+          "simplified": "知道"
+        },
+        {
           "audio_url": "seed/audio/words/f9cc13bfbf794173a49a724b.mp3",
           "pinyin": "zhǒng",
           "simplified": "种"
@@ -68443,9 +69468,34 @@
           "simplified": "笑"
         },
         {
+          "audio_url": "seed/audio/words/1e7a7c91bb7e1d76ce77d4ef.mp3",
+          "pinyin": "guǎn",
+          "simplified": "管"
+        },
+        {
           "audio_url": "seed/audio/words/1918d022e2b070eab99d26a9.mp3",
           "pinyin": "zhǐ",
           "simplified": "纸"
+        },
+        {
+          "audio_url": "seed/audio/words/fce0afca874d44c7ed737888.mp3",
+          "pinyin": "lǎo",
+          "simplified": "老"
+        },
+        {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
+        },
+        {
+          "audio_url": "seed/audio/words/c16887d06ddc36d729ae6e66.mp3",
+          "pinyin": "lǎobǎn",
+          "simplified": "老板"
+        },
+        {
+          "audio_url": "seed/audio/words/0b8a8335d8d19e9da48520b7.mp3",
+          "pinyin": "jiē",
+          "simplified": "街"
         },
         {
           "audio_url": "seed/audio/words/401c48810fe5c8d8e298ba21.mp3",
@@ -68508,6 +69558,11 @@
           "simplified": "送给"
         },
         {
+          "audio_url": "seed/audio/words/d754317c4860f3a8b262cef1.mp3",
+          "pinyin": "dàolǐ",
+          "simplified": "道理"
+        },
+        {
           "audio_url": "seed/audio/words/035939f4debed7eddce90e9b.mp3",
           "pinyin": "nà",
           "simplified": "那"
@@ -68521,6 +69576,16 @@
           "audio_url": "seed/audio/words/b42617c86fed2c1cd2695a81.mp3",
           "pinyin": "nà shíhou",
           "simplified": "那时候"
+        },
+        {
+          "audio_url": "seed/audio/words/49c65634c53b8c1bd1525423.mp3",
+          "pinyin": "nàlǐ",
+          "simplified": "那里"
+        },
+        {
+          "audio_url": "seed/audio/words/89a7c0a1759bee9fa8eb9a4a.mp3",
+          "pinyin": "línjū",
+          "simplified": "邻居"
         },
         {
           "audio_url": "seed/audio/words/b0738a81912e90cafba11552.mp3",
@@ -68538,6 +69603,11 @@
           "simplified": "钱"
         },
         {
+          "audio_url": "seed/audio/words/db13845a1aed0aa4ef74dfab.mp3",
+          "pinyin": "zhǎngdà",
+          "simplified": "长大"
+        },
+        {
           "audio_url": "seed/audio/words/cbb35d556112adebcd7631bf.mp3",
           "pinyin": "mén",
           "simplified": "门"
@@ -68551,6 +69621,11 @@
           "audio_url": "seed/audio/words/13afe974473b8aaaeef585f0.mp3",
           "pinyin": "fùjìn",
           "simplified": "附近"
+        },
+        {
+          "audio_url": "seed/audio/words/891ca180ef787d4f3bb132f0.mp3",
+          "pinyin": "nánguò",
+          "simplified": "难过"
         }
       ]
     },
@@ -73459,6 +74534,21 @@
           "simplified": "个人"
         },
         {
+          "audio_url": "seed/audio/words/cc5c22efd831dc085617a77b.mp3",
+          "pinyin": "zhōngnián",
+          "simplified": "中年"
+        },
+        {
+          "audio_url": "seed/audio/words/421000321e212c55bf35a6ea.mp3",
+          "pinyin": "zhǔrén",
+          "simplified": "主人"
+        },
+        {
+          "audio_url": "seed/audio/words/7bc7c6d47fe53e98143588fb.mp3",
+          "pinyin": "jǔ",
+          "simplified": "举"
+        },
+        {
           "audio_url": "seed/audio/words/0af51c90fda0527a076ff58b.mp3",
           "pinyin": "jiǔ",
           "simplified": "久"
@@ -73509,9 +74599,19 @@
           "simplified": "他"
         },
         {
+          "audio_url": "seed/audio/words/1766e0539c50823cdd749084.mp3",
+          "pinyin": "dīxià",
+          "simplified": "低下"
+        },
+        {
           "audio_url": "seed/audio/words/f3210ff9d7741c43e85747bd.mp3",
           "pinyin": "nǐ",
           "simplified": "你"
+        },
+        {
+          "audio_url": "seed/audio/words/a969697f4fe2310190336940.mp3",
+          "pinyin": "xìn",
+          "simplified": "信"
         },
         {
           "audio_url": "seed/audio/words/bce1c5fe433dd6eaabb69bc8.mp3",
@@ -73519,9 +74619,19 @@
           "simplified": "停"
         },
         {
+          "audio_url": "seed/audio/words/1a812fdee5aeeb6a72f8c573.mp3",
+          "pinyin": "guāng",
+          "simplified": "光"
+        },
+        {
           "audio_url": "seed/audio/words/621b511e35656647701d2c49.mp3",
           "pinyin": "xiě",
           "simplified": "写"
+        },
+        {
+          "audio_url": "seed/audio/words/fa4365cf1edb613195e5398b.mp3",
+          "pinyin": "liáng",
+          "simplified": "凉"
         },
         {
           "audio_url": "seed/audio/words/b869334312eebcee6cefed9c.mp3",
@@ -73539,6 +74649,11 @@
           "simplified": "到"
         },
         {
+          "audio_url": "seed/audio/words/dfaa878263d0dd2d65ce3471.mp3",
+          "pinyin": "dàodá",
+          "simplified": "到达"
+        },
+        {
           "audio_url": "seed/audio/words/0a97eac24a291ec28aef2b35.mp3",
           "pinyin": "dòng",
           "simplified": "动"
@@ -73554,6 +74669,11 @@
           "simplified": "十分"
         },
         {
+          "audio_url": "seed/audio/words/328943fe4c4f93a22e816261.mp3",
+          "pinyin": "mài",
+          "simplified": "卖"
+        },
+        {
           "audio_url": "seed/audio/words/687a0d87dddceeb8de21af89.mp3",
           "pinyin": "què",
           "simplified": "却"
@@ -73562,6 +74682,11 @@
           "audio_url": "seed/audio/words/25ac4da978721e263b3b2bb0.mp3",
           "pinyin": "qù",
           "simplified": "去"
+        },
+        {
+          "audio_url": "seed/audio/words/e8d9d28fd80ccab06381618d.mp3",
+          "pinyin": "fāchū",
+          "simplified": "发出"
         },
         {
           "audio_url": "seed/audio/words/1ad9961fbeb35430e010291f.mp3",
@@ -73579,6 +74704,11 @@
           "simplified": "只"
         },
         {
+          "audio_url": "seed/audio/words/8f38442170c2f24799954381.mp3",
+          "pinyin": "zhǐhǎo",
+          "simplified": "只好"
+        },
+        {
           "audio_url": "seed/audio/words/84cbce6e85112f0532928689.mp3",
           "pinyin": "zhǐshì",
           "simplified": "只是"
@@ -73587,6 +74717,11 @@
           "audio_url": "seed/audio/words/604b683bd67b6815b6b16bc8.mp3",
           "pinyin": "kěyǐ",
           "simplified": "可以"
+        },
+        {
+          "audio_url": "seed/audio/words/4f55e0d06f2069201496a725.mp3",
+          "pinyin": "míngzi",
+          "simplified": "名字"
         },
         {
           "audio_url": "seed/audio/words/002329b89097c5c76d6eb525.mp3",
@@ -73614,6 +74749,11 @@
           "simplified": "回家"
         },
         {
+          "audio_url": "seed/audio/words/23a72086527bec65e5ccd828.mp3",
+          "pinyin": "huílái",
+          "simplified": "回来"
+        },
+        {
           "audio_url": "seed/audio/words/f75d8f95242ca49092976b61.mp3",
           "pinyin": "huídá",
           "simplified": "回答"
@@ -73627,6 +74767,16 @@
           "audio_url": "seed/audio/words/99a6ed7d4b4543eaf02fc0fa.mp3",
           "pinyin": "de",
           "simplified": "地"
+        },
+        {
+          "audio_url": "seed/audio/words/c3b281974c168f4b889857bd.mp3",
+          "pinyin": "dìtú",
+          "simplified": "地图"
+        },
+        {
+          "audio_url": "seed/audio/words/53758713759073cf9e5f3d43.mp3",
+          "pinyin": "dìzhǐ",
+          "simplified": "地址"
         },
         {
           "audio_url": "seed/audio/words/67302372f8dba89112b3bd37.mp3",
@@ -73647,6 +74797,16 @@
           "audio_url": "seed/audio/words/0df1e3b19722445b5901b788.mp3",
           "pinyin": "tiān",
           "simplified": "天"
+        },
+        {
+          "audio_url": "seed/audio/words/1b13675f918d241ff4152a70.mp3",
+          "pinyin": "tou",
+          "simplified": "头"
+        },
+        {
+          "audio_url": "seed/audio/words/b52c2b84177b9fe3c3a4050e.mp3",
+          "pinyin": "nǚrén",
+          "simplified": "女人"
         },
         {
           "audio_url": "seed/audio/words/62b28cfed848cf08eb457530.mp3",
@@ -73674,9 +74834,19 @@
           "simplified": "安静"
         },
         {
+          "audio_url": "seed/audio/words/cbf3f63ad8e9a495c5b2a9c4.mp3",
+          "pinyin": "wánle",
+          "simplified": "完了"
+        },
+        {
           "audio_url": "seed/audio/words/1f9894ab62c2b2fd465f0b65.mp3",
           "pinyin": "jiā",
           "simplified": "家"
+        },
+        {
+          "audio_url": "seed/audio/words/f4517c82d66e38fbe6a9d32d.mp3",
+          "pinyin": "fēng",
+          "simplified": "封"
         },
         {
           "audio_url": "seed/audio/words/b856a8e8030c7ccc1d27c252.mp3",
@@ -73687,6 +74857,16 @@
           "audio_url": "seed/audio/words/5426b27d5c694ac443a1d05c.mp3",
           "pinyin": "jiù",
           "simplified": "就"
+        },
+        {
+          "audio_url": "seed/audio/words/aa908a8c1012e2b74954dbea.mp3",
+          "pinyin": "jiùshì",
+          "simplified": "就是"
+        },
+        {
+          "audio_url": "seed/audio/words/801227b2935c16cb48088f6c.mp3",
+          "pinyin": "xīwàng",
+          "simplified": "希望"
         },
         {
           "audio_url": "seed/audio/words/82a0eb456621c9eb99598b11.mp3",
@@ -73702,6 +74882,16 @@
           "audio_url": "seed/audio/words/054ee39963d7b92eb9691d7d.mp3",
           "pinyin": "niánqīng",
           "simplified": "年轻"
+        },
+        {
+          "audio_url": "seed/audio/words/800a8043e1e734a65902b29d.mp3",
+          "pinyin": "diàn",
+          "simplified": "店"
+        },
+        {
+          "audio_url": "seed/audio/words/dafd15d524ac00c4a2866d65.mp3",
+          "pinyin": "dāng",
+          "simplified": "当"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -73739,6 +74929,11 @@
           "simplified": "想"
         },
         {
+          "audio_url": "seed/audio/words/6b433c1a13e7cb2a2b28671c.mp3",
+          "pinyin": "yìsi",
+          "simplified": "意思"
+        },
+        {
           "audio_url": "seed/audio/words/e2d03972271a15d69ddbf2b3.mp3",
           "pinyin": "mànmàn",
           "simplified": "慢慢"
@@ -73754,9 +74949,19 @@
           "simplified": "手里"
         },
         {
+          "audio_url": "seed/audio/words/b90671b2610c9522a09de747.mp3",
+          "pinyin": "cáinéng",
+          "simplified": "才能"
+        },
+        {
           "audio_url": "seed/audio/words/6ef3c314f1a597453156f7d0.mp3",
           "pinyin": "dǎkāi",
           "simplified": "打开"
+        },
+        {
+          "audio_url": "seed/audio/words/120bbfa3fbe284bc1c755031.mp3",
+          "pinyin": "dǎ zhāohu",
+          "simplified": "打招呼"
         },
         {
           "audio_url": "seed/audio/words/9d7afe09d22074eaec8f69c6.mp3",
@@ -73769,14 +74974,39 @@
           "simplified": "把"
         },
         {
+          "audio_url": "seed/audio/words/0ac437b6d343275a853bcc59.mp3",
+          "pinyin": "ná",
+          "simplified": "拿"
+        },
+        {
+          "audio_url": "seed/audio/words/1d2f65ee57d873c6e690c2fe.mp3",
+          "pinyin": "ànzhào",
+          "simplified": "按照"
+        },
+        {
+          "audio_url": "seed/audio/words/24c4c6addf1157e20ebe6318.mp3",
+          "pinyin": "pái",
+          "simplified": "排"
+        },
+        {
           "audio_url": "seed/audio/words/2adbd1abadc4c7c59b73891a.mp3",
           "pinyin": "jiē",
           "simplified": "接"
         },
         {
+          "audio_url": "seed/audio/words/94406c49b4b2f9884cf2235e.mp3",
+          "pinyin": "cā",
+          "simplified": "擦"
+        },
+        {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
           "pinyin": "fàng",
           "simplified": "放"
+        },
+        {
+          "audio_url": "seed/audio/words/bac029fa7c84e83a72ec45ee.mp3",
+          "pinyin": "gǎn",
+          "simplified": "敢"
         },
         {
           "audio_url": "seed/audio/words/50d288a84903667fec3a4e74.mp3",
@@ -73824,6 +75054,16 @@
           "simplified": "是"
         },
         {
+          "audio_url": "seed/audio/words/8c9faa2bb8e515d94784a403.mp3",
+          "pinyin": "àn",
+          "simplified": "暗"
+        },
+        {
+          "audio_url": "seed/audio/words/fcf3fc47dd16eb16afcfc3ee.mp3",
+          "pinyin": "tì",
+          "simplified": "替"
+        },
+        {
           "audio_url": "seed/audio/words/674bc8f51b22e534ca571ffb.mp3",
           "pinyin": "zuì",
           "simplified": "最"
@@ -73837,6 +75077,11 @@
           "audio_url": "seed/audio/words/e852d4a3bee80374cc844977.mp3",
           "pinyin": "yǒuxiē",
           "simplified": "有些"
+        },
+        {
+          "audio_url": "seed/audio/words/d0f0e159c5f41f4d126e3a1d.mp3",
+          "pinyin": "yǒu méiyǒu",
+          "simplified": "有没有"
         },
         {
           "audio_url": "seed/audio/words/3cf3d7a616f70f0901115c44.mp3",
@@ -73894,6 +75139,16 @@
           "simplified": "淡"
         },
         {
+          "audio_url": "seed/audio/words/0f069c9cef4b717ee26d3333.mp3",
+          "pinyin": "jiànjiàn",
+          "simplified": "渐渐"
+        },
+        {
+          "audio_url": "seed/audio/words/61ddcbb52b8474f2d3da75f4.mp3",
+          "pinyin": "dēng",
+          "simplified": "灯"
+        },
+        {
           "audio_url": "seed/audio/words/401143cb0e9296bb0dcdaa40.mp3",
           "pinyin": "diǎn",
           "simplified": "点"
@@ -73902,6 +75157,16 @@
           "audio_url": "seed/audio/words/05a0877fc5dd181e32e5c9ac.mp3",
           "pinyin": "ránhòu",
           "simplified": "然后"
+        },
+        {
+          "audio_url": "seed/audio/words/396eada5f76f9402f4fbf677.mp3",
+          "pinyin": "fùqīn",
+          "simplified": "父亲"
+        },
+        {
+          "audio_url": "seed/audio/words/8c3a87340a0239e939008fca.mp3",
+          "pinyin": "liúxia",
+          "simplified": "留下"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -73927,6 +75192,21 @@
           "audio_url": "seed/audio/words/7db963709979db83eeead881.mp3",
           "pinyin": "zhe",
           "simplified": "着"
+        },
+        {
+          "audio_url": "seed/audio/words/8b7331442a5a79ecd194acac.mp3",
+          "pinyin": "zhuóshǒu",
+          "simplified": "着手"
+        },
+        {
+          "audio_url": "seed/audio/words/0fdea76114f271a00a76c2d3.mp3",
+          "pinyin": "líkāi",
+          "simplified": "离开"
+        },
+        {
+          "audio_url": "seed/audio/words/b25ed945ab80a5ddc6bd6457.mp3",
+          "pinyin": "yí",
+          "simplified": "移"
         },
         {
           "audio_url": "seed/audio/words/eca3897f1a67c46cc1e4fafb.mp3",
@@ -73969,6 +75249,11 @@
           "simplified": "给"
         },
         {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
+        },
+        {
           "audio_url": "seed/audio/words/e782bf6d90722bd5c0d50802.mp3",
           "pinyin": "néng",
           "simplified": "能"
@@ -73982,6 +75267,11 @@
           "audio_url": "seed/audio/words/df78964e405b19b72f8fdeb6.mp3",
           "pinyin": "yào",
           "simplified": "要"
+        },
+        {
+          "audio_url": "seed/audio/words/7c3bdcefd41125341d60df44.mp3",
+          "pinyin": "yàoshi",
+          "simplified": "要是"
         },
         {
           "audio_url": "seed/audio/words/ec2f3d34fc9cb8b5c13f165b.mp3",
@@ -74014,6 +75304,11 @@
           "simplified": "请"
         },
         {
+          "audio_url": "seed/audio/words/c0a4f88a47366f1ac983e8c4.mp3",
+          "pinyin": "shéi",
+          "simplified": "谁"
+        },
+        {
           "audio_url": "seed/audio/words/bc907c28c4d129c97c98e360.mp3",
           "pinyin": "xièxie",
           "simplified": "谢谢"
@@ -74029,6 +75324,11 @@
           "simplified": "走过"
         },
         {
+          "audio_url": "seed/audio/words/b54a47203bdcbca466d8e23f.mp3",
+          "pinyin": "yuè",
+          "simplified": "越"
+        },
+        {
           "audio_url": "seed/audio/words/79eb840563c4bb2ea13aa129.mp3",
           "pinyin": "pǎo",
           "simplified": "跑"
@@ -74042,6 +75342,16 @@
           "audio_url": "seed/audio/words/bef28adb4c824a827bc4eda4.mp3",
           "pinyin": "lùshang",
           "simplified": "路上"
+        },
+        {
+          "audio_url": "seed/audio/words/2ead2cda31a7172914a55798.mp3",
+          "pinyin": "lù biān",
+          "simplified": "路边"
+        },
+        {
+          "audio_url": "seed/audio/words/057cf15f6f99a4d00676de53.mp3",
+          "pinyin": "tiào",
+          "simplified": "跳"
         },
         {
           "audio_url": "seed/audio/words/a052716ba57c0cbacdbdd391.mp3",
@@ -74074,9 +75384,24 @@
           "simplified": "进"
         },
         {
+          "audio_url": "seed/audio/words/bfd52b956633c493d2ab18ce.mp3",
+          "pinyin": "yuǎn",
+          "simplified": "远"
+        },
+        {
+          "audio_url": "seed/audio/words/150db3b6cd626eb450a716b0.mp3",
+          "pinyin": "sòngdào",
+          "simplified": "送到"
+        },
+        {
           "audio_url": "seed/audio/words/035939f4debed7eddce90e9b.mp3",
           "pinyin": "nà",
           "simplified": "那"
+        },
+        {
+          "audio_url": "seed/audio/words/21cd1bdedb64e69bf6c0952c.mp3",
+          "pinyin": "dūhuì",
+          "simplified": "都会"
         },
         {
           "audio_url": "seed/audio/words/24fabf9ca936e1d49a3a5a79.mp3",
@@ -74089,6 +75414,11 @@
           "simplified": "里面"
         },
         {
+          "audio_url": "seed/audio/words/a200ec7989615d18210dda73.mp3",
+          "pinyin": "zhòng",
+          "simplified": "重"
+        },
+        {
           "audio_url": "seed/audio/words/55420c897fda0b967981d8b0.mp3",
           "pinyin": "ménkǒu",
           "simplified": "门口"
@@ -74099,14 +75429,39 @@
           "simplified": "问"
         },
         {
+          "audio_url": "seed/audio/words/bc0d1efb10b54936d7c65ddd.mp3",
+          "pinyin": "yuànzi",
+          "simplified": "院子"
+        },
+        {
+          "audio_url": "seed/audio/words/ac80d804dc57ff2611eb0cb7.mp3",
+          "pinyin": "suíbiàn",
+          "simplified": "随便"
+        },
+        {
           "audio_url": "seed/audio/words/130648e67eaa76b15458ae35.mp3",
           "pinyin": "yǔ",
           "simplified": "雨"
         },
         {
+          "audio_url": "seed/audio/words/7b2e61ccf50535a66ea46e2e.mp3",
+          "pinyin": "xūyào",
+          "simplified": "需要"
+        },
+        {
           "audio_url": "seed/audio/words/ba82c4f826a374fa03bc1ff2.mp3",
           "pinyin": "mǎshàng",
           "simplified": "马上"
+        },
+        {
+          "audio_url": "seed/audio/words/55ebf519a52413586b41be34.mp3",
+          "pinyin": "gāo",
+          "simplified": "高"
+        },
+        {
+          "audio_url": "seed/audio/words/cb71b3cd5a64e7478b428d3a.mp3",
+          "pinyin": "huáng",
+          "simplified": "黄"
         }
       ]
     },
@@ -78335,6 +79690,11 @@
           "simplified": "不"
         },
         {
+          "audio_url": "seed/audio/words/3e407515bfce488c8bfe888e.mp3",
+          "pinyin": "dōngbian",
+          "simplified": "东边"
+        },
+        {
           "audio_url": "seed/audio/words/1e88d5200815f9bfbf8e5d7f.mp3",
           "pinyin": "gè",
           "simplified": "个"
@@ -78425,6 +79785,11 @@
           "simplified": "前"
         },
         {
+          "audio_url": "seed/audio/words/dfa58fc18076e7e064810dae.mp3",
+          "pinyin": "qiánnián",
+          "simplified": "前年"
+        },
+        {
           "audio_url": "seed/audio/words/687a0d87dddceeb8de21af89.mp3",
           "pinyin": "què",
           "simplified": "却"
@@ -78450,6 +79815,11 @@
           "simplified": "只有"
         },
         {
+          "audio_url": "seed/audio/words/4f55e0d06f2069201496a725.mp3",
+          "pinyin": "míngzi",
+          "simplified": "名字"
+        },
+        {
           "audio_url": "seed/audio/words/5ffea030515a3824814a56c3.mp3",
           "pinyin": "hòulái",
           "simplified": "后来"
@@ -78465,6 +79835,11 @@
           "simplified": "回家"
         },
         {
+          "audio_url": "seed/audio/words/23a72086527bec65e5ccd828.mp3",
+          "pinyin": "huílái",
+          "simplified": "回来"
+        },
+        {
           "audio_url": "seed/audio/words/21da59f194d210493073fd66.mp3",
           "pinyin": "zài",
           "simplified": "在"
@@ -78475,9 +79850,19 @@
           "simplified": "地"
         },
         {
+          "audio_url": "seed/audio/words/53758713759073cf9e5f3d43.mp3",
+          "pinyin": "dìzhǐ",
+          "simplified": "地址"
+        },
+        {
           "audio_url": "seed/audio/words/dd12ce41c147e4fe757e2431.mp3",
           "pinyin": "zuò",
           "simplified": "坐"
+        },
+        {
+          "audio_url": "seed/audio/words/ab4a7b6bff2be5e3d1955ee7.mp3",
+          "pinyin": "chéngshì",
+          "simplified": "城市"
         },
         {
           "audio_url": "seed/audio/words/9ff39979cf75acc13dfe67b2.mp3",
@@ -78490,6 +79875,11 @@
           "simplified": "天"
         },
         {
+          "audio_url": "seed/audio/words/47b75ca9357c9e26803c8dff.mp3",
+          "pinyin": "nǚ'ér",
+          "simplified": "女儿"
+        },
+        {
           "audio_url": "seed/audio/words/62b28cfed848cf08eb457530.mp3",
           "pinyin": "tā",
           "simplified": "她"
@@ -78498,6 +79888,11 @@
           "audio_url": "seed/audio/words/7b59b9c99ff4d31e06332b90.mp3",
           "pinyin": "hǎoxiàng",
           "simplified": "好像"
+        },
+        {
+          "audio_url": "seed/audio/words/7525535913ef01f97780770a.mp3",
+          "pinyin": "qīzi",
+          "simplified": "妻子"
         },
         {
           "audio_url": "seed/audio/words/c78fdf5cdeb63704423c2ba8.mp3",
@@ -78525,6 +79920,16 @@
           "simplified": "小心"
         },
         {
+          "audio_url": "seed/audio/words/61e5d386f113f16a8397f392.mp3",
+          "pinyin": "xiǎoshíhou",
+          "simplified": "小时候"
+        },
+        {
+          "audio_url": "seed/audio/words/1295cd06e2e626d04d09abed.mp3",
+          "pinyin": "shǎo",
+          "simplified": "少"
+        },
+        {
           "audio_url": "seed/audio/words/5426b27d5c694ac443a1d05c.mp3",
           "pinyin": "jiù",
           "simplified": "就"
@@ -78540,9 +79945,19 @@
           "simplified": "带"
         },
         {
+          "audio_url": "seed/audio/words/a504bf59cf83ad99e73e9b33.mp3",
+          "pinyin": "cháng",
+          "simplified": "常"
+        },
+        {
           "audio_url": "seed/audio/words/054ee39963d7b92eb9691d7d.mp3",
           "pinyin": "niánqīng",
           "simplified": "年轻"
+        },
+        {
+          "audio_url": "seed/audio/words/800a8043e1e734a65902b29d.mp3",
+          "pinyin": "diàn",
+          "simplified": "店"
         },
         {
           "audio_url": "seed/audio/words/a3f58c702924af56b7d08e9d.mp3",
@@ -78553,6 +79968,11 @@
           "audio_url": "seed/audio/words/081f72eb0838fdce4cf032bc.mp3",
           "pinyin": "kāi",
           "simplified": "开"
+        },
+        {
+          "audio_url": "seed/audio/words/37f47b56ebf1d4103160d9bc.mp3",
+          "pinyin": "zhāng",
+          "simplified": "张"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -78568,6 +79988,11 @@
           "audio_url": "seed/audio/words/6f8fba2e3cc84c6cf42a5ccb.mp3",
           "pinyin": "hūrán",
           "simplified": "忽然"
+        },
+        {
+          "audio_url": "seed/audio/words/5ac5a7036deaf5467835f6a1.mp3",
+          "pinyin": "zǒngshì",
+          "simplified": "总是"
         },
         {
           "audio_url": "seed/audio/words/5a281d307a944801dc62821c.mp3",
@@ -78605,9 +80030,29 @@
           "simplified": "把"
         },
         {
+          "audio_url": "seed/audio/words/0ac437b6d343275a853bcc59.mp3",
+          "pinyin": "ná",
+          "simplified": "拿"
+        },
+        {
+          "audio_url": "seed/audio/words/1d2f65ee57d873c6e690c2fe.mp3",
+          "pinyin": "ànzhào",
+          "simplified": "按照"
+        },
+        {
+          "audio_url": "seed/audio/words/06ff486359bb98422e572d13.mp3",
+          "pinyin": "bān",
+          "simplified": "搬"
+        },
+        {
           "audio_url": "seed/audio/words/66d9fefbda6468d99766951a.mp3",
           "pinyin": "bānjiā",
           "simplified": "搬家"
+        },
+        {
+          "audio_url": "seed/audio/words/94406c49b4b2f9884cf2235e.mp3",
+          "pinyin": "cā",
+          "simplified": "擦"
         },
         {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
@@ -78645,6 +80090,11 @@
           "simplified": "时候"
         },
         {
+          "audio_url": "seed/audio/words/1bee527509fdf40b7c7522ad.mp3",
+          "pinyin": "shícháng",
+          "simplified": "时常"
+        },
+        {
           "audio_url": "seed/audio/words/fdbffaac36cb599a3b6aee72.mp3",
           "pinyin": "shì",
           "simplified": "是"
@@ -78653,6 +80103,11 @@
           "audio_url": "seed/audio/words/7eaafc8b8c15d69484fee084.mp3",
           "pinyin": "shì bu shì",
           "simplified": "是不是"
+        },
+        {
+          "audio_url": "seed/audio/words/fcf3fc47dd16eb16afcfc3ee.mp3",
+          "pinyin": "tì",
+          "simplified": "替"
         },
         {
           "audio_url": "seed/audio/words/ec303613cb2290f2856dc7e7.mp3",
@@ -78665,9 +80120,19 @@
           "simplified": "本"
         },
         {
+          "audio_url": "seed/audio/words/33d51b490f0c35054705526d.mp3",
+          "pinyin": "tiáo",
+          "simplified": "条"
+        },
+        {
           "audio_url": "seed/audio/words/d8ec035307b63d8f800d3114.mp3",
           "pinyin": "lái",
           "simplified": "来"
+        },
+        {
+          "audio_url": "seed/audio/words/6b441ff3a1b9ef4e12e6f3a1.mp3",
+          "pinyin": "lóu",
+          "simplified": "楼"
         },
         {
           "audio_url": "seed/audio/words/e0486a9fc81907bfd4260721.mp3",
@@ -78695,6 +80160,11 @@
           "simplified": "没想到"
         },
         {
+          "audio_url": "seed/audio/words/507c9bc2b20bd598e729ef92.mp3",
+          "pinyin": "mǎnzú",
+          "simplified": "满足"
+        },
+        {
           "audio_url": "seed/audio/words/401143cb0e9296bb0dcdaa40.mp3",
           "pinyin": "diǎn",
           "simplified": "点"
@@ -78703,6 +80173,21 @@
           "audio_url": "seed/audio/words/7f9738123bea62458555aa1c.mp3",
           "pinyin": "diǎntóu",
           "simplified": "点头"
+        },
+        {
+          "audio_url": "seed/audio/words/396eada5f76f9402f4fbf677.mp3",
+          "pinyin": "fùqīn",
+          "simplified": "父亲"
+        },
+        {
+          "audio_url": "seed/audio/words/8581b047e0fd188d22bfcc02.mp3",
+          "pinyin": "liú",
+          "simplified": "留"
+        },
+        {
+          "audio_url": "seed/audio/words/8c3a87340a0239e939008fca.mp3",
+          "pinyin": "liúxia",
+          "simplified": "留下"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -78738,6 +80223,11 @@
           "audio_url": "seed/audio/words/bf4573fbbaf535056aed87b1.mp3",
           "pinyin": "zhàn",
           "simplified": "站"
+        },
+        {
+          "audio_url": "seed/audio/words/46c7be358492225f0ba894b1.mp3",
+          "pinyin": "jìngrán",
+          "simplified": "竟然"
         },
         {
           "audio_url": "seed/audio/words/b1048795336f8a846488a9ae.mp3",
@@ -78780,9 +80270,29 @@
           "simplified": "翻"
         },
         {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
+        },
+        {
+          "audio_url": "seed/audio/words/ae0aeafff80bab2936de8d8f.mp3",
+          "pinyin": "lǎotàitai",
+          "simplified": "老太太"
+        },
+        {
+          "audio_url": "seed/audio/words/c211c54904922c708b37f1e5.mp3",
+          "pinyin": "lǎo péngyou",
+          "simplified": "老朋友"
+        },
+        {
           "audio_url": "seed/audio/words/e782bf6d90722bd5c0d50802.mp3",
           "pinyin": "néng",
           "simplified": "能"
+        },
+        {
+          "audio_url": "seed/audio/words/41dde081a0322e3d9a092e9a.mp3",
+          "pinyin": "xíng",
+          "simplified": "行"
         },
         {
           "audio_url": "seed/audio/words/df78964e405b19b72f8fdeb6.mp3",
@@ -78793,6 +80303,11 @@
           "audio_url": "seed/audio/words/0db3921d9270ca0342a99f9e.mp3",
           "pinyin": "jiàndào",
           "simplified": "见到"
+        },
+        {
+          "audio_url": "seed/audio/words/932d71dd7b1eda1a5bb8ebb3.mp3",
+          "pinyin": "rènchū",
+          "simplified": "认出"
         },
         {
           "audio_url": "seed/audio/words/351cd6bbde8dd06cc7e41e12.mp3",
@@ -78813,6 +80328,11 @@
           "audio_url": "seed/audio/words/da189c684778f6d14345a848.mp3",
           "pinyin": "qǐng",
           "simplified": "请"
+        },
+        {
+          "audio_url": "seed/audio/words/d218bba059f96223442d3712.mp3",
+          "pinyin": "qǐngqiú",
+          "simplified": "请求"
         },
         {
           "audio_url": "seed/audio/words/564714c4926e6f9d39e5ea91.mp3",
@@ -78850,9 +80370,19 @@
           "simplified": "这么"
         },
         {
+          "audio_url": "seed/audio/words/184b9ea97a049802f1172910.mp3",
+          "pinyin": "zhèr",
+          "simplified": "这儿"
+        },
+        {
           "audio_url": "seed/audio/words/ae20bd8fc214e6a0a7c264ce.mp3",
           "pinyin": "zhèlǐ",
           "simplified": "这里"
+        },
+        {
+          "audio_url": "seed/audio/words/ac86e1d8d37343a681041f62.mp3",
+          "pinyin": "jìnlái",
+          "simplified": "进来"
         },
         {
           "audio_url": "seed/audio/words/035939f4debed7eddce90e9b.mp3",
@@ -78863,6 +80393,11 @@
           "audio_url": "seed/audio/words/793b04d4d687aa96137f5408.mp3",
           "pinyin": "nàxiē",
           "simplified": "那些"
+        },
+        {
+          "audio_url": "seed/audio/words/49c65634c53b8c1bd1525423.mp3",
+          "pinyin": "nàlǐ",
+          "simplified": "那里"
         },
         {
           "audio_url": "seed/audio/words/b0738a81912e90cafba11552.mp3",
@@ -87387,6 +88922,11 @@
           "simplified": "一会儿"
         },
         {
+          "audio_url": "seed/audio/words/672ea64996080a9412d10395.mp3",
+          "pinyin": "yītóu",
+          "simplified": "一头"
+        },
+        {
           "audio_url": "seed/audio/words/1245d03193c6baf9645b3455.mp3",
           "pinyin": "yīqǐ",
           "simplified": "一起"
@@ -87487,9 +89027,19 @@
           "simplified": "什么"
         },
         {
+          "audio_url": "seed/audio/words/7b7c6047add4a6b958a3f1e9.mp3",
+          "pinyin": "cónglái bù",
+          "simplified": "从来不"
+        },
+        {
           "audio_url": "seed/audio/words/94244494be7865994295886f.mp3",
           "pinyin": "tā",
           "simplified": "他"
+        },
+        {
+          "audio_url": "seed/audio/words/c997b640e4373ff7ae2322f2.mp3",
+          "pinyin": "tāmen",
+          "simplified": "他们"
         },
         {
           "audio_url": "seed/audio/words/6e81b53ea8da620b67dff98e.mp3",
@@ -87512,9 +89062,24 @@
           "simplified": "位"
         },
         {
+          "audio_url": "seed/audio/words/e00e74ad717dfc3d927c04c3.mp3",
+          "pinyin": "dī",
+          "simplified": "低"
+        },
+        {
           "audio_url": "seed/audio/words/d99df418c1c0a82b1a769eda.mp3",
           "pinyin": "zhù",
           "simplified": "住"
+        },
+        {
+          "audio_url": "seed/audio/words/22a428c5166f035db5ad186c.mp3",
+          "pinyin": "xiū",
+          "simplified": "修"
+        },
+        {
+          "audio_url": "seed/audio/words/c8eadfe420c3d7604577ce98.mp3",
+          "pinyin": "dào",
+          "simplified": "倒"
         },
         {
           "audio_url": "seed/audio/words/bce1c5fe433dd6eaabb69bc8.mp3",
@@ -87577,6 +89142,16 @@
           "simplified": "可是"
         },
         {
+          "audio_url": "seed/audio/words/bcf4ee1bbb1c243f194aa283.mp3",
+          "pinyin": "tái",
+          "simplified": "台"
+        },
+        {
+          "audio_url": "seed/audio/words/65a1d4703538a684ce604e53.mp3",
+          "pinyin": "tóngyī",
+          "simplified": "同一"
+        },
+        {
           "audio_url": "seed/audio/words/ca5cea647ed1201c82238995.mp3",
           "pinyin": "tīng",
           "simplified": "听"
@@ -87602,6 +89177,16 @@
           "simplified": "和"
         },
         {
+          "audio_url": "seed/audio/words/2e1d4417a044dcf02676dddb.mp3",
+          "pinyin": "xiǎng",
+          "simplified": "响"
+        },
+        {
+          "audio_url": "seed/audio/words/23a72086527bec65e5ccd828.mp3",
+          "pinyin": "huílái",
+          "simplified": "回来"
+        },
+        {
           "audio_url": "seed/audio/words/21da59f194d210493073fd66.mp3",
           "pinyin": "zài",
           "simplified": "在"
@@ -87617,6 +89202,11 @@
           "simplified": "坐"
         },
         {
+          "audio_url": "seed/audio/words/251e35037a655d7febee3692.mp3",
+          "pinyin": "shēngyīn",
+          "simplified": "声音"
+        },
+        {
           "audio_url": "seed/audio/words/9ff39979cf75acc13dfe67b2.mp3",
           "pinyin": "duō nián",
           "simplified": "多年"
@@ -87625,6 +89215,26 @@
           "audio_url": "seed/audio/words/0df1e3b19722445b5901b788.mp3",
           "pinyin": "tiān",
           "simplified": "天"
+        },
+        {
+          "audio_url": "seed/audio/words/1b13675f918d241ff4152a70.mp3",
+          "pinyin": "tou",
+          "simplified": "头"
+        },
+        {
+          "audio_url": "seed/audio/words/47b75ca9357c9e26803c8dff.mp3",
+          "pinyin": "nǚ'ér",
+          "simplified": "女儿"
+        },
+        {
+          "audio_url": "seed/audio/words/3a459bc3e60047f132924347.mp3",
+          "pinyin": "nǚháir",
+          "simplified": "女孩儿"
+        },
+        {
+          "audio_url": "seed/audio/words/4864e312a744c104427e3714.mp3",
+          "pinyin": "nǎinai",
+          "simplified": "奶奶"
         },
         {
           "audio_url": "seed/audio/words/62b28cfed848cf08eb457530.mp3",
@@ -87637,14 +89247,29 @@
           "simplified": "好"
         },
         {
+          "audio_url": "seed/audio/words/b3ddc5223456af26290ff65f.mp3",
+          "pinyin": "hǎoduō",
+          "simplified": "好多"
+        },
+        {
           "audio_url": "seed/audio/words/c78fdf5cdeb63704423c2ba8.mp3",
           "pinyin": "zì",
           "simplified": "字"
         },
         {
+          "audio_url": "seed/audio/words/22340b90e7fbf93475379c31.mp3",
+          "pinyin": "háizi",
+          "simplified": "孩子"
+        },
+        {
           "audio_url": "seed/audio/words/8b31924d88c644b26a08c269.mp3",
           "pinyin": "tā",
           "simplified": "它"
+        },
+        {
+          "audio_url": "seed/audio/words/31a161ac684114dedceea5b3.mp3",
+          "pinyin": "tāmen",
+          "simplified": "它们"
         },
         {
           "audio_url": "seed/audio/words/cfb4e753413d57b15d1f3a77.mp3",
@@ -87682,14 +89307,34 @@
           "simplified": "已经"
         },
         {
+          "audio_url": "seed/audio/words/a504bf59cf83ad99e73e9b33.mp3",
+          "pinyin": "cháng",
+          "simplified": "常"
+        },
+        {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
+        },
+        {
           "audio_url": "seed/audio/words/ba790f7c86abd88272d33b7b.mp3",
           "pinyin": "nián",
           "simplified": "年"
         },
         {
+          "audio_url": "seed/audio/words/800a8043e1e734a65902b29d.mp3",
+          "pinyin": "diàn",
+          "simplified": "店"
+        },
+        {
           "audio_url": "seed/audio/words/a3f58c702924af56b7d08e9d.mp3",
           "pinyin": "zuò",
           "simplified": "座"
+        },
+        {
+          "audio_url": "seed/audio/words/37f47b56ebf1d4103160d9bc.mp3",
+          "pinyin": "zhāng",
+          "simplified": "张"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -87712,9 +89357,29 @@
           "simplified": "忽然"
         },
         {
+          "audio_url": "seed/audio/words/5ac5a7036deaf5467835f6a1.mp3",
+          "pinyin": "zǒngshì",
+          "simplified": "总是"
+        },
+        {
+          "audio_url": "seed/audio/words/9200ed85b748a4910b99667c.mp3",
+          "pinyin": "yuànyì",
+          "simplified": "愿意"
+        },
+        {
+          "audio_url": "seed/audio/words/b0ed97bf1c15cb37d873897c.mp3",
+          "pinyin": "màn",
+          "simplified": "慢"
+        },
+        {
           "audio_url": "seed/audio/words/e2d03972271a15d69ddbf2b3.mp3",
           "pinyin": "mànmàn",
           "simplified": "慢慢"
+        },
+        {
+          "audio_url": "seed/audio/words/7052872c657f3b4fcdf2c2ac.mp3",
+          "pinyin": "dài",
+          "simplified": "戴"
         },
         {
           "audio_url": "seed/audio/words/6b083c47f6323d3733079018.mp3",
@@ -87737,9 +89402,24 @@
           "simplified": "把"
         },
         {
+          "audio_url": "seed/audio/words/56b3c234a0e78c15e2094795.mp3",
+          "pinyin": "zhé",
+          "simplified": "折"
+        },
+        {
           "audio_url": "seed/audio/words/0202317796b6b02a077655ee.mp3",
           "pinyin": "bào",
           "simplified": "抱"
+        },
+        {
+          "audio_url": "seed/audio/words/1f354b9cbeb3822bd7d44a1c.mp3",
+          "pinyin": "guà",
+          "simplified": "挂"
+        },
+        {
+          "audio_url": "seed/audio/words/33053b5255c53bd704ce5537.mp3",
+          "pinyin": "jiēzhe",
+          "simplified": "接着"
         },
         {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
@@ -87807,6 +89487,11 @@
           "simplified": "有些"
         },
         {
+          "audio_url": "seed/audio/words/33d51b490f0c35054705526d.mp3",
+          "pinyin": "tiáo",
+          "simplified": "条"
+        },
+        {
           "audio_url": "seed/audio/words/d8ec035307b63d8f800d3114.mp3",
           "pinyin": "lái",
           "simplified": "来"
@@ -87832,9 +89517,34 @@
           "simplified": "没有"
         },
         {
+          "audio_url": "seed/audio/words/d7d9858c9e856eda96c780b5.mp3",
+          "pinyin": "xiāoshī",
+          "simplified": "消失"
+        },
+        {
           "audio_url": "seed/audio/words/d06ea90acc8b3666010f0a1a.mp3",
           "pinyin": "qīngchu",
           "simplified": "清楚"
+        },
+        {
+          "audio_url": "seed/audio/words/48ae08979db9b17dba53151e.mp3",
+          "pinyin": "shī",
+          "simplified": "湿"
+        },
+        {
+          "audio_url": "seed/audio/words/0996551238e93ee8744f9f28.mp3",
+          "pinyin": "ài",
+          "simplified": "爱"
+        },
+        {
+          "audio_url": "seed/audio/words/8581b047e0fd188d22bfcc02.mp3",
+          "pinyin": "liú",
+          "simplified": "留"
+        },
+        {
+          "audio_url": "seed/audio/words/8c3a87340a0239e939008fca.mp3",
+          "pinyin": "liúxia",
+          "simplified": "留下"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -87852,9 +89562,19 @@
           "simplified": "看"
         },
         {
+          "audio_url": "seed/audio/words/a543909c3619d85788f994a4.mp3",
+          "pinyin": "yǎnlèi",
+          "simplified": "眼泪"
+        },
+        {
           "audio_url": "seed/audio/words/f37d02dbbbbf62fd80b9c877.mp3",
           "pinyin": "yǎnjing",
           "simplified": "眼睛"
+        },
+        {
+          "audio_url": "seed/audio/words/e19cc98166ff7cb1fd6ddc42.mp3",
+          "pinyin": "yǎnjìng",
+          "simplified": "眼镜"
         },
         {
           "audio_url": "seed/audio/words/7db963709979db83eeead881.mp3",
@@ -87870,6 +89590,16 @@
           "audio_url": "seed/audio/words/c45b1d0293aac9d8e4182656.mp3",
           "pinyin": "lǐwù",
           "simplified": "礼物"
+        },
+        {
+          "audio_url": "seed/audio/words/0fdea76114f271a00a76c2d3.mp3",
+          "pinyin": "líkāi",
+          "simplified": "离开"
+        },
+        {
+          "audio_url": "seed/audio/words/4192bc5a138210501233143c.mp3",
+          "pinyin": "qiūtiān",
+          "simplified": "秋天"
         },
         {
           "audio_url": "seed/audio/words/bf4573fbbaf535056aed87b1.mp3",
@@ -87897,6 +89627,16 @@
           "simplified": "给"
         },
         {
+          "audio_url": "seed/audio/words/fce0afca874d44c7ed737888.mp3",
+          "pinyin": "lǎo",
+          "simplified": "老"
+        },
+        {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
+        },
+        {
           "audio_url": "seed/audio/words/e782bf6d90722bd5c0d50802.mp3",
           "pinyin": "néng",
           "simplified": "能"
@@ -87915,6 +89655,21 @@
           "audio_url": "seed/audio/words/fb2fa4ec06e373a07afd77ea.mp3",
           "pinyin": "luò",
           "simplified": "落"
+        },
+        {
+          "audio_url": "seed/audio/words/41dde081a0322e3d9a092e9a.mp3",
+          "pinyin": "xíng",
+          "simplified": "行"
+        },
+        {
+          "audio_url": "seed/audio/words/0b8a8335d8d19e9da48520b7.mp3",
+          "pinyin": "jiē",
+          "simplified": "街"
+        },
+        {
+          "audio_url": "seed/audio/words/44bb637f1adfe77c27333239.mp3",
+          "pinyin": "biǎo",
+          "simplified": "表"
         },
         {
           "audio_url": "seed/audio/words/401c48810fe5c8d8e298ba21.mp3",
@@ -87952,6 +89707,21 @@
           "simplified": "走进"
         },
         {
+          "audio_url": "seed/audio/words/ffe3a754c76fdd563f74a516.mp3",
+          "pinyin": "zhuǎndòng",
+          "simplified": "转动"
+        },
+        {
+          "audio_url": "seed/audio/words/56de1a8f6f1631bcce8e8261.mp3",
+          "pinyin": "qīng",
+          "simplified": "轻"
+        },
+        {
+          "audio_url": "seed/audio/words/fe0065e70f797a95f463a504.mp3",
+          "pinyin": "biān",
+          "simplified": "边"
+        },
+        {
           "audio_url": "seed/audio/words/e824cb50ed9dbcc3f57de936.mp3",
           "pinyin": "huán",
           "simplified": "还"
@@ -87970,6 +89740,11 @@
           "audio_url": "seed/audio/words/6afba9cf894764d116dc0694.mp3",
           "pinyin": "jìnqù",
           "simplified": "进去"
+        },
+        {
+          "audio_url": "seed/audio/words/bfd52b956633c493d2ab18ce.mp3",
+          "pinyin": "yuǎn",
+          "simplified": "远"
         },
         {
           "audio_url": "seed/audio/words/082707bbaf1eec0d60006697.mp3",
@@ -88017,6 +89792,11 @@
           "simplified": "里面"
         },
         {
+          "audio_url": "seed/audio/words/06c787f9a8c7332ab6d81de4.mp3",
+          "pinyin": "zhōng",
+          "simplified": "钟"
+        },
+        {
           "audio_url": "seed/audio/words/cbb35d556112adebcd7631bf.mp3",
           "pinyin": "mén",
           "simplified": "门"
@@ -88030,6 +89810,11 @@
           "audio_url": "seed/audio/words/5af6b148d74d617ece445f34.mp3",
           "pinyin": "wèntí",
           "simplified": "问题"
+        },
+        {
+          "audio_url": "seed/audio/words/e428ada2d0dd7db8279ab14b.mp3",
+          "pinyin": "jiān",
+          "simplified": "间"
         },
         {
           "audio_url": "seed/audio/words/2aa68ca6579c645a4a90f6bc.mp3",
@@ -92330,9 +94115,19 @@
           "simplified": "一"
         },
         {
+          "audio_url": "seed/audio/words/aec90e569f19ac91cf7a4cc2.mp3",
+          "pinyin": "yīshēng",
+          "simplified": "一生"
+        },
+        {
           "audio_url": "seed/audio/words/199c578acf11ec4202e69d58.mp3",
           "pinyin": "yīxíng",
           "simplified": "一行"
+        },
+        {
+          "audio_url": "seed/audio/words/430a9fa9cefccbfff5e979bf.mp3",
+          "pinyin": "zhàngfu",
+          "simplified": "丈夫"
         },
         {
           "audio_url": "seed/audio/words/c667f592a9295490abfd10e2.mp3",
@@ -92365,6 +94160,11 @@
           "simplified": "个人"
         },
         {
+          "audio_url": "seed/audio/words/a7e85b377fc1e50379980dd4.mp3",
+          "pinyin": "zhōng",
+          "simplified": "中"
+        },
+        {
           "audio_url": "seed/audio/words/beb43954e273bd0c54a7373f.mp3",
           "pinyin": "yě",
           "simplified": "也"
@@ -92385,9 +94185,19 @@
           "simplified": "了"
         },
         {
+          "audio_url": "seed/audio/words/22330f55e0261adf46741e82.mp3",
+          "pinyin": "liǎojiě",
+          "simplified": "了解"
+        },
+        {
           "audio_url": "seed/audio/words/862f91c1b253b18df86945ed.mp3",
           "pinyin": "èr",
           "simplified": "二"
+        },
+        {
+          "audio_url": "seed/audio/words/81054d086f1828dc0696eafa.mp3",
+          "pinyin": "liàng",
+          "simplified": "亮"
         },
         {
           "audio_url": "seed/audio/words/e6eea13c214c7119cf0e9175.mp3",
@@ -92410,6 +94220,16 @@
           "simplified": "他"
         },
         {
+          "audio_url": "seed/audio/words/c997b640e4373ff7ae2322f2.mp3",
+          "pinyin": "tāmen",
+          "simplified": "他们"
+        },
+        {
+          "audio_url": "seed/audio/words/aca7b07f8ae5a45bf1a2602b.mp3",
+          "pinyin": "yǐwéi",
+          "simplified": "以为"
+        },
+        {
           "audio_url": "seed/audio/words/049c51edc7cd215074ffbd58.mp3",
           "pinyin": "huì",
           "simplified": "会"
@@ -92418,6 +94238,11 @@
           "audio_url": "seed/audio/words/4e54f3c343747f68fc49fc00.mp3",
           "pinyin": "wèi",
           "simplified": "位"
+        },
+        {
+          "audio_url": "seed/audio/words/b9f18d1d2b30e946b116f1a7.mp3",
+          "pinyin": "wèizhì",
+          "simplified": "位置"
         },
         {
           "audio_url": "seed/audio/words/f3210ff9d7741c43e85747bd.mp3",
@@ -92445,6 +94270,11 @@
           "simplified": "几"
         },
         {
+          "audio_url": "seed/audio/words/9d9aa789b0999f52d9ca0042.mp3",
+          "pinyin": "chūkǒu",
+          "simplified": "出口"
+        },
+        {
           "audio_url": "seed/audio/words/f9c5152dd57db2dea639c172.mp3",
           "pinyin": "dào",
           "simplified": "到"
@@ -92455,9 +94285,24 @@
           "simplified": "十"
         },
         {
+          "audio_url": "seed/audio/words/1e6c31d86cb87f535933f4aa.mp3",
+          "pinyin": "bàntiān",
+          "simplified": "半天"
+        },
+        {
           "audio_url": "seed/audio/words/687a0d87dddceeb8de21af89.mp3",
           "pinyin": "què",
           "simplified": "却"
+        },
+        {
+          "audio_url": "seed/audio/words/eec22bdb4d4c31be3cafa331.mp3",
+          "pinyin": "qùshì",
+          "simplified": "去世"
+        },
+        {
+          "audio_url": "seed/audio/words/7889cb1c8cf6e3f32709458d.mp3",
+          "pinyin": "fā",
+          "simplified": "发"
         },
         {
           "audio_url": "seed/audio/words/1ad9961fbeb35430e010291f.mp3",
@@ -92480,9 +94325,24 @@
           "simplified": "可以"
         },
         {
+          "audio_url": "seed/audio/words/85260b3fa7d6821096568165.mp3",
+          "pinyin": "hé",
+          "simplified": "合"
+        },
+        {
+          "audio_url": "seed/audio/words/4f55e0d06f2069201496a725.mp3",
+          "pinyin": "míngzi",
+          "simplified": "名字"
+        },
+        {
           "audio_url": "seed/audio/words/f8887415815012cde51efaa6.mp3",
           "pinyin": "hòu",
           "simplified": "后"
+        },
+        {
+          "audio_url": "seed/audio/words/d8080da85a4760fcb8070828.mp3",
+          "pinyin": "hòumiàn",
+          "simplified": "后面"
         },
         {
           "audio_url": "seed/audio/words/ca5cea647ed1201c82238995.mp3",
@@ -92510,9 +94370,29 @@
           "simplified": "地"
         },
         {
+          "audio_url": "seed/audio/words/2b9234550780cc51c3dd7917.mp3",
+          "pinyin": "chénglǐ",
+          "simplified": "城里"
+        },
+        {
+          "audio_url": "seed/audio/words/7200da3da8ddd37d64cb4482.mp3",
+          "pinyin": "xiàtiān",
+          "simplified": "夏天"
+        },
+        {
+          "audio_url": "seed/audio/words/a8cd32b50f74611f323e9dd8.mp3",
+          "pinyin": "yè",
+          "simplified": "夜"
+        },
+        {
           "audio_url": "seed/audio/words/0df1e3b19722445b5901b788.mp3",
           "pinyin": "tiān",
           "simplified": "天"
+        },
+        {
+          "audio_url": "seed/audio/words/dae98f85fb3c67cdb4d109bd.mp3",
+          "pinyin": "nǚzǐ",
+          "simplified": "女子"
         },
         {
           "audio_url": "seed/audio/words/62b28cfed848cf08eb457530.mp3",
@@ -92530,6 +94410,11 @@
           "simplified": "安静"
         },
         {
+          "audio_url": "seed/audio/words/f8c459e18c5ed0744f301097.mp3",
+          "pinyin": "kèrén",
+          "simplified": "客人"
+        },
+        {
           "audio_url": "seed/audio/words/1f9894ab62c2b2fd465f0b65.mp3",
           "pinyin": "jiā",
           "simplified": "家"
@@ -92540,9 +94425,39 @@
           "simplified": "小"
         },
         {
+          "audio_url": "seed/audio/words/1295cd06e2e626d04d09abed.mp3",
+          "pinyin": "shǎo",
+          "simplified": "少"
+        },
+        {
+          "audio_url": "seed/audio/words/5f663b7fbbc66a424e18c857.mp3",
+          "pinyin": "shǔyú",
+          "simplified": "属于"
+        },
+        {
+          "audio_url": "seed/audio/words/aafec4be40019b8e494ab901.mp3",
+          "pinyin": "suì",
+          "simplified": "岁"
+        },
+        {
+          "audio_url": "seed/audio/words/90d423da43b41efe0a5f61aa.mp3",
+          "pinyin": "gōngzuò",
+          "simplified": "工作"
+        },
+        {
           "audio_url": "seed/audio/words/82a0eb456621c9eb99598b11.mp3",
           "pinyin": "dài",
           "simplified": "带"
+        },
+        {
+          "audio_url": "seed/audio/words/a504bf59cf83ad99e73e9b33.mp3",
+          "pinyin": "cháng",
+          "simplified": "常"
+        },
+        {
+          "audio_url": "seed/audio/words/ed3d6e8fb9e2d039228ead5f.mp3",
+          "pinyin": "píng'ān",
+          "simplified": "平安"
         },
         {
           "audio_url": "seed/audio/words/ba790f7c86abd88272d33b7b.mp3",
@@ -92565,6 +94480,11 @@
           "simplified": "开始"
         },
         {
+          "audio_url": "seed/audio/words/37f47b56ebf1d4103160d9bc.mp3",
+          "pinyin": "zhāng",
+          "simplified": "张"
+        },
+        {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
           "pinyin": "hěn",
           "simplified": "很"
@@ -92578,6 +94498,11 @@
           "audio_url": "seed/audio/words/9bf44c12b33c4496d8ff010f.mp3",
           "pinyin": "xiǎng",
           "simplified": "想"
+        },
+        {
+          "audio_url": "seed/audio/words/cfe705a05b63a9376d8b69bf.mp3",
+          "pinyin": "yìyì",
+          "simplified": "意义"
         },
         {
           "audio_url": "seed/audio/words/d913df62651ae0a77f36d50d.mp3",
@@ -92665,6 +94590,16 @@
           "simplified": "本"
         },
         {
+          "audio_url": "seed/audio/words/d4421489a559329262939698.mp3",
+          "pinyin": "běndì",
+          "simplified": "本地"
+        },
+        {
+          "audio_url": "seed/audio/words/33d51b490f0c35054705526d.mp3",
+          "pinyin": "tiáo",
+          "simplified": "条"
+        },
+        {
           "audio_url": "seed/audio/words/d8ec035307b63d8f800d3114.mp3",
           "pinyin": "lái",
           "simplified": "来"
@@ -92675,9 +94610,39 @@
           "simplified": "每"
         },
         {
+          "audio_url": "seed/audio/words/b2dcb4218f488e74f1874d91.mp3",
+          "pinyin": "yǒngyuǎn",
+          "simplified": "永远"
+        },
+        {
           "audio_url": "seed/audio/words/a4556ae034f334a2db7b1d12.mp3",
           "pinyin": "méiyǒu",
           "simplified": "没有"
+        },
+        {
+          "audio_url": "seed/audio/words/30acd7be0008d20675cf33de.mp3",
+          "pinyin": "hé",
+          "simplified": "河"
+        },
+        {
+          "audio_url": "seed/audio/words/aa6a6c56dac50ff6565828ec.mp3",
+          "pinyin": "shēnyè",
+          "simplified": "深夜"
+        },
+        {
+          "audio_url": "seed/audio/words/48ae08979db9b17dba53151e.mp3",
+          "pinyin": "shī",
+          "simplified": "湿"
+        },
+        {
+          "audio_url": "seed/audio/words/61ddcbb52b8474f2d3da75f4.mp3",
+          "pinyin": "dēng",
+          "simplified": "灯"
+        },
+        {
+          "audio_url": "seed/audio/words/db2246c74d631f78c41720cc.mp3",
+          "pinyin": "dēngguāng",
+          "simplified": "灯光"
         },
         {
           "audio_url": "seed/audio/words/401143cb0e9296bb0dcdaa40.mp3",
@@ -92693,6 +94658,16 @@
           "audio_url": "seed/audio/words/68d52433406c81fa2b1f8a9d.mp3",
           "pinyin": "zhào",
           "simplified": "照"
+        },
+        {
+          "audio_url": "seed/audio/words/2ed1eb084b868e5999a0eac7.mp3",
+          "pinyin": "zhàopiàn",
+          "simplified": "照片"
+        },
+        {
+          "audio_url": "seed/audio/words/8c3a87340a0239e939008fca.mp3",
+          "pinyin": "liúxia",
+          "simplified": "留下"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -92740,9 +94715,24 @@
           "simplified": "礼物"
         },
         {
+          "audio_url": "seed/audio/words/090e62994ae0328f266ba415.mp3",
+          "pinyin": "zhùfú",
+          "simplified": "祝福"
+        },
+        {
+          "audio_url": "seed/audio/words/4192bc5a138210501233143c.mp3",
+          "pinyin": "qiūtiān",
+          "simplified": "秋天"
+        },
+        {
           "audio_url": "seed/audio/words/247f6192bb2e7d72e41d8868.mp3",
           "pinyin": "děng",
           "simplified": "等"
+        },
+        {
+          "audio_url": "seed/audio/words/89848ea77291497c600f8efd.mp3",
+          "pinyin": "xiāng",
+          "simplified": "箱"
         },
         {
           "audio_url": "seed/audio/words/1918d022e2b070eab99d26a9.mp3",
@@ -92755,9 +94745,29 @@
           "simplified": "翻"
         },
         {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
+        },
+        {
           "audio_url": "seed/audio/words/bd8767fb3ed879d94b32ca90.mp3",
           "pinyin": "zìjǐ",
           "simplified": "自己"
+        },
+        {
+          "audio_url": "seed/audio/words/90e6a506e7a27f424c2a83ab.mp3",
+          "pinyin": "chuán",
+          "simplified": "船"
+        },
+        {
+          "audio_url": "seed/audio/words/41dde081a0322e3d9a092e9a.mp3",
+          "pinyin": "xíng",
+          "simplified": "行"
+        },
+        {
+          "audio_url": "seed/audio/words/0b8a8335d8d19e9da48520b7.mp3",
+          "pinyin": "jiē",
+          "simplified": "街"
         },
         {
           "audio_url": "seed/audio/words/401c48810fe5c8d8e298ba21.mp3",
@@ -92773,6 +94783,21 @@
           "audio_url": "seed/audio/words/ec2f3d34fc9cb8b5c13f165b.mp3",
           "pinyin": "juéde",
           "simplified": "觉得"
+        },
+        {
+          "audio_url": "seed/audio/words/95d891e9d0bc23a73400ca3e.mp3",
+          "pinyin": "jiǎo",
+          "simplified": "角"
+        },
+        {
+          "audio_url": "seed/audio/words/3ddc0e9a3aa703fece35bb0a.mp3",
+          "pinyin": "rènde",
+          "simplified": "认得"
+        },
+        {
+          "audio_url": "seed/audio/words/17de238026586a03bc5f1c25.mp3",
+          "pinyin": "jiǎng",
+          "simplified": "讲"
         },
         {
           "audio_url": "seed/audio/words/3204641162d1d2dc824c5d2a.mp3",
@@ -92805,6 +94830,16 @@
           "simplified": "越来越"
         },
         {
+          "audio_url": "seed/audio/words/56de1a8f6f1631bcce8e8261.mp3",
+          "pinyin": "qīng",
+          "simplified": "轻"
+        },
+        {
+          "audio_url": "seed/audio/words/fe0065e70f797a95f463a504.mp3",
+          "pinyin": "biān",
+          "simplified": "边"
+        },
+        {
           "audio_url": "seed/audio/words/e824cb50ed9dbcc3f57de936.mp3",
           "pinyin": "huán",
           "simplified": "还"
@@ -92835,9 +94870,19 @@
           "simplified": "那"
         },
         {
+          "audio_url": "seed/audio/words/49c65634c53b8c1bd1525423.mp3",
+          "pinyin": "nàlǐ",
+          "simplified": "那里"
+        },
+        {
           "audio_url": "seed/audio/words/24fabf9ca936e1d49a3a5a79.mp3",
           "pinyin": "lǐ",
           "simplified": "里"
+        },
+        {
+          "audio_url": "seed/audio/words/a200ec7989615d18210dda73.mp3",
+          "pinyin": "zhòng",
+          "simplified": "重"
         },
         {
           "audio_url": "seed/audio/words/cbb35d556112adebcd7631bf.mp3",
@@ -92850,9 +94895,19 @@
           "simplified": "雨"
         },
         {
+          "audio_url": "seed/audio/words/bcd5a5c377a77653ba4d4a7d.mp3",
+          "pinyin": "kàojìn",
+          "simplified": "靠近"
+        },
+        {
           "audio_url": "seed/audio/words/092d68c4e24c15f6c3baec4f.mp3",
           "pinyin": "yè",
           "simplified": "页"
+        },
+        {
+          "audio_url": "seed/audio/words/cb71b3cd5a64e7478b428d3a.mp3",
+          "pinyin": "huáng",
+          "simplified": "黄"
         }
       ]
     },
@@ -102956,6 +105011,16 @@
           "simplified": "一"
         },
         {
+          "audio_url": "seed/audio/words/1d2be5de1ca13f129a40668e.mp3",
+          "pinyin": "yīxiē",
+          "simplified": "一些"
+        },
+        {
+          "audio_url": "seed/audio/words/38063a654cfd51d71a12739f.mp3",
+          "pinyin": "yīyàng",
+          "simplified": "一样"
+        },
+        {
           "audio_url": "seed/audio/words/e2cdaa6a67ff7653a5890f87.mp3",
           "pinyin": "yīdiǎnr",
           "simplified": "一点儿"
@@ -103006,6 +105071,11 @@
           "simplified": "为什么"
         },
         {
+          "audio_url": "seed/audio/words/421000321e212c55bf35a6ea.mp3",
+          "pinyin": "zhǔrén",
+          "simplified": "主人"
+        },
+        {
           "audio_url": "seed/audio/words/0af51c90fda0527a076ff58b.mp3",
           "pinyin": "jiǔ",
           "simplified": "久"
@@ -103036,6 +105106,11 @@
           "simplified": "二"
         },
         {
+          "audio_url": "seed/audio/words/81054d086f1828dc0696eafa.mp3",
+          "pinyin": "liàng",
+          "simplified": "亮"
+        },
+        {
           "audio_url": "seed/audio/words/e6eea13c214c7119cf0e9175.mp3",
           "pinyin": "rén",
           "simplified": "人"
@@ -103049,6 +105124,16 @@
           "audio_url": "seed/audio/words/7275fcbe5d398c2f37abe437.mp3",
           "pinyin": "cóng",
           "simplified": "从"
+        },
+        {
+          "audio_url": "seed/audio/words/7b7c6047add4a6b958a3f1e9.mp3",
+          "pinyin": "cónglái bù",
+          "simplified": "从来不"
+        },
+        {
+          "audio_url": "seed/audio/words/06c2d08d524c3e951152cd39.mp3",
+          "pinyin": "cóngcǐ",
+          "simplified": "从此"
         },
         {
           "audio_url": "seed/audio/words/94244494be7865994295886f.mp3",
@@ -103076,6 +105161,11 @@
           "simplified": "住"
         },
         {
+          "audio_url": "seed/audio/words/c8eadfe420c3d7604577ce98.mp3",
+          "pinyin": "dào",
+          "simplified": "倒"
+        },
+        {
           "audio_url": "seed/audio/words/abc85a1aff2090b4cc6ec12f.mp3",
           "pinyin": "jiè",
           "simplified": "借"
@@ -103091,6 +105181,11 @@
           "simplified": "先"
         },
         {
+          "audio_url": "seed/audio/words/1a812fdee5aeeb6a72f8c573.mp3",
+          "pinyin": "guāng",
+          "simplified": "光"
+        },
+        {
           "audio_url": "seed/audio/words/824ea0867c5017d95839c4ac.mp3",
           "pinyin": "guān",
           "simplified": "关"
@@ -103101,9 +105196,29 @@
           "simplified": "再"
         },
         {
+          "audio_url": "seed/audio/words/f6e7be5597c58e5fe0bb704e.mp3",
+          "pinyin": "dōngtiān",
+          "simplified": "冬天"
+        },
+        {
           "audio_url": "seed/audio/words/b869334312eebcee6cefed9c.mp3",
           "pinyin": "jǐ",
           "simplified": "几"
+        },
+        {
+          "audio_url": "seed/audio/words/46d337315c3fa6af26123d4a.mp3",
+          "pinyin": "jīhū",
+          "simplified": "几乎"
+        },
+        {
+          "audio_url": "seed/audio/words/d4c6012bf66e545b8d6f8806.mp3",
+          "pinyin": "gāng",
+          "simplified": "刚"
+        },
+        {
+          "audio_url": "seed/audio/words/750b7ffb0d7dd45da3bc7c79.mp3",
+          "pinyin": "yīyuàn",
+          "simplified": "医院"
         },
         {
           "audio_url": "seed/audio/words/4abc7d3373129b456a3cee05.mp3",
@@ -103146,6 +105261,11 @@
           "simplified": "可是"
         },
         {
+          "audio_url": "seed/audio/words/a4343a33a67f088c39593c4c.mp3",
+          "pinyin": "táijiē",
+          "simplified": "台阶"
+        },
+        {
           "audio_url": "seed/audio/words/f8887415815012cde51efaa6.mp3",
           "pinyin": "hòu",
           "simplified": "后"
@@ -103161,9 +105281,19 @@
           "simplified": "听"
         },
         {
+          "audio_url": "seed/audio/words/2c2f424b31e9c5ff74423f6c.mp3",
+          "pinyin": "tīngshuō",
+          "simplified": "听说"
+        },
+        {
           "audio_url": "seed/audio/words/17247ec229668a63e9f1ab5f.mp3",
           "pinyin": "hé",
           "simplified": "和"
+        },
+        {
+          "audio_url": "seed/audio/words/38e39735e9299c66412498c1.mp3",
+          "pinyin": "nǎ",
+          "simplified": "哪"
         },
         {
           "audio_url": "seed/audio/words/f0c09b2dcc32f638f2c6eb81.mp3",
@@ -103186,6 +105316,11 @@
           "simplified": "回家"
         },
         {
+          "audio_url": "seed/audio/words/23a72086527bec65e5ccd828.mp3",
+          "pinyin": "huílái",
+          "simplified": "回来"
+        },
+        {
           "audio_url": "seed/audio/words/21da59f194d210493073fd66.mp3",
           "pinyin": "zài",
           "simplified": "在"
@@ -103194,6 +105329,21 @@
           "audio_url": "seed/audio/words/67302372f8dba89112b3bd37.mp3",
           "pinyin": "dìfang",
           "simplified": "地方"
+        },
+        {
+          "audio_url": "seed/audio/words/701c2564916993a292c0bf52.mp3",
+          "pinyin": "zuò xia",
+          "simplified": "坐下"
+        },
+        {
+          "audio_url": "seed/audio/words/251e35037a655d7febee3692.mp3",
+          "pinyin": "shēngyīn",
+          "simplified": "声音"
+        },
+        {
+          "audio_url": "seed/audio/words/cbd12bad10d0f11790150046.mp3",
+          "pinyin": "wàidì",
+          "simplified": "外地"
         },
         {
           "audio_url": "seed/audio/words/d8600185b69d21ef6d4a7b29.mp3",
@@ -103206,9 +105356,19 @@
           "simplified": "多年"
         },
         {
+          "audio_url": "seed/audio/words/a8cd32b50f74611f323e9dd8.mp3",
+          "pinyin": "yè",
+          "simplified": "夜"
+        },
+        {
           "audio_url": "seed/audio/words/0df1e3b19722445b5901b788.mp3",
           "pinyin": "tiān",
           "simplified": "天"
+        },
+        {
+          "audio_url": "seed/audio/words/8133b6ef956c83d52a68c732.mp3",
+          "pinyin": "tiānxià",
+          "simplified": "天下"
         },
         {
           "audio_url": "seed/audio/words/62b28cfed848cf08eb457530.mp3",
@@ -103251,6 +105411,11 @@
           "simplified": "帮"
         },
         {
+          "audio_url": "seed/audio/words/26eae92fa68fa1dadb0d4d62.mp3",
+          "pinyin": "chángcháng",
+          "simplified": "常常"
+        },
+        {
           "audio_url": "seed/audio/words/ba790f7c86abd88272d33b7b.mp3",
           "pinyin": "nián",
           "simplified": "年"
@@ -103266,9 +105431,19 @@
           "simplified": "床"
         },
         {
+          "audio_url": "seed/audio/words/800a8043e1e734a65902b29d.mp3",
+          "pinyin": "diàn",
+          "simplified": "店"
+        },
+        {
           "audio_url": "seed/audio/words/081f72eb0838fdce4cf032bc.mp3",
           "pinyin": "kāi",
           "simplified": "开"
+        },
+        {
+          "audio_url": "seed/audio/words/9b87c9274d2d0aaedc081885.mp3",
+          "pinyin": "kāikǒu",
+          "simplified": "开口"
         },
         {
           "audio_url": "seed/audio/words/f471d5a9c5acf8aee9850b59.mp3",
@@ -103301,9 +105476,24 @@
           "simplified": "您"
         },
         {
+          "audio_url": "seed/audio/words/9200ed85b748a4910b99667c.mp3",
+          "pinyin": "yuànyì",
+          "simplified": "愿意"
+        },
+        {
+          "audio_url": "seed/audio/words/b0ed97bf1c15cb37d873897c.mp3",
+          "pinyin": "màn",
+          "simplified": "慢"
+        },
+        {
           "audio_url": "seed/audio/words/3b82a08a9b0c347ac7559759.mp3",
           "pinyin": "wǒ",
           "simplified": "我"
+        },
+        {
+          "audio_url": "seed/audio/words/1dc7d482df6f31819d30da12.mp3",
+          "pinyin": "shǒu",
+          "simplified": "手"
         },
         {
           "audio_url": "seed/audio/words/b94b1f0bd229a12a49fad4f7.mp3",
@@ -103321,9 +105511,29 @@
           "simplified": "把"
         },
         {
+          "audio_url": "seed/audio/words/fe3967ed2dd68e3ec061e18b.mp3",
+          "pinyin": "wò",
+          "simplified": "握"
+        },
+        {
+          "audio_url": "seed/audio/words/06ff486359bb98422e572d13.mp3",
+          "pinyin": "bān",
+          "simplified": "搬"
+        },
+        {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
           "pinyin": "fàng",
           "simplified": "放"
+        },
+        {
+          "audio_url": "seed/audio/words/a1a5e31f9034f9cd920eda8e.mp3",
+          "pinyin": "fàngxīn",
+          "simplified": "放心"
+        },
+        {
+          "audio_url": "seed/audio/words/bac029fa7c84e83a72ec45ee.mp3",
+          "pinyin": "gǎn",
+          "simplified": "敢"
         },
         {
           "audio_url": "seed/audio/words/6171b0b3b1e48891ce4d7e24.mp3",
@@ -103331,9 +105541,19 @@
           "simplified": "旧"
         },
         {
+          "audio_url": "seed/audio/words/85efa88b2122854dc6c762cb.mp3",
+          "pinyin": "zǎochen",
+          "simplified": "早晨"
+        },
+        {
           "audio_url": "seed/audio/words/65bd2403497a7c28ffd251ec.mp3",
           "pinyin": "míngbai",
           "simplified": "明白"
+        },
+        {
+          "audio_url": "seed/audio/words/5ca17e7301914ab152087d53.mp3",
+          "pinyin": "chūntiān",
+          "simplified": "春天"
         },
         {
           "audio_url": "seed/audio/words/fdbffaac36cb599a3b6aee72.mp3",
@@ -103344,6 +105564,11 @@
           "audio_url": "seed/audio/words/439701f4532cd4631cfa9df4.mp3",
           "pinyin": "wǎn",
           "simplified": "晚"
+        },
+        {
+          "audio_url": "seed/audio/words/fcf3fc47dd16eb16afcfc3ee.mp3",
+          "pinyin": "tì",
+          "simplified": "替"
         },
         {
           "audio_url": "seed/audio/words/674bc8f51b22e534ca571ffb.mp3",
@@ -103359,6 +105584,11 @@
           "audio_url": "seed/audio/words/6ea078c2561998bc14493212.mp3",
           "pinyin": "yǒu rén",
           "simplified": "有人"
+        },
+        {
+          "audio_url": "seed/audio/words/e03c15afb93bb48688b085be.mp3",
+          "pinyin": "yǒushíhou",
+          "simplified": "有时候"
         },
         {
           "audio_url": "seed/audio/words/3cf3d7a616f70f0901115c44.mp3",
@@ -103381,6 +105611,11 @@
           "simplified": "杯"
         },
         {
+          "audio_url": "seed/audio/words/2c5101dfc4a02e32788b2b89.mp3",
+          "pinyin": "sǐ",
+          "simplified": "死"
+        },
+        {
           "audio_url": "seed/audio/words/bf0047a84a99ff391ed034b1.mp3",
           "pinyin": "měi",
           "simplified": "每"
@@ -103391,14 +105626,54 @@
           "simplified": "没有"
         },
         {
+          "audio_url": "seed/audio/words/ea1fc1c7a20bf330e0091a35.mp3",
+          "pinyin": "huó",
+          "simplified": "活"
+        },
+        {
           "audio_url": "seed/audio/words/f805fc85c863dafb77c66cdb.mp3",
           "pinyin": "wēnnuǎn",
           "simplified": "温暖"
         },
         {
+          "audio_url": "seed/audio/words/61ddcbb52b8474f2d3da75f4.mp3",
+          "pinyin": "dēng",
+          "simplified": "灯"
+        },
+        {
+          "audio_url": "seed/audio/words/db2246c74d631f78c41720cc.mp3",
+          "pinyin": "dēngguāng",
+          "simplified": "灯光"
+        },
+        {
+          "audio_url": "seed/audio/words/8e9b8bfd177760ed3dafc536.mp3",
+          "pinyin": "rèshuǐ",
+          "simplified": "热水"
+        },
+        {
           "audio_url": "seed/audio/words/68d52433406c81fa2b1f8a9d.mp3",
           "pinyin": "zhào",
           "simplified": "照"
+        },
+        {
+          "audio_url": "seed/audio/words/0996551238e93ee8744f9f28.mp3",
+          "pinyin": "ài",
+          "simplified": "爱"
+        },
+        {
+          "audio_url": "seed/audio/words/6c1bc713390de1ffee7d3573.mp3",
+          "pinyin": "bān",
+          "simplified": "班"
+        },
+        {
+          "audio_url": "seed/audio/words/01fecc100f53d7109191283b.mp3",
+          "pinyin": "bìng",
+          "simplified": "病"
+        },
+        {
+          "audio_url": "seed/audio/words/ea8fede48eb1d263fbfdae5d.mp3",
+          "pinyin": "bái",
+          "simplified": "白"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -103416,6 +105691,16 @@
           "simplified": "着"
         },
         {
+          "audio_url": "seed/audio/words/e306efadc6f7fa8feff364bd.mp3",
+          "pinyin": "shuìzháo",
+          "simplified": "睡着"
+        },
+        {
+          "audio_url": "seed/audio/words/ef5ad117319d757165036cbc.mp3",
+          "pinyin": "lí",
+          "simplified": "离"
+        },
+        {
           "audio_url": "seed/audio/words/bf4573fbbaf535056aed87b1.mp3",
           "pinyin": "zhàn",
           "simplified": "站"
@@ -103429,6 +105714,16 @@
           "audio_url": "seed/audio/words/404937d5d0834a4b795f2ded.mp3",
           "pinyin": "dì",
           "simplified": "第"
+        },
+        {
+          "audio_url": "seed/audio/words/fce0afca874d44c7ed737888.mp3",
+          "pinyin": "lǎo",
+          "simplified": "老"
+        },
+        {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
         },
         {
           "audio_url": "seed/audio/words/fcb120f392c80fc42c5ca619.mp3",
@@ -103449,6 +105744,16 @@
           "audio_url": "seed/audio/words/fb2fa4ec06e373a07afd77ea.mp3",
           "pinyin": "luò",
           "simplified": "落"
+        },
+        {
+          "audio_url": "seed/audio/words/5d5fadebbbbbd07b41170e4d.mp3",
+          "pinyin": "báo",
+          "simplified": "薄"
+        },
+        {
+          "audio_url": "seed/audio/words/0b8a8335d8d19e9da48520b7.mp3",
+          "pinyin": "jiē",
+          "simplified": "街"
         },
         {
           "audio_url": "seed/audio/words/df78964e405b19b72f8fdeb6.mp3",
@@ -103506,9 +105811,19 @@
           "simplified": "走过"
         },
         {
+          "audio_url": "seed/audio/words/7acd966b8279e65619dc4f89.mp3",
+          "pinyin": "gǎn",
+          "simplified": "赶"
+        },
+        {
           "audio_url": "seed/audio/words/5f990b473d4f893ea4607f01.mp3",
           "pinyin": "qǐ",
           "simplified": "起"
+        },
+        {
+          "audio_url": "seed/audio/words/a00608144bbdadc2119aa560.mp3",
+          "pinyin": "qǐchū",
+          "simplified": "起初"
         },
         {
           "audio_url": "seed/audio/words/564714c4926e6f9d39e5ea91.mp3",
@@ -103519,6 +105834,21 @@
           "audio_url": "seed/audio/words/0602c08b0882970f0bae4390.mp3",
           "pinyin": "tǎng",
           "simplified": "躺"
+        },
+        {
+          "audio_url": "seed/audio/words/56de1a8f6f1631bcce8e8261.mp3",
+          "pinyin": "qīng",
+          "simplified": "轻"
+        },
+        {
+          "audio_url": "seed/audio/words/fe0065e70f797a95f463a504.mp3",
+          "pinyin": "biān",
+          "simplified": "边"
+        },
+        {
+          "audio_url": "seed/audio/words/1dd74652eeda4e839fa65cd5.mp3",
+          "pinyin": "jìn",
+          "simplified": "近"
         },
         {
           "audio_url": "seed/audio/words/e824cb50ed9dbcc3f57de936.mp3",
@@ -103534,6 +105864,11 @@
           "audio_url": "seed/audio/words/ae20bd8fc214e6a0a7c264ce.mp3",
           "pinyin": "zhèlǐ",
           "simplified": "这里"
+        },
+        {
+          "audio_url": "seed/audio/words/bfd52b956633c493d2ab18ce.mp3",
+          "pinyin": "yuǎn",
+          "simplified": "远"
         },
         {
           "audio_url": "seed/audio/words/035939f4debed7eddce90e9b.mp3",
@@ -103576,6 +105911,11 @@
           "simplified": "问"
         },
         {
+          "audio_url": "seed/audio/words/f27e79ce2a75f3b85b6dd3e6.mp3",
+          "pinyin": "xuě",
+          "simplified": "雪"
+        },
+        {
           "audio_url": "seed/audio/words/092d68c4e24c15f6c3baec4f.mp3",
           "pinyin": "yè",
           "simplified": "页"
@@ -103586,9 +105926,19 @@
           "simplified": "风"
         },
         {
+          "audio_url": "seed/audio/words/eafb92bda850897221bfd9dd.mp3",
+          "pinyin": "huángsè",
+          "simplified": "黄色"
+        },
+        {
           "audio_url": "seed/audio/words/4897584c44870c2bd6c4ec91.mp3",
           "pinyin": "hēi",
           "simplified": "黑"
+        },
+        {
+          "audio_url": "seed/audio/words/945149590e901fba3a507735.mp3",
+          "pinyin": "mòmò",
+          "simplified": "默默"
         }
       ]
     },
@@ -107190,6 +109540,11 @@
           "simplified": "个"
         },
         {
+          "audio_url": "seed/audio/words/cc5c22efd831dc085617a77b.mp3",
+          "pinyin": "zhōngnián",
+          "simplified": "中年"
+        },
+        {
           "audio_url": "seed/audio/words/0af51c90fda0527a076ff58b.mp3",
           "pinyin": "jiǔ",
           "simplified": "久"
@@ -107230,6 +109585,11 @@
           "simplified": "交给"
         },
         {
+          "audio_url": "seed/audio/words/582073262d1d87a28ead5bdd.mp3",
+          "pinyin": "qīnzì",
+          "simplified": "亲自"
+        },
+        {
           "audio_url": "seed/audio/words/e6eea13c214c7119cf0e9175.mp3",
           "pinyin": "rén",
           "simplified": "人"
@@ -107245,9 +109605,24 @@
           "simplified": "以前"
         },
         {
+          "audio_url": "seed/audio/words/bd39713e7923d80c4715ea38.mp3",
+          "pinyin": "sǎn",
+          "simplified": "伞"
+        },
+        {
           "audio_url": "seed/audio/words/4e54f3c343747f68fc49fc00.mp3",
           "pinyin": "wèi",
           "simplified": "位"
+        },
+        {
+          "audio_url": "seed/audio/words/a969697f4fe2310190336940.mp3",
+          "pinyin": "xìn",
+          "simplified": "信"
+        },
+        {
+          "audio_url": "seed/audio/words/3b63fbcd39a4f8ab50cd0489.mp3",
+          "pinyin": "xìnfēng",
+          "simplified": "信封"
         },
         {
           "audio_url": "seed/audio/words/fb495d6414eb3f40b9122d94.mp3",
@@ -107320,6 +109695,11 @@
           "simplified": "只有"
         },
         {
+          "audio_url": "seed/audio/words/4f55e0d06f2069201496a725.mp3",
+          "pinyin": "míngzi",
+          "simplified": "名字"
+        },
+        {
           "audio_url": "seed/audio/words/f8887415815012cde51efaa6.mp3",
           "pinyin": "hòu",
           "simplified": "后"
@@ -107328,6 +109708,11 @@
           "audio_url": "seed/audio/words/002329b89097c5c76d6eb525.mp3",
           "pinyin": "xiàng",
           "simplified": "向"
+        },
+        {
+          "audio_url": "seed/audio/words/d68c6ddad4b698412d9d9bf1.mp3",
+          "pinyin": "hán",
+          "simplified": "含"
         },
         {
           "audio_url": "seed/audio/words/ca5cea647ed1201c82238995.mp3",
@@ -107395,9 +109780,19 @@
           "simplified": "学生"
         },
         {
+          "audio_url": "seed/audio/words/22340b90e7fbf93475379c31.mp3",
+          "pinyin": "háizi",
+          "simplified": "孩子"
+        },
+        {
           "audio_url": "seed/audio/words/cfb4e753413d57b15d1f3a77.mp3",
           "pinyin": "ānjìng",
           "simplified": "安静"
+        },
+        {
+          "audio_url": "seed/audio/words/019c5312e7a6f9a346b72af7.mp3",
+          "pinyin": "wánchéng",
+          "simplified": "完成"
         },
         {
           "audio_url": "seed/audio/words/1f9894ab62c2b2fd465f0b65.mp3",
@@ -107410,6 +109805,16 @@
           "simplified": "家里"
         },
         {
+          "audio_url": "seed/audio/words/03374f6395c286c0122a3c03.mp3",
+          "pinyin": "xúnzhǎo",
+          "simplified": "寻找"
+        },
+        {
+          "audio_url": "seed/audio/words/f4517c82d66e38fbe6a9d32d.mp3",
+          "pinyin": "fēng",
+          "simplified": "封"
+        },
+        {
           "audio_url": "seed/audio/words/30d595a0c0c133f211e51d41.mp3",
           "pinyin": "xiǎo shēng",
           "simplified": "小声"
@@ -107418,6 +109823,11 @@
           "audio_url": "seed/audio/words/5426b27d5c694ac443a1d05c.mp3",
           "pinyin": "jiù",
           "simplified": "就"
+        },
+        {
+          "audio_url": "seed/audio/words/90d423da43b41efe0a5f61aa.mp3",
+          "pinyin": "gōngzuò",
+          "simplified": "工作"
         },
         {
           "audio_url": "seed/audio/words/272380c8d4dc0dcc120eda42.mp3",
@@ -107433,6 +109843,11 @@
           "audio_url": "seed/audio/words/054ee39963d7b92eb9691d7d.mp3",
           "pinyin": "niánqīng",
           "simplified": "年轻"
+        },
+        {
+          "audio_url": "seed/audio/words/37f47b56ebf1d4103160d9bc.mp3",
+          "pinyin": "zhāng",
+          "simplified": "张"
         },
         {
           "audio_url": "seed/audio/words/b0e0f953dfdc346bdac10768.mp3",
@@ -107465,9 +109880,24 @@
           "simplified": "感谢"
         },
         {
+          "audio_url": "seed/audio/words/65e767fba87de7c380207e5d.mp3",
+          "pinyin": "yuànwàng",
+          "simplified": "愿望"
+        },
+        {
           "audio_url": "seed/audio/words/e2d03972271a15d69ddbf2b3.mp3",
           "pinyin": "mànmàn",
           "simplified": "慢慢"
+        },
+        {
+          "audio_url": "seed/audio/words/1dc7d482df6f31819d30da12.mp3",
+          "pinyin": "shǒu",
+          "simplified": "手"
+        },
+        {
+          "audio_url": "seed/audio/words/8a915d060483888d9aa9ebc7.mp3",
+          "pinyin": "dǎting",
+          "simplified": "打听"
         },
         {
           "audio_url": "seed/audio/words/6ef3c314f1a597453156f7d0.mp3",
@@ -107485,6 +109915,11 @@
           "simplified": "把"
         },
         {
+          "audio_url": "seed/audio/words/e22871ae1af9e1548e3d6087.mp3",
+          "pinyin": "lā",
+          "simplified": "拉"
+        },
+        {
           "audio_url": "seed/audio/words/97486d6c1271e49086ae16b4.mp3",
           "pinyin": "náchū",
           "simplified": "拿出"
@@ -107493,6 +109928,16 @@
           "audio_url": "seed/audio/words/2adbd1abadc4c7c59b73891a.mp3",
           "pinyin": "jiē",
           "simplified": "接"
+        },
+        {
+          "audio_url": "seed/audio/words/513bbba857045e5de4fb4d14.mp3",
+          "pinyin": "yáotóu",
+          "simplified": "摇头"
+        },
+        {
+          "audio_url": "seed/audio/words/92d4864df9000cf79219e24f.mp3",
+          "pinyin": "cāochǎng",
+          "simplified": "操场"
         },
         {
           "audio_url": "seed/audio/words/4f241484013a0465f487bd81.mp3",
@@ -107525,9 +109970,19 @@
           "simplified": "是"
         },
         {
+          "audio_url": "seed/audio/words/1485d9c542ba474cfe0ca434.mp3",
+          "pinyin": "shìfǒu",
+          "simplified": "是否"
+        },
+        {
           "audio_url": "seed/audio/words/3cf3d7a616f70f0901115c44.mp3",
           "pinyin": "běn",
           "simplified": "本"
+        },
+        {
+          "audio_url": "seed/audio/words/33d51b490f0c35054705526d.mp3",
+          "pinyin": "tiáo",
+          "simplified": "条"
         },
         {
           "audio_url": "seed/audio/words/8141bb84d0db3c377b28e561.mp3",
@@ -107535,9 +109990,34 @@
           "simplified": "来到"
         },
         {
+          "audio_url": "seed/audio/words/91cc642a55e6632888c7db5a.mp3",
+          "pinyin": "zhèngshì",
+          "simplified": "正是"
+        },
+        {
           "audio_url": "seed/audio/words/a4556ae034f334a2db7b1d12.mp3",
           "pinyin": "méiyǒu",
           "simplified": "没有"
+        },
+        {
+          "audio_url": "seed/audio/words/802bb5641d09c8a190f597ad.mp3",
+          "pinyin": "lèishuǐ",
+          "simplified": "泪水"
+        },
+        {
+          "audio_url": "seed/audio/words/5b3fc78147c4f5b32282bd65.mp3",
+          "pinyin": "xiāoxi",
+          "simplified": "消息"
+        },
+        {
+          "audio_url": "seed/audio/words/2ed1eb084b868e5999a0eac7.mp3",
+          "pinyin": "zhàopiàn",
+          "simplified": "照片"
+        },
+        {
+          "audio_url": "seed/audio/words/7d292fb49fe906e2596dd70f.mp3",
+          "pinyin": "nánzǐ",
+          "simplified": "男子"
         },
         {
           "audio_url": "seed/audio/words/c15bff59987f819509ee9e98.mp3",
@@ -107560,9 +110040,29 @@
           "simplified": "眼睛"
         },
         {
+          "audio_url": "seed/audio/words/4cd27493b480972fa26ce175.mp3",
+          "pinyin": "yǎnli",
+          "simplified": "眼里"
+        },
+        {
           "audio_url": "seed/audio/words/7db963709979db83eeead881.mp3",
           "pinyin": "zhe",
           "simplified": "着"
+        },
+        {
+          "audio_url": "seed/audio/words/0fdea76114f271a00a76c2d3.mp3",
+          "pinyin": "líkāi",
+          "simplified": "离开"
+        },
+        {
+          "audio_url": "seed/audio/words/4192bc5a138210501233143c.mp3",
+          "pinyin": "qiūtiān",
+          "simplified": "秋天"
+        },
+        {
+          "audio_url": "seed/audio/words/226d5f02e7fc9075d42b7f01.mp3",
+          "pinyin": "qióng",
+          "simplified": "穷"
         },
         {
           "audio_url": "seed/audio/words/b1048795336f8a846488a9ae.mp3",
@@ -107585,9 +110085,24 @@
           "simplified": "终于"
         },
         {
+          "audio_url": "seed/audio/words/996e94aaef80ae84a0fc3c3e.mp3",
+          "pinyin": "jīngguò",
+          "simplified": "经过"
+        },
+        {
           "audio_url": "seed/audio/words/32fd4c936c9db17c2af3795e.mp3",
           "pinyin": "gěi",
           "simplified": "给"
+        },
+        {
+          "audio_url": "seed/audio/words/7072bc029627d1cb673aeaea.mp3",
+          "pinyin": "jìxù",
+          "simplified": "继续"
+        },
+        {
+          "audio_url": "seed/audio/words/9148def7d55223c6f85b2645.mp3",
+          "pinyin": "lǎorén",
+          "simplified": "老人"
         },
         {
           "audio_url": "seed/audio/words/04cba01f232b448e93e0e662.mp3",
@@ -107605,6 +110120,11 @@
           "simplified": "自己"
         },
         {
+          "audio_url": "seed/audio/words/7184cfeea0ab1c06d27eb797.mp3",
+          "pinyin": "jiēdào",
+          "simplified": "街道"
+        },
+        {
           "audio_url": "seed/audio/words/df78964e405b19b72f8fdeb6.mp3",
           "pinyin": "yào",
           "simplified": "要"
@@ -107613,6 +110133,11 @@
           "audio_url": "seed/audio/words/bafb9bbdae3b425c191a49cc.mp3",
           "pinyin": "rènzhēn",
           "simplified": "认真"
+        },
+        {
+          "audio_url": "seed/audio/words/075e3404eefb8b16bee047d0.mp3",
+          "pinyin": "rènshi",
+          "simplified": "认识"
         },
         {
           "audio_url": "seed/audio/words/3204641162d1d2dc824c5d2a.mp3",
@@ -107628,6 +110153,11 @@
           "audio_url": "seed/audio/words/79d4828f1306fe9d8bf1b245.mp3",
           "pinyin": "zǒuguò",
           "simplified": "走过"
+        },
+        {
+          "audio_url": "seed/audio/words/0e4755ceb13e5ca1dbbefcde.mp3",
+          "pinyin": "chēpiào",
+          "simplified": "车票"
         },
         {
           "audio_url": "seed/audio/words/a052716ba57c0cbacdbdd391.mp3",

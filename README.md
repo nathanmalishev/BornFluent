@@ -7,7 +7,7 @@
 
 BornFluent is an open-source, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
 
-The repository ships with a complete, self-contained demo: **18 stories** (2 per HSK level 1–9), 54 chapters, 316 sentence audio clips, SVG covers, a 11,008-entry HSK 3.0 dictionary, and an offline content pipeline. No API keys or external services are needed to run or explore the app locally.
+The repository ships with a complete, self-contained demo: **18 stories** (2 per HSK level 1–9), 54 chapters, 316 sentence audio clips, standalone word audio clips for the HSK 3.0 dictionary, SVG covers, an 11,008-entry HSK 3.0 dictionary, and an offline content pipeline. No API keys or external services are needed to run or explore the app locally.
 
 - **Live demo:** [bornfluent.fly.dev](https://bornfluent.fly.dev)
 - **Source:** [github.com/nathanmalishev/BornFluent](https://github.com/nathanmalishev/BornFluent)
@@ -21,7 +21,7 @@ The repository ships with a complete, self-contained demo: **18 stories** (2 per
 - **Accounts (`/users/register`, `/users/log-in`)**: username + password authentication with protected progress, vocabulary, settings, and account pages.
 - **Settings (`/settings`)**: persisted reading and display preferences per user.
 - **Custom stories (`/custom`) & community (`/community`)**: signed-in learners agree to the custom-story Terms of Service, then use a 3-step wizard: choose a story kind (**Prompt**, **Custom Word List**, or **Known Word List only**) → enter details (optional **Story** vs **Dialogue** format, story name, HSK preference, vocabulary preference, main narrator voice — other character voices are chosen randomly with gender-aware role matching) → view **Your custom stories** with live generation status. Custom word/phrase pools are unlimited in size and any HSK level; phrases that tokenize into known HSK words such as 对了 are accepted, unrecognized words are discarded and listed below the input instead of blocking submission, and higher-level words get a non-blocking HSK suggestion and are used less if the chosen level is lower. Generation runs through Oban (story draft, voice with default-voice fallback, AI verification, auto-publish) and published stories appear in the community browser, where signed-in learners can upvote them (one toggleable upvote per user and story). Reading or listening to community-generated stories also requires accepting the custom-story terms (persisted per user, or per session for guests).
-- **Content pipeline**: offline HSK vocabulary import and seed restoration, plus an optional provider-backed generation pipeline using DeepSeek for stories/verification and Azure AI Speech for sentence audio, standalone per-word audio, and word timings. `mix content.publish` generates the next stories per HSK level, updates the manifest/assets, and deploys to Fly; boot sync restores only new stories and uploads missing media to R2 automatically. `mix content.generate_word_audio` backfills standalone word clips for existing dictionary entries.
+- **Content pipeline**: offline HSK vocabulary import and seed restoration, plus an optional provider-backed generation pipeline using DeepSeek for stories/verification and Azure AI Speech for sentence audio, standalone per-word audio, and word timings. `mix content.publish` generates the next stories per HSK level, updates the manifest/assets, and deploys to Fly; boot sync restores only new stories and uploads missing media to R2 automatically. Standalone clips for the full HSK dictionary have been generated under `priv/static/uploads/seed/audio/words/` and are used by flashcards and the tone guesser; `mix content.generate_word_audio --all --prefix seed` regenerates or backfills missing clips.
 - **Private media storage**: short-lived HMAC-signed local URLs in development/test; Cloudflare R2 with SigV4 presigned GET/PUT URLs in production. No public bucket URLs; uploads are never served as unauthenticated static files.
 
 ## Tech stack
@@ -48,6 +48,7 @@ mix phx.server  # http://localhost:4000
 
 1. Imports `priv/data/hsk_words.json` into `dictionary_entries` (11,092 source records → 11,008 unique entries).
 2. Restores the 18 seed stories from `priv/repo/seed_data/stories.json`. Audio and covers live under `priv/static/uploads/seed/` and are served through short-lived signed `/uploads/seed/...` URLs.
+3. Ships standalone pronunciation clips for the HSK dictionary under `priv/static/uploads/seed/audio/words/` (one deterministic-hash MP3 per word, ~11,000 clips / ~112 MB). The seed manifest links clips for story words on `mix setup`; the full dictionary backfill is reproducible with `mix content.generate_word_audio --all --prefix seed --concurrency 8` (requires a seeded dictionary and Azure Speech credentials).
 
 There is **no seeded user account or password**. Create your own account at [`/users/register`](http://localhost:4000/users/register).
 
@@ -177,8 +178,13 @@ mix content.publish --levels 1-3 --add 1 --no-deploy
 # Reference: regenerate/backfill seed stories with the real paid pipeline
 mix content.generate_stories --levels 1-9 --count 2
 mix content.generate_stories --levels 1-3 --add 1
-mix content.generate_word_audio
+
+# Generate/backfill standalone pronunciation clips for the full dictionary
+# (run `mix setup` or `mix content.import_hsk` first so dictionary entries exist)
+mix content.generate_word_audio --all --prefix seed --concurrency 8
 ```
+
+`mix content.generate_word_audio --all --prefix seed` generates one MP3 per dictionary entry missing `audio_url`, writes it under `priv/static/uploads/seed/audio/words/<hash>.mp3`, and updates `dictionary_entries.audio_url`. Existing clips are skipped and the approximate Azure TTS cost for the full missing set is under $1.
 
 ### Automated story publishing
 
