@@ -254,6 +254,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
                perform_job(GenerateAudioWorker, audio_job.args)
 
       calls = SpeechFake.calls()
+
       {english_calls, chinese_calls} =
         Enum.split_with(calls, &(&1.opts[:voice] == Speech.english_voice()))
 
@@ -424,13 +425,14 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       calls = SpeechFake.calls()
       assert Enum.any?(calls, &(&1.opts[:voice] == chosen))
 
-      successful_tail = Enum.take(calls, -24)
-      assert length(successful_tail) == 24
+      first_fallback_index = Enum.find_index(calls, &(&1.opts[:voice] != chosen))
+      successful_tail = Enum.drop(calls, first_fallback_index)
+      assert length(successful_tail) > 24
 
       {english_tail, chinese_tail} =
         Enum.split_with(successful_tail, &(&1.opts[:voice] == Speech.english_voice()))
 
-      assert length(chinese_tail) == 12
+      assert length(chinese_tail) >= 12
       assert Enum.all?(chinese_tail, &(&1.opts[:voice] == Speech.voice([])))
       assert length(english_tail) == 12
 

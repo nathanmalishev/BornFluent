@@ -154,4 +154,93 @@ defmodule LanguageApp.Content.EnglishAudioTest do
     assert report_retry.failed == []
     assert Library.get_sentence(bad.id).english_audio_url =~ "sentence-2-en.mp3"
   end
+
+  test "avoids key collisions with another sentence's existing clip", context do
+    %{story: story, chapter: chapter} = create_story(context)
+
+    reserved_key = "#{context.prefix}/audio/backfill-story/chapter-1/sentence-2-en.mp3"
+
+    existing =
+      sentence_fixture(chapter, %{
+        zh_text: "第一句。",
+        en_text: "Existing.",
+        audio_url: "#{context.prefix}/audio/backfill-story/chapter-1/sentence-1.mp3",
+        english_audio_url: reserved_key
+      })
+
+    colliding =
+      sentence_fixture(chapter, %{
+        zh_text: "第二句。",
+        en_text: "Second.",
+        audio_url: "#{context.prefix}/audio/backfill-story/chapter-1/sentence-2.mp3"
+      })
+
+    report = EnglishAudio.backfill_all(story_id: story.id, prefix: context.prefix)
+
+    assert %{backfilled: 1, skipped: 1, failed: []} = report
+    assert Library.get_sentence(existing.id).english_audio_url == reserved_key
+
+    new_key = Library.get_sentence(colliding.id).english_audio_url
+    assert new_key != reserved_key
+    assert new_key =~ "sentence-2-en-s#{colliding.id}.mp3"
+    assert File.read!(Path.join(Local.root(), new_key)) =~ "FAKE_MP3:Second."
+  end
+
+  test "conditional publish keeps a clip published first by another run", context do
+    %{story: story, chapter: chapter} = create_story(context)
+
+    sentence =
+      sentence_fixture(chapter, %{
+        zh_text: "你好。",
+        en_text: "Hello.",
+        audio_url: "#{context.prefix}/audio/backfill-story/chapter-1/sentence-1.mp3"
+      })
+
+    our_key = "#{context.prefix}/audio/backfill-story/chapter-1/sentence-1-en.mp3"
+
+    SpeechFake.set(
+      speech: fn _text, _opts ->
+        {:ok, _} = Library.update_sentence(sentence, %{english_audio_url: our_key})
+        SpeechFake.default_result("Hello.")
+      end
+    )
+
+    report = EnglishAudio.backfill_all(story_id: story.id, prefix: context.prefix)
+
+    assert report.backfilled == 0
+    assert report.skipped == 1
+    assert report.failed == []
+    assert Library.get_sentence(sentence.id).english_audio_url == our_key
+    assert File.read!(Path.join(Local.root(), our_key)) =~ "FAKE_MP3:Hello."
+  end
+
+  test "failed publish cleans up only an unreferenced uploaded clip", context do
+    %{story: story, chapter: chapter} = create_story(context)
+
+    sentence =
+      sentence_fixture(chapter, %{
+        zh_text: "你好。",
+        en_text: "Hello.",
+        audio_url: "#{context.prefix}/audio/backfill-story/chapter-1/sentence-1.mp3"
+      })
+
+    rival_key = "#{context.prefix}/audio/backfill-story/chapter-1/rival-en.mp3"
+
+    SpeechFake.set(
+      speech: fn _text, _opts ->
+        {:ok, _} = Library.update_sentence(sentence, %{english_audio_url: rival_key})
+        SpeechFake.default_result("Hello.")
+      end
+    )
+
+    report = EnglishAudio.backfill_all(story_id: story.id, prefix: context.prefix)
+
+    assert report.backfilled == 0
+    assert report.skipped == 1
+    assert report.failed == []
+    assert Library.get_sentence(sentence.id).english_audio_url == rival_key
+
+    uploaded_key = "#{context.prefix}/audio/backfill-story/chapter-1/sentence-1-en.mp3"
+    refute File.exists?(Path.join(Local.root(), uploaded_key))
+  end
 end

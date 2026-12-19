@@ -1,6 +1,8 @@
 defmodule LanguageApp.Content.WorkersTest do
   use LanguageApp.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias LanguageApp.Content.{DeepSeek, Pipeline, Speech}
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Speech.Fake, as: SpeechFake
@@ -63,6 +65,17 @@ defmodule LanguageApp.Content.WorkersTest do
 
   defp restore_env(module, nil), do: Application.delete_env(:language_app, module)
   defp restore_env(module, value), do: Application.put_env(:language_app, module, value)
+
+  defp with_speech_env(key, value, fun) do
+    previous = System.get_env(key)
+
+    try do
+      System.put_env(key, value)
+      fun.()
+    after
+      if previous, do: System.put_env(key, previous), else: System.delete_env(key)
+    end
+  end
 
   defp out_of_level_story do
     ContentFixtures.valid_story()
@@ -334,6 +347,77 @@ defmodule LanguageApp.Content.WorkersTest do
       job = %Oban.Job{args: %{"story_id" => story_id, "key_prefix" => context.prefix}}
       assert {:error, %{stage: :audio, reason: reason}} = GenerateAudioWorker.perform(job)
       assert inspect(reason) =~ "rate_limited"
+    end
+
+    test "retries English synthesis with the default voice when the configured voice fails",
+         context do
+      story_id = create_story_via_worker(context)
+      configured_voice = "en-US-GuyNeural"
+
+      with_speech_env("AZURE_SPEECH_ENGLISH_VOICE", configured_voice, fn ->
+        SpeechFake.set(
+          speech: fn text, opts ->
+            if opts[:voice] == configured_voice do
+              {:error, :english_voice_unavailable}
+            else
+              SpeechFake.default_result(text)
+            end
+          end
+        )
+
+        log =
+          capture_log(fn ->
+            assert {:ok, %{story_id: ^story_id, skipped: false, fallback_voice: true}} =
+                     perform_job(GenerateAudioWorker, %{
+                       "story_id" => story_id,
+                       "key_prefix" => context.prefix
+                     })
+          end)
+
+        assert log =~ "falling back"
+        assert log =~ configured_voice
+        assert log =~ Speech.default_english_voice()
+
+        calls = SpeechFake.calls()
+        assert Enum.any?(calls, &(&1.opts[:voice] == configured_voice))
+
+        default_english_calls =
+          Enum.filter(calls, &(&1.opts[:voice] == Speech.default_english_voice()))
+
+        assert length(default_english_calls) >= 12
+
+        story = Library.get_story_with_content(story_id)
+        sentences = Enum.flat_map(story.chapters, & &1.sentences)
+        assert sentences != []
+        assert Enum.all?(sentences, &is_binary(&1.english_audio_url))
+      end)
+    end
+
+    test "returns a retryable error when the default English voice also fails", context do
+      story_id = create_story_via_worker(context)
+      configured_voice = "en-US-GuyNeural"
+      default_voice = Speech.default_english_voice()
+
+      with_speech_env("AZURE_SPEECH_ENGLISH_VOICE", configured_voice, fn ->
+        SpeechFake.set(
+          speech: fn text, opts ->
+            if opts[:voice] in [configured_voice, default_voice] do
+              {:error, :english_down}
+            else
+              SpeechFake.default_result(text)
+            end
+          end
+        )
+
+        job = %Oban.Job{args: %{"story_id" => story_id, "key_prefix" => context.prefix}}
+
+        assert {:error, %{stage: :audio, reason: reason}} = GenerateAudioWorker.perform(job)
+        assert inspect(reason) =~ "english_down"
+
+        calls = SpeechFake.calls()
+        assert Enum.any?(calls, &(&1.opts[:voice] == configured_voice))
+        assert Enum.any?(calls, &(&1.opts[:voice] == default_voice))
+      end)
     end
   end
 

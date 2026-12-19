@@ -53,6 +53,24 @@ def _print_and_exit(message: str, code: int) -> "NoReturn":  # noqa: F821
     raise SystemExit(code)
 
 
+def _voice_language(voice: str) -> str:
+    parts = voice.split("-")
+    if len(parts) >= 2 and parts[0] and parts[1]:
+        return f"{parts[0]}-{parts[1]}"
+    return "zh-CN"
+
+
+def _build_ssml(text: str, voice: str) -> str:
+    escaped_text = xml_escape.escape(text)
+    language = _voice_language(voice)
+    return (
+        '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
+        f'xml:lang="{language}">'
+        f'<voice name="{voice}">{escaped_text}</voice>'
+        "</speak>"
+    )
+
+
 def _require_sdk():
     try:
         import azure.cognitiveservices.speech as speechsdk  # type: ignore
@@ -184,7 +202,7 @@ def _synthesize_with_sdk(
 ):
     speech_config = speechsdk.SpeechConfig(subscription=key, region=region)
     speech_config.speech_synthesis_voice_name = voice
-    speech_config.speech_synthesis_language = "zh-CN"
+    speech_config.speech_synthesis_language = _voice_language(voice)
     # NOTE: must call the setter method; assigning the attribute is silently
     # ignored by the Python SDK and yields RIFF WAV at 16 kHz instead of MP3.
     speech_config.set_speech_synthesis_output_format(
@@ -433,13 +451,7 @@ def _synthesize_with_websocket(
             + json.dumps(config)
         )
 
-        escaped_text = xml_escape.escape(text)
-        ssml = (
-            '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
-            'xml:lang="zh-CN">'
-            f'<voice name="{voice}">{escaped_text}</voice>'
-            "</speak>"
-        )
+        ssml = _build_ssml(text, voice)
         conn.send_text(
             "Path: ssml\r\n"
             f"X-RequestId: {uuid.uuid4().hex}\r\n"

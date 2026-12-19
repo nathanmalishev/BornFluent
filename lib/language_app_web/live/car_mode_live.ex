@@ -19,7 +19,7 @@ defmodule LanguageAppWeb.CarModeLive do
   @story_page_size 6
   @car_param_keys ~w(
     step stories shadow pause custom repeat_sentence repeat_story repeat_count speed
-    story story_play chapter sentence t playing finished
+    story story_id story_play chapter sentence t playing finished
   )
 
   @impl true
@@ -61,6 +61,7 @@ defmodule LanguageAppWeb.CarModeLive do
      |> assign(:playing?, false)
      |> assign(:seek_ms, 0)
      |> assign(:seek_request, 0)
+     |> assign(:checkpoint_saved_at, 0)
      |> assign(:finished?, false)
      |> assign(:can_prev_sentence?, false)
      |> assign(:can_next_sentence?, false)
@@ -76,7 +77,12 @@ defmodule LanguageAppWeb.CarModeLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    params = Map.take(params, @car_param_keys)
+    params =
+      params
+      |> Map.take(@car_param_keys)
+      |> Enum.filter(fn {_key, value} -> is_binary(value) end)
+      |> Map.new()
+
     query = URI.encode_query(params)
 
     if socket.assigns[:synced_query] == query do
@@ -325,23 +331,31 @@ defmodule LanguageAppWeb.CarModeLive do
 
   def handle_event(
         "car_seek_to_ms",
-        %{"time_ms" => time_ms},
+        %{"time_ms" => time_ms} = params,
         %{assigns: %{step: :play, finished?: false}} = socket
       ) do
-    case parse_integer(time_ms) do
-      ms when is_integer(ms) and ms >= 0 ->
-        {:noreply,
-         socket
-         |> assign(:seek_ms, ms)
-         |> assign(:seek_request, socket.assigns.seek_request + 1)
-         |> sync_car_url()}
+    current_chapter = socket.assigns.current_chapter
 
-      _ ->
-        {:noreply, socket}
+    with %{} = current_chapter <- current_chapter,
+         true <- current_chapter.id == parse_integer(params["chapter_id"]),
+         ms when is_integer(ms) and ms >= 0 <- parse_integer(time_ms) do
+      {:noreply,
+       socket
+       |> assign(:seek_ms, ms)
+       |> assign(:seek_request, socket.assigns.seek_request + 1)
+       |> sync_car_url()}
+    else
+      _ -> {:noreply, socket}
     end
   end
 
   def handle_event("car_seek_to_ms", _params, socket), do: {:noreply, socket}
+
+  def handle_event("car_english_audio_url", params, socket) when is_map(params) do
+    {:reply, english_audio_url_reply(socket, params), socket}
+  end
+
+  def handle_event("car_english_audio_url", _params, socket), do: {:reply, %{url: nil}, socket}
 
   def handle_event("car_playback_blocked", _params, socket) do
     {:noreply,
@@ -396,11 +410,41 @@ defmodule LanguageAppWeb.CarModeLive do
     with true <- socket.assigns.step == :play and not socket.assigns.finished?,
          %{} = current_chapter <- current_chapter,
          true <- current_chapter.id == parse_integer(chapter_id),
+         true <- parse_integer(params["seek_request"]) == socket.assigns.seek_request,
          ms when is_integer(ms) and ms >= 0 <- parse_integer(params["time_ms"]) do
       {:noreply,
        socket
        |> assign(:seek_ms, ms)
        |> sync_car_url()}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("car_reconcile_checkpoint", params, socket) when is_map(params) do
+    current_chapter = socket.assigns.current_chapter
+
+    with true <- socket.assigns.step == :play and not socket.assigns.finished?,
+         %{} = current_chapter <- current_chapter,
+         true <- current_chapter.id == parse_integer(params["chapter_id"]),
+         true <- checkpoint_story_matches?(params["story_id"], socket.assigns.current_story),
+         ms when is_integer(ms) and ms >= 0 <- parse_integer(params["time_ms"]),
+         true <- ms <= chapter_duration_ms(current_chapter),
+         saved_at when is_integer(saved_at) <- parse_integer(params["saved_at"]),
+         true <- fresh_checkpoint?(saved_at),
+         true <- saved_at > (socket.assigns[:checkpoint_saved_at] || 0) do
+      playing = parse_bool_param(params["playing"], socket.assigns.playing?)
+
+      socket =
+        socket
+        |> assign(:seek_ms, ms)
+        |> assign(:playing?, playing)
+        |> assign(:checkpoint_saved_at, saved_at)
+        |> assign(:seek_request, socket.assigns.seek_request + 1)
+        |> apply_checkpoint_sentence(params["sentence_id"])
+        |> sync_car_url()
+
+      {:noreply, socket}
     else
       _ -> {:noreply, socket}
     end
@@ -438,6 +482,25 @@ defmodule LanguageAppWeb.CarModeLive do
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  @doc false
+  def english_audio_url_reply(%{assigns: assigns}, params) when is_map(params) do
+    current_chapter = assigns[:current_chapter]
+    key = params["key"]
+
+    with :play <- assigns[:step],
+         %{} = current_chapter <- current_chapter,
+         true <- current_chapter.id == parse_integer(params["chapter_id"]),
+         true <- is_binary(key) and String.trim(key) != "",
+         true <- english_audio_key_allowed?(current_chapter, key),
+         true <- english_audio_sentence_allowed?(current_chapter, params["sentence_id"], key) do
+      %{url: resolve_audio_url(key)}
+    else
+      _ -> %{url: nil}
+    end
+  end
+
+  def english_audio_url_reply(_socket, _params), do: %{url: nil}
 
   ## Data loading
 
@@ -496,6 +559,12 @@ defmodule LanguageAppWeb.CarModeLive do
 
     audio_url = resolve_audio_url(chapter.audio_url)
 
+    duration_ms =
+      case chapter.audio_duration_ms do
+        ms when is_integer(ms) and ms > 0 -> ms
+        _ -> sentences |> Enum.map(& &1.end_ms) |> Enum.max(fn -> 0 end)
+      end
+
     %{
       id: chapter.id,
       position: chapter.position,
@@ -503,6 +572,7 @@ defmodule LanguageAppWeb.CarModeLive do
       title_en: chapter.title_en,
       audio_url: audio_url,
       has_audio?: is_binary(audio_url),
+      duration_ms: duration_ms,
       sentences: sentences
     }
   end
@@ -528,6 +598,7 @@ defmodule LanguageAppWeb.CarModeLive do
       zh_text: sentence.zh_text,
       pinyin: sentence.pinyin,
       en_text: sentence.en_text,
+      english_audio_key: normalize_audio_key(sentence.english_audio_url),
       english_audio_url: resolve_audio_url(sentence.english_audio_url),
       start_ms: start_ms,
       end_ms: max(end_ms, start_ms + 1)
@@ -550,6 +621,15 @@ defmodule LanguageAppWeb.CarModeLive do
   end
 
   defp resolve_audio_url(_key), do: nil
+
+  defp normalize_audio_key(key) when is_binary(key) do
+    case String.trim(key) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_audio_key(_key), do: nil
 
   ## Playback state machine
 
@@ -844,17 +924,29 @@ defmodule LanguageAppWeb.CarModeLive do
       "step" => to_string(assigns.step),
       "stories" => Enum.map_join(assigns.selected_story_ids, ",", &to_string/1),
       "shadow" => bool_param(assigns.shadow_enabled),
-      "pause" => ReaderHelpers.format_speed(assigns.shadow_pause_seconds),
+      "pause" => numeric_param(assigns.shadow_pause_seconds),
       "custom" => bool_param(assigns.shadow_pause_custom?),
       "repeat_sentence" => bool_param(assigns.repeat_sentence),
       "repeat_story" => bool_param(assigns.repeat_story),
       "repeat_count" => Integer.to_string(assigns.repeat_story_count),
-      "speed" => ReaderHelpers.format_speed(assigns.playback_speed)
+      "speed" => numeric_param(assigns.playback_speed)
     }
 
     if assigns.step == :play do
+      params =
+        params
+        |> Map.put("story", Integer.to_string(assigns.story_index))
+
+      params =
+        case assigns.current_story do
+          %{id: story_id} when is_integer(story_id) ->
+            Map.put(params, "story_id", Integer.to_string(story_id))
+
+          _ ->
+            params
+        end
+
       params
-      |> Map.put("story", Integer.to_string(assigns.story_index))
       |> Map.put("story_play", Integer.to_string(assigns.story_play_number))
       |> Map.put("chapter", Integer.to_string(assigns.chapter_index))
       |> Map.put("sentence", Integer.to_string(assigns.sentence_index))
@@ -864,6 +956,10 @@ defmodule LanguageAppWeb.CarModeLive do
     else
       params
     end
+  end
+
+  defp numeric_param(value) when is_number(value) do
+    :erlang.float_to_binary(value * 1.0, [:short])
   end
 
   defp bool_param(true), do: "1"
@@ -971,6 +1067,7 @@ defmodule LanguageAppWeb.CarModeLive do
             restore_finished(socket, selected_ids)
           else
             story_index = parse_nonneg_int(params["story"], 0)
+            story_id = parse_integer(params["story_id"])
             story_play_number = parse_positive_int(params["story_play"], 1)
             chapter_index = parse_nonneg_int(params["chapter"], 0)
             sentence_index = parse_nonneg_int(params["sentence"], 0)
@@ -986,6 +1083,7 @@ defmodule LanguageAppWeb.CarModeLive do
               socket,
               selected_ids,
               story_index,
+              story_id,
               chapter_index,
               sentence_index,
               seek_ms,
@@ -1001,6 +1099,7 @@ defmodule LanguageAppWeb.CarModeLive do
          socket,
          playlist,
          story_index,
+         story_id,
          chapter_index,
          sentence_index,
          seek_ms,
@@ -1016,16 +1115,36 @@ defmodule LanguageAppWeb.CarModeLive do
       |> assign(:playing?, playing)
       |> assign(:story_play_number, max(story_play_number, 1))
 
-    case load_story_at(socket, story_index) do
+    {resolved_index, fallback?} =
+      case story_id do
+        id when is_integer(id) ->
+          case Enum.find_index(playlist, &(&1 == id)) do
+            nil -> {0, true}
+            index -> {index, false}
+          end
+
+        _ ->
+          {story_index, false}
+      end
+
+    case load_story_at(socket, resolved_index) do
       {:ok, socket} ->
-        socket
-        |> assign(:story_play_number, max(story_play_number, 1))
-        |> restore_chapter_position(chapter_index, sentence_index, seek_ms)
+        if fallback? do
+          socket
+          |> assign(:playing?, false)
+          |> assign(:story_play_number, 1)
+          |> restore_chapter_position(0, 0, nil)
+        else
+          socket
+          |> assign(:story_play_number, max(story_play_number, 1))
+          |> restore_chapter_position(chapter_index, sentence_index, seek_ms)
+        end
 
       :error ->
         case load_playable_story(socket, 0) do
           {:ok, socket} ->
             socket
+            |> assign(:playing?, false)
             |> assign(:story_play_number, 1)
             |> restore_chapter_position(0, 0, nil)
 
@@ -1083,6 +1202,63 @@ defmodule LanguageAppWeb.CarModeLive do
     |> assign(:sentence_index, 0)
     |> assign(:current_sentence, nil)
     |> assign_sentence_nav_flags()
+  end
+
+  @checkpoint_max_age_ms 24 * 60 * 60 * 1000
+  @checkpoint_future_skew_ms 5 * 60 * 1000
+
+  defp english_audio_key_allowed?(chapter, key) do
+    Enum.any?(chapter.sentences, fn sentence ->
+      sentence[:english_audio_key] == key
+    end)
+  end
+
+  defp english_audio_sentence_allowed?(chapter, sentence_id, key) do
+    case parse_integer(sentence_id) do
+      nil ->
+        is_nil(sentence_id) or sentence_id in ["", nil]
+
+      id ->
+        Enum.any?(chapter.sentences, fn sentence ->
+          sentence.id == id and sentence[:english_audio_key] == key
+        end)
+    end
+  end
+
+  defp chapter_duration_ms(chapter) do
+    case chapter[:duration_ms] do
+      ms when is_integer(ms) and ms > 0 -> ms
+      _ -> chapter.sentences |> Enum.map(& &1.end_ms) |> Enum.max(fn -> 0 end)
+    end
+  end
+
+  defp checkpoint_story_matches?(nil, _current_story), do: true
+  defp checkpoint_story_matches?("", _current_story), do: true
+
+  defp checkpoint_story_matches?(story_id, %{id: current_story_id}) do
+    parse_integer(story_id) == current_story_id
+  end
+
+  defp checkpoint_story_matches?(_story_id, _current_story), do: false
+
+  defp fresh_checkpoint?(saved_at) do
+    now = System.system_time(:millisecond)
+    saved_at <= now + @checkpoint_future_skew_ms and now - saved_at <= @checkpoint_max_age_ms
+  end
+
+  defp apply_checkpoint_sentence(socket, sentence_id) do
+    with id when is_integer(id) <- parse_integer(sentence_id),
+         index when is_integer(index) <-
+           Enum.find_index(socket.assigns.sentences, &(&1.id == id)) do
+      sentence = Enum.at(socket.assigns.sentences, index)
+
+      socket
+      |> assign(:sentence_index, index)
+      |> assign(:current_sentence, sentence)
+      |> assign_sentence_nav_flags()
+    else
+      _ -> socket
+    end
   end
 
   ## Helpers
@@ -1717,6 +1893,7 @@ defmodule LanguageAppWeb.CarModeLive do
               phx-hook=".CarAudio"
               data-audio-url={@chapter_audio_url || ""}
               data-chapter-id={@current_chapter && @current_chapter.id}
+              data-story-id={@current_story && @current_story.id}
               data-playing={to_string(@playing?)}
               data-seek-ms={@seek_ms}
               data-seek-request={@seek_request}
@@ -1746,6 +1923,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   data-start-ms={sentence.start_ms}
                   data-end-ms={sentence.end_ms}
                   data-en-text={sentence.en_text}
+                  data-en-audio-key={sentence.english_audio_key || ""}
                   data-en-audio-url={sentence.english_audio_url || ""}
                 ></span>
               </div>
@@ -1918,6 +2096,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.lastPushedSentenceId = "";
             this.lastMs = null;
             this.repeatedIds = new Set();
+            this.shadowCompletedIds = new Set();
             this.shadowPaused = false;
             this.shadowPausedBoundaryId = null;
             this.ignoreBoundaryId = null;
@@ -1942,6 +2121,9 @@ defmodule LanguageAppWeb.CarModeLive do
             this.lastPlaying = false;
             this.lastPositionPushAt = 0;
             this.destroyedHook = false;
+            this.checkpointKey = "bornfluent-car-checkpoint";
+            this.reconciledCheckpointSavedAt = null;
+            this.localPaused = false;
 
             this.onTimeUpdate = () => {
               this.updatePlaybackUI();
@@ -2050,15 +2232,30 @@ defmodule LanguageAppWeb.CarModeLive do
             const playButton = e.target.closest("#car-play-button");
             if (!playButton || playButton.disabled) return;
 
-            if (this.el.dataset.playing === "true") {
-              this.cancelShadowPause(false);
-              this.cancelEnglishTranslation();
-              this.resetShadowStage();
-              this.audio.pause();
+            if (this.el.dataset.playing === "true" && !this.localPaused) {
+              this.pausePlaybackLocally();
             } else {
+              this.localPaused = false;
               this.cancelShadowPause(false);
               try { this.audio.play(); } catch (_e) {}
             }
+          },
+
+          pausePlaybackLocally() {
+            this.localPaused = true;
+            this.cancelShadowPause(false);
+            this.cancelEnglishTranslation();
+            this.resetShadowStage();
+            this.hideShadowStatus();
+            if (this.audio) {
+              try { this.audio.pause(); } catch (_e) {}
+            }
+            if (this.englishAudio) {
+              try { this.englishAudio.pause(); } catch (_e) {}
+            }
+            this.writeCheckpoint(false);
+            this.flushUrlPosition(false);
+            this.updateMediaPlaybackState();
           },
 
           setupMediaSession() {
@@ -2071,28 +2268,48 @@ defmodule LanguageAppWeb.CarModeLive do
             };
 
             setHandler("play", () => {
-              this.cancelShadowPause(false);
+              if (this.el.dataset.playing === "true") {
+                // Shadow pause / English stage already owns playback; keep it intact.
+                if (this.localPaused) {
+                  this.localPaused = false;
+                  if (!this.shadowPaused && this.shadowStage !== "english") {
+                    this.tryPlay();
+                  }
+                }
+              } else {
+                this.localPaused = false;
+                this.cancelShadowPause(false);
+              }
               this.pushEvent("car_media_play", {});
             });
-            setHandler("pause", () => this.pushEvent("car_media_pause", {}));
-            setHandler("stop", () => this.pushEvent("car_media_pause", {}));
+            setHandler("pause", () => {
+              this.pausePlaybackLocally();
+              this.pushEvent("car_media_pause", {});
+            });
+            setHandler("stop", () => {
+              this.pausePlaybackLocally();
+              this.pushEvent("car_media_pause", {});
+            });
             setHandler("previoustrack", () => this.pushEvent("car_prev_sentence", {}));
             setHandler("nexttrack", () => this.pushEvent("car_next_sentence", {}));
             setHandler("seekbackward", (details) => {
               const offset = details && Number.isFinite(details.seekOffset) ? details.seekOffset : 10;
               this.pushEvent("car_seek_to_ms", {
+                chapter_id: this.currentChapterId || null,
                 time_ms: Math.max(0, Math.round(this.currentTimeMs() - offset * 1000))
               });
             });
             setHandler("seekforward", (details) => {
               const offset = details && Number.isFinite(details.seekOffset) ? details.seekOffset : 10;
               this.pushEvent("car_seek_to_ms", {
+                chapter_id: this.currentChapterId || null,
                 time_ms: Math.max(0, Math.round(this.currentTimeMs() + offset * 1000))
               });
             });
             setHandler("seekto", (details) => {
               if (details && Number.isFinite(details.seekTime)) {
                 this.pushEvent("car_seek_to_ms", {
+                  chapter_id: this.currentChapterId || null,
                   time_ms: Math.max(0, Math.round(details.seekTime * 1000))
                 });
               }
@@ -2176,19 +2393,22 @@ defmodule LanguageAppWeb.CarModeLive do
           },
 
           updateMediaPositionState() {
-            if (!this.mediaSession) return;
+            if (!this.mediaSession || !this.audio) return;
 
             try {
-              const active = this.activeMediaElement();
-              if (!active) return;
-              const duration = active.duration;
+              // Media Session always tracks the chapter timeline, even while
+              // the English clip is the audible element.
+              const duration = this.audio.duration;
               if (!Number.isFinite(duration) || duration <= 0) return;
               const rate =
-                Number.isFinite(active.playbackRate) && active.playbackRate > 0
-                  ? active.playbackRate
+                Number.isFinite(this.audio.playbackRate) && this.audio.playbackRate > 0
+                  ? this.audio.playbackRate
                   : 1;
               const position = Math.min(
-                Math.max(0, Number.isFinite(active.currentTime) ? active.currentTime : 0),
+                Math.max(
+                  0,
+                  Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0
+                ),
                 duration
               );
               this.mediaSession.setPositionState({
@@ -2200,11 +2420,108 @@ defmodule LanguageAppWeb.CarModeLive do
           },
 
           flushPosition() {
+            this.writeCheckpoint();
             this.flushUrlPosition();
             this.maybePushPosition(true);
           },
 
-          flushUrlPosition() {
+          readCheckpoint() {
+            try {
+              const raw = window.localStorage.getItem(this.checkpointKey);
+              if (!raw) return null;
+              const checkpoint = JSON.parse(raw);
+              if (!checkpoint || typeof checkpoint !== "object") return null;
+              return checkpoint;
+            } catch (_e) {
+              return null;
+            }
+          },
+
+          writeCheckpoint(playingOverride) {
+            if (!this.currentChapterId || this.destroyedHook) return null;
+
+            try {
+              const ms = Math.round(this.currentTimeMs());
+              const sentence = this.sentenceForTime(ms);
+              const playing =
+                playingOverride === undefined
+                  ? this.el.dataset.playing === "true" && !this.localPaused
+                  : !!playingOverride;
+              const checkpoint = {
+                chapter_id: String(this.currentChapterId),
+                story_id: String(this.el.dataset.storyId || ""),
+                sentence_id: sentence ? sentence.id : "",
+                time_ms: ms,
+                playing: playing,
+                saved_at: Date.now()
+              };
+              window.localStorage.setItem(this.checkpointKey, JSON.stringify(checkpoint));
+              return checkpoint;
+            } catch (_e) {
+              return null;
+            }
+          },
+
+          maybeReconcileCheckpoint() {
+            if (!this.el || !this.el.isConnected || !this.currentChapterId) return;
+
+            const checkpoint = this.readCheckpoint();
+            if (!checkpoint) return;
+
+            const savedAt = parseInt(checkpoint.saved_at, 10);
+            if (!Number.isFinite(savedAt) || savedAt <= 0) return;
+            if (this.reconciledCheckpointSavedAt === savedAt) return;
+
+            const chapterId = String(this.currentChapterId);
+            if (String(checkpoint.chapter_id || "") !== chapterId) return;
+
+            const storyId = String(this.el.dataset.storyId || "");
+            if (
+              checkpoint.story_id &&
+              storyId &&
+              String(checkpoint.story_id) !== storyId
+            ) {
+              return;
+            }
+
+            const data = this.el.dataset;
+            const serverSeek = parseInt(data.seekMs || "0", 10) || 0;
+            const serverPlaying = data.playing === "true";
+            const timeMs = parseInt(checkpoint.time_ms, 10);
+            if (!Number.isFinite(timeMs) || timeMs < 0) return;
+
+            const playing =
+              checkpoint.playing === true ||
+              checkpoint.playing === "1" ||
+              checkpoint.playing === 1;
+            if (timeMs === serverSeek && playing === serverPlaying) return;
+
+            try {
+              const url = new URL(window.location.href);
+              if (url.pathname === "/car-mode" && url.searchParams.get("step") === "play") {
+                const urlT = parseInt(url.searchParams.get("t") || "", 10);
+                if (
+                  Number.isFinite(urlT) &&
+                  Math.abs(urlT - serverSeek) <= 1500 &&
+                  Math.abs(urlT - timeMs) > 1500
+                ) {
+                  return;
+                }
+              }
+            } catch (_e) {}
+
+            this.reconciledCheckpointSavedAt = savedAt;
+            this.pushEvent("car_reconcile_checkpoint", {
+              chapter_id: chapterId,
+              story_id: storyId || null,
+              sentence_id: checkpoint.sentence_id || null,
+              time_ms: timeMs,
+              playing: playing ? "1" : "0",
+              saved_at: savedAt
+            });
+          },
+
+          flushUrlPosition(playingOverride) {
             if (this.destroyedHook || !this.currentChapterId) return;
 
             try {
@@ -2213,10 +2530,11 @@ defmodule LanguageAppWeb.CarModeLive do
               const t = Math.round(this.currentTimeMs());
               if (t > 0 || url.searchParams.has("t")) url.searchParams.set("t", String(t));
               if (url.searchParams.get("step") === "play") {
-                url.searchParams.set(
-                  "playing",
-                  this.el.dataset.playing === "true" ? "1" : "0"
-                );
+                const playing =
+                  playingOverride === undefined
+                    ? this.el.dataset.playing === "true" && !this.localPaused
+                    : !!playingOverride;
+                url.searchParams.set("playing", playing ? "1" : "0");
               }
               window.history.replaceState(window.history.state, "", url.toString());
             } catch (_e) {}
@@ -2249,11 +2567,16 @@ defmodule LanguageAppWeb.CarModeLive do
                   if (promise && promise.catch) promise.catch(() => {});
                 } catch (_e) {}
               }
-            } else if (data.playing === "true" && data.audioUrl && this.audio.paused) {
+            } else if (
+              data.playing === "true" &&
+              !this.localPaused &&
+              data.audioUrl &&
+              this.audio.paused
+            ) {
               this.tryPlay();
             }
 
-            if (this.el.dataset.playing === "true") this.scheduleFrame();
+            if (this.el.dataset.playing === "true" && !this.localPaused) this.scheduleFrame();
             this.scheduleBoundaryCheck();
           },
 
@@ -2270,12 +2593,15 @@ defmodule LanguageAppWeb.CarModeLive do
             const seekMs = parseInt(data.seekMs || "0", 10) || 0;
             const shadowEnabled = data.shadowEnabled === "true";
             const urlChanged = this.currentUrl !== url || this.currentChapterId !== chapterId;
+            if (!playing) this.localPaused = false;
+            const effectivePlaying = playing && !this.localPaused;
 
             this.updateMediaMetadata();
 
             if (urlChanged) {
               this.currentUrl = url;
               this.currentChapterId = chapterId;
+              this.reconciledCheckpointSavedAt = null;
               this.endedPushed = false;
               this.resetPlaybackState();
               this.lastSeekRequest = seekRequest;
@@ -2307,14 +2633,16 @@ defmodule LanguageAppWeb.CarModeLive do
               }
             }
 
+            this.maybeReconcileCheckpoint();
+
             this.audio.playbackRate = speed;
             this.audio.defaultPlaybackRate = speed;
 
-            if (this.shadowPaused && (!shadowEnabled || !playing)) {
+            if (this.shadowPaused && (!shadowEnabled || !effectivePlaying)) {
               this.cancelShadowPause(false);
             }
 
-            if (!shadowEnabled || !playing) {
+            if (!shadowEnabled || !effectivePlaying) {
               if (this.shadowStage === "english") {
                 this.cancelEnglishTranslation();
                 this.resetShadowStage();
@@ -2327,14 +2655,14 @@ defmodule LanguageAppWeb.CarModeLive do
             }
 
             const wasPlaying = this.lastPlaying === true;
-            this.lastPlaying = playing;
+            this.lastPlaying = effectivePlaying;
 
-            if (playing && !wasPlaying) {
+            if (effectivePlaying && !wasPlaying) {
               this.endedPushed = false;
               this.lastMs = null;
             }
 
-            if (playing && url) {
+            if (effectivePlaying && url) {
               if (!wasPlaying) {
                 const duration = this.audio.duration;
 
@@ -2380,6 +2708,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.clearBoundaryTimer();
             this.endedPushed = false;
             this.repeatedIds.clear();
+            this.shadowCompletedIds.clear();
             this.lastMs = null;
             this.lastPushedSentenceId = "";
             this.activeSentenceId = "";
@@ -2402,6 +2731,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.resetShadowStage();
             this.clearBoundaryTimer();
             this.repeatedIds.clear();
+            this.shadowCompletedIds.clear();
             this.lastMs = null;
             this.ignoreBoundaryId = null;
             this.shadowPausedBoundaryId = null;
@@ -2428,6 +2758,7 @@ defmodule LanguageAppWeb.CarModeLive do
                 startMs: start,
                 endMs: end,
                 enText: el.dataset.enText || "",
+                enAudioKey: el.dataset.enAudioKey || "",
                 enAudioUrl: el.dataset.enAudioUrl || ""
               });
             });
@@ -2596,6 +2927,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
             const englishText = (sentence.enText || "").trim();
             const clipUrl = sentence.enAudioUrl ? sentence.enAudioUrl.trim() : "";
+            let speechFallbackTried = false;
 
             const done = (ok) => {
               if (
@@ -2614,13 +2946,24 @@ defmodule LanguageAppWeb.CarModeLive do
                 return;
               }
 
-              this.hideShadowStatus();
-
-              if (!ok) {
-                this.resetShadowStage();
-                this.startShadowPause(sentence);
+              // If the signed English clip failed (after a refresh retry),
+              // try browser speech synthesis once while visible before
+              // falling through to the Chinese replay.
+              if (
+                !ok &&
+                !speechFallbackTried &&
+                clipUrl !== "" &&
+                englishText !== "" &&
+                !document.hidden &&
+                this.speechSupported
+              ) {
+                speechFallbackTried = true;
+                this.showShadowStatusText("English");
+                this.speakEnglish(englishText, done);
                 return;
               }
+
+              this.hideShadowStatus();
 
               // Replay the same Chinese sentence, then open the shadow pause
               // at its end (Chinese -> English -> Chinese -> pause).
@@ -2635,7 +2978,7 @@ defmodule LanguageAppWeb.CarModeLive do
             };
 
             if (clipUrl !== "" && this.englishAudio) {
-              this.playEnglishClip(clipUrl, done);
+              this.playEnglishClip(clipUrl, sentence, done);
             } else {
               this.speakEnglish(englishText, done);
             }
@@ -2648,13 +2991,14 @@ defmodule LanguageAppWeb.CarModeLive do
             }
           },
 
-          playEnglishClip(url, done) {
+          playEnglishClip(url, sentence, done) {
             const token = ++this.englishToken;
             let finished = false;
+            let retried = false;
+            let refreshing = false;
+            let refreshTimer = null;
 
-            const finish = (ok) => {
-              if (finished || this.englishToken !== token) return;
-              finished = true;
+            const stopAttempt = () => {
               if (this.englishTimer) {
                 window.clearTimeout(this.englishTimer);
                 this.englishTimer = null;
@@ -2663,41 +3007,127 @@ defmodule LanguageAppWeb.CarModeLive do
               if (this.englishAudio) {
                 try { this.englishAudio.pause(); } catch (_e) {}
               }
+            };
+
+            const finish = (ok) => {
+              if (finished || this.englishToken !== token) return;
+              finished = true;
+              if (refreshTimer) {
+                window.clearTimeout(refreshTimer);
+                refreshTimer = null;
+              }
+              stopAttempt();
               this.englishActive = false;
               done(ok);
             };
 
-            if (!this.englishAudio || !url) {
-              finish(false);
-              return;
-            }
-
-            try {
-              this.englishAudio.pause();
-              this.englishAudio.src = url;
-              this.englishAudio.currentTime = 0;
-              const audioRate = (this.audio && this.audio.playbackRate) || 1;
-              this.englishAudio.playbackRate = Math.max(0.5, Math.min(2, audioRate));
-              this.englishAudio.defaultPlaybackRate = this.englishAudio.playbackRate;
-
-              const onEnded = () => finish(true);
-              const onError = () => finish(false);
-              this.englishCleanup = () => {
-                this.englishAudio.removeEventListener("ended", onEnded);
-                this.englishAudio.removeEventListener("error", onError);
-              };
-              this.englishAudio.addEventListener("ended", onEnded, { once: true });
-              this.englishAudio.addEventListener("error", onError, { once: true });
-
-              this.englishTimer = window.setTimeout(() => finish(false), 20000);
-              this.englishActive = true;
-              const promise = this.englishAudio.play();
-              if (promise && promise.catch) {
-                promise.catch(() => finish(false));
+            const requestFreshUrl = () => {
+              if (refreshing) return;
+              refreshing = true;
+              const key =
+                sentence && sentence.enAudioKey ? String(sentence.enAudioKey).trim() : "";
+              if (key === "" || !this.el || !this.el.isConnected) {
+                finish(false);
+                return;
               }
-            } catch (_e) {
-              finish(false);
-            }
+
+              let replied = false;
+              const failRefresh = () => {
+                if (replied) return;
+                replied = true;
+                finish(false);
+              };
+              refreshTimer = window.setTimeout(failRefresh, 5000);
+
+              try {
+                this.pushEvent(
+                  "car_english_audio_url",
+                  {
+                    chapter_id: this.currentChapterId || null,
+                    sentence_id: (sentence && sentence.id) || null,
+                    key: key
+                  },
+                  (reply) => {
+                    if (replied) return;
+                    replied = true;
+                    if (refreshTimer) {
+                      window.clearTimeout(refreshTimer);
+                      refreshTimer = null;
+                    }
+                    if (finished || this.englishToken !== token) return;
+                    const freshUrl = reply && reply.url ? String(reply.url) : "";
+                    if (freshUrl === "") {
+                      finish(false);
+                      return;
+                    }
+                    attempt(freshUrl);
+                  }
+                );
+              } catch (_e) {
+                failRefresh();
+              }
+            };
+
+            const attempt = (clipUrl) => {
+              if (finished || this.englishToken !== token) return;
+              stopAttempt();
+
+              if (!this.englishAudio || !clipUrl) {
+                if (!retried) {
+                  retried = true;
+                  requestFreshUrl();
+                } else {
+                  finish(false);
+                }
+                return;
+              }
+
+              let attemptDone = false;
+              const fail = () => {
+                if (attemptDone || finished || this.englishToken !== token) return;
+                attemptDone = true;
+                stopAttempt();
+                if (!retried) {
+                  retried = true;
+                  requestFreshUrl();
+                } else {
+                  finish(false);
+                }
+              };
+              const succeed = () => {
+                if (attemptDone || finished || this.englishToken !== token) return;
+                attemptDone = true;
+                finish(true);
+              };
+
+              try {
+                this.englishAudio.src = clipUrl;
+                this.englishAudio.currentTime = 0;
+                const audioRate = (this.audio && this.audio.playbackRate) || 1;
+                this.englishAudio.playbackRate = Math.max(0.5, Math.min(2, audioRate));
+                this.englishAudio.defaultPlaybackRate = this.englishAudio.playbackRate;
+
+                const onEnded = () => succeed();
+                const onError = () => fail();
+                this.englishCleanup = () => {
+                  this.englishAudio.removeEventListener("ended", onEnded);
+                  this.englishAudio.removeEventListener("error", onError);
+                };
+                this.englishAudio.addEventListener("ended", onEnded, { once: true });
+                this.englishAudio.addEventListener("error", onError, { once: true });
+
+                this.englishTimer = window.setTimeout(() => fail(), 20000);
+                this.englishActive = true;
+                const promise = this.englishAudio.play();
+                if (promise && promise.catch) {
+                  promise.catch(() => fail());
+                }
+              } catch (_e) {
+                fail();
+              }
+            };
+
+            attempt(url);
           },
 
           speakEnglish(text, done) {
@@ -2737,7 +3167,20 @@ defmodule LanguageAppWeb.CarModeLive do
               if (enVoice) utterance.voice = enVoice;
               const words = text.split(/\s+/).filter(Boolean).length || 1;
               const timeoutMs = Math.max(3000, Math.round((words * 500 + 2000) / rate));
-              this.englishTimer = window.setTimeout(() => finish(false), timeoutMs);
+              this.englishTimer = window.setTimeout(() => {
+                if (finished || this.englishToken !== token) return;
+                finished = true;
+                if (this.englishTimer) {
+                  window.clearTimeout(this.englishTimer);
+                  this.englishTimer = null;
+                }
+                utterance.onend = null;
+                utterance.onerror = null;
+                try { window.speechSynthesis.cancel(); } catch (_e) {}
+                this.englishActive = false;
+                if (this.englishToken === token) this.englishToken += 1;
+                done(false);
+              }, timeoutMs);
               this.englishActive = true;
               utterance.onend = () => finish(true);
               utterance.onerror = () => finish(false);
@@ -2821,9 +3264,12 @@ defmodule LanguageAppWeb.CarModeLive do
               return;
             }
 
-            const lead = this.boundaryLeadMs();
-            if (ms < sentence.endMs - Math.max(200, lead * 3)) {
-              // Playback stalled or rate changed; wait for the boundary again.
+            const targetMs = Math.max(
+              sentence.startMs || 0,
+              sentence.endMs - this.boundaryLeadMs()
+            );
+            if (ms < targetMs) {
+              // Playback stalled or rate changed; rearm the boundary timer.
               this.scheduleBoundaryCheck();
               return;
             }
@@ -2904,13 +3350,14 @@ defmodule LanguageAppWeb.CarModeLive do
             this.resetShadowStage();
 
             if (!this.audio) return;
-            if (this.el.dataset.playing === "true") {
+            if (this.el.dataset.playing === "true" && !this.localPaused) {
               const boundary = this.sentences.find((s) => s.id === this.shadowPausedBoundaryId);
               this.shadowPausedBoundaryId = null;
               this.lastMs = this.currentTimeMs();
               if (boundary) {
                 this.lastMs = Math.max(this.lastMs, boundary.endMs);
                 this.ignoreBoundaryId = boundary.id;
+                this.shadowCompletedIds.add(boundary.id);
               }
               this.tryPlay();
               this.scheduleBoundaryCheck();
@@ -3030,14 +3477,48 @@ defmodule LanguageAppWeb.CarModeLive do
             if (!force && now - (this.lastPositionPushAt || 0) < 3000) return;
 
             this.lastPositionPushAt = now;
+            this.writeCheckpoint();
             this.pushEvent("car_playback_position", {
               chapter_id: this.currentChapterId || null,
+              seek_request: this.lastSeekRequest,
               time_ms: Math.round(this.currentTimeMs())
             });
           },
 
+          pendingTerminalBoundary() {
+            if (!this.sentences || this.sentences.length === 0) return null;
+            const repeatSentence = this.el.dataset.repeatSentence === "true";
+            const shadowEnabled = this.el.dataset.shadowEnabled === "true";
+            if (!repeatSentence && !shadowEnabled) return null;
+
+            for (const sentence of this.sentences) {
+              if (sentence.id === this.ignoreBoundaryId) continue;
+              if (repeatSentence && !this.repeatedIds.has(sentence.id)) {
+                return sentence;
+              }
+              if (shadowEnabled && !this.shadowCompletedIds.has(sentence.id)) {
+                return sentence;
+              }
+            }
+
+            return null;
+          },
+
           endChapter() {
             if (this.endedPushed) return;
+
+            // Backgrounded timers can let `ended` beat the final boundary
+            // timer. Finish any pending repeat/shadow cycle before advancing
+            // the chapter so the last sentence is not silently skipped.
+            const pendingBoundary = this.pendingTerminalBoundary();
+            if (pendingBoundary) {
+              this.endedPushed = false;
+              if (!this.handleSentenceBoundary(pendingBoundary)) {
+                this.scheduleBoundaryCheck();
+              }
+              return;
+            }
+
             this.endedPushed = true;
             this.stopFrame();
             this.clearBoundaryTimer();

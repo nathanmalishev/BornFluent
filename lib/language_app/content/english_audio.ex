@@ -13,7 +13,7 @@ defmodule LanguageApp.Content.EnglishAudio do
 
   alias LanguageApp.Content.{Pipeline, Speech}
   alias LanguageApp.Library
-  alias LanguageApp.Library.Story
+  alias LanguageApp.Library.{Sentence, Story}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
 
@@ -99,16 +99,121 @@ defmodule LanguageApp.Content.EnglishAudio do
     dry_run = Keyword.get(opts, :dry_run, false)
     record = Pipeline.story_to_record(story)
     chapters = (story.chapters || []) |> Enum.sort_by(& &1.position)
+    keys = precompute_clip_keys(story, record, chapters, opts)
 
-    Enum.reduce(Enum.with_index(chapters), initial_report(story.id, dry_run), fn {chapter,
-                                                                                  chapter_idx},
-                                                                                 acc ->
+    Enum.reduce(chapters, initial_report(story.id, dry_run), fn chapter, acc ->
       sentences = (chapter.sentences || []) |> Enum.sort_by(& &1.position)
 
-      Enum.reduce(Enum.with_index(sentences), acc, fn {sentence, sentence_idx}, acc ->
-        process_sentence(story, record, chapter_idx, sentence_idx, sentence, acc, opts, dry_run)
+      Enum.reduce(sentences, acc, fn sentence, acc ->
+        process_sentence(story, sentence, acc, opts, dry_run, keys)
       end)
     end)
+  end
+
+  defp precompute_clip_keys(story, record, chapters, opts) do
+    entries =
+      for {chapter, chapter_idx} <- Enum.with_index(chapters),
+          {sentence, sentence_idx} <-
+            chapter.sentences |> Kernel.||([]) |> Enum.sort_by(& &1.position) |> Enum.with_index() do
+        {sentence, planned_clip_key(story, record, chapter_idx, sentence_idx, sentence, opts)}
+      end
+
+    owners =
+      Enum.reduce(entries, %{}, fn {sentence, planned}, acc ->
+        acc =
+          case normalize_key(sentence.english_audio_url) do
+            nil -> acc
+            existing -> add_key_owner(acc, existing, sentence.id)
+          end
+
+        add_key_owner(acc, planned, sentence.id)
+      end)
+
+    reserved = owners |> Map.keys() |> MapSet.new()
+
+    {keys, _reserved} =
+      Enum.reduce(entries, {%{}, reserved}, fn {sentence, planned}, {keys, reserved} ->
+        cond do
+          normalize_key(sentence.english_audio_url) != nil ->
+            {Map.put(keys, sentence.id, normalize_key(sentence.english_audio_url)), reserved}
+
+          not synthesizable?(sentence) ->
+            {keys, reserved}
+
+          true ->
+            owner_ids = Map.get(owners, planned, MapSet.new())
+
+            key =
+              if MapSet.size(owner_ids) <= 1 and not db_key_taken?(planned, sentence.id) do
+                planned
+              else
+                collision_free_key(planned, sentence.id, reserved)
+              end
+
+            {Map.put(keys, sentence.id, key), MapSet.put(reserved, key)}
+        end
+      end)
+
+    keys
+  end
+
+  defp add_key_owner(owners, key, sentence_id) do
+    Map.update(owners, key, MapSet.new([sentence_id]), &MapSet.put(&1, sentence_id))
+  end
+
+  defp planned_clip_key(story, record, chapter_idx, sentence_idx, sentence, opts) do
+    case normalize_key(sentence.audio_url) do
+      url when is_binary(url) ->
+        if String.ends_with?(url, ".mp3") do
+          String.replace_suffix(url, ".mp3", "-en.mp3")
+        else
+          fallback_english_key(story, record, chapter_idx, sentence_idx, opts)
+        end
+
+      _ ->
+        fallback_english_key(story, record, chapter_idx, sentence_idx, opts)
+    end
+  end
+
+  defp collision_free_key(primary, sentence_id, reserved) do
+    base = String.replace_suffix(primary, ".mp3", "")
+
+    Enum.find_value(Stream.iterate(0, &(&1 + 1)), fn attempt ->
+      suffix =
+        case attempt do
+          0 -> "s#{sentence_id}"
+          n -> "s#{sentence_id}-#{n}"
+        end
+
+      candidate = "#{base}-#{suffix}.mp3"
+
+      if MapSet.member?(reserved, candidate) or db_key_taken?(candidate, sentence_id) do
+        nil
+      else
+        candidate
+      end
+    end)
+  end
+
+  defp db_key_taken?(key, sentence_id) do
+    Repo.exists?(
+      from sentence in Sentence,
+        where: sentence.english_audio_url == ^key and sentence.id != ^sentence_id
+    )
+  end
+
+  defp normalize_key(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_key(_value), do: nil
+
+  defp synthesizable?(sentence) do
+    english_text = sentence.en_text || ""
+    is_binary(english_text) and String.trim(english_text) != ""
   end
 
   defp initial_report(story_id, dry_run) do
@@ -122,7 +227,7 @@ defmodule LanguageApp.Content.EnglishAudio do
     }
   end
 
-  defp process_sentence(story, record, chapter_idx, sentence_idx, sentence, acc, opts, dry_run) do
+  defp process_sentence(story, sentence, acc, opts, dry_run, keys) do
     english_text = sentence.en_text || ""
 
     cond do
@@ -137,31 +242,14 @@ defmodule LanguageApp.Content.EnglishAudio do
 
       true ->
         acc = %{acc | candidates: acc.candidates + 1}
+        planned_key = Map.fetch!(keys, sentence.id)
 
-        synthesize_and_store(
-          acc,
-          story,
-          record,
-          chapter_idx,
-          sentence_idx,
-          sentence,
-          String.trim(english_text),
-          opts
-        )
+        synthesize_and_store(acc, story, sentence, String.trim(english_text), planned_key, opts)
     end
   end
 
-  defp synthesize_and_store(
-         acc,
-         story,
-         record,
-         chapter_idx,
-         sentence_idx,
-         sentence,
-         english_text,
-         opts
-       ) do
-    key = english_clip_key(story, record, chapter_idx, sentence_idx, sentence, opts)
+  defp synthesize_and_store(acc, story, sentence, english_text, planned_key, opts) do
+    key = safe_upload_key(planned_key, sentence)
 
     speech_opts =
       opts
@@ -170,10 +258,25 @@ defmodule LanguageApp.Content.EnglishAudio do
       |> Keyword.put(:voice, voice(opts))
 
     with {:ok, result} <- Speech.synthesize(english_text, speech_opts),
-         {:ok, _key} <- Storage.put(key, result.audio, "audio/mpeg"),
-         {:ok, updated} <- Library.update_sentence(sentence, %{english_audio_url: key}) do
-      _ = updated
-      %{acc | backfilled: acc.backfilled + 1}
+         {:ok, _key} <- Storage.put(key, result.audio, "audio/mpeg") do
+      case publish_english_audio(sentence, key) do
+        :published ->
+          %{acc | backfilled: acc.backfilled + 1}
+
+        :already_published ->
+          cleanup_unreferenced_key(key)
+          %{acc | skipped: acc.skipped + 1}
+
+        {:error, reason} ->
+          cleanup_unreferenced_key(key)
+
+          %{
+            acc
+            | failed: [
+                %{story_id: story.id, sentence_id: sentence.id, reason: reason} | acc.failed
+              ]
+          }
+      end
     else
       {:error, reason} ->
         %{
@@ -194,18 +297,51 @@ defmodule LanguageApp.Content.EnglishAudio do
     end
   end
 
-  defp english_clip_key(story, record, chapter_idx, sentence_idx, sentence, opts) do
-    case sentence.audio_url do
-      url when is_binary(url) and url != "" ->
-        if String.ends_with?(url, ".mp3") do
-          String.replace_suffix(url, ".mp3", "-en.mp3")
-        else
-          fallback_english_key(story, record, chapter_idx, sentence_idx, opts)
-        end
-
-      _ ->
-        fallback_english_key(story, record, chapter_idx, sentence_idx, opts)
+  defp safe_upload_key(key, sentence) do
+    if db_key_taken?(key, sentence.id) do
+      collision_free_key(key, sentence.id, MapSet.new([key]))
+    else
+      key
     end
+  end
+
+  defp publish_english_audio(sentence, key) do
+    {count, _} =
+      Repo.update_all(
+        from(s in Sentence,
+          where:
+            s.id == ^sentence.id and
+              (is_nil(s.english_audio_url) or s.english_audio_url == "")
+        ),
+        set: [english_audio_url: key]
+      )
+
+    case count do
+      1 ->
+        :published
+
+      0 ->
+        case Repo.get(Sentence, sentence.id) do
+          %{english_audio_url: url} when is_binary(url) ->
+            if String.trim(url) == "", do: {:error, :update_failed}, else: :already_published
+
+          _ ->
+            {:error, :update_failed}
+        end
+    end
+  end
+
+  defp cleanup_unreferenced_key(key) do
+    referenced? =
+      Repo.exists?(from sentence in Sentence, where: sentence.english_audio_url == ^key)
+
+    unless referenced? do
+      _ = Storage.delete(key)
+    end
+
+    :ok
+  rescue
+    _ -> :ok
   end
 
   defp fallback_english_key(story, record, chapter_idx, sentence_idx, opts) do

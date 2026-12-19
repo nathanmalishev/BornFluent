@@ -381,6 +381,7 @@ defmodule LanguageApp.Content.PipelineTest do
       calls = SpeechFake.calls()
       sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
       english_calls = Enum.filter(calls, &(&1.opts[:voice] == Speech.english_voice()))
+
       word_calls =
         Enum.reject(calls, fn call ->
           Map.has_key?(speaker_by_text, call.text) or

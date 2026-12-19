@@ -237,6 +237,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       render_hook(view, "car_playback_position", %{
         "chapter_id" => to_string(chapter.id),
+        "seek_request" => "1",
         "time_ms" => "2600"
       })
 
@@ -254,6 +255,293 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert restored_play |> element("#car-current-zh-text") |> render() =~
                second_sentence.zh_text
+    end
+
+    test "ignores structured query params and preserves precise speed and pause values", %{
+      conn: conn
+    } do
+      story =
+        story_fixture(%{
+          title_en: "Precise Story",
+          title_zh: "精确故事",
+          status: "published",
+          hsk_level: 1
+        })
+
+      add_chapter(story, ["第一句。"])
+
+      {:error, {:live_redirect, %{to: normalized_path}}} =
+        live(conn, "/car-mode?stories[]=1&step=select")
+
+      refute normalized_path =~ "stories%5B%5D"
+      {:ok, view, _html} = live(conn, normalized_path)
+      assert has_element?(view, "#car-mode-title")
+      refute has_element?(view, "#car-story-option-#{story.id}[aria-pressed='true']")
+
+      {:error, {:live_redirect, %{to: canonical_path}}} =
+        live(
+          conn,
+          "/car-mode?step=play&stories=#{story.id}&shadow=1&custom=1&pause=1.005&speed=0.251"
+        )
+
+      assert canonical_path =~ "speed=0.251"
+      assert canonical_path =~ "pause=1.005"
+
+      {:ok, restored_view, _html} = live(conn, canonical_path)
+
+      assert has_element?(
+               restored_view,
+               "#car-player[data-speed='0.251'][data-shadow-pause-seconds='1.005']"
+             )
+    end
+
+    test "restores the active story by ID when the playlist shrinks", %{conn: conn} do
+      story_a = story_fixture(%{title_en: "Story A", status: "published", hsk_level: 1})
+      story_b = story_fixture(%{title_en: "Story B", status: "published", hsk_level: 1})
+      story_c = story_fixture(%{title_en: "Story C", status: "published", hsk_level: 1})
+
+      {chapter_a, _} = add_chapter(story_a, ["甲。"])
+      {chapter_b, _} = add_chapter(story_b, ["乙。"])
+      {chapter_c, _} = add_chapter(story_c, ["丙。"])
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story_a.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-story-option-#{story_b.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-story-option-#{story_c.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-start-button") |> render_click()
+      assert_patch(view)
+
+      assert has_element?(view, "#car-player[data-chapter-id='#{chapter_a.id}']")
+
+      view |> element("#car-next-story-button") |> render_click()
+      assert has_element?(view, "#car-player[data-chapter-id='#{chapter_b.id}']")
+      saved_path = assert_patch(view)
+      assert saved_path =~ "story_id=#{story_b.id}"
+
+      {:ok, _story_a} =
+        LanguageApp.Library.system_update_story(story_a, %{status: "draft", published_at: nil})
+
+      {:error, {:live_redirect, %{to: restored_path}}} = live(conn, saved_path)
+      {:ok, restored_view, _html} = live(conn, restored_path)
+
+      assert has_element?(restored_view, "#car-player[data-chapter-id='#{chapter_b.id}']")
+      assert restored_view |> element("#car-current-story-title") |> render() =~ "Story B"
+      assert restored_view |> element("#car-story-progress") |> render() =~ "1/2"
+      refute has_element?(restored_view, "#car-player[data-chapter-id='#{chapter_c.id}']")
+    end
+
+    test "invalid story_id falls back without applying stale playback position", %{conn: conn} do
+      story = story_fixture(%{title_en: "Fallback Story", status: "published", hsk_level: 1})
+      {first_chapter, _} = add_chapter(story, ["第一句。", "第二句。"])
+      {second_chapter, _} = add_chapter(story, ["第三句。", "第四句。"])
+
+      url =
+        "/car-mode?step=play&stories=#{story.id}&story=1&story_id=999999&chapter=1&sentence=1&t=1500&playing=1"
+
+      {:error, {:live_redirect, %{to: canonical_path}}} = live(conn, url)
+      {:ok, view, _html} = live(conn, canonical_path)
+
+      assert has_element?(
+               view,
+               "#car-player[data-chapter-id='#{first_chapter.id}'][data-seek-ms='0'][data-playing='false']"
+             )
+
+      refute has_element?(view, "#car-player[data-chapter-id='#{second_chapter.id}']")
+      assert view |> element("#car-sentence-progress") |> render() =~ "1/2"
+    end
+
+    test "reconciles matching fresh checkpoints and rejects invalid ones", %{conn: conn} do
+      story = story_fixture(%{title_en: "Checkpoint Story", status: "published", hsk_level: 1})
+
+      {chapter, [_first_sentence, second_sentence]} =
+        add_chapter(story, ["第一句。", "第二句。"])
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-start-button") |> render_click()
+      assert_patch(view)
+
+      assert has_element?(view, "#car-player[data-seek-request='1'][data-seek-ms='0']")
+
+      now = System.system_time(:millisecond)
+
+      render_hook(view, "car_reconcile_checkpoint", %{
+        "chapter_id" => to_string(chapter.id),
+        "story_id" => to_string(story.id),
+        "sentence_id" => to_string(second_sentence.id),
+        "time_ms" => "2500",
+        "playing" => "0",
+        "saved_at" => now
+      })
+
+      reconcile_path = assert_patch(view)
+      assert reconcile_path =~ "t=2500"
+      assert reconcile_path =~ "playing=0"
+
+      assert has_element?(
+               view,
+               "#car-player[data-seek-ms='2500'][data-playing='false'][data-seek-request='2']"
+             )
+
+      assert view |> element("#car-sentence-progress") |> render() =~ "2/2"
+
+      # Older checkpoint cannot overwrite a newer accepted one.
+      render_hook(view, "car_reconcile_checkpoint", %{
+        "chapter_id" => to_string(chapter.id),
+        "story_id" => to_string(story.id),
+        "time_ms" => "3000",
+        "playing" => "1",
+        "saved_at" => now - 1000
+      })
+
+      assert has_element?(view, "#car-player[data-seek-ms='2500'][data-playing='false']")
+
+      # Wrong chapter, wrong story, malformed, out-of-range, and stale timestamps are rejected.
+      invalid_payloads = [
+        %{
+          "chapter_id" => to_string(chapter.id + 999),
+          "story_id" => to_string(story.id),
+          "time_ms" => "3000",
+          "playing" => "1",
+          "saved_at" => now + 10
+        },
+        %{
+          "chapter_id" => to_string(chapter.id),
+          "story_id" => to_string(story.id + 999),
+          "time_ms" => "3000",
+          "playing" => "1",
+          "saved_at" => now + 20
+        },
+        %{
+          "chapter_id" => to_string(chapter.id),
+          "story_id" => to_string(story.id),
+          "time_ms" => "not-a-number",
+          "playing" => "1",
+          "saved_at" => now + 30
+        },
+        %{
+          "chapter_id" => to_string(chapter.id),
+          "story_id" => to_string(story.id),
+          "time_ms" => "999999",
+          "playing" => "1",
+          "saved_at" => now + 40
+        },
+        %{
+          "chapter_id" => to_string(chapter.id),
+          "story_id" => to_string(story.id),
+          "time_ms" => "3000",
+          "playing" => "1",
+          "saved_at" => now - 25 * 60 * 60 * 1000
+        }
+      ]
+
+      Enum.each(invalid_payloads, fn payload ->
+        render_hook(view, "car_reconcile_checkpoint", payload)
+      end)
+
+      assert has_element?(view, "#car-player[data-seek-ms='2500'][data-playing='false']")
+
+      # A newer matching checkpoint is accepted and moves playback forward.
+      render_hook(view, "car_reconcile_checkpoint", %{
+        "chapter_id" => to_string(chapter.id),
+        "story_id" => to_string(story.id),
+        "time_ms" => "3000",
+        "playing" => "1",
+        "saved_at" => now + 50
+      })
+
+      assert has_element?(
+               view,
+               "#car-player[data-seek-ms='3000'][data-playing='true'][data-seek-request='3']"
+             )
+    end
+
+    test "position samples are only accepted for the applied seek request", %{conn: conn} do
+      story = story_fixture(%{title_en: "Seek Tag Story", status: "published", hsk_level: 1})
+      {chapter, _sentences} = add_chapter(story, ["第一句。", "第二句。"])
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-start-button") |> render_click()
+      assert_patch(view)
+
+      assert has_element?(view, "#car-player[data-seek-request='1'][data-seek-ms='0']")
+
+      # Stale lower and future higher seek requests are ignored.
+      render_hook(view, "car_playback_position", %{
+        "chapter_id" => to_string(chapter.id),
+        "seek_request" => "0",
+        "time_ms" => "900"
+      })
+
+      assert has_element?(view, "#car-player[data-seek-ms='0']")
+
+      render_hook(view, "car_playback_position", %{
+        "chapter_id" => to_string(chapter.id),
+        "seek_request" => "2",
+        "time_ms" => "1000"
+      })
+
+      assert has_element?(view, "#car-player[data-seek-ms='0']")
+
+      # Missing seek_request is rejected as well.
+      render_hook(view, "car_playback_position", %{
+        "chapter_id" => to_string(chapter.id),
+        "time_ms" => "1100"
+      })
+
+      assert has_element?(view, "#car-player[data-seek-ms='0']")
+
+      # Media seeks without a matching chapter identity are ignored.
+      render_hook(view, "car_seek_to_ms", %{"time_ms" => "1800"})
+      assert has_element?(view, "#car-player[data-seek-request='1'][data-seek-ms='0']")
+
+      render_hook(view, "car_seek_to_ms", %{
+        "chapter_id" => to_string(chapter.id + 999),
+        "time_ms" => "1800"
+      })
+
+      assert has_element?(view, "#car-player[data-seek-request='1'][data-seek-ms='0']")
+
+      render_hook(view, "car_seek_to_ms", %{
+        "chapter_id" => to_string(chapter.id),
+        "time_ms" => "1500"
+      })
+
+      assert_patch(view)
+      assert has_element?(view, "#car-player[data-seek-request='2'][data-seek-ms='1500']")
+
+      render_hook(view, "car_playback_position", %{
+        "chapter_id" => to_string(chapter.id),
+        "seek_request" => "1",
+        "time_ms" => "1800"
+      })
+
+      assert has_element?(view, "#car-player[data-seek-ms='1500']")
+
+      render_hook(view, "car_playback_position", %{
+        "chapter_id" => to_string(chapter.id),
+        "seek_request" => "2",
+        "time_ms" => "2200"
+      })
+
+      position_path = assert_patch(view)
+      assert position_path =~ "t=2200"
+      assert has_element?(view, "#car-player[data-seek-ms='2200']")
     end
 
     test "media session events control playback idempotently and expose metadata", %{conn: conn} do
@@ -305,7 +593,11 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert play_path =~ "playing=1"
       assert has_element?(view, "#car-player[data-playing='true']")
 
-      render_hook(view, "car_seek_to_ms", %{"time_ms" => "1500"})
+      render_hook(view, "car_seek_to_ms", %{
+        "chapter_id" => to_string(chapter.id),
+        "time_ms" => "1500"
+      })
+
       seek_path = assert_patch(view)
       assert seek_path =~ "t=1500"
       assert has_element?(view, "#car-player[data-seek-ms='1500']")
@@ -314,6 +606,76 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       paused_at_seek_path = assert_patch(view)
       assert paused_at_seek_path =~ "playing=0"
       assert paused_at_seek_path =~ "t=1500"
+    end
+
+    test "english audio URL refresh validates chapter and sentence before signing", %{
+      conn: conn
+    } do
+      story = story_fixture(%{title_en: "English Retry Story", status: "published", hsk_level: 1})
+      key = "seed/audio/car-en/refresh-en.mp3"
+
+      {chapter, [sentence]} =
+        add_chapter(story, ["第一句。"], %{}, %{english_audio_url: key})
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-start-button") |> render_click()
+      assert_patch(view)
+
+      assert has_element?(
+               view,
+               "#car-sentence-data [data-car-sentence-id='#{sentence.id}'][data-en-audio-key='#{key}'][data-en-audio-url^='/uploads/#{key}?']"
+             )
+
+      chapter_map = %{
+        id: chapter.id,
+        sentences: [%{id: sentence.id, english_audio_key: key}]
+      }
+
+      socket = %{assigns: %{step: :play, current_chapter: chapter_map}}
+
+      valid_params = %{
+        "chapter_id" => to_string(chapter.id),
+        "sentence_id" => to_string(sentence.id),
+        "key" => key
+      }
+
+      assert {:reply, %{url: fresh_url}, ^socket} =
+               LanguageAppWeb.CarModeLive.handle_event(
+                 "car_english_audio_url",
+                 valid_params,
+                 socket
+               )
+
+      assert fresh_url =~ "/uploads/#{key}?"
+
+      for invalid_params <- [
+            %{valid_params | "chapter_id" => to_string(chapter.id + 999)},
+            %{valid_params | "sentence_id" => to_string(sentence.id + 999)},
+            %{valid_params | "key" => "seed/audio/car-en/other.mp3"},
+            Map.delete(valid_params, "key"),
+            Map.delete(valid_params, "chapter_id")
+          ] do
+        assert {:reply, %{url: nil}, ^socket} =
+                 LanguageAppWeb.CarModeLive.handle_event(
+                   "car_english_audio_url",
+                   invalid_params,
+                   socket
+                 )
+      end
+
+      wrong_step_socket = %{assigns: %{step: :options, current_chapter: chapter_map}}
+
+      assert {:reply, %{url: nil}, ^wrong_step_socket} =
+               LanguageAppWeb.CarModeLive.handle_event(
+                 "car_english_audio_url",
+                 valid_params,
+                 wrong_step_socket
+               )
     end
 
     test "options configure shadow pause, sentence repeat, story repeat, and start playback", %{
@@ -463,6 +825,40 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       render_hook(view, "car_chapter_ended", %{"chapter_id" => to_string(chapter_two.id)})
       assert has_element?(view, "#car-finished")
       refute has_element?(view, "#car-player")
+    end
+
+    test "chapter-ended advance keeps shadow and repeat settings across chapters", %{
+      conn: conn
+    } do
+      story = story_fixture(%{title_en: "Shadow Chapters", status: "published", hsk_level: 1})
+      {chapter_one, _} = add_chapter(story, ["一甲。"])
+      {chapter_two, _} = add_chapter(story, ["一乙。"])
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-shadow-toggle") |> render_click()
+      assert_patch(view)
+      view |> element("#car-repeat-sentence-toggle") |> render_click()
+      assert_patch(view)
+      view |> element("#car-start-button") |> render_click()
+      assert_patch(view)
+
+      assert has_element?(
+               view,
+               "#car-player[data-chapter-id='#{chapter_one.id}'][data-shadow-enabled='true'][data-repeat-sentence='true']"
+             )
+
+      render_hook(view, "car_chapter_ended", %{"chapter_id" => to_string(chapter_one.id)})
+      assert_patch(view)
+
+      assert has_element?(
+               view,
+               "#car-player[data-chapter-id='#{chapter_two.id}'][data-shadow-enabled='true'][data-repeat-sentence='true'][data-seek-ms='0']"
+             )
     end
 
     test "control bar navigates sentences, stories, and toggles play/pause", %{conn: conn} do
