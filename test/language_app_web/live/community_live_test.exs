@@ -8,7 +8,7 @@ defmodule LanguageAppWeb.CommunityLiveTest do
     ContentFixtures.insert_test_dictionary!()
     author = user_fixture(%{username: "story_maker"})
     {:ok, author} = Accounts.accept_terms(author)
-    {:ok, author} = Accounts.update_credits(author, 100)
+    {:ok, author} = Accounts.update_credits(author, 10_000)
     %{author: author}
   end
 

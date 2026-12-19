@@ -71,7 +71,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:word_counts, word_counts)
       |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
       |> assign(:known_words_count, 0)
-      |> assign(:story_credit_cost, CustomStories.story_credit_cost())
+      |> assign(:story_credit_cost, StoryLength.default_tokens())
       |> assign(:requests_empty?, requests == [])
       |> stream_configure(:requests, dom_id: &"custom-request-#{&1.id}")
       |> stream(:requests, requests, reset: true)
@@ -178,6 +178,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket =
       socket
       |> assign(:form, to_form(changeset, as: :custom_story))
+      |> assign(:story_credit_cost, story_credit_cost_for(params))
       |> assign(:hsk_hint, hsk_hint_for(params, kind))
       |> assign(:unrecognized_words, unrecognized_words_for(params, kind))
       |> assign(:word_list_text, to_string(params["word_list"] || ""))
@@ -233,6 +234,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
           socket
           |> refresh_current_user(user.id)
           |> assign(:form, to_form(fresh_changeset(next_defaults), as: :custom_story))
+          |> assign(:story_credit_cost, story_credit_cost_for(next_defaults))
           |> assign(:hsk_hint, nil)
           |> assign(:unrecognized_words, [])
           |> assign(:word_list_text, "")
@@ -311,6 +313,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket
     |> assign(:kind, nil)
     |> assign(:form, to_form(fresh_changeset(defaults), as: :custom_story))
+    |> assign(:story_credit_cost, story_credit_cost_for(defaults))
     |> assign(:hsk_hint, nil)
     |> assign(:unrecognized_words, [])
     |> assign(:word_list_text, "")
@@ -324,6 +327,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket
     |> assign(:kind, kind)
     |> assign(:form, to_form(fresh_changeset(draft), as: :custom_story))
+    |> assign(:story_credit_cost, story_credit_cost_for(draft))
     |> assign(:hsk_hint, hsk_hint_for(draft, kind))
     |> assign(:unrecognized_words, unrecognized_words_for(draft, kind))
     |> assign(:word_list_text, to_string(draft["word_list"] || ""))
@@ -337,6 +341,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket
     |> assign(:kind, nil)
     |> assign(:form, to_form(fresh_changeset(defaults), as: :custom_story))
+    |> assign(:story_credit_cost, story_credit_cost_for(defaults))
     |> assign(:hsk_hint, nil)
     |> assign(:unrecognized_words, [])
     |> assign(:word_list_text, "")
@@ -427,6 +432,16 @@ defmodule LanguageAppWeb.CustomStoryLive do
       nil -> 0
       parsed -> length(CustomStories.known_words(user_id, parsed))
     end
+  end
+
+  defp story_credit_cost_for(params) do
+    max_tokens =
+      case parse_form_int(params["max_story_tokens"]) do
+        tokens when is_integer(tokens) -> tokens
+        _ -> StoryLength.default_tokens()
+      end
+
+    CustomStories.story_credit_cost(max_tokens)
   end
 
   defp parse_level(level) when is_integer(level) and level in 1..9, do: level
@@ -555,7 +570,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
             <.icon name="hero-bolt" class="mt-0.5 size-4 shrink-0" />
             <span>
               {gettext(
-                "You don't have any credits right now. Each custom story costs %{cost} credit — ask an administrator to add credits to your account.",
+                "You need at least %{cost} credits for this story length (1 credit per word). Lower the maximum story length or ask an administrator to add credits to your account.",
                 cost: @story_credit_cost
               )}
             </span>
@@ -856,9 +871,10 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     />
                     <p class="text-xs leading-relaxed text-base-content/55">
                       {gettext(
-                        "Choose %{min}-%{max} Chinese word tokens. Higher values create longer stories and take longer to generate.",
+                        "Choose %{min}-%{max} Chinese word tokens. Higher values create longer stories and take longer to generate. Credits cost 1 per word — this selection reserves %{cost} credits and unused credits are refunded once the story is generated.",
                         min: StoryLength.min_tokens(),
-                        max: StoryLength.max_tokens()
+                        max: StoryLength.max_tokens(),
+                        cost: @story_credit_cost
                       )}
                     </p>
                   </div>

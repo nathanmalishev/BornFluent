@@ -33,46 +33,53 @@ defmodule LanguageApp.CustomStoriesTest do
                  "hsk_level" => 1
                })
 
-      assert Accounts.get_user(fresh.id).credits == 149
+      # The default 90-token maximum is reserved at request time.
+      assert Accounts.get_user(fresh.id).credits == 60
     end
 
-    test "deducts one credit for a valid request and does not deduct on validation errors", %{
+    test "reserves one credit per word token and does not deduct on validation errors", %{
       user: user
     } do
-      {:ok, user} = Accounts.update_credits(user, 2)
+      {:ok, user} = Accounts.update_credits(user, 250)
 
       assert {:error, _changeset} =
                CustomStories.create_request(user.id, %{
                  "word_list" => " , ",
-                 "hsk_level" => 1
+                 "hsk_level" => 1,
+                 "max_story_tokens" => 90
                })
 
-      assert credits!(user) == 2
+      assert credits!(user) == 250
 
-      assert {:ok, _request} =
+      assert {:ok, request} =
                CustomStories.create_request(user.id, %{
                  "word_list" => "学校",
-                 "hsk_level" => 1
+                 "hsk_level" => 1,
+                 "max_story_tokens" => 90
                })
 
-      assert credits!(user) == 1
+      assert request.credits_charged == 90
+      assert credits!(user) == 160
 
-      assert {:ok, _request} =
+      assert {:ok, request} =
                CustomStories.create_request(user.id, %{
                  "word_list" => "老师",
-                 "hsk_level" => 1
+                 "hsk_level" => 1,
+                 "max_story_tokens" => 60
                })
 
-      assert credits!(user) == 0
+      assert request.credits_charged == 60
+      assert credits!(user) == 100
 
       assert {:error, changeset} =
                CustomStories.create_request(user.id, %{
                  "word_list" => "今天",
-                 "hsk_level" => 1
+                 "hsk_level" => 1,
+                 "max_story_tokens" => 120
                })
 
       assert Enum.any?(errors_on(changeset).credits, &(&1 =~ "not enough credits"))
-      assert credits!(user) == 0
+      assert credits!(user) == 100
     end
 
     test "creates the request and enqueues its generation job atomically", %{user: user} do
@@ -88,16 +95,20 @@ defmodule LanguageApp.CustomStoriesTest do
     end
 
     test "rolls back the request and credit when enqueueing the job fails", %{user: user} do
-      {:ok, user} = Accounts.update_credits(user, 3)
+      {:ok, user} = Accounts.update_credits(user, 90)
 
       assert {:error, {:enqueue_failed, :boom}} =
                CustomStories.create_request(
                  user.id,
-                 %{"word_list" => "学校", "hsk_level" => 1},
+                 %{
+                   "word_list" => "学校",
+                   "hsk_level" => 1,
+                   "max_story_tokens" => 90
+                 },
                  enqueue_fun: fn _request -> {:error, :boom} end
                )
 
-      assert Accounts.get_user(user.id).credits == 3
+      assert Accounts.get_user(user.id).credits == 90
       assert CustomStories.list_user_requests(user.id) == []
       assert all_enqueued(worker: GenerateStoryWorker) == []
     end
@@ -352,7 +363,7 @@ defmodule LanguageApp.CustomStoriesTest do
       assert {:ok, default_request} =
                CustomStories.create_request(user.id, %{"word_list" => "学校", "hsk_level" => 1})
 
-      assert default_request.max_story_tokens == 200
+      assert default_request.max_story_tokens == 90
 
       assert {:ok, custom_request} =
                CustomStories.create_request(user.id, %{
@@ -719,7 +730,7 @@ defmodule LanguageApp.CustomStoriesTest do
     test "returns only the user's requests newest first with story preloaded", %{user: user} do
       other = user_fixture()
       {:ok, other} = Accounts.accept_terms(other)
-      {:ok, other} = Accounts.update_credits(other, 10)
+      {:ok, other} = Accounts.update_credits(other, 90)
 
       {:ok, first} =
         CustomStories.create_request(user.id, %{"word_list" => "学校", "hsk_level" => 1})

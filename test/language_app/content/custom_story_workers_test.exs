@@ -161,6 +161,9 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       request = CustomStories.get_request(request.id)
       assert request.status == "processing"
       assert request.story_id == story_id
+      # The 90-credit reservation is settled to the story's actual token count.
+      assert request.credits_charged == 52
+      assert Accounts.get_user(user.id).credits == 48
 
       assert [story_call] = DeepSeekFake.calls()
       assert story_call.type == :story
@@ -168,13 +171,13 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert "午饭" in story_call.opts[:preferred_words]
       assert story_call.opts[:story_format] == "story"
       assert story_call.opts[:min_tokens_total] == 30
-      assert story_call.opts[:max_tokens_total] == 200
+      assert story_call.opts[:max_tokens_total] == 90
 
       assert story_call.opts[:max_tokens] ==
-               LanguageApp.Content.StoryLength.max_output_tokens(200)
+               LanguageApp.Content.StoryLength.max_output_tokens(90)
 
-      assert story_call.opts[:min_sentences_per_chapter] == 4
-      assert story_call.opts[:max_sentences_per_chapter] == 6
+      assert story_call.opts[:min_sentences_per_chapter] == 2
+      assert story_call.opts[:max_sentences_per_chapter] == 4
 
       audio_job = enqueued_job!(GenerateAudioWorker, "story_id", story_id)
 

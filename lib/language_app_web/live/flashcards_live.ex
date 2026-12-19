@@ -7,6 +7,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
   and rating buttons call `LanguageApp.Vocabulary.review_word/4`, advancing to
   the next card until the queue is complete.
 
+  The review UI is URL/query-param driven so reloading or reconnecting restores
+  the exact place in the session: `mode`, `card` (current dictionary entry id or
+  `"done"`), `revealed`, `completed`, `total`, and rating counts (`again`,
+  `hard`, `good`, `easy`). State changes patch the URL (`push_patch/2`) and
+  `handle_params/3` rebuilds assigns from the URL plus the due queue.
+
   The card prompt supports three persisted study modes (`user_settings.flashcard_mode`):
   `"read"` shows the Mandarin characters, `"listen"` plays the word audio
   without showing the characters until reveal, and `"both"` shows the
@@ -28,42 +34,92 @@ defmodule LanguageAppWeb.FlashcardsLive do
   @session_limit 50
   @rating_keys ~w(again hard good easy)
   @modes ~w(read listen both)
+  @url_param_keys ~w(mode card revealed completed total again hard good easy)
 
   def mount(_params, _session, socket) do
-    user = socket.assigns.current_user
-    settings = Settings.get_user_settings(user.id)
-    queue = Vocabulary.due_words(user.id, limit: @session_limit)
-    total = length(queue)
-
     socket =
       socket
       |> assign(:page_title, "Review")
       |> assign(:noindex, true)
       |> assign(:rating_options, rating_options())
-      |> assign(:mode, normalize_mode(settings.flashcard_mode))
       |> assign(:mode_options, mode_options())
-      |> assign(:queue, queue)
-      |> assign(:total, total)
+      |> assign(:mode, "read")
+      |> assign(:queue, [])
+      |> assign(:total, 0)
       |> assign(:completed, 0)
-      |> assign(:remaining, total)
+      |> assign(:remaining, 0)
       |> assign(:revealed?, false)
       |> assign(:finished?, false)
-      |> assign(:ratings, Map.new(@rating_keys, &{&1, 0}))
+      |> assign(:ratings, empty_ratings())
       |> assign_current()
 
     {:ok, socket}
   end
 
+  def handle_params(params, _uri, socket) do
+    user = socket.assigns.current_user
+    settings = Settings.get_user_settings(user.id)
+    mode = normalize_mode(params["mode"] || settings.flashcard_mode)
+
+    ratings = parse_rating_counts(params)
+    ratings_total = ratings |> Map.values() |> Enum.sum()
+    completed = max(parse_non_negative_int(params["completed"]) || 0, ratings_total)
+
+    card_param = parse_card_param(params["card"])
+    due = Vocabulary.due_words(user.id, limit: @session_limit)
+    {queue, card_matched?, finished?} = resolve_queue(due, card_param, completed)
+
+    current = List.first(queue)
+    remaining = if finished?, do: 0, else: length(queue)
+    requested_total = parse_non_negative_int(params["total"]) || 0
+    total = max(requested_total, completed + remaining)
+
+    revealed? =
+      not finished? and current != nil and card_matched? and truthy?(params["revealed"])
+
+    socket =
+      socket
+      |> assign(:mode, mode)
+      |> assign(:queue, queue)
+      |> assign(:total, total)
+      |> assign(:completed, completed)
+      |> assign(:remaining, remaining)
+      |> assign(:revealed?, revealed?)
+      |> assign(:finished?, finished?)
+      |> assign(:ratings, ratings)
+      |> assign_current()
+
+    expected =
+      build_review_params(
+        mode,
+        card_param_value(current, finished?),
+        revealed?,
+        completed,
+        total,
+        ratings
+      )
+
+    if canonical_params_match?(params, expected) or not connected?(socket) do
+      {:noreply, socket}
+    else
+      {:noreply, push_patch(socket, to: review_path(expected), replace: true)}
+    end
+  end
+
   def handle_event("reveal", _params, socket) do
-    {:noreply, assign(socket, :revealed?, true)}
+    if socket.assigns.current != nil and not socket.assigns.finished? do
+      params = review_params(socket.assigns, revealed?: true)
+      {:noreply, push_patch(socket, to: review_path(params))}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_event("set_mode", %{"mode" => mode}, socket) when mode in @modes do
-    socket = assign(socket, :mode, mode)
-
     case Settings.update_user_settings(socket.assigns.current_user.id, %{flashcard_mode: mode}) do
       {:ok, _settings} ->
-        {:noreply, socket}
+        params = review_params(socket.assigns, mode: mode)
+        {:noreply, push_patch(socket, to: review_path(params))}
 
       {:error, _changeset} ->
         {:noreply, put_flash(socket, :error, gettext("Could not save your flashcard mode."))}
@@ -88,17 +144,38 @@ defmodule LanguageAppWeb.FlashcardsLive do
         {:ok, _progress} ->
           [_rated | rest] = socket.assigns.queue
 
-          socket =
-            socket
-            |> assign(:queue, rest)
-            |> assign(:completed, socket.assigns.completed + 1)
-            |> assign(:remaining, length(rest))
-            |> assign(:ratings, Map.update!(socket.assigns.ratings, rating, &(&1 + 1)))
-            |> assign(:revealed?, false)
-            |> assign(:finished?, rest == [])
-            |> assign_current()
+          ratings =
+            Map.update!(socket.assigns.ratings, rating, &(&1 + 1))
 
-          {:noreply, socket}
+          completed = socket.assigns.completed + 1
+          total = max(socket.assigns.total, completed + length(rest))
+
+          {card_value, finished?} =
+            case rest do
+              [next | _] -> {next.dictionary_entry_id, false}
+              [] -> {"done", true}
+            end
+
+          params =
+            build_review_params(
+              socket.assigns.mode,
+              card_value,
+              false,
+              completed,
+              total,
+              ratings
+            )
+
+          {:noreply,
+           socket
+           |> assign(:queue, rest)
+           |> assign(:completed, completed)
+           |> assign(:remaining, length(rest))
+           |> assign(:ratings, ratings)
+           |> assign(:revealed?, false)
+           |> assign(:finished?, finished?)
+           |> assign_current()
+           |> push_patch(to: review_path(params))}
 
         {:error, _changeset} ->
           {:noreply,
@@ -116,6 +193,110 @@ defmodule LanguageAppWeb.FlashcardsLive do
   end
 
   defp entry_matches?(_value, _entry_id), do: false
+
+  defp resolve_queue(_due, :done, _completed), do: {[], false, true}
+
+  defp resolve_queue(due, {:id, entry_id}, completed) do
+    case Enum.find_index(due, &(&1.dictionary_entry_id == entry_id)) do
+      nil when due == [] and completed > 0 ->
+        {[], false, true}
+
+      nil ->
+        {due, false, false}
+
+      index ->
+        {Enum.drop(due, index), true, false}
+    end
+  end
+
+  defp resolve_queue(due, nil, _completed), do: {due, false, false}
+
+  defp parse_card_param("done"), do: :done
+
+  defp parse_card_param(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {entry_id, ""} when entry_id > 0 -> {:id, entry_id}
+      _ -> nil
+    end
+  end
+
+  defp parse_card_param(_), do: nil
+
+  defp card_param_value(_current, true), do: "done"
+  defp card_param_value(nil, false), do: nil
+  defp card_param_value(current, false), do: current.dictionary_entry_id
+
+  defp empty_ratings, do: Map.new(@rating_keys, &{&1, 0})
+
+  defp parse_rating_counts(params) do
+    Map.new(@rating_keys, fn key ->
+      {key, parse_non_negative_int(params[key]) || 0}
+    end)
+  end
+
+  defp parse_non_negative_int(value) when is_integer(value) and value >= 0, do: value
+
+  defp parse_non_negative_int(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {parsed, ""} when parsed >= 0 -> parsed
+      _ -> nil
+    end
+  end
+
+  defp parse_non_negative_int(_value), do: nil
+
+  defp truthy?(value) when value in [true, "true", "1", "on", 1], do: true
+  defp truthy?(_value), do: false
+
+  defp review_params(assigns, overrides) do
+    mode = Keyword.get(overrides, :mode, assigns.mode)
+    revealed? = Keyword.get(overrides, :revealed?, assigns.revealed?)
+    completed = assigns.completed
+    total = assigns.total
+    ratings = Keyword.get(overrides, :ratings, assigns.ratings)
+
+    card_value =
+      cond do
+        assigns.finished? -> "done"
+        assigns.current != nil -> assigns.current.dictionary_entry_id
+        true -> nil
+      end
+
+    build_review_params(mode, card_value, revealed?, completed, total, ratings)
+  end
+
+  defp build_review_params(mode, card_value, revealed?, completed, total, ratings) do
+    params =
+      %{
+        "mode" => mode,
+        "completed" => Integer.to_string(completed),
+        "total" => Integer.to_string(total)
+      }
+      |> maybe_put("card", card_value && to_string(card_value))
+      |> maybe_put("revealed", if(revealed?, do: "true"))
+
+    Enum.reduce(@rating_keys, params, fn key, acc ->
+      count = Map.get(ratings, key, 0)
+      maybe_put(acc, key, if(count > 0, do: Integer.to_string(count)))
+    end)
+  end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
+  defp review_path(params), do: "/vocab/review?" <> URI.encode_query(params)
+
+  defp canonical_params_match?(params, expected) do
+    normalized =
+      params
+      |> Map.take(@url_param_keys)
+      |> Enum.reject(fn {key, value} ->
+        value in [nil, ""] or (key in @rating_keys and value in ["0", 0])
+      end)
+      |> Map.new()
+
+    normalized == expected
+  end
 
   defp assign_current(socket) do
     current = List.first(socket.assigns.queue)

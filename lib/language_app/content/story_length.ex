@@ -13,15 +13,18 @@ defmodule LanguageApp.Content.StoryLength do
 
   @min_tokens 30
   @max_tokens 500
-  @default_tokens 200
+  @default_tokens 90
 
   # Provider output tokens are not the same as Chinese word tokens: the story
-  # JSON also contains pinyin, English translations, speakers and markup. Scale
-  # the story-word limit into a safe provider output-token budget and clamp it
-  # to the 500-story-token cap.
+  # JSON also contains pinyin, English translations, speakers and markup, and
+  # reasoning-capable models can spend tokens on hidden reasoning before the
+  # JSON content. Scale the story-word limit into an output budget and add
+  # reasoning headroom so generation does not end with finish_reason=length and
+  # an empty content field.
   @output_tokens_per_story_token 12
-  @min_output_tokens 512
-  @max_output_tokens @max_tokens * @output_tokens_per_story_token
+  @reasoning_headroom_tokens 24_576
+  @min_output_tokens 24_576
+  @max_output_tokens 32_768
 
   @doc "Minimum allowed story size in Chinese word tokens."
   @spec min_tokens() :: pos_integer()
@@ -39,7 +42,7 @@ defmodule LanguageApp.Content.StoryLength do
   Returns the allowed `{min_sentences, max_sentences}` per chapter for a given
   maximum token count.
 
-  The default maximum (200) keeps the existing 4..6 sentences per chapter.
+  The default maximum (90) fits a typical 30-90 credit custom story.
   """
   @spec sentence_range(integer() | nil) :: {pos_integer(), pos_integer()}
   def sentence_range(max_tokens) when is_integer(max_tokens) do
@@ -81,7 +84,8 @@ defmodule LanguageApp.Content.StoryLength do
 
   The story-word limit is clamped to this module's `min_tokens/0`..`max_tokens/0`
   range (falling back to the `max_tokens/0` cap when missing), then converted to
-  a provider token budget that leaves room for pinyin, translations and JSON.
+  a provider token budget that leaves room for pinyin, translations, JSON and
+  hidden reasoning tokens.
   """
   @spec max_output_tokens(integer() | nil) :: pos_integer()
   def max_output_tokens(max_tokens) do
@@ -93,6 +97,7 @@ defmodule LanguageApp.Content.StoryLength do
 
     story_tokens
     |> Kernel.*(@output_tokens_per_story_token)
+    |> Kernel.+(@reasoning_headroom_tokens)
     |> max(@min_output_tokens)
     |> min(@max_output_tokens)
   end
