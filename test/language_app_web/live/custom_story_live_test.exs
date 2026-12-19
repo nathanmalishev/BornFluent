@@ -610,6 +610,29 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
 
       assert has_element?(view, "#custom-request-status-#{request.id}", "Generating")
     end
+
+    test "refreshes the displayed credit balance on background request updates", %{
+      conn: conn,
+      user: user
+    } do
+      user = user |> give_credits!(150) |> accept_terms!()
+
+      {:ok, request} =
+        CustomStories.create_request(user.id, %{
+          "word_list" => "学校",
+          "hsk_level" => 1,
+          "max_story_tokens" => 90,
+          "voice" => "zh-CN-XiaoxiaoNeural"
+        })
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom/stories")
+      assert has_element?(view, "#custom-credits-balance", "60")
+
+      {:ok, _settled} = CustomStories.settle_credit_charge(request, 30)
+      CustomStories.broadcast_request_update(CustomStories.get_request(request.id))
+
+      assert has_element?(view, "#custom-credits-balance", "120")
+    end
   end
 
   test "a published custom story is readable in the reader but hidden from the curated library" do

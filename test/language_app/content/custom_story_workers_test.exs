@@ -457,6 +457,27 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert Enum.all?(calls, &(&1.type == :story))
     end
 
+    test "fails and refunds instead of overdrawing when a longer regeneration is unfunded",
+         %{user: user} = context do
+      request = create_request!(user)
+      {:ok, _} = CustomStories.settle_credit_charge(request, 30)
+      {:ok, _} = Accounts.update_credits(user, 0)
+
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+
+      assert {:cancel, notes} =
+               GenerateStoryWorker.perform(%Oban.Job{
+                 args: %{"request_id" => request.id, "key_prefix" => context.prefix}
+               })
+
+      assert notes =~ "Not enough credits"
+      assert Accounts.get_user(user.id).credits == 30
+
+      failed_request = CustomStories.get_request(request.id)
+      assert failed_request.status == "failed"
+      assert failed_request.credits_charged == 0
+    end
+
     test "skips a request that is already published", %{user: user} = context do
       request = create_request!(user)
 

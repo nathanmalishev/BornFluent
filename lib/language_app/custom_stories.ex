@@ -222,22 +222,51 @@ defmodule LanguageApp.CustomStories do
     broadcast_request(request)
   end
 
-  @doc "Marks a request failed with bounded error notes."
+  @doc """
+  Marks a request failed with bounded error notes, refunding any remaining
+  recorded credit charge atomically in the same transaction. Broadcasts the
+  failed request update only after the transaction commits.
+  """
   @spec mark_failed(Request.t() | Story.t(), term()) ::
           {:ok, Request.t()} | {:error, Ecto.Changeset.t()} | :ok
   def mark_failed(%Request{} = request, notes) do
-    request
-    |> update_status("failed", %{error: truncate(notes), credits_charged: 0})
-    |> case do
-      {:ok, _failed} = ok ->
-        if request.credits_charged > 0 do
-          refund_user_credits(request.user_id, request.credits_charged)
+    result =
+      Repo.transaction(fn ->
+        current = Repo.get(Request, request.id) || request
+        refund = effective_credits_charged(current)
+
+        if refund > 0 do
+          {updated, _} =
+            Repo.update_all(
+              from(u in User, where: u.id == ^current.user_id),
+              inc: [credits: refund]
+            )
+
+          if updated == 0 do
+            Repo.rollback(:user_not_found)
+          end
         end
 
-        ok
+        changeset =
+          Request.internal_changeset(current, %{
+            status: "failed",
+            error: truncate(notes),
+            credits_charged: 0
+          })
 
-      {:error, changeset} ->
-        {:error, changeset}
+        case Repo.update(changeset) do
+          {:ok, failed} -> failed
+          {:error, changeset} -> Repo.rollback(changeset)
+        end
+      end)
+
+    case result do
+      {:ok, failed} ->
+        broadcast_request(failed)
+        {:ok, failed}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -575,37 +604,67 @@ defmodule LanguageApp.CustomStories do
   Settles a request's reserved credits to the generated story's actual token
   count (1 credit per Chinese word token), refunding or charging the
   difference atomically.
+
+  Increasing the recorded charge (e.g. a longer regeneration) requires the
+  user to have enough available credits; otherwise the settlement returns
+  `{:error, :insufficient_credits}` rather than creating a negative balance.
+  Legacy queued/processing requests that paid the old one-credit price are
+  treated as having a one-credit charge preserved.
   """
-  @spec settle_credit_charge(Request.t(), non_neg_integer()) :: {:ok, Request.t()}
+  @spec settle_credit_charge(Request.t(), non_neg_integer()) ::
+          {:ok, Request.t()} | {:error, :insufficient_credits}
   def settle_credit_charge(%Request{} = request, actual_tokens)
       when is_integer(actual_tokens) and actual_tokens >= 0 do
     current = Repo.get(Request, request.id) || request
-    already_charged = current.credits_charged || 0
+    already_charged = effective_credits_charged(current)
     delta = already_charged - actual_tokens
 
-    if delta != 0 do
-      Repo.update_all(
-        from(u in User, where: u.id == ^current.user_id),
-        inc: [credits: delta]
-      )
+    cond do
+      delta > 0 ->
+        Repo.update_all(
+          from(u in User, where: u.id == ^current.user_id),
+          inc: [credits: delta]
+        )
 
-      Repo.update_all(
-        from(r in Request, where: r.id == ^current.id),
-        set: [credits_charged: actual_tokens]
-      )
+        update_recorded_charge(current, actual_tokens)
+        {:ok, %{current | credits_charged: actual_tokens}}
+
+      delta < 0 ->
+        extra = -delta
+
+        {updated, _} =
+          Repo.update_all(
+            from(u in User,
+              where: u.id == ^current.user_id and u.credits >= ^extra
+            ),
+            inc: [credits: -extra]
+          )
+
+        if updated == 0 do
+          {:error, :insufficient_credits}
+        else
+          update_recorded_charge(current, actual_tokens)
+          {:ok, %{current | credits_charged: actual_tokens}}
+        end
+
+      true ->
+        update_recorded_charge(current, actual_tokens)
+        {:ok, %{current | credits_charged: actual_tokens}}
     end
-
-    {:ok, %{current | credits_charged: actual_tokens}}
   end
 
-  defp refund_user_credits(user_id, credits) when credits > 0 do
+  defp update_recorded_charge(current, actual_tokens) do
     Repo.update_all(
-      from(u in User, where: u.id == ^user_id),
-      inc: [credits: credits]
+      from(r in Request, where: r.id == ^current.id),
+      set: [credits_charged: actual_tokens]
     )
-
-    :ok
   end
+
+  defp effective_credits_charged(%Request{credits_charged: charged, status: status})
+       when charged in [nil, 0] and status in ["queued", "processing"],
+       do: 1
+
+  defp effective_credits_charged(%Request{credits_charged: charged}), do: charged || 0
 
   @doc "Subscribe a process to updates for a user's custom requests."
   @spec subscribe_user(integer()) :: :ok

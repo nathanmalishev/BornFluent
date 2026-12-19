@@ -62,7 +62,7 @@ defmodule LanguageApp.Content.DeepSeek.Client do
           |> Map.put(:thinking, %{type: "disabled"})
 
         if fallback_body == body do
-          {:error, error}
+          error
         else
           call_and_decode(fallback_body, opts)
         end

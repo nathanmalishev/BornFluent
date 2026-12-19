@@ -484,5 +484,51 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(summary, "#summary-good-count", "1")
       assert has_element?(summary, "#summary-easy-count", "1")
     end
+
+    test "keeps the 50-word session limit when overdue words are rebuilt after ratings", %{
+      conn: conn,
+      user: user
+    } do
+      entries =
+        for _ <- 1..51 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+          entry
+        end
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 50"
+
+      view |> element("#show-answer-button") |> render_click()
+      view |> element("#rate-good") |> render_click()
+
+      assert view |> element("#flashcard-progress") |> render() =~ "1 of 50"
+      assert has_element?(view, "#flashcard-remaining", "49 remaining")
+
+      # The card still in the original session is present; the 51st is not
+      # pulled in to refill the slot.
+      next_entry = Enum.at(entries, 1)
+      assert view |> element("#flashcard") |> render() =~ next_entry.simplified
+    end
+
+    test "renders safely when URL progress counts are huge integers", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", definitions: ["apple"]})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+      huge_total = String.duplicate("9", 310)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/vocab/review?card=#{entry.id}&completed=0&total=#{huge_total}&mode=read")
+
+      assert has_element?(view, "#flashcard")
+      assert has_element?(view, "#show-answer-button")
+    end
   end
 end
