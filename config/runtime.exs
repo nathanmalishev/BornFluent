@@ -19,9 +19,7 @@ end
 # Admin portal configuration. ADMIN_PREFIX is the URL prefix for the portal
 # ("admin" by default). ADMIN_USERNAME and ADMIN_PASSWORD are required for the
 # portal's HTTP Basic Auth gate; when either is missing, admin requests are
-# rejected with 401. ADMIN_USERNAMES is an optional comma-separated allowlist
-# of signed-in usernames; when empty, any signed-in user may access the portal
-# (intended for local development only).
+# rejected with 401. No learner/user login is required for admin access.
 admin_prefix =
   case System.get_env("ADMIN_PREFIX") do
     nil -> "admin"
@@ -36,16 +34,6 @@ end
 
 config :language_app, :admin_prefix, admin_prefix
 
-admin_usernames =
-  (System.get_env("ADMIN_USERNAMES") || "")
-  |> String.split(",", trim: true)
-  |> Enum.map(&(&1 |> String.trim() |> String.downcase()))
-  |> Enum.reject(&(&1 == ""))
-
-config :language_app, :admin_usernames, admin_usernames
-
-config :language_app, :admin_allow_unlisted, config_env() != :prod
-
 admin_username = System.get_env("ADMIN_USERNAME")
 admin_password = System.get_env("ADMIN_PASSWORD")
 
@@ -55,13 +43,6 @@ admin_basic_auth =
   else
     nil
   end
-
-if config_env() == :prod and not is_nil(admin_basic_auth) and admin_usernames == [] do
-  raise """
-  Missing production admin configuration: ADMIN_USERNAMES must be set to a non-empty
-  comma-separated allowlist of signed-in admin usernames when the admin portal is enabled.
-  """
-end
 
 config :language_app, :admin_basic_auth, admin_basic_auth
 
