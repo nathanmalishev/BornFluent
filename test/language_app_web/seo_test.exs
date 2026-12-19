@@ -150,7 +150,7 @@ defmodule LanguageAppWeb.SeoTest do
       assert get_resp_header(conn, "referrer-policy") == ["strict-origin-when-cross-origin"]
 
       assert get_resp_header(conn, "permissions-policy") == [
-               "camera=(), microphone=(), geolocation=()"
+               "camera=(), microphone=(self), geolocation=()"
              ]
     end
   end

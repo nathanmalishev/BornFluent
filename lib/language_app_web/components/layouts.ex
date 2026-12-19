@@ -14,8 +14,8 @@ defmodule LanguageAppWeb.Layouts do
 
   Optional attrs:
 
-    * `active_nav` - `:library | :vocab | :settings | :account` to highlight a
-      bottom-nav item
+    * `active_nav` - `:library | :vocab | :practice | :settings | :account` to
+      highlight a bottom-nav item
     * `hide_nav` - set `true` to hide the bottom nav (used by auth pages)
     * `hide_footer` - set `true` to hide the site footer (used by the reader)
     * `main_class` - override the default `<main>` classes (padding, max width)
@@ -52,7 +52,7 @@ defmodule LanguageAppWeb.Layouts do
 
   attr :active_nav, :atom,
     default: nil,
-    doc: "highlighted bottom nav item: :library, :vocab, :settings, or :account"
+    doc: "highlighted bottom nav item: :library, :vocab, :practice, :settings, or :account"
 
   attr :hide_nav, :boolean, default: false, doc: "hide the bottom navigation bar"
 
@@ -144,6 +144,13 @@ defmodule LanguageAppWeb.Layouts do
                 icon="hero-rectangle-stack"
                 label={gettext("Vocab")}
                 active={@active_nav == :vocab}
+              />
+              <.nav_link
+                id="nav-practice"
+                href={~p"/practice"}
+                icon="hero-microphone"
+                label={gettext("Practice")}
+                active={@active_nav == :practice}
               />
               <.nav_link
                 id="nav-settings"

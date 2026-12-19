@@ -10,6 +10,10 @@ defmodule LanguageApp.ConfigTest do
         "token" => "session-token",
         "api_key" => "sk-test-key",
         "secret" => "very-secret",
+        "authorization" => "Bearer tp_test_secret",
+        "toneperfect_api_key" => "tp_live_secret",
+        "tonperfect_api_key" => "tp_test_typo",
+        "toneperfect" => "tp_test_named",
         "nested" => %{"password" => "nested-secret"}
       })
 
@@ -19,6 +23,10 @@ defmodule LanguageApp.ConfigTest do
     assert filtered["token"] == "[FILTERED]"
     assert filtered["api_key"] == "[FILTERED]"
     assert filtered["secret"] == "[FILTERED]"
+    assert filtered["authorization"] == "[FILTERED]"
+    assert filtered["toneperfect_api_key"] == "[FILTERED]"
+    assert filtered["tonperfect_api_key"] == "[FILTERED]"
+    assert filtered["toneperfect"] == "[FILTERED]"
     assert filtered["nested"]["password"] == "[FILTERED]"
   end
 

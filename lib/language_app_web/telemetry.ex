@@ -75,6 +75,20 @@ defmodule LanguageAppWeb.Telemetry do
           "The time the connection spent waiting before being checked out for the query"
       ),
 
+      # Practice pronunciation assessment metrics (no audio/key metadata)
+      summary("language_app.practice.assess.duration_ms",
+        tags: [:provider, :kind],
+        description: "Practice assessment provider latency in milliseconds"
+      ),
+      sum("language_app.practice.assess.credits",
+        tags: [:provider, :kind],
+        description: "Practice assessment credits spent"
+      ),
+      counter("language_app.practice.assess.count",
+        tags: [:provider, :kind],
+        description: "Practice assessment attempts (including errors)"
+      ),
+
       # VM Metrics
       summary("vm.memory.total", unit: {:byte, :kilobyte}),
       summary("vm.total_run_queue_lengths.total"),
