@@ -300,11 +300,11 @@ defmodule LanguageAppWeb.PracticeLive do
 
   defp level_button_class(true),
     do:
-      "min-h-8 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-content transition-colors"
+      "min-h-8 shrink-0 whitespace-nowrap rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-content transition-colors"
 
   defp level_button_class(false),
     do:
-      "min-h-8 rounded-full border border-base-300/70 bg-base-100 px-3 py-1 text-xs font-medium text-base-content/70 transition-colors hover:bg-base-200"
+      "min-h-8 shrink-0 whitespace-nowrap rounded-full border border-base-300/70 bg-base-100 px-3 py-1 text-xs font-medium text-base-content/70 transition-colors hover:bg-base-200"
 
   defp sentence_story(%Sentence{chapter: %{story: story}}), do: story
   defp sentence_story(_), do: nil
@@ -389,7 +389,7 @@ defmodule LanguageAppWeb.PracticeLive do
         data-mode={@mode}
         data-level={@level}
         data-assessment-enabled={to_string(@assessment_enabled?)}
-        class="space-y-5 py-2"
+        class="space-y-4 py-1 sm:space-y-5 sm:py-2"
       >
         <header class="space-y-1">
           <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary">
@@ -397,7 +397,9 @@ defmodule LanguageAppWeb.PracticeLive do
           </p>
           <h1 class="text-2xl font-semibold tracking-tight">{gettext("Practice")}</h1>
           <p class="text-sm text-base-content/70">
-            {gettext("Record a word and get tone-by-tone feedback on your pronunciation.")}
+            {if @mode == "sentences",
+              do: gettext("Record a sentence and get tone-by-tone feedback on your pronunciation."),
+              else: gettext("Record a word and get tone-by-tone feedback on your pronunciation.")}
           </p>
         </header>
 
@@ -443,7 +445,7 @@ defmodule LanguageAppWeb.PracticeLive do
 
         <div
           id="practice-level-filters"
-          class="flex flex-wrap items-center gap-1.5"
+          class="flex items-center gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="group"
           aria-label={gettext("HSK level")}
         >
@@ -554,29 +556,41 @@ defmodule LanguageAppWeb.PracticeLive do
                 </button>
               </div>
 
-              <div
+              <details
                 :if={@item_count > 1}
                 id="practice-item-list"
-                class="mt-4 flex flex-wrap gap-1.5 border-t border-base-300/50 pt-3"
+                class="group mt-4 border-t border-base-300/50 pt-3"
               >
-                <button
-                  :for={{item, index} <- Enum.with_index(@items)}
-                  id={"practice-item-#{item.id}"}
-                  type="button"
-                  phx-click="select_item"
-                  phx-value-id={item.id}
-                  aria-current={if(index == @current_index, do: "true", else: "false")}
-                  class={[
-                    "min-h-8 rounded-lg px-2.5 py-1 font-cjk text-sm transition-colors",
-                    if(index == @current_index,
-                      do: "bg-primary/15 font-semibold text-primary",
-                      else: "text-base-content/60 hover:bg-base-200"
-                    )
-                  ]}
-                >
-                  {item.simplified}
-                </button>
-              </div>
+                <summary class="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 text-sm font-medium text-base-content/70 transition-colors hover:text-base-content [&::-webkit-details-marker]:hidden">
+                  <span>
+                    {gettext("Browse all words")}
+                    <span class="text-base-content/45">({@item_count})</span>
+                  </span>
+                  <.icon
+                    name="hero-chevron-down"
+                    class="size-4 shrink-0 transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <div class="mt-2 flex max-h-48 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                  <button
+                    :for={{item, index} <- Enum.with_index(@items)}
+                    id={"practice-item-#{item.id}"}
+                    type="button"
+                    phx-click="select_item"
+                    phx-value-id={item.id}
+                    aria-current={if(index == @current_index, do: "true", else: "false")}
+                    class={[
+                      "min-h-8 rounded-lg px-2.5 py-1 font-cjk text-sm transition-colors",
+                      if(index == @current_index,
+                        do: "bg-primary/15 font-semibold text-primary",
+                        else: "text-base-content/60 hover:bg-base-200"
+                      )
+                    ]}
+                  >
+                    {item.simplified}
+                  </button>
+                </div>
+              </details>
             </article>
 
             <.recorder
@@ -714,29 +728,41 @@ defmodule LanguageAppWeb.PracticeLive do
                 </button>
               </div>
 
-              <div
+              <details
                 :if={@item_count > 1}
                 id="practice-sentence-item-list"
-                class="mt-4 flex flex-wrap gap-1.5 border-t border-base-300/50 pt-3"
+                class="group mt-4 border-t border-base-300/50 pt-3"
               >
-                <button
-                  :for={{item, index} <- Enum.with_index(@items)}
-                  id={"practice-item-#{item.id}"}
-                  type="button"
-                  phx-click="select_item"
-                  phx-value-id={item.id}
-                  aria-current={if(index == @current_index, do: "true", else: "false")}
-                  class={[
-                    "min-h-8 max-w-full truncate rounded-lg px-2.5 py-1 font-cjk text-sm transition-colors",
-                    if(index == @current_index,
-                      do: "bg-primary/15 font-semibold text-primary",
-                      else: "text-base-content/60 hover:bg-base-200"
-                    )
-                  ]}
-                >
-                  {item.zh_text}
-                </button>
-              </div>
+                <summary class="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 text-sm font-medium text-base-content/70 transition-colors hover:text-base-content [&::-webkit-details-marker]:hidden">
+                  <span>
+                    {gettext("Browse all sentences")}
+                    <span class="text-base-content/45">({@item_count})</span>
+                  </span>
+                  <.icon
+                    name="hero-chevron-down"
+                    class="size-4 shrink-0 transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <div class="mt-2 grid max-h-48 gap-1 overflow-y-auto pr-1">
+                  <button
+                    :for={{item, index} <- Enum.with_index(@items)}
+                    id={"practice-item-#{item.id}"}
+                    type="button"
+                    phx-click="select_item"
+                    phx-value-id={item.id}
+                    aria-current={if(index == @current_index, do: "true", else: "false")}
+                    class={[
+                      "min-h-9 w-full truncate rounded-lg px-2.5 py-1.5 text-left font-cjk text-sm transition-colors",
+                      if(index == @current_index,
+                        do: "bg-primary/15 font-semibold text-primary",
+                        else: "text-base-content/60 hover:bg-base-200"
+                      )
+                    ]}
+                  >
+                    {item.zh_text}
+                  </button>
+                </div>
+              </details>
             </article>
 
             <.recorder
