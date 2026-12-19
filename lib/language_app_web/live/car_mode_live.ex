@@ -18,7 +18,7 @@ defmodule LanguageAppWeb.CarModeLive do
   @max_story_repeats 50
   @story_page_size 6
   @car_param_keys ~w(
-    step stories shadow pause custom repeat_sentence repeat_story repeat_count speed
+    step stories shadow english pause custom repeat_sentence repeat_story repeat_count speed
     story story_id story_play chapter sentence t playing finished
   )
 
@@ -1009,7 +1009,15 @@ defmodule LanguageAppWeb.CarModeLive do
         assigns.selected_story_ids
       end
 
-    shadow_enabled = parse_bool_param(params["shadow"], assigns.shadow_enabled)
+    shadow_enabled =
+      case params["english"] do
+        "1" -> true
+        "true" -> true
+        "0" -> false
+        "false" -> false
+        _ -> parse_bool_param(params["shadow"], assigns.shadow_enabled)
+      end
+
     pause = ReaderHelpers.parse_pause_seconds(params["pause"]) || assigns.shadow_pause_seconds
 
     custom? =
@@ -1671,19 +1679,19 @@ defmodule LanguageAppWeb.CarModeLive do
             <section class="space-y-3 rounded-2xl border border-base-300/70 bg-base-100/50 p-4">
               <div class="flex items-center justify-between gap-4">
                 <div class="min-w-0">
-                  <h2 class="text-sm font-semibold">{gettext("Shadow mode")}</h2>
+                  <h2 class="text-sm font-semibold">{gettext("English mode")}</h2>
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Play each sentence in Chinese, English, then Chinese, and pause so you can say it aloud."
+                      "Play each sentence in Chinese, pause, play English, then play Chinese again."
                     )}
                   </p>
                 </div>
                 <button
                   type="button"
-                  id="car-shadow-toggle"
+                  id="car-english-mode-toggle"
                   role="switch"
                   aria-checked={to_string(@shadow_enabled)}
-                  aria-label={gettext("Shadow mode")}
+                  aria-label={gettext("English mode")}
                   phx-click="toggle_car_shadow"
                   class={[
                     "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200",
@@ -1699,17 +1707,17 @@ defmodule LanguageAppWeb.CarModeLive do
 
               <div
                 :if={@shadow_enabled}
-                id="car-shadow-pause-controls"
+                id="car-english-mode-pause-controls"
                 class="space-y-2 border-t border-base-300/60 pt-3"
               >
                 <div class="flex items-center justify-between gap-3">
                   <label
-                    for="car-shadow-pause-seconds"
+                    for="car-english-mode-pause-seconds"
                     class="text-xs font-medium text-base-content/65"
                   >
                     {gettext("Pause length")}
                   </label>
-                  <span id="car-shadow-pause-label" class="text-xs font-semibold text-primary">
+                  <span id="car-english-mode-pause-label" class="text-xs font-semibold text-primary">
                     {ReaderHelpers.format_pause_seconds(@shadow_pause_seconds)}
                   </span>
                 </div>
@@ -1721,7 +1729,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   <button
                     :for={seconds <- ReaderHelpers.shadow_pause_presets()}
                     type="button"
-                    id={"car-shadow-pause-option-#{car_pause_id(seconds)}"}
+                    id={"car-english-mode-pause-option-#{car_pause_id(seconds)}"}
                     phx-click="set_car_shadow_pause"
                     phx-value-preset="true"
                     phx-value-seconds={seconds}
@@ -1740,7 +1748,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   </button>
                   <button
                     type="button"
-                    id="car-shadow-pause-option-custom"
+                    id="car-english-mode-pause-option-custom"
                     phx-click="set_car_shadow_pause"
                     phx-value-custom="true"
                     aria-pressed={to_string(@shadow_pause_custom?)}
@@ -1752,7 +1760,7 @@ defmodule LanguageAppWeb.CarModeLive do
                 <input
                   :if={@shadow_pause_custom?}
                   type="number"
-                  id="car-shadow-pause-seconds"
+                  id="car-english-mode-pause-seconds"
                   name="seconds"
                   value={ReaderHelpers.format_speed(@shadow_pause_seconds)}
                   min="1"
@@ -1770,7 +1778,9 @@ defmodule LanguageAppWeb.CarModeLive do
               <div class="min-w-0">
                 <h2 class="text-sm font-semibold">{gettext("Repeat sentence")}</h2>
                 <p class="text-xs leading-relaxed text-base-content/55">
-                  {gettext("Replay the previous sentence once before moving on.")}
+                  {gettext(
+                    "Replay the English segment once in English mode, or the previous Chinese sentence otherwise."
+                  )}
                 </p>
               </div>
               <button
@@ -1898,7 +1908,9 @@ defmodule LanguageAppWeb.CarModeLive do
               data-seek-ms={@seek_ms}
               data-seek-request={@seek_request}
               data-shadow-enabled={to_string(@shadow_enabled)}
+              data-english-mode={to_string(@shadow_enabled)}
               data-shadow-pause-seconds={@shadow_pause_seconds}
+              data-english-mode-pause-seconds={@shadow_pause_seconds}
               data-repeat-sentence={to_string(@repeat_sentence)}
               data-speed={@playback_speed}
               data-media-title={car_media_title(@current_story)}
@@ -2820,7 +2832,11 @@ defmodule LanguageAppWeb.CarModeLive do
               if (!this.shadowPaused && this.shadowStage !== "english") this.lastMs = ms;
               return false;
             }
-            if (this.shadowPaused || this.shadowStage === "english") return false;
+            if (
+              this.shadowPaused ||
+              this.shadowStage === "english" ||
+              this.shadowStage === "pause"
+            ) return false;
 
             const previous = this.lastMs;
             this.lastMs = ms;
@@ -2842,37 +2858,43 @@ defmodule LanguageAppWeb.CarModeLive do
 
           handleSentenceBoundary(sentence) {
             const repeatSentence = this.el.dataset.repeatSentence === "true";
+            const englishMode = this.el.dataset.shadowEnabled === "true";
             this.clearBoundaryTimer();
 
-            if (repeatSentence && !this.repeatedIds.has(sentence.id)) {
-              this.repeatedIds.add(sentence.id);
-              const startMs = Math.max(0, sentence.startMs);
+            if (!englishMode) {
+              if (repeatSentence && !this.repeatedIds.has(sentence.id)) {
+                this.repeatedIds.add(sentence.id);
+                const startMs = Math.max(0, sentence.startMs);
 
-              try { this.audio.currentTime = startMs / 1000; } catch (_e) {}
-              this.lastMs = startMs;
-              this.activeSentenceId = sentence.id;
-              this.pushSentence(sentence.id);
-              this.tryPlay();
+                try { this.audio.currentTime = startMs / 1000; } catch (_e) {}
+                this.lastMs = startMs;
+                this.activeSentenceId = sentence.id;
+                this.pushSentence(sentence.id);
+                this.tryPlay();
+                this.scheduleBoundaryCheck();
+                return true;
+              }
+
+              return false;
+            }
+
+            const stage =
+              this.shadowStageSentenceId === sentence.id ? this.shadowStage : null;
+
+            if (stage === "english" || stage === "pause") return true;
+
+            if (stage === "replay") {
+              this.shadowCompletedIds.add(sentence.id);
+              this.ignoreBoundaryId = sentence.id;
+              this.resetShadowStage();
+              this.lastMs = this.currentTimeMs();
               this.scheduleBoundaryCheck();
               return true;
             }
 
-            if (this.el.dataset.shadowEnabled === "true") {
-              const stage =
-                this.shadowStageSentenceId === sentence.id ? this.shadowStage : null;
-
-              if (stage === "english") return true;
-
-              if (this.shouldSpeakEnglish(sentence) && stage !== "replay") {
-                this.startEnglishTranslation(sentence);
-                return true;
-              }
-
-              this.startShadowPause(sentence);
-              return true;
-            }
-
-            return false;
+            // Chinese -> pause -> English -> Chinese
+            this.startShadowPause(sentence);
+            return true;
           },
 
           shouldSpeakEnglish(sentence) {
@@ -2963,18 +2985,17 @@ defmodule LanguageAppWeb.CarModeLive do
                 return;
               }
 
-              this.hideShadowStatus();
+              if (
+                ok &&
+                this.el.dataset.repeatSentence === "true" &&
+                !this.repeatedIds.has(sentence.id)
+              ) {
+                this.repeatedIds.add(sentence.id);
+                this.startEnglishTranslation(sentence, true);
+                return;
+              }
 
-              // Replay the same Chinese sentence, then open the shadow pause
-              // at its end (Chinese -> English -> Chinese -> pause).
-              this.shadowStage = "replay";
-              const startMs = Math.max(0, sentence.startMs);
-              try { this.audio.currentTime = startMs / 1000; } catch (_e) {}
-              this.lastMs = startMs;
-              this.activeSentenceId = sentence.id;
-              this.pushSentence(sentence.id);
-              this.tryPlay();
-              this.scheduleBoundaryCheck();
+              this.startChineseReplay(sentence);
             };
 
             if (clipUrl !== "" && this.englishAudio) {
@@ -2982,6 +3003,21 @@ defmodule LanguageAppWeb.CarModeLive do
             } else {
               this.speakEnglish(englishText, done);
             }
+          },
+
+          startChineseReplay(sentence) {
+            if (!this.audio) return;
+            this.hideShadowStatus();
+            this.clearBoundaryTimer();
+            this.shadowStage = "replay";
+            this.shadowStageSentenceId = sentence.id;
+            const startMs = Math.max(0, sentence.startMs);
+            try { this.audio.currentTime = startMs / 1000; } catch (_e) {}
+            this.lastMs = startMs;
+            this.activeSentenceId = sentence.id;
+            this.pushSentence(sentence.id);
+            this.tryPlay();
+            this.scheduleBoundaryCheck();
           },
 
           clearEnglishClipListeners() {
@@ -3206,10 +3242,12 @@ defmodule LanguageAppWeb.CarModeLive do
 
           needsBoundaryAction(sentence) {
             const repeatSentence = this.el.dataset.repeatSentence === "true";
-            const shadowEnabled = this.el.dataset.shadowEnabled === "true";
+            const englishMode = this.el.dataset.shadowEnabled === "true";
 
-            if (repeatSentence && !this.repeatedIds.has(sentence.id)) return true;
-            return shadowEnabled;
+            if (englishMode) {
+              return !this.shadowCompletedIds.has(sentence.id);
+            }
+            return repeatSentence && !this.repeatedIds.has(sentence.id);
           },
 
           nextScheduledBoundary(ms) {
@@ -3226,7 +3264,7 @@ defmodule LanguageAppWeb.CarModeLive do
           scheduleBoundaryCheck() {
             this.clearBoundaryTimer();
             if (!this.audio || this.audio.paused || this.shadowPaused) return;
-            if (this.shadowStage === "english") return;
+            if (this.shadowStage === "english" || this.shadowStage === "pause") return;
             if (!this.el || !this.el.isConnected) return;
 
             const rate = this.audio.playbackRate || 1;
@@ -3246,7 +3284,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
           handleApproachingBoundary(sentence) {
             if (!this.audio || this.audio.paused || this.shadowPaused) return;
-            if (this.shadowStage === "english") return;
+            if (this.shadowStage === "english" || this.shadowStage === "pause") return;
             if (!this.el || !this.el.isConnected) return;
 
             if (!this.needsBoundaryAction(sentence)) {
@@ -3282,7 +3320,7 @@ defmodule LanguageAppWeb.CarModeLive do
           startShadowPause(sentence) {
             if (!this.audio) return;
             this.clearBoundaryTimer();
-            this.shadowStage = "paused";
+            this.shadowStage = "pause";
             this.shadowStageSentenceId = sentence.id;
             this.shadowPaused = true;
             this.shadowPausedBoundaryId = sentence.id;
@@ -3347,20 +3385,17 @@ defmodule LanguageAppWeb.CarModeLive do
 
             this.hideShadowStatus();
             this.shadowPaused = false;
+            const boundary = this.sentences.find((s) => s.id === this.shadowPausedBoundaryId);
+            this.shadowPausedBoundaryId = null;
             this.resetShadowStage();
 
             if (!this.audio) return;
-            if (this.el.dataset.playing === "true" && !this.localPaused) {
-              const boundary = this.sentences.find((s) => s.id === this.shadowPausedBoundaryId);
-              this.shadowPausedBoundaryId = null;
-              this.lastMs = this.currentTimeMs();
-              if (boundary) {
-                this.lastMs = Math.max(this.lastMs, boundary.endMs);
-                this.ignoreBoundaryId = boundary.id;
-                this.shadowCompletedIds.add(boundary.id);
+            if (this.el.dataset.playing === "true" && !this.localPaused && boundary) {
+              if (this.shouldSpeakEnglish(boundary)) {
+                this.startEnglishTranslation(boundary);
+              } else {
+                this.startChineseReplay(boundary);
               }
-              this.tryPlay();
-              this.scheduleBoundaryCheck();
             }
           },
 
@@ -3470,7 +3505,12 @@ defmodule LanguageAppWeb.CarModeLive do
             if (!this.audio || this.destroyedHook) return;
             if (!this.el || !this.el.isConnected) return;
             if (!this.currentChapterId) return;
-            if ((this.shadowPaused || this.shadowStage === "english") && !force) return;
+            if (
+              (this.shadowPaused ||
+                this.shadowStage === "english" ||
+                this.shadowStage === "pause") &&
+              !force
+            ) return;
             if (!force && this.audio.paused) return;
 
             const now = Date.now();
@@ -3488,15 +3528,16 @@ defmodule LanguageAppWeb.CarModeLive do
           pendingTerminalBoundary() {
             if (!this.sentences || this.sentences.length === 0) return null;
             const repeatSentence = this.el.dataset.repeatSentence === "true";
-            const shadowEnabled = this.el.dataset.shadowEnabled === "true";
-            if (!repeatSentence && !shadowEnabled) return null;
+            const englishMode = this.el.dataset.shadowEnabled === "true";
+            if (!repeatSentence && !englishMode) return null;
 
             for (const sentence of this.sentences) {
               if (sentence.id === this.ignoreBoundaryId) continue;
-              if (repeatSentence && !this.repeatedIds.has(sentence.id)) {
-                return sentence;
-              }
-              if (shadowEnabled && !this.shadowCompletedIds.has(sentence.id)) {
+              if (englishMode) {
+                if (!this.shadowCompletedIds.has(sentence.id)) {
+                  return sentence;
+                }
+              } else if (repeatSentence && !this.repeatedIds.has(sentence.id)) {
                 return sentence;
               }
             }
@@ -3513,8 +3554,14 @@ defmodule LanguageAppWeb.CarModeLive do
             const pendingBoundary = this.pendingTerminalBoundary();
             if (pendingBoundary) {
               this.endedPushed = false;
-              if (!this.handleSentenceBoundary(pendingBoundary)) {
-                this.scheduleBoundaryCheck();
+              this.handleSentenceBoundary(pendingBoundary);
+
+              if (
+                this.pendingTerminalBoundary() === null &&
+                !this.shadowPaused &&
+                this.shadowStage === null
+              ) {
+                this.endChapter();
               }
               return;
             }
