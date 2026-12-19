@@ -7,6 +7,10 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
   `["to eat", "food"]`; maps are also accepted so upstream importers can keep
   structured senses.
 
+  `audio_url` stores a storage object key for a standalone pronunciation clip
+  of the word (resolved through `LanguageApp.Storage.signed_get_url/1`), not a
+  public URL. It is nil until word audio has been generated.
+
   Entries are unique on `[:simplified, :pinyin]` so polyphonic words can have
   separate entries with distinct pinyin.
   """
@@ -25,6 +29,7 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
     field :hsk_level, :integer
     field :pos, :string
     field :frequency_rank, :integer
+    field :audio_url, :string
 
     timestamps(type: :utc_datetime)
   end
@@ -44,7 +49,8 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
       :definitions,
       :hsk_level,
       :pos,
-      :frequency_rank
+      :frequency_rank,
+      :audio_url
     ])
     |> ensure_pinyin()
     |> validate_required([:simplified])

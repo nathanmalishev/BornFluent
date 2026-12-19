@@ -11,6 +11,7 @@ defmodule LanguageAppWeb.VocabLive do
 
   import LanguageAppWeb.VocabComponents
 
+  alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Vocabulary
 
   @filters ~w(all needs_practice learning known)
@@ -77,6 +78,8 @@ defmodule LanguageAppWeb.VocabLive do
 
     case Vocabulary.import_words(user.id, words, opts) do
       {:ok, %{imported: imported} = report} ->
+        _ = enqueue_missing_word_audio(report)
+
         socket =
           socket
           |> assign(:import_form, import_form(%{}))
@@ -191,6 +194,18 @@ defmodule LanguageAppWeb.VocabLive do
     |> assign(:has_saved_words?, counts.all > 0)
     |> stream(:words, words, reset: true, dom_id: &word_dom_id/1)
   end
+
+  defp enqueue_missing_word_audio(%{entry_ids: entry_ids}) do
+    Enum.each(entry_ids, fn entry_id ->
+      case Vocabulary.get_dictionary_entry(entry_id) do
+        %{audio_url: url} when is_binary(url) and url != "" -> :ok
+        %{} -> GenerateWordAudioWorker.enqueue(entry_id)
+        _ -> :ok
+      end
+    end)
+  end
+
+  defp enqueue_missing_word_audio(_report), do: :ok
 
   defp import_form(params) do
     defaults = %{

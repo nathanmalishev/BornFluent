@@ -470,9 +470,79 @@ defmodule LanguageApp.LibraryTest do
              }
     end
 
+    test "prefers the standalone word clip when dictionary_entries.audio_url is set" do
+      entry =
+        dictionary_entry_fixture(%{
+          audio_url: "seed/audio/words/apple.mp3"
+        })
+
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+      sentence = sentence_fixture(chapter, %{audio_url: "seed/audio/legacy/sentence-1.mp3"})
+
+      token_fixture(sentence, %{dictionary_entry_id: entry.id, start_ms: 50, end_ms: 188})
+
+      assert Library.get_word_audio(entry.id) == %{
+               audio_key: "seed/audio/words/apple.mp3",
+               start_ms: 0,
+               end_ms: 0
+             }
+    end
+
     test "returns nil when the entry has no usable audio" do
       assert Library.get_word_audio(-1) == nil
       assert Library.get_word_audio(nil) == nil
+    end
+  end
+
+  describe "get_sentence_audio/1" do
+    test "prefers the sentence clip and plays it in full" do
+      chapter = chapter_fixture(story_fixture())
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "我吃苹果。",
+          audio_url: "seed/audio/story/chapter-1/sentence-1.mp3",
+          audio_start_ms: 1000,
+          audio_end_ms: 2000
+        })
+
+      assert Library.get_sentence_audio(sentence.id) == %{
+               sentence_id: sentence.id,
+               zh_text: "我吃苹果。",
+               audio_key: "seed/audio/story/chapter-1/sentence-1.mp3",
+               start_ms: 0,
+               end_ms: nil
+             }
+    end
+
+    test "falls back to chapter audio offsets when no sentence clip exists" do
+      chapter = chapter_fixture(story_fixture(), %{audio_url: "seed/audio/story/chapter-1.mp3"})
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "早上好。",
+          audio_url: nil,
+          audio_start_ms: 500,
+          audio_end_ms: 1500
+        })
+
+      assert Library.get_sentence_audio(sentence.id) == %{
+               sentence_id: sentence.id,
+               zh_text: "早上好。",
+               audio_key: "seed/audio/story/chapter-1.mp3",
+               start_ms: 500,
+               end_ms: 1500
+             }
+    end
+
+    test "returns nil when the sentence has no usable audio" do
+      chapter = chapter_fixture(story_fixture(), %{audio_url: nil})
+      sentence = sentence_fixture(chapter, %{audio_url: nil})
+
+      assert Library.get_sentence_audio(sentence.id) == nil
+      assert Library.get_sentence_audio(999_999) == nil
+      assert Library.get_sentence_audio(nil) == nil
     end
   end
 

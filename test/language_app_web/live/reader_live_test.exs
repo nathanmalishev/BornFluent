@@ -569,7 +569,9 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       conn: conn
     } do
       user = user_fixture()
-      %{story: story, entry1: entry1, token1: token1, token2: token2} = basic_story()
+
+      %{story: story, sentence: sentence, entry1: entry1, token1: token1, token2: token2} =
+        basic_story()
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
@@ -589,7 +591,9 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       view |> element("#mark-known-button") |> render_click()
 
       assert has_element?(view, "#flash-info")
-      assert Vocabulary.get_user_progress(user.id, entry1.id).status == "known"
+      progress = Vocabulary.get_user_progress(user.id, entry1.id)
+      assert progress.status == "known"
+      assert progress.reference_sentence_id == sentence.id
       assert has_element?(view, "#token-#{token1.id}[data-status='known']")
       assert view |> element("#word-sheet-status") |> render() =~ "Known"
       assert has_element?(view, "#mark-known-button[aria-pressed='true']")

@@ -1,0 +1,177 @@
+defmodule LanguageApp.Content.WordAudioTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Vocabulary
+  alias LanguageApp.Content.{Speech, WordAudio}
+  alias LanguageApp.Content.Speech.Fake, as: SpeechFake
+  alias LanguageApp.Content.Workers.GenerateWordAudioWorker
+  alias LanguageApp.Storage.Local
+
+  setup do
+    start_supervised!(SpeechFake)
+    SpeechFake.reset()
+
+    old_speech = Application.get_env(:language_app, Speech)
+    Application.put_env(:language_app, Speech, adapter: SpeechFake)
+
+    on_exit(fn ->
+      if is_nil(old_speech) do
+        Application.delete_env(:language_app, Speech)
+      else
+        Application.put_env(:language_app, Speech, old_speech)
+      end
+    end)
+
+    prefix = "test-word-audio-#{System.unique_integer([:positive])}"
+    on_exit(fn -> File.rm_rf(Path.join(Local.root(), prefix)) end)
+
+    %{prefix: prefix}
+  end
+
+  describe "key/3" do
+    test "is deterministic and distinguishes words and pinyin" do
+      key = WordAudio.key("苹果", "píng guǒ", "seed")
+      assert key == WordAudio.key("苹果", "píng guǒ", "seed")
+      assert key =~ "seed/audio/words/"
+      assert key =~ ".mp3"
+      assert WordAudio.key("苹果", "píng guǒ") =~ "audio/words/"
+      refute WordAudio.key("苹果", "píng guǒ") == WordAudio.key("苹果", "píng guo")
+      refute WordAudio.key("苹果", "píng guǒ") == WordAudio.key("书", "shū")
+    end
+  end
+
+  describe "ensure_entry_audio/2" do
+    test "synthesizes, stores, links the entry, and skips existing audio", %{prefix: prefix} do
+      entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+
+      assert {:ok, updated} =
+               WordAudio.ensure_entry_audio(entry, key_prefix: prefix)
+
+      expected_key = WordAudio.key("苹果", "píng guǒ", prefix)
+      assert updated.audio_url == expected_key
+      assert File.exists?(Path.join(Local.root(), expected_key))
+      assert [%{text: "苹果"}] = SpeechFake.calls()
+
+      assert {:ok, again} = WordAudio.ensure_entry_audio(updated, key_prefix: prefix)
+      assert again.audio_url == expected_key
+      assert length(SpeechFake.calls()) == 1
+    end
+
+    test "returns a structured error when speech fails", %{prefix: prefix} do
+      entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      SpeechFake.set(speech: fn _text, _opts -> {:error, :rate_limited} end)
+
+      assert {:error, {:word_audio_failed, "苹果", {:speech_failed, "苹果", :rate_limited}}} =
+               WordAudio.ensure_entries_for_record(
+                 %{
+                   "chapters" => [
+                     %{
+                       "sentences" => [
+                         %{
+                           "tokens" => [
+                             %{
+                               "dictionary_simplified" => entry.simplified,
+                               "dictionary_pinyin" => entry.pinyin
+                             }
+                           ]
+                         }
+                       ]
+                     }
+                   ]
+                 },
+                 key_prefix: prefix
+               )
+    end
+  end
+
+  describe "ensure_entries_for_record/2" do
+    test "generates one clip per distinct token word and reuses entries", %{prefix: prefix} do
+      apple = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      book = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+
+      record = %{
+        "chapters" => [
+          %{
+            "sentences" => [
+              %{
+                "tokens" => [
+                  %{
+                    "dictionary_simplified" => apple.simplified,
+                    "dictionary_pinyin" => apple.pinyin
+                  },
+                  %{
+                    "dictionary_simplified" => book.simplified,
+                    "dictionary_pinyin" => book.pinyin
+                  },
+                  %{
+                    "dictionary_simplified" => apple.simplified,
+                    "dictionary_pinyin" => apple.pinyin
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+
+      assert {:ok, word_audio} = WordAudio.ensure_entries_for_record(record, key_prefix: prefix)
+      assert length(word_audio) == 2
+      assert Enum.all?(word_audio, &(&1["audio_url"] =~ "#{prefix}/audio/words/"))
+      assert length(SpeechFake.calls()) == 2
+
+      assert Vocabulary.get_dictionary_entry(apple.id).audio_url ==
+               WordAudio.key("苹果", "píng guǒ", prefix)
+
+      assert Vocabulary.get_dictionary_entry(book.id).audio_url ==
+               WordAudio.key("书", "shū", prefix)
+
+      # Second run reuses the stored clips without new speech calls.
+      assert {:ok, _again} = WordAudio.ensure_entries_for_record(record, key_prefix: prefix)
+      assert length(SpeechFake.calls()) == 2
+    end
+  end
+
+  describe "GenerateWordAudioWorker" do
+    test "generates for entries without audio and skips entries that already have it" do
+      missing = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+
+      existing =
+        dictionary_entry_fixture(%{
+          simplified: "书",
+          pinyin: "shū",
+          audio_url: "seed/audio/words/book.mp3"
+        })
+
+      assert {:ok, %{dictionary_entry_id: id, skipped: false}} =
+               GenerateWordAudioWorker.perform(%Oban.Job{
+                 args: %{"dictionary_entry_id" => missing.id}
+               })
+
+      assert id == missing.id
+      assert Vocabulary.get_dictionary_entry(missing.id).audio_url =~ "audio/words/"
+      assert length(SpeechFake.calls()) == 1
+
+      assert {:ok, %{dictionary_entry_id: existing_id, skipped: true}} =
+               GenerateWordAudioWorker.perform(%Oban.Job{
+                 args: %{"dictionary_entry_id" => existing.id}
+               })
+
+      assert existing_id == existing.id
+      assert length(SpeechFake.calls()) == 1
+
+      assert {:cancel, message} =
+               GenerateWordAudioWorker.perform(%Oban.Job{
+                 args: %{"dictionary_entry_id" => 999_999}
+               })
+
+      assert message =~ "not found"
+    end
+
+    test "enqueue/1 inserts a unique job" do
+      entry = dictionary_entry_fixture()
+      assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
+      assert [job] = all_enqueued(worker: GenerateWordAudioWorker)
+      assert job.args["dictionary_entry_id"] == entry.id
+    end
+  end
+end

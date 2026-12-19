@@ -25,6 +25,7 @@ defmodule LanguageApp.Vocabulary do
   import Ecto.Query
 
   alias LanguageApp.Accounts.User
+  alias LanguageApp.Library.Sentence
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.{Category, DictionaryEntry, SRS, UserWordProgress}
 
@@ -122,7 +123,8 @@ defmodule LanguageApp.Vocabulary do
       (default), or `"known"`
 
   Returns `{:ok, report}` where the report contains `:imported`,
-  `:created_entries`, `:invalid` (skipped tokens), and `:category`.
+  `:created_entries`, `:invalid` (skipped tokens), `:category`, and
+  `:entry_ids` (the matched/created dictionary entry ids).
   """
   @spec import_words(integer(), String.t() | [String.t()], keyword()) ::
           {:ok, map()} | {:error, term()}
@@ -137,14 +139,15 @@ defmodule LanguageApp.Vocabulary do
       Repo.transaction(fn ->
         Enum.reduce(
           tokens,
-          %{imported: 0, created_entries: 0, invalid: [], category: category},
+          %{imported: 0, created_entries: 0, invalid: [], category: category, entry_ids: []},
           fn token, report ->
             case import_single_word(user_id, token, category, status) do
-              {:ok, created_entry?} ->
+              {:ok, created_entry?, entry_id} ->
                 %{
                   report
                   | imported: report.imported + 1,
-                    created_entries: report.created_entries + if(created_entry?, do: 1, else: 0)
+                    created_entries: report.created_entries + if(created_entry?, do: 1, else: 0),
+                    entry_ids: report.entry_ids ++ [entry_id]
                 }
 
               {:error, _reason} ->
@@ -343,7 +346,7 @@ defmodule LanguageApp.Vocabulary do
     Repo.one(
       from p in UserWordProgress,
         where: p.user_id == ^user_id and p.dictionary_entry_id == ^dictionary_entry_id,
-        preload: [:dictionary_entry, :category]
+        preload: [:dictionary_entry, :category, :reference_sentence]
     )
   end
 
@@ -360,11 +363,18 @@ defmodule LanguageApp.Vocabulary do
   leaves scheduling fields untouched (and removes the word from due reviews
   because of its status).
 
+  Options:
+
+    * `:reference_sentence_id` (or `:sentence_id`) - sentence where the learner
+      encountered/heard the word; stored so flashcards can replay it. Omit it
+      (e.g. when marking from the vocabulary list) to leave any existing
+      reference untouched.
+
   Returns `{:ok, %UserWordProgress{}}` or `{:error, changeset}`.
   """
-  @spec mark_word(integer(), integer(), progress_status() | atom()) ::
+  @spec mark_word(integer(), integer(), progress_status() | atom(), keyword()) ::
           {:ok, UserWordProgress.t()} | {:error, Ecto.Changeset.t()}
-  def mark_word(user_id, dictionary_entry_id, status \\ "learning")
+  def mark_word(user_id, dictionary_entry_id, status \\ "learning", opts \\ [])
       when is_integer(user_id) and is_integer(dictionary_entry_id) do
     status = normalize_status(status)
     now = DateTime.utc_now()
@@ -390,6 +400,7 @@ defmodule LanguageApp.Vocabulary do
 
     progress
     |> UserWordProgress.changeset(attrs)
+    |> put_reference_sentence(opts)
     |> ensure_exists(:user_id, User, user_id)
     |> ensure_exists(:dictionary_entry_id, DictionaryEntry, dictionary_entry_id)
     |> Repo.insert_or_update()
@@ -410,7 +421,7 @@ defmodule LanguageApp.Vocabulary do
     |> where([p], p.user_id == ^user_id)
     |> filter_status(opts[:status])
     |> order_by([p], desc: p.updated_at, desc: p.id)
-    |> preload([:dictionary_entry, :category])
+    |> preload([:dictionary_entry, :category, :reference_sentence])
     |> Repo.all()
   end
 
@@ -434,7 +445,7 @@ defmodule LanguageApp.Vocabulary do
     )
     |> order_by([p], asc: p.due_at, asc: p.id)
     |> maybe_limit(opts[:limit])
-    |> preload(:dictionary_entry)
+    |> preload([:dictionary_entry, :reference_sentence])
     |> Repo.all()
   end
 
@@ -527,6 +538,27 @@ defmodule LanguageApp.Vocabulary do
     end
   end
 
+  defp put_reference_sentence(changeset, opts) do
+    reference_sentence_id =
+      Keyword.get(opts, :reference_sentence_id) || Keyword.get(opts, :sentence_id) ||
+        Keyword.get(opts, :source_sentence_id)
+
+    cond do
+      reference_sentence_id in [nil, ""] ->
+        changeset
+
+      is_integer(reference_sentence_id) ->
+        if Repo.get(Sentence, reference_sentence_id) do
+          Ecto.Changeset.put_change(changeset, :reference_sentence_id, reference_sentence_id)
+        else
+          Ecto.Changeset.add_error(changeset, :reference_sentence_id, "does not exist")
+        end
+
+      true ->
+        Ecto.Changeset.add_error(changeset, :reference_sentence_id, "is invalid")
+    end
+  end
+
   defp resolve_import_category(user_id, opts) do
     name = opts[:category_name] || opts[:category]
     name = if is_binary(name), do: String.trim(name), else: nil
@@ -592,7 +624,7 @@ defmodule LanguageApp.Vocabulary do
       with {:ok, entry, created_entry?} <- find_or_create_import_entry(token),
            {:ok, progress} <- import_progress(user_id, entry.id, status),
            {:ok, _progress} <- set_progress_category(progress, category) do
-        {:ok, created_entry?}
+        {:ok, created_entry?, entry.id}
       end
     else
       {:error, :invalid_token}

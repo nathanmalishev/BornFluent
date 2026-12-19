@@ -262,7 +262,23 @@ defmodule LanguageApp.Content.WorkersTest do
 
       story = Library.get_story_with_content(story_id)
       assert length(story.chapters) == 3
-      assert length(SpeechFake.calls()) == 12
+
+      unique_entries =
+        story.chapters
+        |> Enum.flat_map(& &1.sentences)
+        |> Enum.flat_map(& &1.tokens)
+        |> Enum.map(& &1.dictionary_entry_id)
+        |> Enum.uniq()
+
+      expected_calls = 12 + length(unique_entries)
+      assert length(SpeechFake.calls()) == expected_calls
+
+      assert Enum.all?(unique_entries, fn entry_id ->
+               entry = LanguageApp.Vocabulary.get_dictionary_entry(entry_id)
+
+               is_binary(entry.audio_url) and
+                 File.exists?(Path.join(Local.root(), entry.audio_url))
+             end)
 
       for chapter <- story.chapters do
         assert chapter.audio_url =~ "#{context.prefix}/audio/"
@@ -299,7 +315,7 @@ defmodule LanguageApp.Content.WorkersTest do
                  "key_prefix" => context.prefix
                })
 
-      assert length(SpeechFake.calls()) == 12
+      assert length(SpeechFake.calls()) == expected_calls
     end
 
     test "returns an error for a missing story" do
@@ -369,15 +385,19 @@ defmodule LanguageApp.Content.WorkersTest do
       end
 
     calls = SpeechFake.calls()
-    assert length(calls) == 12
+    sentence_calls = Enum.filter(calls, &Map.has_key?(speaker_by_text, &1.text))
+    assert length(sentence_calls) == 12
+    assert length(calls) == 12 + length(story_word_audio(story))
 
-    for call <- calls do
+    for call <- sentence_calls do
       speaker = Map.fetch!(speaker_by_text, call.text)
       assert call.opts[:voice] == voices[speaker]
     end
 
-    # Re-generating audio later keeps each character's assigned voice.
+    # Re-generating audio later keeps each character's assigned voice and
+    # reuses already-stored standalone word clips (no new word TTS calls).
     record = Pipeline.story_to_record(story)
+    calls_before = length(calls)
 
     assert {:ok, updated} =
              Pipeline.attach_audio(record,
@@ -387,13 +407,23 @@ defmodule LanguageApp.Content.WorkersTest do
 
     assert updated["cast"]["voices"] == voices
 
-    new_calls = SpeechFake.calls() |> Enum.drop(12)
+    new_calls = SpeechFake.calls() |> Enum.drop(calls_before)
     assert length(new_calls) == 12
 
     for call <- new_calls do
       speaker = Map.fetch!(speaker_by_text, call.text)
       assert call.opts[:voice] == voices[speaker]
     end
+  end
+
+  defp story_word_audio(story) do
+    story.chapters
+    |> Enum.flat_map(& &1.sentences)
+    |> Enum.flat_map(& &1.tokens)
+    |> Enum.map(& &1.dictionary_entry)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.filter(&(is_binary(&1.audio_url) and &1.audio_url != ""))
+    |> Enum.uniq_by(&{&1.simplified, &1.pinyin})
   end
 
   describe "VerifyStoryWorker" do

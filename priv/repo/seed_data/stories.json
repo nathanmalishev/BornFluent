@@ -1,6 +1,6 @@
 {
   "attribution": "HSK 3.0 terms: ivankra/hsk30 (MIT); English definitions: CC-CEDICT (CC BY-SA 4.0); frequency ranks: drkameleon/complete-hsk-vocabulary (MIT). Full notices: priv/data/ATTRIBUTION.md",
-  "generated_at": "2026-12-17T20:46:53Z",
+  "generated_at": "2026-12-19T02:46:21Z",
   "generator": "mix content.generate_stories",
   "schema_version": 1,
   "stories": [
@@ -1257,7 +1257,8 @@
       },
       "verification_notes": "AI verifier passed (score 95). An accurate, natural HSK level 1 story with only a minor pinyin tone-mark omission for 个. Issues: minor/pinyin: Pinyin 'yí ge' should be 'yí gè'; '个' is fourth tone, not neutral.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T00:18:10Z"
+      "verified_at": "2026-12-17T00:18:10Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -2435,7 +2436,8 @@
       },
       "verification_notes": "AI verifier passed (score 95). The story is coherent and fully appropriate for HSK level 1, with only a minor punctuation/style suggestion for reported speech. Issues: minor/style: Understandable, but direct speech would read more naturally with quotation punctuation: 妈妈说：“买书吧。”",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T00:38:04Z"
+      "verified_at": "2026-12-17T00:38:04Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -3662,7 +3664,8 @@
       },
       "verification_notes": "AI verifier passed (score 95). A simple, coherent HSK1-level story with natural dialogue, accurate pinyin, and accurate translations; only minor title and repetition style issues. Issues: minor/naturalness: The title is slightly elliptical; 家和学校 or 在家和在学校 would be more idiomatic.; minor/style: Repeats the same emotional comment as chapter 2's 我很高兴; consider varying the closing sentence to avoid redundancy.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T10:24:58Z"
+      "verified_at": "2026-12-17T10:24:58Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -5147,7 +5150,8 @@
       },
       "verification_notes": "AI verifier passed (score 91). A generally well-formed HSK 1 graded reader with only minor translation and naturalness issues; it is publishable. Issues: minor/translation: 一个面包 usually means a whole bread roll or bakery-style bread, not a slice; 'a piece of bread' would more accurately be 一片面包 (yí piàn miànbāo).; minor/naturalness: For a specific past event, a more natural phrasing would include completion or emphasis, e.g. 今天早上，我很早就起床了. The current form is understandable but slightly curt.; minor/naturalness: In a past narrative sequence, 看见了老师 would match the completed action more smoothly; the current form is acceptable but slightly less natural.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T11:54:52Z"
+      "verified_at": "2026-12-17T11:54:52Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -6457,9 +6461,9 @@
         "history": [
           {
             "attempt": 1,
-            "stage": "verified",
-            "score": 94,
             "deterministic_valid": true,
+            "score": 94,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -6467,9 +6471,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 17,
           "distinct_tokens": 41,
           "max_hsk_level": 1,
+          "sentences": 17,
           "total_tokens": 88
         }
       },
@@ -6483,16 +6487,16 @@
       "verification": {
         "issues": [
           {
-            "description": "English 'I say that we go home together' is stiff and indirect; the Chinese is direct speech/suggestion, so 'I said, \"Let's go home together.\"' would be more accurate and natural.",
             "category": "translation",
-            "severity": "minor",
-            "sentence": "我说，我们一起回家。"
+            "description": "English 'I say that we go home together' is stiff and indirect; the Chinese is direct speech/suggestion, so 'I said, \"Let's go home together.\"' would be more accurate and natural.",
+            "sentence": "我说，我们一起回家。",
+            "severity": "minor"
           },
           {
-            "description": "English 'Was your day at school good?' asks about the day, but the Chinese asks about the person (literally 'Are you good at school today?'). A closer natural translation would be 'Were you happy at school today?'",
             "category": "translation",
-            "severity": "minor",
-            "sentence": "你今天在学校好吗？"
+            "description": "English 'Was your day at school good?' asks about the day, but the Chinese asks about the person (literally 'Are you good at school today?'). A closer natural translation would be 'Were you happy at school today?'",
+            "sentence": "你今天在学校好吗？",
+            "severity": "minor"
           }
         ],
         "model": "deepseek-v4-pro",
@@ -6504,7 +6508,8 @@
       },
       "verification_notes": "AI verifier passed (score 94). The story is coherent, safe, and structurally valid for HSK 1 with accurate pinyin; only a couple of English dialogue translations could be more natural. Issues: minor/translation: English 'I say that we go home together' is stiff and indirect; the Chinese is direct speech/suggestion, so 'I said, \"Let's go home together.\"' would be more accurate and natural.; minor/translation: English 'Was your day at school good?' asks about the day, but the Chinese asks about the person (literally 'Are you good at school today?'). A closer natural translation would be 'Were you happy at school today?'",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:38:23Z"
+      "verified_at": "2026-12-17T20:38:23Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -7898,9 +7903,9 @@
         "history": [
           {
             "attempt": 1,
-            "stage": "verified",
-            "score": 99,
             "deterministic_valid": true,
+            "score": 99,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -7908,9 +7913,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 18,
           "distinct_tokens": 46,
           "max_hsk_level": 1,
+          "sentences": 18,
           "total_tokens": 94
         }
       },
@@ -7932,7 +7937,8 @@
       },
       "verification_notes": "AI verifier passed (score 99). The story is well-formed, natural, and compliant with HSK 1 level requirements; pinyin, translations, and schema are all correct. No issues reported.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:38:28Z"
+      "verified_at": "2026-12-17T20:38:28Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -9206,9 +9212,9 @@
         "history": [
           {
             "attempt": 1,
-            "stage": "verified",
-            "score": 93,
             "deterministic_valid": true,
+            "score": 93,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -9216,9 +9222,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 18,
           "distinct_tokens": 44,
           "max_hsk_level": 1,
+          "sentences": 18,
           "total_tokens": 84
         }
       },
@@ -9232,22 +9238,22 @@
       "verification": {
         "issues": [
           {
-            "description": "en_text says \"I took a bus\" but 坐车 is generic \"by vehicle/car\"; if bus is intended, use 公共汽车/公交车 or change the English to \"I went to school by vehicle/transport.\"",
             "category": "translation",
-            "severity": "minor",
-            "sentence": "我坐车去学校。"
+            "description": "en_text says \"I took a bus\" but 坐车 is generic \"by vehicle/car\"; if bus is intended, use 公共汽车/公交车 or change the English to \"I went to school by vehicle/transport.\"",
+            "sentence": "我坐车去学校。",
+            "severity": "minor"
           },
           {
+            "category": "naturalness",
             "description": "Slightly stiff; a more natural past reading is \"今天早上，我很早就起床了。\"",
-            "category": "naturalness",
-            "severity": "minor",
-            "sentence": "今天早上，我很早起床。"
+            "sentence": "今天早上，我很早起床。",
+            "severity": "minor"
           },
           {
-            "description": "Dropping the object is understandable but slightly clipped; \"你喜欢读书吗？\" would be more natural.",
             "category": "naturalness",
-            "severity": "minor",
-            "sentence": "你喜欢读吗？"
+            "description": "Dropping the object is understandable but slightly clipped; \"你喜欢读书吗？\" would be more natural.",
+            "sentence": "你喜欢读吗？",
+            "severity": "minor"
           }
         ],
         "model": "deepseek-v4-pro",
@@ -9259,7 +9265,8 @@
       },
       "verification_notes": "AI verifier passed (score 93). The story is coherent, mostly natural, well leveled for HSK 1, and schema-compliant; only minor wording/translation polish is needed. Issues: minor/translation: en_text says \"I took a bus\" but 坐车 is generic \"by vehicle/car\"; if bus is intended, use 公共汽车/公交车 or change the English to \"I went to school by vehicle/transport.\"; minor/naturalness: Slightly stiff; a more natural past reading is \"今天早上，我很早就起床了。\"; minor/naturalness: Dropping the object is understandable but slightly clipped; \"你喜欢读书吗？\" would be more natural.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:39:22Z"
+      "verified_at": "2026-12-17T20:39:22Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -11137,7 +11144,8 @@
       },
       "verification_notes": "AI verifier passed (score 94). Well-structured HSK 2 story with only minor stylistic and translation awkwardness. Issues: minor/naturalness: \"她说谢谢我\" is slightly awkward; more idiomatic would be \"她谢谢我\" or \"她对我说谢谢\".; minor/translation: The English \"I think what she says is very right\" is understandable but unnatural; \"I think she is right\" or \"She is right\" would be more natural.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T00:40:42Z"
+      "verified_at": "2026-12-17T00:40:42Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -12764,7 +12772,8 @@
       },
       "verification_notes": "AI verifier passed (score 96). Story is clear, natural and HSK-level appropriate, with only a minor time-logic inconsistency. Issues: minor/schema: Coherence/logic: the previous chapter establishes that the cat goes out in the morning and comes home in the evening, so saying it did not come home this morning is a bit inconsistent; consider saying it did not come home in the evening or clarifying that it had not returned by morning.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T00:40:48Z"
+      "verified_at": "2026-12-17T00:40:48Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -14601,7 +14610,8 @@
       },
       "verification_notes": "AI verifier passed (score 92). Generally publishable HSK2 story with only minor naturalness and tense/coherence issues. Issues: minor/naturalness: Slightly awkward collocation; '笑得很开心' or '非常高兴地笑了' would be more natural.; minor/naturalness: 买了 suggests the purchase is already completed, which conflicts with not having brought money; '我们想买这些花' or '我们买这些花的时候' would be clearer.; minor/translation: English uses present tense but Chinese has completed action 吃了; consider past tense for a closer match.; minor/translation: English uses present tense but Chinese has 笑了; consider past tense for consistency.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T10:28:23Z"
+      "verified_at": "2026-12-17T10:28:23Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -16648,7 +16658,8 @@
       },
       "verification_notes": "AI verifier passed (score 96). The story is a coherent, level-appropriate HSK 2 graded reader with natural Chinese and accurate translations; only a minor pinyin tone-sandhi issue in 不用. Issues: minor/pinyin: Pinyin 'bùyòng' should be 'búyòng' because 不 is pronounced with second tone before fourth-tone 用.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T11:57:25Z"
+      "verified_at": "2026-12-17T11:57:25Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -18450,9 +18461,9 @@
         "history": [
           {
             "attempt": 1,
-            "stage": "verified",
-            "score": 98,
             "deterministic_valid": true,
+            "score": 98,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -18460,9 +18471,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 18,
           "distinct_tokens": 59,
           "max_hsk_level": 2,
+          "sentences": 18,
           "total_tokens": 128
         }
       },
@@ -18484,7 +18495,8 @@
       },
       "verification_notes": "AI verifier passed (score 98). The story is accurate, natural, level-appropriate, and well-structured with correct pinyin and translations. No issues reported.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:40:51Z"
+      "verified_at": "2026-12-17T20:40:51Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -20321,13 +20333,7 @@
         "attempts": 2,
         "history": [
           {
-            "stats": {
-              "chapters": 3,
-              "sentences": 17,
-              "distinct_tokens": 62,
-              "max_hsk_level": 6,
-              "total_tokens": 128
-            },
+            "attempt": 1,
             "errors": [
               {
                 "code": "out_of_level",
@@ -20335,14 +20341,20 @@
                 "path": "chapters[1].sentences[2]"
               }
             ],
-            "attempt": 1,
-            "stage": "deterministic_validation"
+            "stage": "deterministic_validation",
+            "stats": {
+              "chapters": 3,
+              "distinct_tokens": 62,
+              "max_hsk_level": 6,
+              "sentences": 17,
+              "total_tokens": 128
+            }
           },
           {
             "attempt": 2,
-            "stage": "verified",
-            "score": 92,
             "deterministic_valid": true,
+            "score": 92,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -20350,9 +20362,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 17,
           "distinct_tokens": 67,
           "max_hsk_level": 2,
+          "sentences": 17,
           "total_tokens": 132
         }
       },
@@ -20366,22 +20378,22 @@
       "verification": {
         "issues": [
           {
-            "description": "The phrase '在书里' is unusual for a wallet; a more natural question would be '你的钱包是不是在书包里？' or '在书下面？'",
             "category": "naturalness",
-            "severity": "minor",
-            "sentence": "你的钱包是不是在书里？"
+            "description": "The phrase '在书里' is unusual for a wallet; a more natural question would be '你的钱包是不是在书包里？' or '在书下面？'",
+            "sentence": "你的钱包是不是在书里？",
+            "severity": "minor"
           },
           {
-            "description": "'Don't worry first—where did you put it?' sounds unnatural; consider 'Don't worry—where did you put it?' or 'First, don't worry.'",
             "category": "translation",
-            "severity": "minor",
-            "sentence": "你先别急，你放在哪里了？"
+            "description": "'Don't worry first—where did you put it?' sounds unnatural; consider 'Don't worry—where did you put it?' or 'First, don't worry.'",
+            "sentence": "你先别急，你放在哪里了？",
+            "severity": "minor"
           },
           {
-            "description": "'nǎlǐ' should be neutral-tone 'nǎli' for 哪里 in this context.",
             "category": "pinyin",
-            "severity": "minor",
-            "sentence": "你先别急，你放在哪里了？"
+            "description": "'nǎlǐ' should be neutral-tone 'nǎli' for 哪里 in this context.",
+            "sentence": "你先别急，你放在哪里了？",
+            "severity": "minor"
           }
         ],
         "model": "deepseek-v4-pro",
@@ -20393,7 +20405,8 @@
       },
       "verification_notes": "AI verifier passed (score 92). Publishable HSK 2 story with minor phrasing, translation, and pinyin polish needed. Issues: minor/naturalness: The phrase '在书里' is unusual for a wallet; a more natural question would be '你的钱包是不是在书包里？' or '在书下面？'; minor/translation: 'Don't worry first—where did you put it?' sounds unnatural; consider 'Don't worry—where did you put it?' or 'First, don't worry.'; minor/pinyin: 'nǎlǐ' should be neutral-tone 'nǎli' for 哪里 in this context.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:41:22Z"
+      "verified_at": "2026-12-17T20:41:22Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -22015,9 +22028,9 @@
         "history": [
           {
             "attempt": 1,
-            "stage": "verified",
-            "score": 97,
             "deterministic_valid": true,
+            "score": 97,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -22025,9 +22038,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 17,
           "distinct_tokens": 73,
           "max_hsk_level": 2,
+          "sentences": 17,
           "total_tokens": 114
         }
       },
@@ -22041,10 +22054,10 @@
       "verification": {
         "issues": [
           {
-            "description": "The sentence is grammatical but slightly stiff; '朋友已经到我家了' is more natural spoken Mandarin.",
             "category": "naturalness",
-            "severity": "minor",
-            "sentence": "朋友已经到了我家。"
+            "description": "The sentence is grammatical but slightly stiff; '朋友已经到我家了' is more natural spoken Mandarin.",
+            "sentence": "朋友已经到了我家。",
+            "severity": "minor"
           }
         ],
         "model": "deepseek-v4-pro",
@@ -22056,7 +22069,8 @@
       },
       "verification_notes": "AI verifier passed (score 97). Well-written HSK2 graded reader with accurate pinyin and translations; only one minor naturalness suggestion. Issues: minor/naturalness: The sentence is grammatical but slightly stiff; '朋友已经到我家了' is more natural spoken Mandarin.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:42:26Z"
+      "verified_at": "2026-12-17T20:42:26Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -23943,7 +23957,8 @@
       },
       "verification_notes": "AI verifier passed (score 97). The story is clean and publishable with only a minor wording suggestion. Issues: minor/style: '说笑话' is understandable but '讲笑话' is more idiomatic for telling jokes.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T00:43:00Z"
+      "verified_at": "2026-12-17T00:43:00Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -26560,7 +26575,8 @@
       },
       "verification_notes": "AI verifier passed (score 96). A warm, coherent HSK 3 story with accurate pinyin and natural translations; only a minor wording suggestion. Issues: minor/style: Slightly terse; '早上我出门的时候' would be clearer and more idiomatic for leaving home.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:02:19Z"
+      "verified_at": "2026-12-17T01:02:19Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -28811,7 +28827,8 @@
       },
       "verification_notes": "AI verifier passed (score 92). Publishable HSK 3 story with coherent structure and only minor pinyin, wording, and translation-style issues. Issues: minor/pinyin: “心里” is usually pinyin xīnli with neutral tone on 里; xīnlǐ is not standard. The same applies to other occurrences.; minor/naturalness: The '一边...一边...' pattern means simultaneous actions, so 'studying while resting' sounds a bit contradictory. A more natural sentence would be '学习和休息都要安排好，身体才会好.'; minor/translation: The English 'My phone was put in another room by me' is awkward; 'I put my phone in another room, and then I studied seriously' is more natural. The Chinese passive is also a little stiff.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T10:31:30Z"
+      "verified_at": "2026-12-17T10:31:30Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -31513,9 +31530,9 @@
         "history": [
           {
             "attempt": 1,
-            "stage": "verified",
-            "score": 95,
             "deterministic_valid": true,
+            "score": 95,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -31523,9 +31540,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 18,
           "distinct_tokens": 112,
           "max_hsk_level": 3,
+          "sentences": 18,
           "total_tokens": 203
         }
       },
@@ -31539,22 +31556,22 @@
       "verification": {
         "issues": [
           {
-            "description": "Pinyin 'xīnlǐ' should be 'xīnli' with neutral tone for 心里.",
             "category": "pinyin",
-            "severity": "minor",
-            "sentence": "我一边找书，一边看时间，心里很急。"
+            "description": "Pinyin 'xīnlǐ' should be 'xīnli' with neutral tone for 心里.",
+            "sentence": "我一边找书，一边看时间，心里很急。",
+            "severity": "minor"
           },
           {
+            "category": "translation",
             "description": "English 'slept too late yesterday' is ambiguous; Chinese means went to bed too late, so 'because I went to bed too late last night' would be clearer.",
-            "category": "translation",
-            "severity": "minor",
-            "sentence": "今天早上，我起得很晚，因为昨天睡得太晚了。"
+            "sentence": "今天早上，我起得很晚，因为昨天睡得太晚了。",
+            "severity": "minor"
           },
           {
-            "description": "English 'today was a little late' is awkward; better 'we were a little late today'.",
             "category": "translation",
-            "severity": "minor",
-            "sentence": "虽然今天有点儿晚，但是我和朋友解决了问题。"
+            "description": "English 'today was a little late' is awkward; better 'we were a little late today'.",
+            "sentence": "虽然今天有点儿晚，但是我和朋友解决了问题。",
+            "severity": "minor"
           }
         ],
         "model": "deepseek-v4-pro",
@@ -31566,7 +31583,8 @@
       },
       "verification_notes": "AI verifier passed (score 95). The story is a coherent HSK 3 graded reader with only minor pinyin and translation refinements needed. Issues: minor/pinyin: Pinyin 'xīnlǐ' should be 'xīnli' with neutral tone for 心里.; minor/translation: English 'slept too late yesterday' is ambiguous; Chinese means went to bed too late, so 'because I went to bed too late last night' would be clearer.; minor/translation: English 'today was a little late' is awkward; better 'we were a little late today'.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:44:07Z"
+      "verified_at": "2026-12-17T20:44:07Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -33773,13 +33791,7 @@
         "attempts": 2,
         "history": [
           {
-            "stats": {
-              "chapters": 3,
-              "sentences": 18,
-              "distinct_tokens": 96,
-              "max_hsk_level": 6,
-              "total_tokens": 160
-            },
+            "attempt": 1,
             "errors": [
               {
                 "code": "out_of_level",
@@ -33792,14 +33804,20 @@
                 "path": "chapters[2].sentences[2]"
               }
             ],
-            "attempt": 1,
-            "stage": "deterministic_validation"
+            "stage": "deterministic_validation",
+            "stats": {
+              "chapters": 3,
+              "distinct_tokens": 96,
+              "max_hsk_level": 6,
+              "sentences": 18,
+              "total_tokens": 160
+            }
           },
           {
             "attempt": 2,
-            "stage": "verified",
-            "score": 92,
             "deterministic_valid": true,
+            "score": 92,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -33807,9 +33825,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 16,
           "distinct_tokens": 98,
           "max_hsk_level": 4,
+          "sentences": 16,
           "total_tokens": 164
         }
       },
@@ -33823,16 +33841,16 @@
       "verification": {
         "issues": [
           {
-            "description": "Pinyin 'xīnlǐ' should be 'xīnli' with a neutral tone on 里; 'xīnlǐ' is the pinyin for 心理 (psychology), not 心里.",
             "category": "pinyin",
-            "severity": "minor",
-            "sentence": "我以前没有做过饭，所以心里有些紧张。"
+            "description": "Pinyin 'xīnlǐ' should be 'xīnli' with a neutral tone on 里; 'xīnlǐ' is the pinyin for 心理 (psychology), not 心里.",
+            "sentence": "我以前没有做过饭，所以心里有些紧张。",
+            "severity": "minor"
           },
           {
-            "description": "Coherence: eggs are mentioned for the first time without prior setup; consider adding a short linking sentence such as '我做了鸡蛋' before this line.",
             "category": "style",
-            "severity": "minor",
-            "sentence": "除了鸡蛋以外，我还做了一个汤。"
+            "description": "Coherence: eggs are mentioned for the first time without prior setup; consider adding a short linking sentence such as '我做了鸡蛋' before this line.",
+            "sentence": "除了鸡蛋以外，我还做了一个汤。",
+            "severity": "minor"
           }
         ],
         "model": "deepseek-v4-pro",
@@ -33844,7 +33862,8 @@
       },
       "verification_notes": "AI verifier passed (score 92). Publishable as an HSK 3 graded reader with only minor pinyin and coherence suggestions. Issues: minor/pinyin: Pinyin 'xīnlǐ' should be 'xīnli' with a neutral tone on 里; 'xīnlǐ' is the pinyin for 心理 (psychology), not 心里.; minor/style: Coherence: eggs are mentioned for the first time without prior setup; consider adding a short linking sentence such as '我做了鸡蛋' before this line.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:45:08Z"
+      "verified_at": "2026-12-17T20:45:08Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -36041,13 +36060,7 @@
         "attempts": 2,
         "history": [
           {
-            "stats": {
-              "chapters": 3,
-              "sentences": 15,
-              "distinct_tokens": 97,
-              "max_hsk_level": 9,
-              "total_tokens": 164
-            },
+            "attempt": 1,
             "errors": [
               {
                 "code": "out_of_level",
@@ -36060,14 +36073,20 @@
                 "path": "chapters[2].sentences[2]"
               }
             ],
-            "attempt": 1,
-            "stage": "deterministic_validation"
+            "stage": "deterministic_validation",
+            "stats": {
+              "chapters": 3,
+              "distinct_tokens": 97,
+              "max_hsk_level": 9,
+              "sentences": 15,
+              "total_tokens": 164
+            }
           },
           {
             "attempt": 2,
-            "stage": "verified",
-            "score": 100,
             "deterministic_valid": true,
+            "score": 100,
+            "stage": "verified",
             "verification_passed": true
           }
         ],
@@ -36075,9 +36094,9 @@
         "prompt_version": "story-gen-v3",
         "stats": {
           "chapters": 3,
-          "sentences": 17,
           "distinct_tokens": 93,
           "max_hsk_level": 3,
+          "sentences": 17,
           "total_tokens": 162
         }
       },
@@ -36099,7 +36118,8 @@
       },
       "verification_notes": "AI verifier passed (score 100). Well-structured HSK level 3 graded reader with natural Mandarin, accurate pinyin and translations, a coherent three-chapter story arc, and valid character/dialogue schema. No issues reported.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T20:46:53Z"
+      "verified_at": "2026-12-17T20:46:53Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -38035,7 +38055,8 @@
       },
       "verification_notes": "AI verifier passed (score 96). The story is coherent and HSK 4-compliant with only a minor title style suggestion. Issues: minor/style: The chapter title is understandable but slightly unnatural as a standalone title; '周末计划' would be more idiomatic.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:05:00Z"
+      "verified_at": "2026-12-17T01:05:00Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -41124,7 +41145,8 @@
       },
       "verification_notes": "AI verifier passed (score 94). The story is coherent, level-appropriate, and well-formed with only minor wording and translation suggestions. Issues: minor/translation: \"had just been made\" is understandable but slightly unnatural; \"had just been issued\" or \"newly opened\" would better reflect 刚办的.; minor/naturalness: The sentence is understandable but slightly elliptical; adding a subject or repeating the verb would be more natural, e.g., 我们找了半天，房间里和楼下都找了，但是都没有找到.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T00:45:23Z"
+      "verified_at": "2026-12-17T00:45:23Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -43692,7 +43714,8 @@
       },
       "verification_notes": "AI verifier passed (score 90). The story is publishable with minor coherence, pinyin, and translation issues. Issues: minor/schema: Potential coherence issue: the previous sentence says '妈妈的话让我想到了一个新主意' (I thought of a new idea), so this sentence's '妈妈的主意' (Mom's idea) is inconsistent; consider '我的主意' or '妈妈的建议'.; minor/pinyin: The pinyin 'xīnlǐ' should be 'xīnli' (neutral tone on 里) in standard pronunciation of 心里.; minor/pinyin: 'yí ge' should be 'yí gè' with the fourth tone on 个; in standard pinyin the measure word 个 is not neutral after a numeral.; minor/translation: English uses 'her' but 朋友 is gender-neutral; use 'my friend' or 'them' to avoid adding unstated gender.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T10:36:19Z"
+      "verified_at": "2026-12-17T10:36:19Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -47349,7 +47372,8 @@
       },
       "verification_notes": "AI verifier passed (score 94). A coherent and natural HSK 5 story with only minor pinyin tone-sandhi inconsistencies and a slightly unnatural chapter title. Issues: minor/pinyin: Pinyin 'bùcuò' should be 'búcuò' because 不 undergoes tone sandhi before the fourth-tone syllable 错.; minor/pinyin: Pinyin 'bù shì' should be 'bú shì' because 不 undergoes tone sandhi before the fourth-tone syllable 是.; minor/style: The chapter title is understandable but slightly unnatural; a more idiomatic title would be '忙碌的日子' if the word level allows.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:36:42Z"
+      "verified_at": "2026-12-17T01:36:42Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -50886,7 +50910,8 @@
       },
       "verification_notes": "AI verifier passed (score 94). Coherent, level-compliant story with accurate translations; only minor punctuation and pinyin normalization issues. Issues: minor/style: Direct speech is not marked with Chinese quotation marks in several sentences. Standard written Mandarin would normally use a colon and “ ” for these quoted lines, e.g. 我小声地问他：“您每天都来这里写字吗？”; minor/pinyin: Pinyin uses neutral 'ge' for 个 throughout (e.g. yí ge, jǐ ge, liǎng ge). Classroom/dictionary pinyin would usually mark it as 'gè' unless intentional neutral-tone reduction.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T00:48:44Z"
+      "verified_at": "2026-12-17T00:48:44Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -54729,7 +54754,8 @@
       },
       "verification_notes": "AI verifier passed (score 91). Publishable story with coherent arc and appropriate level; minor pinyin tone-sandhi, one tone mark, and a slightly unnatural phrase. Issues: minor/pinyin: Tone sandhi for 一 is not reflected; e.g., 'yī jiā' should be 'yì jiā', 'yī zhǒng' should be 'yì zhǒng', 'yī wèi' should be 'yí wèi', 'yī jù' should be 'yí jù', 'yīhuìr' should be 'yíhuìr'.; minor/pinyin: The pinyin 'lìliang' should be 'lìliàng' (力量).; minor/naturalness: The phrase '一种特别的累' is understandable but slightly awkward; consider '一种特别累的感觉' or '一种特别的疲惫'.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:12:02Z"
+      "verified_at": "2026-12-17T01:12:02Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -58308,7 +58334,8 @@
       },
       "verification_notes": "AI verifier passed (score 96). Well-written HSK 6 graded reader with a coherent arc; only minor style and translation polish suggested. Issues: minor/style: The passive construction 被人读 is grammatical but slightly stiff; 只要书还有人读 would sound more natural for a graded reader.; minor/translation: English 'Those books that had grown up together with me' is slightly awkward; 'the books that grew up with me' is more natural and equally accurate.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:43:47Z"
+      "verified_at": "2026-12-17T01:43:47Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -63152,7 +63179,8 @@
       },
       "verification_notes": "AI verifier passed (score 95). Publishable HSK-7 graded reader with coherent structure; only minor pinyin orthography and wording issues. Issues: minor/pinyin: Pinyin 'xiàozhe' should be 'xiào zhe' to match standard spacing and the story's own use of 'cā zhe'/'fàng zhe'.; minor/pinyin: Pinyin 'zǎoshàng' should be neutral-tone 'zǎoshang' for 早上, and 'dàizhe' should be 'dài zhe'.; minor/naturalness: “排得很高” is slightly unnatural for books on a shelf; “摆得很高” or “排得很整齐，放得很高” would be more idiomatic.; minor/naturalness: “主人” is ambiguous here; “那个人” or “写信的人” would be clearer for the person who left the letter.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:15:57Z"
+      "verified_at": "2026-12-17T01:15:57Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -67336,7 +67364,8 @@
       },
       "verification_notes": "AI verifier passed (score 90). Publishable with minor pinyin spacing/tone and translation wording issues; no critical or major errors. Issues: minor/pinyin: Pinyin 'yuèláiyuè' should be written as three separate words 'yuè lái yuè'.; minor/pinyin: Pinyin 'Bānjiā' should be separated as 'bān jiā' for the verb-object construction.; minor/pinyin: Pinyin 'xīnlǐ' should use a neutral tone on 里: 'xīnli'.; minor/translation: English 'the names of him and his wife' is awkward; consider 'his and his wife's names'.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:19:02Z"
+      "verified_at": "2026-12-17T01:19:02Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -70372,7 +70401,8 @@
       },
       "verification_notes": "AI verifier passed (score 96). The story is coherent, natural, and suitable for HSK level 7; pinyin and English translations are accurate throughout. No issues reported.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T10:46:21Z"
+      "verified_at": "2026-12-17T10:46:21Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -75119,7 +75149,8 @@
       },
       "verification_notes": "AI verifier passed (score 98). The story is well-written, level-appropriate, with accurate pinyin, natural translations, and a coherent emotional arc; no critical or major issues found. No issues reported.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:21:13Z"
+      "verified_at": "2026-12-17T01:21:13Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -79395,7 +79426,8 @@
       },
       "verification_notes": "AI verifier passed (score 93). Story is level-appropriate and coherent with only minor translation wording issues. Issues: minor/translation: Translation says 'Bookstores in the city' but zh_text is '旧书店' (old/used bookstores); add 'old/used' for accuracy.; minor/translation: English 'knew the place of every book' is slightly unnatural; consider 'knew where every book was'.; minor/translation: Translation says 'The bookstore's light' but zh_text is '旧书店的灯' (old bookstore's light); add 'old' for accuracy. Also 'books were like quiet boats' changes singular '一条...船' to plural.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:24:48Z"
+      "verified_at": "2026-12-17T01:24:48Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -83884,7 +83916,8 @@
       },
       "verification_notes": "AI verifier passed (score 97). The story is coherent, level-appropriate, and well-translated; only one minor pinyin tone-marking issue was found. Issues: minor/pinyin: 困难 should be pinyin kùnnán (难 is second tone), not kùnnan with a neutral second syllable.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T10:51:43Z"
+      "verified_at": "2026-12-17T10:51:43Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -88632,7 +88665,8 @@
       },
       "verification_notes": "AI verifier passed (score 93). The story is structured and coherent with only minor pinyin tone-sandhi and naturalness polish needed; it is publishable for HSK level 9. Issues: minor/pinyin: Pinyin 'yí liǎng yè' should be 'yì liǎng yè' because 一 is before third-tone 两.; minor/naturalness: '那个旧灯' is a bit awkward; '那盏旧灯' would be more natural for a lamp.; minor/naturalness: '每夜' is slightly literary; '每天晚上' would be more natural in modern prose.; minor/naturalness: '和老的一样温暖' is ambiguous; '和老人的一样温暖' or '和老人一样温暖' would clarify the comparison.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:27:46Z"
+      "verified_at": "2026-12-17T01:27:46Z",
+      "word_audio": []
     },
     {
       "chapters": [
@@ -92199,7 +92233,8 @@
       },
       "verification_notes": "AI verifier passed (score 92). Heartwarming, level-appropriate story with a coherent arc; only a missing pinyin tone mark and one minor collocation issue need correction. Issues: minor/pinyin: Pinyin 'yǐjing' should be 'yǐjīng' for 已经; the tone mark on 经 is missing.; minor/style: '完成了愿望' is slightly unnatural; '实现了愿望' or '了了心愿' would be more idiomatic.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T01:29:56Z"
+      "verified_at": "2026-12-17T01:29:56Z",
+      "word_audio": []
     },
     {
       "cast": {
@@ -96953,7 +96988,8 @@
       },
       "verification_notes": "AI verifier passed (score 93). A warm, coherent graded-reader story with only minor naturalness, pinyin, translation, and coherence suggestions. Issues: minor/naturalness: “一本笔记” is awkward for a physical notebook; “一本笔记本” is more standard.; minor/naturalness: “神情慢慢变得安静” is slightly unnatural; “平静” or “柔和” would be more idiomatic.; minor/naturalness: “感谢” as a noun is awkward; “感激” or “感谢之情” would be more natural, and “一种勇气” reads better than “一种勇敢”.; minor/translation: The English “I wrote this notebook” is unnatural; “I wrote in this notebook” or “This notebook was written by me when I was young” would be more accurate.; minor/pinyin: Pinyin “shěbudé” does not reflect the neutral tones in “舍不得”; “shě bu de” is more standard.; minor/schema: The classmate speaker is not introduced in the narration, making the transition abrupt; a short lead-in would improve coherence.",
       "verification_status": "passed",
-      "verified_at": "2026-12-17T10:56:02Z"
+      "verified_at": "2026-12-17T10:56:02Z",
+      "word_audio": []
     }
   ],
   "stories_by_level": {

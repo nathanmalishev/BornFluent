@@ -47,6 +47,12 @@ defmodule LanguageApp.Content.Pipeline do
     gender-appropriate preferences. Pin a single voice with
     `speech_opts[:voice]` or `AZURE_SPEECH_VOICE` to opt out of multi-voice
     assignment.
+  * Each distinct dictionary word used by a story also gets a standalone
+    pronunciation clip (`<prefix>/audio/words/<hash>.mp3`) via
+    `LanguageApp.Content.WordAudio`, stored on `dictionary_entries.audio_url`
+    and included in the manifest record under `"word_audio"`. Flashcards play
+    this dedicated clip instead of slicing robot-like timings out of the
+    sentence clip.
 
   ## Options
 
@@ -90,7 +96,8 @@ defmodule LanguageApp.Content.Pipeline do
     Timing,
     Tokenizer,
     Validator,
-    Verifier
+    Verifier,
+    WordAudio
   }
 
   alias LanguageApp.CustomStories
@@ -430,6 +437,29 @@ defmodule LanguageApp.Content.Pipeline do
   """
   @spec story_to_record(Story.t()) :: map()
   def story_to_record(%Story{} = story) do
+    word_audio =
+      (story.chapters || [])
+      |> Enum.flat_map(fn chapter -> chapter.sentences || [] end)
+      |> Enum.flat_map(fn sentence -> sentence.tokens || [] end)
+      |> Enum.flat_map(fn token ->
+        entry = Map.get(token, :dictionary_entry)
+        audio_url = entry && Map.get(entry, :audio_url)
+
+        if present_string?(audio_url) do
+          [
+            %{
+              "simplified" => Map.get(entry, :simplified),
+              "pinyin" => Map.get(entry, :pinyin) || "",
+              "audio_url" => audio_url
+            }
+          ]
+        else
+          []
+        end
+      end)
+      |> Enum.uniq_by(&{&1["simplified"], &1["pinyin"]})
+      |> Enum.sort_by(&{&1["simplified"], &1["pinyin"]})
+
     chapters =
       (story.chapters || [])
       |> Enum.sort_by(& &1.position)
@@ -497,6 +527,7 @@ defmodule LanguageApp.Content.Pipeline do
       "verified_at" => iso_or_nil(story.verified_at),
       "published_at" => iso_or_nil(story.published_at),
       "cast" => Cast.normalize(story.cast),
+      "word_audio" => word_audio,
       "chapters" => chapters
     }
   end
@@ -525,6 +556,23 @@ defmodule LanguageApp.Content.Pipeline do
                 story
               end
           end
+
+        for word_record <- record["word_audio"] || [] do
+          simplified = word_record["simplified"]
+          pinyin = word_record["pinyin"]
+          audio_url = word_record["audio_url"]
+
+          if is_binary(simplified) and simplified != "" and is_binary(audio_url) and
+               audio_url != "" do
+            case WordAudio.put_audio_url(simplified, pinyin, audio_url) do
+              {:error, reason} ->
+                Repo.rollback({:word_audio_update_failed, simplified, reason})
+
+              _ ->
+                :ok
+            end
+          end
+        end
 
         for chapter_record <- record["chapters"] || [] do
           position = chapter_record["position"] || 0
@@ -687,6 +735,7 @@ defmodule LanguageApp.Content.Pipeline do
     speech_opts = speech_opts(opts)
     cast = Cast.assign_voices(record["cast"] || initial_cast(record), speech_opts)
     record = Map.put(record, "cast", cast)
+    word_speech_opts = cast_word_speech_opts(speech_opts, cast)
 
     chapters = record["chapters"] || []
 
@@ -713,10 +762,31 @@ defmodule LanguageApp.Content.Pipeline do
 
     case chapters_result do
       {:ok, updated_chapters} ->
-        {:ok, Map.put(record, "chapters", Enum.reverse(updated_chapters))}
+        record = Map.put(record, "chapters", Enum.reverse(updated_chapters))
+
+        word_opts = [
+          key_prefix: prefix,
+          speech_opts: word_speech_opts,
+          tts_concurrency: concurrency
+        ]
+
+        case WordAudio.ensure_entries_for_record(record, word_opts) do
+          {:ok, word_audio} ->
+            {:ok, Map.put(record, "word_audio", word_audio)}
+
+          {:error, reason} ->
+            {:error, %{stage: :audio, reason: reason}}
+        end
 
       {:error, failure} ->
         {:error, failure}
+    end
+  end
+
+  defp cast_word_speech_opts(speech_opts, cast) do
+    case Cast.voice_for(cast, Cast.narrator()) do
+      voice when is_binary(voice) and voice != "" -> Keyword.put(speech_opts, :voice, voice)
+      _ -> speech_opts
     end
   end
 
@@ -1690,6 +1760,11 @@ defmodule LanguageApp.Content.Pipeline do
       |> String.trim("-")
 
     if cleaned == "", do: "story", else: cleaned
+  end
+
+  @doc "Deterministic storage key for a standalone dictionary word clip."
+  def word_audio_key(simplified, pinyin, prefix \\ nil) do
+    WordAudio.key(simplified, pinyin, prefix)
   end
 
   def sentence_audio_key(slug, chapter_number, sentence_number, prefix \\ @default_key_prefix) do

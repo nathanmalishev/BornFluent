@@ -210,6 +210,40 @@ defmodule LanguageApp.Content.SeedManifestTest do
     assert token.start_ms == 50 and token.end_ms == 950
   end
 
+  test "restore! and restore_missing! apply manifest word audio to dictionary entries" do
+    record =
+      sample_record()
+      |> Map.put("word_audio", [
+        %{
+          "simplified" => "今天",
+          "pinyin" => "jīntiān",
+          "audio_url" => "seed/audio/words/today.mp3"
+        }
+      ])
+
+    manifest = SeedManifest.empty(%{"stories" => [record]})
+    SeedManifest.restore!(manifest)
+
+    entry = Vocabulary.get_dictionary_entry_by_simplified("今天", "jīntiān")
+    assert entry.audio_url == "seed/audio/words/today.mp3"
+
+    # Existing stories are skipped by restore_missing!, but dictionary word
+    # audio links are still refreshed from the manifest.
+    updated_record =
+      Map.put(record, "word_audio", [
+        %{
+          "simplified" => "今天",
+          "pinyin" => "jīntiān",
+          "audio_url" => "seed/audio/words/today-v2.mp3"
+        }
+      ])
+
+    stats = SeedManifest.restore_missing!(SeedManifest.empty(%{"stories" => [updated_record]}))
+    assert stats.skipped == 1
+    assert stats.stories == 0
+    assert Vocabulary.get_dictionary_entry(entry.id).audio_url == "seed/audio/words/today-v2.mp3"
+  end
+
   test "restore! is idempotent (keeps a single story and rebuilds children)" do
     manifest = sample_manifest()
     SeedManifest.restore!(manifest)

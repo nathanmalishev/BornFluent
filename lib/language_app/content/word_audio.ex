@@ -1,0 +1,314 @@
+defmodule LanguageApp.Content.WordAudio do
+  @moduledoc """
+  Generates and stores standalone pronunciation clips for dictionary words.
+
+  Flashcards used to play a slice of the sentence clip (`stories` token
+  offsets), which could sound clipped or bleed into neighbouring words. Word
+  audio is now synthesized directly for the word surface (`simplified`) and
+  stored once per dictionary entry on `dictionary_entries.audio_url`, with a
+  deterministic storage key so the same word is reused across stories and
+  imports.
+
+  ## Key format
+
+  `<prefix>/audio/words/<sha256-prefix>.mp3` when a prefix is supplied (seed
+  content uses `"seed"` so `LanguageApp.Content.SeedAssets` syncs it), or
+  `audio/words/<sha256-prefix>.mp3` for shared/user-generated words.
+
+  Existing entries that already have an `audio_url` are reused instead of
+  calling the speech provider again. `Pipeline.attach_audio/2` calls
+  `ensure_entries_for_record/2` after sentence synthesis; imported/marked words
+  can be filled in asynchronously by
+  `LanguageApp.Content.Workers.GenerateWordAudioWorker`.
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Repo
+  alias LanguageApp.Storage
+  alias LanguageApp.Content.Speech
+  alias LanguageApp.Vocabulary.DictionaryEntry
+
+  @default_concurrency 4
+
+  @type word_audio :: %{
+          String.t() => String.t()
+        }
+
+  @doc """
+  Deterministic storage key for a word pronunciation clip.
+
+  `prefix` is optional; when nil/blank the key lives under `audio/words/`.
+  """
+  @spec key(String.t(), String.t() | nil, String.t() | nil) :: String.t()
+  def key(simplified, pinyin, prefix \\ nil)
+
+  def key(simplified, pinyin, prefix) when is_binary(simplified) do
+    digest =
+      :crypto.hash(:sha256, simplified <> <<0>> <> to_string(pinyin || ""))
+      |> Base.encode16(case: :lower)
+      |> binary_part(0, 24)
+
+    case normalize_prefix(prefix) do
+      nil -> "audio/words/#{digest}.mp3"
+      prefix -> "#{prefix}/audio/words/#{digest}.mp3"
+    end
+  end
+
+  def key(_simplified, _pinyin, _prefix), do: nil
+
+  @doc """
+  Synthesizes and stores standalone audio for `simplified`/`pinyin`.
+
+  Options:
+
+    * `:key_prefix` - storage prefix (nil/blank => `audio/words/...`)
+    * `:speech_opts` - options passed to `LanguageApp.Content.Speech.synthesize/2`
+      (including the adapter override in tests)
+    * `:voice` - explicit voice override; otherwise the pinned/default voice is
+      used
+  """
+  @spec synthesize_word(String.t(), String.t() | nil, keyword()) ::
+          {:ok, %{simplified: String.t(), pinyin: String.t(), audio_url: String.t()}}
+          | {:error, term()}
+  def synthesize_word(simplified, pinyin, opts \\ [])
+
+  def synthesize_word(simplified, pinyin, opts) when is_binary(simplified) do
+    pinyin = to_string(pinyin || "")
+    key_prefix = Keyword.get(opts, :key_prefix)
+    key = key(simplified, pinyin, key_prefix)
+    speech_opts = build_speech_opts(opts)
+
+    case Speech.synthesize(simplified, speech_opts) do
+      {:ok, %{audio: audio}} when is_binary(audio) and audio != "" ->
+        case Storage.put(key, audio, "audio/mpeg") do
+          {:ok, _key} ->
+            {:ok, %{simplified: simplified, pinyin: pinyin, audio_url: key}}
+
+          {:error, reason} ->
+            {:error, {:storage_put_failed, key, reason}}
+        end
+
+      {:ok, _result} ->
+        {:error, :empty_audio}
+
+      {:error, reason} ->
+        {:error, {:speech_failed, simplified, reason}}
+    end
+  end
+
+  def synthesize_word(_simplified, _pinyin, _opts), do: {:error, :invalid_word}
+
+  @doc """
+  Ensures a dictionary entry has standalone word audio stored and linked.
+
+  Returns `{:ok, updated_entry}` or `{:error, reason}`. Existing
+  `audio_url` values are preserved unless `force: true` is passed.
+  """
+  @spec ensure_entry_audio(DictionaryEntry.t(), keyword()) ::
+          {:ok, DictionaryEntry.t()} | {:error, term()}
+  def ensure_entry_audio(%DictionaryEntry{} = entry, opts \\ []) do
+    force? = Keyword.get(opts, :force, false)
+    current = entry.audio_url
+
+    if not force? and present_string?(current) do
+      {:ok, entry}
+    else
+      case synthesize_word(entry.simplified, entry.pinyin, opts) do
+        {:ok, %{audio_url: audio_url}} ->
+          update_entry_audio(entry, audio_url)
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+  @doc """
+  Ensures standalone audio exists for every distinct dictionary token in a
+  story manifest record.
+
+  Returns `{:ok, word_audio}` where `word_audio` is a sorted list of
+  `%{"simplified" => _, "pinyin" => _, "audio_url" => _}` maps suitable for
+  storing in the manifest/record, or `{:error, reason}`.
+  """
+  @spec ensure_entries_for_record(map(), keyword()) :: {:ok, [word_audio()]} | {:error, term()}
+  def ensure_entries_for_record(record, opts \\ []) when is_map(record) do
+    pairs = collect_record_words(record)
+    existing = existing_record_audio(record)
+    concurrency = max(1, Keyword.get(opts, :tts_concurrency, @default_concurrency))
+
+    results =
+      pairs
+      |> Task.async_stream(
+        fn {simplified, pinyin} ->
+          case Map.get(existing, {simplified, pinyin}) do
+            key when is_binary(key) and key != "" ->
+              ensure_existing_key(simplified, pinyin, key)
+
+            _ ->
+              ensure_word(simplified, pinyin, opts)
+          end
+        end,
+        max_concurrency: concurrency,
+        timeout: :infinity,
+        ordered: true
+      )
+      |> Enum.to_list()
+
+    Enum.reduce_while(results, {:ok, []}, fn
+      {:ok, {:ok, word}}, {:ok, acc} ->
+        {:cont, {:ok, [word | acc]}}
+
+      {:ok, {:error, reason}}, _acc ->
+        {:halt, {:error, reason}}
+
+      {:exit, reason}, _acc ->
+        {:halt, {:error, {:word_audio_task_exited, reason}}}
+    end)
+    |> case do
+      {:ok, words} -> {:ok, Enum.sort_by(words, &{&1["simplified"], &1["pinyin"]})}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Updates the database `audio_url` for the matching `(simplified, pinyin)`
+  dictionary entry, creating no rows.
+
+  Returns `:ok`, `:missing`, or `{:error, reason}`. Used by manifest/pipeline
+  persistence; generation itself goes through `ensure_entry_audio/2`.
+  """
+  @spec put_audio_url(String.t(), String.t() | nil, String.t()) ::
+          :ok | :missing | {:error, term()}
+  def put_audio_url(simplified, pinyin, audio_url)
+      when is_binary(simplified) and is_binary(audio_url) do
+    pinyin = to_string(pinyin || "")
+
+    case find_entry(simplified, pinyin) do
+      nil ->
+        :missing
+
+      %DictionaryEntry{audio_url: current} when current == audio_url ->
+        :ok
+
+      %DictionaryEntry{} = entry ->
+        case update_entry_audio(entry, audio_url) do
+          {:ok, _entry} -> :ok
+          {:error, reason} -> {:error, reason}
+        end
+    end
+  end
+
+  @doc "Finds a dictionary entry by exact simplified form and pinyin, or nil."
+  @spec find_entry(String.t(), String.t() | nil) :: DictionaryEntry.t() | nil
+  def find_entry(simplified, pinyin) when is_binary(simplified) do
+    pinyin = to_string(pinyin || "")
+
+    Repo.one(
+      from d in DictionaryEntry,
+        where: d.simplified == ^simplified and d.pinyin == ^pinyin,
+        limit: 1
+    )
+  end
+
+  def find_entry(_simplified, _pinyin), do: nil
+
+  ## Internal
+
+  defp ensure_word(simplified, pinyin, opts) do
+    result =
+      case find_entry(simplified, pinyin) do
+        %DictionaryEntry{} = entry ->
+          ensure_entry_audio(entry, opts)
+
+        nil ->
+          synthesize_word(simplified, pinyin, opts)
+      end
+
+    case result do
+      {:ok, %DictionaryEntry{audio_url: audio_url}} ->
+        {:ok, manifest_word(simplified, pinyin, audio_url)}
+
+      {:ok, %{audio_url: audio_url}} ->
+        {:ok, manifest_word(simplified, pinyin, audio_url)}
+
+      {:error, reason} ->
+        {:error, {:word_audio_failed, simplified, reason}}
+    end
+  end
+
+  defp ensure_existing_key(simplified, pinyin, key) do
+    _ = put_audio_url(simplified, pinyin, key)
+    {:ok, manifest_word(simplified, pinyin, key)}
+  end
+
+  defp manifest_word(simplified, pinyin, audio_url) do
+    %{
+      "simplified" => simplified,
+      "pinyin" => to_string(pinyin || ""),
+      "audio_url" => audio_url
+    }
+  end
+
+  defp update_entry_audio(%DictionaryEntry{} = entry, audio_url) do
+    entry
+    |> DictionaryEntry.changeset(%{audio_url: audio_url})
+    |> Repo.update()
+  end
+
+  defp collect_record_words(record) do
+    (record["chapters"] || [])
+    |> Enum.flat_map(fn chapter -> chapter["sentences"] || [] end)
+    |> Enum.flat_map(fn sentence -> sentence["tokens"] || [] end)
+    |> Enum.flat_map(fn token ->
+      simplified = token["dictionary_simplified"]
+      pinyin = token["dictionary_pinyin"]
+
+      if is_binary(simplified) and simplified != "" and is_binary(pinyin) do
+        [{simplified, pinyin}]
+      else
+        []
+      end
+    end)
+    |> Enum.uniq()
+  end
+
+  defp existing_record_audio(record) do
+    (record["word_audio"] || [])
+    |> Enum.reduce(%{}, fn
+      %{"simplified" => simplified, "pinyin" => pinyin, "audio_url" => audio_url}, acc
+      when is_binary(simplified) and is_binary(audio_url) and audio_url != "" ->
+        Map.put(acc, {simplified, to_string(pinyin || "")}, audio_url)
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  defp build_speech_opts(opts) do
+    base = Keyword.get(opts, :speech_opts, [])
+
+    voice =
+      Keyword.get(opts, :voice) || Keyword.get(base, :voice) || Speech.voice(base)
+
+    if is_binary(voice) and voice != "" do
+      Keyword.put(base, :voice, voice)
+    else
+      base
+    end
+  end
+
+  defp normalize_prefix(nil), do: nil
+
+  defp normalize_prefix(prefix) when is_binary(prefix) do
+    case String.trim(prefix, "/") do
+      "" -> nil
+      cleaned -> cleaned
+    end
+  end
+
+  defp normalize_prefix(_), do: nil
+
+  defp present_string?(value), do: is_binary(value) and String.trim(value) != ""
+end
