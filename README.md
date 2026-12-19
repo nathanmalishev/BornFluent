@@ -49,12 +49,24 @@ mix phx.server  # http://localhost:4000
 1. Imports `priv/data/hsk_words.json` into `dictionary_entries` (11,092 source records → 11,008 unique entries).
 2. Restores the 18 seed stories from `priv/repo/seed_data/stories.json`. Audio and covers live under `priv/static/uploads/seed/` and are served through short-lived signed `/uploads/seed/...` URLs.
 
-There is **no seeded user account or password**. Create your own account at [`/users/register`](http://localhost:4000/users/register).
+`mix setup` intentionally creates **no user accounts**. For local manual testing you can seed deterministic accounts on top of the content seed:
+
+```bash
+mix dev.seed
+```
+
+This is idempotent and refuses to run in production. Newly created local accounts use password `password1234`; existing accounts keep their current password:
+
+- `learner` — fresh empty account for testing empty/registration states
+- `learner_active` — populated account with accepted custom-story terms, sample vocabulary (known/learning/practice/saved, including due words), one story in progress, one completed story, and non-default reader settings
+
+You can also create your own account at [`/users/register`](http://localhost:4000/users/register). New workmux worktrees run `mix setup` and `mix dev.seed` automatically via [`.workmux.yaml`](.workmux.yaml) so each worktree has its own seeded SQLite database. For an existing worktree that is already set up, run `mix dev.seed` alone to add accounts and missing content incrementally without rebuilding existing stories or clearing reading progress.
 
 To reset the local database and re-seed (destructive for local dev data):
 
 ```bash
 mix ecto.reset
+mix dev.seed  # optional: recreate the local dev accounts
 ```
 
 For a guided browser walkthrough, see [`docs/MANUAL_VERIFICATION.md`](docs/MANUAL_VERIFICATION.md).

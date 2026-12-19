@@ -75,6 +75,7 @@ mix content.generate_word_audio [--prefix seed] [--all] [--force] [--limit N]
 - `mix content.generate_stories` runs the real paid pipeline (DeepSeek + Azure Speech) and saves the manifest after each successful story. Without `--force`, slots already in the manifest are skipped without API calls; with the current manifest, `--levels 1-9 --count 2` skips all 18 slots. `--add N` appends the next N sequential slots per level (`hsk<level>-<index>` after the highest existing index), preserving existing manifest entries, and is mutually exclusive with `--count`. It requires `DEEPSEEK_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, and Python 3.
 - `mix content.publish` generates the next `--add` stories per level with the same real pipeline, saves the manifest/assets locally, and (unless `--no-deploy`/`--skip-deploy`) streams `fly deploy --app bornfluent --config fly.toml --ha=false --yes`. It does not deploy if any story failed and does not auto git commit/push.
 - `priv/repo/seeds.exs` (or `mix setup` / `mix ecto.reset`) restores the saved manifest offline via `restore!/2`; production boot restores only missing stories via `restore_missing!/2` and syncs seed media to R2 via `SeedAssets.sync!/1`.
+- `mix dev.seed` adds deterministic local-development accounts and sample learner state on top of the content seed (idempotent, refuses in production; details in the README). New workmux worktrees run `mix setup` and `mix dev.seed` automatically via `.workmux.yaml`.
 
 ## 4. Generation pipeline
 

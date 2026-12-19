@@ -1,0 +1,6 @@
+# Workmux project configuration: prepare every new worktree for local testing.
+# Each worktree has its own SQLite dev DB and gitignored build artifacts, so
+# run setup + dev seed automatically before the tmux window opens.
+post_create:
+  - mix setup
+  - mix dev.seed
