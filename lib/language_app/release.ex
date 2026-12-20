@@ -24,7 +24,14 @@ defmodule LanguageApp.Release do
 
   require Logger
 
-  alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest, WordAudio}
+  alias LanguageApp.Content.{
+    HskImport,
+    SeedAssetCacheBackfill,
+    SeedAssets,
+    SeedManifest,
+    WordAudio
+  }
+
   alias LanguageApp.Repo
   alias LanguageApp.Storage
   alias LanguageApp.Vocabulary.DictionaryEntry
@@ -71,6 +78,28 @@ defmodule LanguageApp.Release do
         "seed_assets_uploaded=#{summary.uploaded} " <>
         "seed_assets_skipped=#{summary.skipped} " <>
         "word_audio_linked=#{linked}"
+    )
+
+    summary
+  end
+
+  @doc """
+  Re-uploads packaged seed assets so existing object-storage objects receive
+  current upload metadata (`cache-control`). Run once after upgrading from an
+  older release that uploaded objects without cache metadata:
+
+      /app/bin/language_app eval 'LanguageApp.Release.backfill_cache_control()'
+
+  See `LanguageApp.Content.SeedAssetCacheBackfill` for options.
+  """
+  @spec backfill_cache_control(keyword()) :: SeedAssetCacheBackfill.summary()
+  def backfill_cache_control(opts \\ []) do
+    load_app()
+    summary = SeedAssetCacheBackfill.run(opts)
+
+    Logger.info(
+      "Seed asset cache-control backfill complete: " <>
+        "total=#{summary.total} uploaded=#{summary.uploaded} failed=#{length(summary.failed)}"
     )
 
     summary

@@ -92,6 +92,15 @@ aws s3 sync priv/static/uploads/seed "s3://$R2_BUCKET/seed" \
 
 (or use `wrangler r2 object put` / the Cloudflare dashboard). Keep the bucket private — the app serves short-lived presigned URLs.
 
+Seed assets uploaded through the app store `cache-control: public, max-age=0, must-revalidate` (replaceable keys revalidate via ETag). Boot-time sync skips unchanged ETag-matching objects, so after upgrading to cache-control metadata re-upload existing objects once (identical bytes, metadata only):
+
+```bash
+mix storage.backfill_cache_control --dry-run   # count first
+mix storage.backfill_cache_control             # requires R2_* env vars
+# or inside the production release:
+/app/bin/language_app eval 'LanguageApp.Release.backfill_cache_control()'
+```
+
 The SQLite database is migrated and seeded automatically on boot: `rel/overlays/bin/server` runs `LanguageApp.Release.setup()` before starting Phoenix. `setup/0` runs migrations and seeds HSK vocabulary + seed stories only when the database is empty, so existing data on the volume is preserved across deploys. Seed media sync to R2 runs in a background task after Phoenix starts, using an R2 manifest cache to skip unchanged files. Session tokens also live in that database, and the signed session cookie is persistent for the same 14-day window, so signed-in users stay signed in across deploys and browser restarts as long as `SECRET_KEY_BASE` is unchanged and the volume is intact.
 
 ## 4. Deploy

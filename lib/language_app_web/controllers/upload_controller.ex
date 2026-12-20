@@ -101,7 +101,7 @@ defmodule LanguageAppWeb.UploadController do
           conn
           |> put_resp_header("accept-ranges", "bytes")
           |> put_resp_header("content-type", MIME.from_path(path))
-          |> put_resp_header("cache-control", "public, max-age=86400, immutable")
+          |> put_resp_header("cache-control", "public, max-age=0, must-revalidate")
 
         serve_file(conn, path, size)
 

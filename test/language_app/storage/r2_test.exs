@@ -69,6 +69,35 @@ defmodule LanguageApp.Storage.R2Test do
       refute first == next_day
     end
 
+    test "falls back to exact-time signing when the combined expiry exceeds R2's limit" do
+      url =
+        R2.signed_get_url("audio/a.mp3", config: @config, now: @now, expires_in: 604_800)
+
+      params = url |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert params["X-Amz-Date"] == "20260101T093000Z"
+      assert params["X-Amz-Expires"] == "604800"
+
+      # Exactly at the limit still quantizes to the cache window.
+      boundary =
+        R2.signed_get_url("audio/a.mp3", config: @config, now: @now, expires_in: 518_400)
+
+      boundary_params = boundary |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert boundary_params["X-Amz-Date"] == "20260101T000000Z"
+      assert boundary_params["X-Amz-Expires"] == "604800"
+    end
+
+    test "rejects expires_in values outside the R2 presign limit" do
+      for bad <- [0, -1, 604_801, "3600"] do
+        assert_raise ArgumentError, ~r/expires_in must be an integer/, fn ->
+          R2.signed_get_url("a/b.txt", config: @config, now: @now, expires_in: bad)
+        end
+      end
+
+      assert_raise ArgumentError, ~r/expires_in must be an integer/, fn ->
+        R2.signed_put_url("a/b.txt", config: @config, now: @now, expires_in: 604_801)
+      end
+    end
+
     test "percent-encodes unicode and spaces in keys" do
       url = R2.signed_get_url("audio/你好 世界.mp3", config: @config, now: @now)
       uri = URI.parse(url)
@@ -237,7 +266,7 @@ defmodule LanguageApp.Storage.R2Test do
 
       assert_receive {:put_request, "PUT", headers, "<svg/>"}
       assert headers["content-type"] == "image/svg+xml"
-      assert headers["cache-control"] == "public, max-age=86400, immutable"
+      assert headers["cache-control"] == "public, max-age=0, must-revalidate"
 
       assert headers["authorization"] =~
                "AWS4-HMAC-SHA256 Credential=AKIAFIXEDKEYID/20260101/auto/s3/aws4_request"

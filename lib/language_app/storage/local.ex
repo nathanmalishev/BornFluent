@@ -175,7 +175,7 @@ defmodule LanguageApp.Storage.Local do
 
   # GET URLs quantize their expiry to the end of a cache window (default: UTC
   # day) so every render within the window produces the same URL string and
-  # browsers can cache immutable media; the expiry also includes `expires_in`
+  # browsers can cache media; the expiry also includes `expires_in`
   # so the URL stays valid for that long after issuance. PUT URLs are always
   # short-lived from the exact issue time. Pass `cache_window: 0` to disable.
   defp expires_at("GET", %DateTime{} = now, expires_in, opts) do

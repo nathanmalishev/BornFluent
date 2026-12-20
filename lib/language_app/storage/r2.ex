@@ -9,9 +9,11 @@ defmodule LanguageApp.Storage.R2 do
   short-lived single-use presigned PUT URLs (default TTL 1 hour). `put/3` and
   `delete/1` call the R2 S3 API directly with Req and SigV4-signed headers.
 
-  Server-side uploads (`put/4`) store `cache-control: public, max-age=86400,
-  immutable` metadata by default (override with the `:cache_control` option,
-  or pass `cache_control: nil` to omit the header).
+  Server-side uploads (`put/4`) store `cache-control: public, max-age=0,
+  must-revalidate` metadata by default so replaceable keys are revalidated
+  against their ETag instead of served stale. Override with the `:cache_control`
+  option (for example `"public, max-age=31536000, immutable"` for
+  content-versioned keys), or pass `cache_control: nil` to omit the header.
 
   Configuration (`config :language_app, LanguageApp.Storage, r2: [...]`):
 
@@ -38,7 +40,8 @@ defmodule LanguageApp.Storage.R2 do
   @service "s3"
   @default_expires_in 3600
   @default_cache_window 86_400
-  @default_cache_control "public, max-age=86400, immutable"
+  @default_cache_control "public, max-age=0, must-revalidate"
+  @max_presign_expires_in 604_800
 
   @impl true
   def signed_get_url(key, opts \\ []) do
@@ -52,6 +55,7 @@ defmodule LanguageApp.Storage.R2 do
   @impl true
   def signed_put_url(key, opts \\ []) do
     key = Storage.validate_key!(key)
+    validate_expires_in!(opts)
     cfg = fetch_config(opts)
     url = object_url(cfg, key)
 
@@ -236,13 +240,15 @@ defmodule LanguageApp.Storage.R2 do
   # day) and extends the expiry to the end of that window plus the requested
   # TTL. Every `signed_get_url/2` call within the window returns the same URL
   # string, while the URL stays valid for at least `:expires_in` seconds after
-  # it is issued. Pass `cache_window: 0` to disable quantization.
+  # it is issued. If the combined expiry would exceed R2's presigned-URL limit
+  # (604800 seconds), it falls back to exact-time signing without shortening
+  # the requested lifetime. Pass `cache_window: 0` to disable quantization.
   defp stable_get_opts(opts) do
     window = Keyword.get(opts, :cache_window, @default_cache_window)
     now = Keyword.get(opts, :now, DateTime.utc_now())
-    expires_in = Keyword.get(opts, :expires_in, @default_expires_in)
+    expires_in = validate_expires_in!(opts)
 
-    if is_integer(window) and window > 0 do
+    if is_integer(window) and window > 0 and window + expires_in <= @max_presign_expires_in do
       bucket_start =
         DateTime.from_unix!(Integer.floor_div(DateTime.to_unix(now), window) * window)
 
@@ -251,7 +257,20 @@ defmodule LanguageApp.Storage.R2 do
       |> Keyword.put(:expires_in, window + expires_in)
     else
       opts
+      |> Keyword.put(:now, now)
+      |> Keyword.put(:expires_in, expires_in)
     end
+  end
+
+  defp validate_expires_in!(opts) do
+    expires_in = Keyword.get(opts, :expires_in, @default_expires_in)
+
+    unless is_integer(expires_in) and expires_in > 0 and expires_in <= @max_presign_expires_in do
+      raise ArgumentError,
+            "expires_in must be an integer between 1 and #{@max_presign_expires_in}"
+    end
+
+    expires_in
   end
 
   defp cache_control_headers(opts) do

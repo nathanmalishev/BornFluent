@@ -116,7 +116,7 @@ defmodule LanguageAppWeb.UploadControllerTest do
       conn = get(conn, url)
       assert response(conn, 200) == "0123456789"
       assert get_resp_header(conn, "accept-ranges") == ["bytes"]
-      assert get_resp_header(conn, "cache-control") == ["public, max-age=86400, immutable"]
+      assert get_resp_header(conn, "cache-control") == ["public, max-age=0, must-revalidate"]
 
       range_conn =
         build_conn()
