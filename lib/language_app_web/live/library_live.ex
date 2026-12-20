@@ -189,6 +189,10 @@ defmodule LanguageAppWeb.LibraryLive do
   defp count_label(1), do: "1 story"
   defp count_label(count), do: "#{count} stories"
 
+  defp library_action_class do
+    "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/50 px-3.5 py-2 text-xs font-semibold text-base-content/75 transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-base-200 hover:text-base-content active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+  end
+
   defp filter_pill_class(true) do
     "flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-all duration-200"
   end
@@ -264,39 +268,39 @@ defmodule LanguageAppWeb.LibraryLive do
           <% end %>
         </header>
 
-        <div class="flex flex-wrap gap-2">
+        <div id="library-actions" class="flex flex-wrap gap-2">
           <.link
             id="library-community-link"
             navigate={~p"/community"}
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/50 px-3.5 py-2 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
+            class={library_action_class()}
           >
-            <.icon name="hero-users" class="size-4" />
+            <.icon name="hero-users" class="size-4 shrink-0 text-primary" />
             {gettext("Community")}
           </.link>
           <.link
             :if={@current_user}
             id="library-custom-link"
             navigate={~p"/custom"}
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+            class={library_action_class()}
           >
-            <.icon name="hero-sparkles" class="size-4" />
+            <.icon name="hero-sparkles" class="size-4 shrink-0 text-primary" />
             {gettext("Create story")}
           </.link>
           <.link
             id="library-car-mode-link"
             navigate={~p"/car-mode"}
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+            class={library_action_class()}
           >
-            <.icon name="hero-truck" class="size-4" />
+            <.icon name="hero-truck" class="size-4 shrink-0 text-primary" />
             {gettext("Car mode")}
           </.link>
           <.link
             :if={@current_user}
             id="library-tone-guess-link"
             navigate={~p"/vocab/tone-guess"}
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+            class={library_action_class()}
           >
-            <.icon name="hero-speaker-wave" class="size-4" />
+            <.icon name="hero-speaker-wave" class="size-4 shrink-0 text-primary" />
             {gettext("Tone guesser")}
           </.link>
         </div>

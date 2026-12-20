@@ -238,30 +238,40 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
     end
 
     test "filters rounds by the selected difficulty pool", %{conn: conn, user: user} do
-      easy = create_pool_pair(:easy)
-      medium = create_pool_pair(:medium)
+      pairs = %{
+        easy: create_pool_pair(:easy),
+        medium: create_pool_pair(:medium),
+        hard: create_pool_pair(:hard),
+        expert: create_pool_pair(:expert)
+      }
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/tone-guess")
-      view |> element("#tone-guess-difficulty-easy") |> render_click()
 
-      cards = view |> element("#tone-guess-cards") |> render()
-      assert cards =~ easy.left.simplified
-      assert cards =~ easy.right.simplified
-      refute cards =~ medium.left.simplified
-      refute cards =~ medium.right.simplified
-      assert has_element?(view, "#tone-guess-selection-label", "Easy")
-      assert has_element?(view, "#tone-guess-progress", "Question 1 of 1")
+      for {difficulty, label} <- [
+            {:easy, "Easy"},
+            {:medium, "Medium"},
+            {:hard, "Hard"},
+            {:expert, "Expert"}
+          ] do
+        if has_element?(view, "#tone-guess-change-set") do
+          view |> element("#tone-guess-change-set") |> render_click()
+        end
 
-      view |> element("#tone-guess-change-set") |> render_click()
-      view |> element("#tone-guess-difficulty-medium") |> render_click()
+        view |> element("#tone-guess-difficulty-#{difficulty}") |> render_click()
+        pair = Map.fetch!(pairs, difficulty)
 
-      cards = view |> element("#tone-guess-cards") |> render()
-      assert cards =~ medium.left.simplified
-      assert cards =~ medium.right.simplified
-      refute cards =~ easy.left.simplified
-      refute cards =~ easy.right.simplified
-      assert has_element?(view, "#tone-guess-selection-label", "Medium")
-      assert has_element?(view, "#tone-guess-progress", "Question 1 of 1")
+        cards = view |> element("#tone-guess-cards") |> render()
+        assert cards =~ pair.left.simplified
+        assert cards =~ pair.right.simplified
+
+        for {other_difficulty, other_pair} <- pairs, other_difficulty != difficulty do
+          refute cards =~ other_pair.left.simplified
+          refute cards =~ other_pair.right.simplified
+        end
+
+        assert has_element?(view, "#tone-guess-selection-label", label)
+        assert has_element?(view, "#tone-guess-progress", "Question 1 of 1")
+      end
     end
 
     test "filters rounds to words in the user's vocabulary", %{conn: conn, user: user} do
@@ -399,6 +409,22 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert has_element?(view, "#tone-guess-setup")
     end
 
+    test "canonicalizes legacy HSK URLs to the matching difficulty level", %{
+      conn: conn,
+      user: user
+    } do
+      conn = log_in_user(conn, user)
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               live(conn, "/vocab/tone-guess?set=hsk&level=1&seed=42&q=0")
+
+      query = to |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert query["set"] == "difficulty"
+      assert query["level"] == "easy"
+      assert query["seed"] == "42"
+      assert query["q"] == "0"
+    end
+
     test "advances through multiple rounds and accumulates the score", %{
       conn: conn,
       user: user
@@ -488,6 +514,28 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert arena_html =~ "data-audio-url"
       assert arena_html =~ "/uploads/"
       assert arena_html =~ ~s(data-audio-text="书。")
+      [_, question_id] = Regex.run(~r/data-question-id="([^"]+)"/, arena_html)
+
+      render_hook(view, "answer_sentence", %{
+        "blank" => "0",
+        "entry-id" => "999999",
+        "question-id" => question_id
+      })
+
+      render_hook(view, "answer_sentence", %{
+        "blank" => "5",
+        "entry-id" => Integer.to_string(fixture.book.id),
+        "question-id" => question_id
+      })
+
+      render_hook(view, "answer_sentence", %{
+        "blank" => "0",
+        "entry-id" => Integer.to_string(fixture.book.id),
+        "question-id" => "stale"
+      })
+
+      refute has_element?(view, "#tone-guess-feedback")
+      assert has_element?(view, "#tone-guess-blank-0", "＿＿")
 
       view |> element("#tone-guess-blank-0-option-#{fixture.book.id}") |> render_click()
       answered_path = assert_patch(view)
@@ -501,6 +549,15 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert has_element?(view, "#tone-guess-blank-0", "书")
       assert has_element?(view, "#tone-guess-sentence-answer-0", "书")
       assert has_element?(view, "#tone-guess-score", "1 correct / 1")
+
+      render_hook(view, "answer_sentence", %{
+        "blank" => "0",
+        "entry-id" => Integer.to_string(fixture.tree.id),
+        "question-id" => question_id
+      })
+
+      assert has_element?(view, "#tone-guess-score", "1 correct / 1")
+      assert view |> element("#tone-guess-feedback-title") |> render() =~ "Correct!"
 
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(answered_path)
       assert reloaded |> element("#tone-guess-feedback-title") |> render() =~ "Correct!"
@@ -558,6 +615,36 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(answered_path)
       assert reloaded |> element("#tone-guess-feedback-title") |> render() =~ "Not quite"
       assert has_element?(reloaded, "#tone-guess-blank-0", "树")
+      assert has_element?(reloaded, "#tone-guess-score", "0 correct / 1")
+    end
+
+    test "requires both missing sentence words to be correct", %{conn: conn, user: user} do
+      fixture = create_two_blank_question()
+      seed = find_two_blank_seed()
+      path = "/vocab/tone-guess?set=sentence&level=1&seed=#{seed}&q=0"
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(path)
+
+      view |> element("#tone-guess-blank-0-option-#{fixture.book.id}") |> render_click()
+      assert_patch(view)
+
+      view |> element("#tone-guess-blank-1-option-#{fixture.horse.id}") |> render_click()
+      answered_path = assert_patch(view)
+
+      answered_query = answered_path |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert answered_query["ans"] == "#{fixture.book.id},#{fixture.horse.id}"
+      assert answered_query["c"] == nil
+
+      assert view |> element("#tone-guess-feedback-title") |> render() =~ "Not quite"
+      assert has_element?(view, "#tone-guess-blank-0", "书")
+      assert has_element?(view, "#tone-guess-blank-1", "马")
+      assert has_element?(view, "#tone-guess-sentence-answer-0", "书")
+      assert has_element?(view, "#tone-guess-sentence-answer-1", "妈")
+      assert has_element?(view, "#tone-guess-score", "0 correct / 1")
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(answered_path)
+      assert reloaded |> element("#tone-guess-feedback-title") |> render() =~ "Not quite"
+      assert has_element?(reloaded, "#tone-guess-blank-1", "马")
       assert has_element?(reloaded, "#tone-guess-score", "0 correct / 1")
     end
 
