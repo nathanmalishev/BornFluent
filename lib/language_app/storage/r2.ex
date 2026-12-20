@@ -116,6 +116,41 @@ defmodule LanguageApp.Storage.R2 do
   end
 
   @doc """
+  Fetches an object's body with a SigV4-signed `GET` request.
+
+  Returns `{:ok, binary}`, `:missing` for HTTP 404, or `{:error, reason}` for
+  other HTTP or transport errors. Accepts `:config`, `:now`, and `:req_options`
+  (forwarded to `Req.get/2`).
+  """
+  @spec get(String.t(), keyword()) :: {:ok, binary()} | :missing | {:error, term()}
+  def get(key, opts \\ []) when is_binary(key) do
+    key = Storage.validate_key!(key)
+    cfg = fetch_config(opts)
+    url = object_url(cfg, key)
+    headers = SigV4.sign_headers("GET", url, [], "", sign_opts(cfg, opts, []))
+
+    req_options =
+      Keyword.merge(
+        [headers: headers, decode_body: false, retry: false],
+        Keyword.get(opts, :req_options, [])
+      )
+
+    case Req.get(url, req_options) do
+      {:ok, %Req.Response{status: 404}} ->
+        :missing
+
+      {:ok, %Req.Response{status: status, body: body}} when status in 200..299 ->
+        {:ok, body}
+
+      {:ok, %Req.Response{status: status, body: body}} ->
+        {:error, {:http_error, status, body}}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  @doc """
   Uploads `binary` to `key` with a SigV4-signed `PUT` request and the given
   `content-type` header.
 

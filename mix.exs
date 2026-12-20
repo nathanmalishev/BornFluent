@@ -104,7 +104,7 @@ defmodule LanguageApp.MixProject do
       "assets.deploy": [
         "tailwind language_app --minify",
         "esbuild language_app --minify",
-        "phx.digest"
+        "assets.digest"
       ],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]

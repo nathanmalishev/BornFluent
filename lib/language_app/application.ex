@@ -5,6 +5,8 @@ defmodule LanguageApp.Application do
 
   use Application
 
+  require Logger
+
   @impl true
   def start(_type, _args) do
     # Local development/test storage keeps uploads under priv/static/uploads.
@@ -21,6 +23,7 @@ defmodule LanguageApp.Application do
       LanguageApp.RateLimiter,
       LanguageApp.Practice.Concurrency,
       {Oban, Application.fetch_env!(:language_app, Oban)},
+      {Task.Supervisor, name: LanguageApp.TaskSupervisor},
       # Start to serve requests, typically the last entry
       LanguageAppWeb.Endpoint
     ]
@@ -28,7 +31,27 @@ defmodule LanguageApp.Application do
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: LanguageApp.Supervisor]
-    Supervisor.start_link(children, opts)
+    result = Supervisor.start_link(children, opts)
+
+    if match?({:ok, _}, result), do: maybe_start_seed_asset_sync()
+
+    result
+  end
+
+  defp maybe_start_seed_asset_sync do
+    if Application.get_env(:language_app, :sync_seed_assets_on_boot, false) do
+      case Task.Supervisor.start_child(LanguageApp.TaskSupervisor, fn ->
+             LanguageApp.Release.sync_seed_assets_safely()
+           end) do
+        {:ok, _pid} ->
+          :ok
+
+        {:error, reason} ->
+          Logger.error("Could not start seed asset sync task: #{inspect(reason)}")
+      end
+    end
+
+    :ok
   end
 
   # Tell Phoenix to update the endpoint configuration

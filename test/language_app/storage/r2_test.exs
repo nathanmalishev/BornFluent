@@ -164,6 +164,41 @@ defmodule LanguageApp.Storage.R2Test do
     end
   end
 
+  describe "get/2" do
+    test "sends SigV4-signed GET headers and returns the body" do
+      parent = self()
+
+      plug = fn conn ->
+        send(parent, {:get_request, conn.method, Map.new(conn.req_headers)})
+        Plug.Conn.send_resp(conn, 200, ~s({"version":1}))
+      end
+
+      assert {:ok, ~s({"version":1})} =
+               R2.get("seed/_seed_assets_manifest.json",
+                 config: @config,
+                 now: @now,
+                 req_options: [plug: plug]
+               )
+
+      assert_receive {:get_request, "GET", headers}
+
+      assert headers["authorization"] =~
+               "AWS4-HMAC-SHA256 Credential=AKIAFIXEDKEYID/20260101/auto/s3/aws4_request"
+    end
+
+    test "returns :missing for 404 and errors for other failures" do
+      missing_plug = fn conn -> Plug.Conn.send_resp(conn, 404, "") end
+
+      assert R2.get("a/b.txt", config: @config, now: @now, req_options: [plug: missing_plug]) ==
+               :missing
+
+      error_plug = fn conn -> Plug.Conn.send_resp(conn, 500, "upstream error") end
+
+      assert {:error, {:http_error, 500, "upstream error"}} =
+               R2.get("a/b.txt", config: @config, now: @now, req_options: [plug: error_plug])
+    end
+  end
+
   describe "put/4" do
     test "sends a SigV4-signed PUT with body and content-type" do
       parent = self()
