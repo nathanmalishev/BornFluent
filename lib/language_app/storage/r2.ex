@@ -2,10 +2,16 @@ defmodule LanguageApp.Storage.R2 do
   @moduledoc """
   Cloudflare R2 storage adapter (S3-compatible, private bucket).
 
-  The bucket is private: URLs are never public. `signed_get_url/2` and
-  `signed_put_url/2` return short-lived SigV4 presigned URLs (default TTL 1
-  hour); `put/3` and `delete/1` call the R2 S3 API directly with Req and
-  SigV4-signed headers.
+  The bucket is private: URLs are never public. `signed_get_url/2` returns
+  SigV4 presigned GET URLs whose signing timestamp is quantized to a cache
+  window (default 24 hours) so repeated renders produce the same URL string
+  and browsers can serve audio/covers from cache. `signed_put_url/2` returns
+  short-lived single-use presigned PUT URLs (default TTL 1 hour). `put/3` and
+  `delete/1` call the R2 S3 API directly with Req and SigV4-signed headers.
+
+  Server-side uploads (`put/4`) store `cache-control: public, max-age=86400,
+  immutable` metadata by default (override with the `:cache_control` option,
+  or pass `cache_control: nil` to omit the header).
 
   Configuration (`config :language_app, LanguageApp.Storage, r2: [...]`):
 
@@ -31,6 +37,8 @@ defmodule LanguageApp.Storage.R2 do
   @region "auto"
   @service "s3"
   @default_expires_in 3600
+  @default_cache_window 86_400
+  @default_cache_control "public, max-age=86400, immutable"
 
   @impl true
   def signed_get_url(key, opts \\ []) do
@@ -38,7 +46,7 @@ defmodule LanguageApp.Storage.R2 do
     cfg = fetch_config(opts)
     url = object_url(cfg, key)
 
-    SigV4.presign_url("GET", url, sign_opts(cfg, opts, []))
+    SigV4.presign_url("GET", url, sign_opts(cfg, stable_get_opts(opts), []))
   end
 
   @impl true
@@ -177,13 +185,8 @@ defmodule LanguageApp.Storage.R2 do
     url = object_url(cfg, key)
 
     headers =
-      SigV4.sign_headers(
-        "PUT",
-        url,
-        [{"content-type", content_type}],
-        binary,
-        sign_opts(cfg, opts, [])
-      )
+      [{"content-type", content_type} | cache_control_headers(opts)]
+      |> then(&SigV4.sign_headers("PUT", url, &1, binary, sign_opts(cfg, opts, [])))
 
     req_options =
       Keyword.merge(
@@ -227,6 +230,35 @@ defmodule LanguageApp.Storage.R2 do
   @doc false
   def object_url(cfg, key) do
     "https://#{cfg.account_id}.r2.cloudflarestorage.com/#{cfg.bucket}/#{key}"
+  end
+
+  # Quantizes GET signing time to the start of a cache window (default: UTC
+  # day) and extends the expiry to the end of that window plus the requested
+  # TTL. Every `signed_get_url/2` call within the window returns the same URL
+  # string, while the URL stays valid for at least `:expires_in` seconds after
+  # it is issued. Pass `cache_window: 0` to disable quantization.
+  defp stable_get_opts(opts) do
+    window = Keyword.get(opts, :cache_window, @default_cache_window)
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    expires_in = Keyword.get(opts, :expires_in, @default_expires_in)
+
+    if is_integer(window) and window > 0 do
+      bucket_start =
+        DateTime.from_unix!(Integer.floor_div(DateTime.to_unix(now), window) * window)
+
+      opts
+      |> Keyword.put(:now, bucket_start)
+      |> Keyword.put(:expires_in, window + expires_in)
+    else
+      opts
+    end
+  end
+
+  defp cache_control_headers(opts) do
+    case Keyword.get(opts, :cache_control, @default_cache_control) do
+      value when is_binary(value) and value != "" -> [{"cache-control", value}]
+      _other -> []
+    end
   end
 
   defp sign_opts(cfg, opts, headers) do

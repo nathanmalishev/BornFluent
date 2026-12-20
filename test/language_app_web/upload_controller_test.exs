@@ -116,6 +116,7 @@ defmodule LanguageAppWeb.UploadControllerTest do
       conn = get(conn, url)
       assert response(conn, 200) == "0123456789"
       assert get_resp_header(conn, "accept-ranges") == ["bytes"]
+      assert get_resp_header(conn, "cache-control") == ["public, max-age=86400, immutable"]
 
       range_conn =
         build_conn()
@@ -143,7 +144,8 @@ defmodule LanguageAppWeb.UploadControllerTest do
       expired =
         Storage.signed_get_url(key,
           now: DateTime.add(DateTime.utc_now(), -7200, :second),
-          expires_in: 60
+          expires_in: 60,
+          cache_window: 0
         )
 
       assert response(get(build_conn(), expired), 403) == ""

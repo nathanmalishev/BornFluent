@@ -28,10 +28,15 @@ defmodule LanguageApp.Storage do
 
   Common options:
 
-    * `:expires_in` - presigned URL lifetime in seconds (default 3600).
+    * `:expires_in` - minimum presigned URL lifetime in seconds (default 3600).
     * `:now` - `DateTime` used for signing (for deterministic tests).
     * `:content_type` - content type to sign into a presigned PUT URL (R2 and
       local adapter).
+    * `:cache_window` - for GET URLs, quantizes the signing time / expiry to a
+      bucket of this many seconds (default 86400, i.e. a UTC day) so repeated
+      renders within the window return the same URL and browsers can cache the
+      object. The URL stays valid for `window + :expires_in` seconds from the
+      start of the window. Pass `0` to disable quantization.
   """
 
   @type key :: String.t()
