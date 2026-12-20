@@ -14,7 +14,7 @@ defmodule LanguageApp.Storage.R2Test do
   @now ~U[2026-01-01 09:30:00Z]
 
   describe "signed_get_url/2" do
-    test "builds a presigned R2 GET URL with region auto and default 1 hour expiry" do
+    test "builds a presigned R2 GET URL with region auto and stable daily cache window" do
       url = R2.signed_get_url("covers/hsk1-hello.jpg", config: @config, now: @now)
       uri = URI.parse(url)
 
@@ -29,25 +29,73 @@ defmodule LanguageApp.Storage.R2Test do
       assert params["X-Amz-Credential"] ==
                "AKIAFIXEDKEYID/20260101/auto/s3/aws4_request"
 
-      assert params["X-Amz-Date"] == "20260101T093000Z"
-      assert params["X-Amz-Expires"] == "3600"
+      # Signing time is quantized to the start of the UTC day and the expiry
+      # covers the rest of the window plus the default 1 hour TTL.
+      assert params["X-Amz-Date"] == "20260101T000000Z"
+      assert params["X-Amz-Expires"] == "90000"
       assert params["X-Amz-SignedHeaders"] == "host"
       assert params["X-Amz-Signature"] =~ ~r/^[0-9a-f]{64}$/
     end
 
-    test "respects a custom expires_in" do
-      url = R2.signed_get_url("audio/a.mp3", config: @config, now: @now, expires_in: 900)
+    test "respects a custom expires_in and cache_window" do
+      url =
+        R2.signed_get_url("audio/a.mp3",
+          config: @config,
+          now: @now,
+          expires_in: 900,
+          cache_window: 0
+        )
+
       params = url |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert params["X-Amz-Date"] == "20260101T093000Z"
       assert params["X-Amz-Expires"] == "900"
+
+      windowed =
+        R2.signed_get_url("audio/a.mp3", config: @config, now: @now, expires_in: 900)
+
+      windowed_params = windowed |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert windowed_params["X-Amz-Expires"] == "87300"
     end
 
-    test "is deterministic for fixed credentials and time" do
+    test "is stable within a cache window and changes at the window boundary" do
       first = R2.signed_get_url("a/b.txt", config: @config, now: @now)
       second = R2.signed_get_url("a/b.txt", config: @config, now: @now)
       assert first == second
 
-      later = R2.signed_get_url("a/b.txt", config: @config, now: ~U[2026-01-01 09:30:01Z])
-      refute first == later
+      same_day = R2.signed_get_url("a/b.txt", config: @config, now: ~U[2026-01-01 23:59:59Z])
+      assert first == same_day
+
+      next_day = R2.signed_get_url("a/b.txt", config: @config, now: ~U[2026-01-02 00:00:01Z])
+      refute first == next_day
+    end
+
+    test "falls back to exact-time signing when the combined expiry exceeds R2's limit" do
+      url =
+        R2.signed_get_url("audio/a.mp3", config: @config, now: @now, expires_in: 604_800)
+
+      params = url |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert params["X-Amz-Date"] == "20260101T093000Z"
+      assert params["X-Amz-Expires"] == "604800"
+
+      # Exactly at the limit still quantizes to the cache window.
+      boundary =
+        R2.signed_get_url("audio/a.mp3", config: @config, now: @now, expires_in: 518_400)
+
+      boundary_params = boundary |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+      assert boundary_params["X-Amz-Date"] == "20260101T000000Z"
+      assert boundary_params["X-Amz-Expires"] == "604800"
+    end
+
+    test "rejects expires_in values outside the R2 presign limit" do
+      for bad <- [0, -1, 604_801, "3600"] do
+        assert_raise ArgumentError, ~r/expires_in must be an integer/, fn ->
+          R2.signed_get_url("a/b.txt", config: @config, now: @now, expires_in: bad)
+        end
+      end
+
+      assert_raise ArgumentError, ~r/expires_in must be an integer/, fn ->
+        R2.signed_put_url("a/b.txt", config: @config, now: @now, expires_in: 604_801)
+      end
     end
 
     test "percent-encodes unicode and spaces in keys" do
@@ -200,7 +248,7 @@ defmodule LanguageApp.Storage.R2Test do
   end
 
   describe "put/4" do
-    test "sends a SigV4-signed PUT with body and content-type" do
+    test "sends a SigV4-signed PUT with body, content-type, and cache-control" do
       parent = self()
 
       plug = fn conn ->
@@ -218,14 +266,47 @@ defmodule LanguageApp.Storage.R2Test do
 
       assert_receive {:put_request, "PUT", headers, "<svg/>"}
       assert headers["content-type"] == "image/svg+xml"
+      assert headers["cache-control"] == "public, max-age=0, must-revalidate"
 
       assert headers["authorization"] =~
                "AWS4-HMAC-SHA256 Credential=AKIAFIXEDKEYID/20260101/auto/s3/aws4_request"
 
       assert headers["authorization"] =~
-               "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date"
+               "SignedHeaders=cache-control;content-type;host;x-amz-content-sha256;x-amz-date"
 
       assert headers["x-amz-date"] == "20260101T093000Z"
+    end
+
+    test "allows overriding or omitting cache-control on put" do
+      parent = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(parent, {:put_request, Map.new(conn.req_headers), body})
+        Plug.Conn.send_resp(conn, 200, "")
+      end
+
+      assert {:ok, "a/custom.txt"} =
+               R2.put("a/custom.txt", "body", "text/plain",
+                 config: @config,
+                 now: @now,
+                 cache_control: "private, max-age=60",
+                 req_options: [plug: plug]
+               )
+
+      assert_receive {:put_request, custom_headers, _body}
+      assert custom_headers["cache-control"] == "private, max-age=60"
+
+      assert {:ok, "a/none.txt"} =
+               R2.put("a/none.txt", "body", "text/plain",
+                 config: @config,
+                 now: @now,
+                 cache_control: nil,
+                 req_options: [plug: plug]
+               )
+
+      assert_receive {:put_request, no_cache_headers, _body}
+      refute Map.has_key?(no_cache_headers, "cache-control")
     end
 
     test "returns HTTP errors" do
@@ -273,7 +354,12 @@ defmodule LanguageApp.Storage.R2Test do
 
       Application.put_env(:language_app, Storage, adapter: R2, r2: @config)
 
-      url = Storage.signed_get_url("stories/1/audio.mp3", now: @now, expires_in: 120)
+      url =
+        Storage.signed_get_url("stories/1/audio.mp3",
+          now: @now,
+          expires_in: 120,
+          cache_window: 0
+        )
 
       assert String.starts_with?(
                url,

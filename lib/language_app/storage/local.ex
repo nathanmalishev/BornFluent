@@ -25,6 +25,7 @@ defmodule LanguageApp.Storage.Local do
 
   @default_url_prefix "/uploads"
   @default_expires_in 3600
+  @default_cache_window 86_400
 
   @impl true
   def signed_get_url(key, opts \\ []) do
@@ -159,7 +160,7 @@ defmodule LanguageApp.Storage.Local do
       raise ArgumentError, "expires_in must be a positive integer"
     end
 
-    expires_at = DateTime.to_unix(now) + expires_in
+    expires_at = expires_at(method, now, expires_in, opts)
     content_type = if method == "PUT", do: Keyword.get(opts, :content_type)
 
     signature =
@@ -170,6 +171,26 @@ defmodule LanguageApp.Storage.Local do
       |> maybe_put_content_type(content_type)
 
     local_url(key) <> "?" <> URI.encode_query(query)
+  end
+
+  # GET URLs quantize their expiry to the end of a cache window (default: UTC
+  # day) so every render within the window produces the same URL string and
+  # browsers can cache media; the expiry also includes `expires_in`
+  # so the URL stays valid for that long after issuance. PUT URLs are always
+  # short-lived from the exact issue time. Pass `cache_window: 0` to disable.
+  defp expires_at("GET", %DateTime{} = now, expires_in, opts) do
+    window = Keyword.get(opts, :cache_window, @default_cache_window)
+
+    if is_integer(window) and window > 0 do
+      bucket_end = (Integer.floor_div(DateTime.to_unix(now), window) + 1) * window
+      bucket_end + expires_in
+    else
+      DateTime.to_unix(now) + expires_in
+    end
+  end
+
+  defp expires_at(_method, %DateTime{} = now, expires_in, _opts) do
+    DateTime.to_unix(now) + expires_in
   end
 
   defp maybe_put_content_type(query, content_type) when is_binary(content_type) do

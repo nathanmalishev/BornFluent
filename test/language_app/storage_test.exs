@@ -62,7 +62,7 @@ defmodule LanguageApp.StorageTest do
       now = ~U[2026-01-01 09:30:00Z]
       key = "covers/signed.jpg"
 
-      get_url = Storage.signed_get_url(key, now: now, expires_in: 60)
+      get_url = Storage.signed_get_url(key, now: now, expires_in: 60, cache_window: 0)
       params = get_url |> URI.parse() |> Map.get(:query) |> URI.decode_query()
 
       assert Local.verify("GET", key, params, now: ~U[2026-01-01 09:30:30Z]) == {:ok, key}
@@ -80,6 +80,26 @@ defmodule LanguageApp.StorageTest do
 
       assert Local.verify("PUT", key, put_params, now: now, content_type: "text/plain") ==
                {:error, :invalid_content_type}
+    end
+
+    test "local signed GET URLs are stable within a cache window" do
+      key = "covers/stable.jpg"
+      morning = ~U[2026-01-01 09:11:00Z]
+      evening = ~U[2026-01-01 23:45:00Z]
+
+      first = Storage.signed_get_url(key, now: morning)
+      second = Storage.signed_get_url(key, now: evening)
+      assert first == second
+
+      params = first |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+
+      # Valid through the end of the UTC-day window plus the default 1 hour TTL.
+      assert Local.verify("GET", key, params, now: ~U[2026-01-01 23:59:59Z]) == {:ok, key}
+      assert Local.verify("GET", key, params, now: ~U[2026-01-02 00:59:59Z]) == {:ok, key}
+      assert Local.verify("GET", key, params, now: ~U[2026-01-02 01:00:01Z]) == {:error, :expired}
+
+      next_day = Storage.signed_get_url(key, now: ~U[2026-01-02 00:00:01Z])
+      refute first == next_day
     end
 
     test "put/3 overwrites existing content atomically" do
