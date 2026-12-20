@@ -283,7 +283,8 @@ defmodule LanguageAppWeb.ReaderLive do
   end
 
   def handle_event("set_shadow_pause", params, socket) when is_map(params) do
-    value = params["value"] || params["seconds"] || params["shadow_pause_seconds"]
+    value =
+      ReaderHelpers.first_present_param(params, ["value", "seconds", "shadow_pause_seconds"])
 
     case ReaderHelpers.parse_pause_seconds(value) do
       nil ->

@@ -1026,20 +1026,25 @@ defmodule LanguageAppWeb.ReaderComponents do
                   {gettext("Custom")}
                 </button>
               </div>
-              <input
+              <form
                 :if={@shadow_pause_custom?}
-                type="number"
-                id="shadow-pause-seconds"
-                name="seconds"
-                value={ReaderHelpers.format_speed(@settings.shadow_pause_seconds)}
-                min="1"
-                max="30"
-                step="any"
-                inputmode="decimal"
+                id="shadow-pause-form"
                 phx-change="set_shadow_pause"
-                aria-label={gettext("Custom pause in seconds")}
-                class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
-              />
+                phx-submit="set_shadow_pause"
+              >
+                <input
+                  type="number"
+                  id="shadow-pause-seconds"
+                  name="seconds"
+                  value={ReaderHelpers.format_speed(@settings.shadow_pause_seconds)}
+                  min="1"
+                  max="30"
+                  step="any"
+                  inputmode="decimal"
+                  aria-label={gettext("Custom pause in seconds")}
+                  class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
+                />
+              </form>
             </div>
           </section>
 
@@ -1888,8 +1893,8 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.stopFrame();
 
           const pauseAtMs = Math.max(point.startMs || 0, point.endMs - 1);
-          try { this.audio.currentTime = pauseAtMs / 1000; } catch (_e) {}
           this.audio.pause();
+          try { this.audio.currentTime = pauseAtMs / 1000; } catch (_e) {}
 
           const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
           this.shadowDurationMs = durationMs;

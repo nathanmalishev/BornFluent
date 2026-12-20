@@ -24,8 +24,9 @@ defmodule LanguageApp.Release do
 
   require Logger
 
-  alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest}
+  alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest, WordAudio}
   alias LanguageApp.Repo
+  alias LanguageApp.Storage
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @doc """
@@ -59,15 +60,17 @@ defmodule LanguageApp.Release do
   endpoint starts, so large seed asset catalogs do not block boot or health
   checks.
   """
-  @spec sync_seed_assets() :: SeedAssets.summary()
-  def sync_seed_assets do
+  @spec sync_seed_assets(keyword()) :: SeedAssets.summary()
+  def sync_seed_assets(opts \\ []) do
     load_app()
-    summary = SeedAssets.sync!()
+    summary = SeedAssets.sync!(seed_asset_opts(opts))
+    linked = WordAudio.link_seed_audio!(link_opts(opts))
 
     Logger.info(
       "Seed asset sync complete: " <>
         "seed_assets_uploaded=#{summary.uploaded} " <>
-        "seed_assets_skipped=#{summary.skipped}"
+        "seed_assets_skipped=#{summary.skipped} " <>
+        "word_audio_linked=#{linked}"
     )
 
     summary
@@ -104,6 +107,10 @@ defmodule LanguageApp.Release do
     * `:dictionary_path` - HSK dataset path (default in release priv dir)
     * `:auto_import_hsk` - import when dictionary is empty (default true)
     * `:entry_map` - forwarded to `SeedManifest.restore_missing!/2`
+    * `:seed_audio_root` - seed asset root used to discover word clips
+    * `:link_word_audio` - force/skip linking seed word clips (defaults to true
+      for local storage, false for R2 where linking runs after a successful
+      `sync_seed_assets/1` upload)
   """
   @spec sync(keyword()) :: map()
   def sync(opts \\ []) do
@@ -119,7 +126,12 @@ defmodule LanguageApp.Release do
     manifest = SeedManifest.load!(manifest_path)
     stats = SeedManifest.restore_missing!(manifest, opts)
 
-    Map.put(stats, :dictionary_imported, dictionary_imported)
+    stats =
+      stats
+      |> Map.put(:dictionary_imported, dictionary_imported)
+      |> Map.put(:word_audio_linked, maybe_link_seed_audio!(opts))
+
+    stats
   end
 
   def migrate do
@@ -141,6 +153,34 @@ defmodule LanguageApp.Release do
   def rollback(repo, version) do
     load_app()
     {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :down, to: version))
+  end
+
+  defp maybe_link_seed_audio!(opts) do
+    default? = Storage.adapter() != Storage.R2
+
+    if Keyword.get(opts, :link_word_audio, default?) do
+      WordAudio.link_seed_audio!(link_opts(opts))
+    else
+      0
+    end
+  end
+
+  defp link_opts(opts) do
+    case Keyword.fetch(opts, :seed_audio_root) do
+      {:ok, root} -> [root: root]
+      :error -> []
+    end
+  end
+
+  defp seed_asset_opts(opts) do
+    root = Keyword.get(opts, :seed_audio_root)
+    opts = Keyword.drop(opts, [:seed_audio_root, :link_word_audio])
+
+    if is_binary(root) and not Keyword.has_key?(opts, :root) do
+      Keyword.put(opts, :root, root)
+    else
+      opts
+    end
   end
 
   defp maybe_import_dictionary!(path, opts) do

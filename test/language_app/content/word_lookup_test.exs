@@ -1,0 +1,230 @@
+defmodule LanguageApp.Content.WordLookupTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Content.{DeepSeek, WordLookup}
+  alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
+  alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
+  alias LanguageApp.Vocabulary
+
+  setup do
+    start_supervised!(DeepSeekFake)
+    DeepSeekFake.reset()
+
+    old_deepseek = Application.get_env(:language_app, DeepSeek)
+    Application.put_env(:language_app, DeepSeek, adapter: DeepSeekFake)
+
+    on_exit(fn ->
+      if is_nil(old_deepseek) do
+        Application.delete_env(:language_app, DeepSeek)
+      else
+        Application.put_env(:language_app, DeepSeek, old_deepseek)
+      end
+    end)
+
+    :ok
+  end
+
+  describe "fill_entries/2" do
+    test "sends all missing words in one batched lookup and fills definitions, pinyin, and HSK level" do
+      missing_a =
+        dictionary_entry_fixture(%{
+          simplified: "躺平",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      missing_b =
+        dictionary_entry_fixture(%{
+          simplified: "佛系",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      existing =
+        dictionary_entry_fixture(%{
+          simplified: "书",
+          pinyin: "shū",
+          definitions: ["book"],
+          hsk_level: 1
+        })
+
+      DeepSeekFake.set(
+        lookup: [
+          %{
+            "words" => [
+              %{
+                "simplified" => "躺平",
+                "pinyin" => "tǎng píng",
+                "definitions" => ["to lie flat", "to opt out"],
+                "hsk_level" => 7
+              },
+              %{
+                "simplified" => "佛系",
+                "pinyin" => "fó xì",
+                "definitions" => ["Buddha-like", "laid-back"],
+                "hsk_level" => 7
+              }
+            ]
+          }
+        ]
+      )
+
+      assert :ok = WordLookup.subscribe()
+      assert missing_a.simplified in ["躺平", "佛系"]
+
+      assert {:ok, %{requested: 2, updated: 2, unresolved_ids: []}} =
+               WordLookup.fill_entries([missing_a.id, missing_b.id, existing.id])
+
+      assert_receive {:word_definitions_updated, updated_ids}
+      assert MapSet.new(updated_ids) == MapSet.new([missing_a.id, missing_b.id])
+
+      assert [%{type: :lookup, input: words}] = DeepSeekFake.calls()
+      assert Enum.sort(words) == ["佛系", "躺平"]
+
+      updated_a = Vocabulary.get_dictionary_entry(missing_a.id)
+      assert updated_a.pinyin == "tǎng píng"
+      assert updated_a.definitions == ["to lie flat", "to opt out"]
+      assert updated_a.hsk_level == 7
+
+      updated_b = Vocabulary.get_dictionary_entry(missing_b.id)
+      assert updated_b.pinyin == "fó xì"
+      assert updated_b.definitions == ["Buddha-like", "laid-back"]
+
+      assert Vocabulary.get_dictionary_entry(existing.id).definitions == ["book"]
+    end
+
+    test "preserves existing pinyin and HSK level while filling only missing definitions" do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "测试",
+          pinyin: "cè shì",
+          definitions: [],
+          hsk_level: 3
+        })
+
+      DeepSeekFake.set(
+        lookup: [
+          %{
+            words: [
+              %{
+                simplified: "测试",
+                pinyin: "wrong pinyin",
+                definitions: ["test", "to test"],
+                hsk_level: 1
+              }
+            ]
+          }
+        ]
+      )
+
+      assert {:ok, %{updated: 1}} = WordLookup.fill_entries([entry.id])
+
+      updated = Vocabulary.get_dictionary_entry(entry.id)
+      assert updated.definitions == ["test", "to test"]
+      assert updated.pinyin == "cè shì"
+      assert updated.hsk_level == 3
+    end
+
+    test "skips unusable responses and returns unresolved ids" do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "未知词",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      DeepSeekFake.set(lookup: [%{"words" => [%{"simplified" => "未知词", "definitions" => []}]}])
+
+      assert {:ok, %{requested: 1, updated: 0, updated_ids: [], unresolved_ids: [id]}} =
+               WordLookup.fill_entries([entry.id])
+
+      assert id == entry.id
+      assert Vocabulary.get_dictionary_entry(entry.id).definitions == []
+      assert DeepSeekFake.calls() |> length() == 1
+    end
+
+    test "returns adapter errors and does not update entries" do
+      entry =
+        dictionary_entry_fixture(%{simplified: "错误", pinyin: "", definitions: [], hsk_level: nil})
+
+      DeepSeekFake.set(lookup: [{:error, :timeout}])
+
+      assert {:error, :timeout} = WordLookup.fill_entries([entry.id])
+      assert Vocabulary.get_dictionary_entry(entry.id).definitions == []
+    end
+  end
+
+  describe "enqueueing" do
+    test "enqueues one batched job for missing entries only" do
+      missing =
+        dictionary_entry_fixture(%{simplified: "空词", pinyin: "", definitions: [], hsk_level: nil})
+
+      existing = dictionary_entry_fixture(%{simplified: "已有", definitions: ["existing"]})
+
+      assert :ok = WordLookup.enqueue_entries([missing.id, existing.id])
+
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [missing.id]
+      assert is_binary(job.args["batch_key"])
+    end
+
+    test "enqueue_for_user only queues saved words missing definitions" do
+      user = user_fixture()
+      missing = dictionary_entry_fixture(%{simplified: "生词", pinyin: "", definitions: []})
+      existing = dictionary_entry_fixture(%{simplified: "熟词", definitions: ["familiar"]})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, missing.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, existing.id, "learning")
+
+      assert :ok = WordLookup.enqueue_for_user(user.id)
+
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [missing.id]
+    end
+  end
+
+  describe "LookupWordDefinitionsWorker" do
+    test "performs a batched lookup for the job entry ids" do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "网络词",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      DeepSeekFake.set(
+        lookup: [
+          %{
+            "words" => [
+              %{
+                "simplified" => "网络词",
+                "pinyin" => "wǎng luò cí",
+                "definitions" => ["internet slang"],
+                "hsk_level" => 6
+              }
+            ]
+          }
+        ]
+      )
+
+      assert {:ok, %{updated: 1}} =
+               LookupWordDefinitionsWorker.perform(%Oban.Job{
+                 args: %{"entry_ids" => [entry.id]}
+               })
+
+      updated = Vocabulary.get_dictionary_entry(entry.id)
+      assert updated.definitions == ["internet slang"]
+      assert updated.pinyin == "wǎng luò cí"
+      assert updated.hsk_level == 6
+    end
+
+    test "cancels jobs without entry ids" do
+      assert {:cancel, _reason} =
+               LookupWordDefinitionsWorker.perform(%Oban.Job{args: %{"entry_ids" => []}})
+    end
+  end
+end

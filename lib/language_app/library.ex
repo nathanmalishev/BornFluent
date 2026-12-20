@@ -49,6 +49,7 @@ defmodule LanguageApp.Library do
   }
 
   alias LanguageApp.Repo
+  alias LanguageApp.Storage
   alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
 
   @type level :: 1..9
@@ -330,36 +331,52 @@ defmodule LanguageApp.Library do
              select: d.audio_url
          ) do
       key when is_binary(key) and key != "" ->
-        %{audio_key: key, start_ms: 0, end_ms: 0}
+        if word_audio_available?(key) do
+          %{audio_key: key, start_ms: 0, end_ms: 0}
+        else
+          legacy_word_audio(dictionary_entry_id)
+        end
 
       _ ->
-        Repo.one(
-          from t in Token,
-            join: s in Sentence,
-            on: s.id == t.sentence_id,
-            join: c in Chapter,
-            on: c.id == s.chapter_id,
-            join: st in Story,
-            on: st.id == c.story_id,
-            where:
-              t.dictionary_entry_id == ^dictionary_entry_id and
-                not is_nil(s.audio_url) and s.audio_url != "" and
-                not is_nil(t.start_ms) and not is_nil(t.end_ms) and t.end_ms > t.start_ms,
-            order_by: [
-              asc: fragment("CASE WHEN ? = 'published' THEN 0 ELSE 1 END", st.status),
-              asc: t.id
-            ],
-            limit: 1,
-            select: %{
-              audio_key: s.audio_url,
-              start_ms: t.start_ms,
-              end_ms: t.end_ms
-            }
-        )
+        legacy_word_audio(dictionary_entry_id)
     end
   end
 
   def get_word_audio(_), do: nil
+
+  defp legacy_word_audio(dictionary_entry_id) do
+    Repo.one(
+      from t in Token,
+        join: s in Sentence,
+        on: s.id == t.sentence_id,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: st in Story,
+        on: st.id == c.story_id,
+        where:
+          t.dictionary_entry_id == ^dictionary_entry_id and
+            not is_nil(s.audio_url) and s.audio_url != "" and
+            not is_nil(t.start_ms) and not is_nil(t.end_ms) and t.end_ms > t.start_ms,
+        order_by: [
+          asc: fragment("CASE WHEN ? = 'published' THEN 0 ELSE 1 END", st.status),
+          asc: t.id
+        ],
+        limit: 1,
+        select: %{
+          audio_key: s.audio_url,
+          start_ms: t.start_ms,
+          end_ms: t.end_ms
+        }
+    )
+  end
+
+  defp word_audio_available?(key) do
+    Storage.exists?(key)
+  rescue
+    _ -> false
+  catch
+    _, _ -> false
+  end
 
   @doc """
   Returns playable audio metadata for a sentence, or nil.

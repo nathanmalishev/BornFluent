@@ -14,7 +14,7 @@ defmodule LanguageApp.SettingsTest do
                font_size: "medium",
                playback_speed: 1.0,
                auto_scroll: true,
-               continuous_reading: false,
+               continuous_reading: true,
                flashcard_mode: "read",
                shadow_reading: false,
                shadow_pause_seconds: 3.0
@@ -34,7 +34,7 @@ defmodule LanguageApp.SettingsTest do
       assert settings.font_size == "medium"
       assert settings.playback_speed == 1.0
       assert settings.auto_scroll == true
-      assert settings.continuous_reading == false
+      assert settings.continuous_reading == true
       assert settings.flashcard_mode == "read"
       assert settings.shadow_reading == false
       assert settings.shadow_pause_seconds == 3.0
@@ -49,6 +49,28 @@ defmodule LanguageApp.SettingsTest do
       loaded = Settings.get_user_settings(user.id)
       assert loaded.id == updated.id
       assert loaded.theme == "warm"
+    end
+  end
+
+  describe "default continuous reading migration" do
+    test "preserves an explicit persisted false opt-out" do
+      user = user_fixture()
+      {:ok, settings} = Settings.update_user_settings(user.id, %{continuous_reading: false})
+      assert settings.continuous_reading == false
+
+      migration =
+        Path.expand("priv/repo/migrations/20261220000410_default_continuous_reading_true.exs")
+
+      Code.require_file(migration)
+
+      module =
+        Module.concat([
+          LanguageApp.Repo.Migrations,
+          DefaultContinuousReadingTrue
+        ])
+
+      assert :ok = apply(module, :up, [])
+      assert Settings.get_user_settings(user.id).continuous_reading == false
     end
   end
 

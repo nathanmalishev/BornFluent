@@ -475,7 +475,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
   defp kind_label("prompt"), do: gettext("Story prompt")
   defp kind_label("word_list"), do: gettext("Custom word list")
-  defp kind_label("known_words"), do: gettext("Known word list only")
+  defp kind_label("known_words"), do: gettext("My word list only")
   defp kind_label(_), do: gettext("Custom story")
 
   defp format_label("story"), do: gettext("Story")
@@ -484,7 +484,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
   defp details_heading("prompt"), do: gettext("Describe your story")
   defp details_heading("word_list"), do: gettext("Add your words")
-  defp details_heading("known_words"), do: gettext("Use your known words")
+  defp details_heading("known_words"), do: gettext("Use your word list")
   defp details_heading(_), do: gettext("Story details")
 
   defp vocab_label("level"), do: gettext("HSK level vocabulary")
@@ -638,13 +638,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         <.icon name="hero-check-badge" class="size-5" />
                       </span>
                       <span class="flex items-center gap-1.5 text-sm font-semibold text-base-content">
-                        {gettext("Known Word List only")}
+                        {gettext("My Word List only")}
                         <span class="rounded-full bg-base-200 px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-base-content/60">
                           {@known_word_count}
                         </span>
                       </span>
                       <span class="text-xs leading-relaxed text-base-content/55">
-                        {gettext("Generate using only words you've marked as known.")}
+                        {gettext("Generate using only words from your word list.")}
                       </span>
                     </.link>
                   </div>
@@ -757,13 +757,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       <span>
                         <%= if @known_words_count > 0 do %>
                           {gettext(
-                            "Using %{count} known word(s) at HSK %{level} or below. The story will draw from these words.",
+                            "Using %{count} word(s) from your word list at HSK %{level} or below. The story will draw from these words.",
                             count: @known_words_count,
                             level: @form[:hsk_level].value
                           )}
                         <% else %>
                           {gettext(
-                            "You don't have any known words at HSK %{level} or below yet. Mark words as known from the reader or vocabulary list, or choose a higher HSK level.",
+                            "You don't have any words in your word list at HSK %{level} or below yet. Save words from the reader or vocabulary list, or choose a higher HSK level.",
                             level: @form[:hsk_level].value
                           )}
                         <% end %>

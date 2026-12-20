@@ -13,7 +13,7 @@ defmodule LanguageApp.CustomStories.Request do
 
     * `"prompt"` - generate from a learner-written story prompt/premise
     * `"word_list"` - generate from a submitted custom word/phrase pool
-    * `"known_words"` - generate from the words the learner has marked known
+    * `"known_words"` - generate from any words in the learner's word list
 
   `vocab_preference` controls which of the user's saved words are offered to
   the generator as preferred vocabulary:

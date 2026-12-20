@@ -106,14 +106,16 @@ defmodule LanguageApp.Vocabulary do
   Mass-imports Chinese words into a user's vocabulary.
 
   `input` is a comma-separated string (ASCII or full-width commas, `、`, or
-  newlines) or a list of words. Whitespace is trimmed and duplicates are
-  ignored. Each word is matched to an existing dictionary entry by simplified
-  form, or a new entry is created when none exists.
+  newlines) or a list of words. Whitespace is trimmed and duplicates within the
+  input are ignored. Each word is matched to an existing dictionary entry by
+  simplified form, or a new entry is created when none exists.
 
-  New words are saved with the given `:status` and existing progress keeps its
-  status and SRS schedule. When a category is supplied (via `:category_id`
-  owned by the user or `:category_name`), every imported word is placed in that
-  category.
+  Words already in the user's vocabulary (any status other than `"new"`) are
+  skipped and reported in `:duplicates` so a user never gets repeated words.
+  New words are saved with the given `:status`; an existing `"new"` progress row
+  is promoted to the requested status. When a category is supplied (via
+  `:category_id` owned by the user or `:category_name`), every newly imported
+  word is placed in that category.
 
   Options:
 
@@ -122,9 +124,10 @@ defmodule LanguageApp.Vocabulary do
     * `:status` - status for newly saved words: `"saved"`, `"learning"`
       (default), or `"known"`
 
-  Returns `{:ok, report}` where the report contains `:imported`,
-  `:created_entries`, `:invalid` (skipped tokens), `:category`, and
-  `:entry_ids` (the matched/created dictionary entry ids).
+  Returns `{:ok, report}` where the report contains `:imported` (newly added
+  to the user's vocabulary), `:created_entries`, `:invalid` (skipped tokens),
+  `:duplicates` (tokens already in the user's vocabulary), `:category`, and
+  `:entry_ids` (newly matched/created dictionary entry ids).
   """
   @spec import_words(integer(), String.t() | [String.t()], keyword()) ::
           {:ok, map()} | {:error, term()}
@@ -139,7 +142,14 @@ defmodule LanguageApp.Vocabulary do
       Repo.transaction(fn ->
         Enum.reduce(
           tokens,
-          %{imported: 0, created_entries: 0, invalid: [], category: category, entry_ids: []},
+          %{
+            imported: 0,
+            created_entries: 0,
+            invalid: [],
+            duplicates: [],
+            category: category,
+            entry_ids: []
+          },
           fn token, report ->
             case import_single_word(user_id, token, category, status) do
               {:ok, created_entry?, entry_id} ->
@@ -149,6 +159,9 @@ defmodule LanguageApp.Vocabulary do
                     created_entries: report.created_entries + if(created_entry?, do: 1, else: 0),
                     entry_ids: report.entry_ids ++ [entry_id]
                 }
+
+              {:duplicate, token} ->
+                %{report | duplicates: report.duplicates ++ [token]}
 
               {:error, _reason} ->
                 %{report | invalid: report.invalid ++ [token]}
@@ -386,7 +399,7 @@ defmodule LanguageApp.Vocabulary do
       ) ||
         %UserWordProgress{user_id: user_id, dictionary_entry_id: dictionary_entry_id}
 
-    attrs = %{status: status}
+    attrs = %{status: status, known_streak: 0}
 
     attrs =
       if status in ["learning", "needs_practice"] and
@@ -482,6 +495,7 @@ defmodule LanguageApp.Vocabulary do
         :ease_factor,
         :reps,
         :lapses,
+        :known_streak,
         :due_at,
         :last_reviewed_at,
         :status
@@ -621,10 +635,20 @@ defmodule LanguageApp.Vocabulary do
 
   defp import_single_word(user_id, token, category, status) do
     if valid_import_token?(token) do
-      with {:ok, entry, created_entry?} <- find_or_create_import_entry(token),
-           {:ok, progress} <- import_progress(user_id, entry.id, status),
-           {:ok, _progress} <- set_progress_category(progress, category) do
-        {:ok, created_entry?, entry.id}
+      with {:ok, entry, created_entry?} <- find_or_create_import_entry(token) do
+        case Repo.get_by(UserWordProgress,
+               user_id: user_id,
+               dictionary_entry_id: entry.id
+             ) do
+          %UserWordProgress{status: existing_status} when existing_status != "new" ->
+            {:duplicate, token}
+
+          progress ->
+            with {:ok, progress} <- import_progress(user_id, entry.id, status, progress),
+                 {:ok, _progress} <- set_progress_category(progress, category) do
+              {:ok, created_entry?, entry.id}
+            end
+        end
       end
     else
       {:error, :invalid_token}
@@ -649,11 +673,8 @@ defmodule LanguageApp.Vocabulary do
     end
   end
 
-  defp import_progress(user_id, dictionary_entry_id, status) do
-    case Repo.get_by(UserWordProgress,
-           user_id: user_id,
-           dictionary_entry_id: dictionary_entry_id
-         ) do
+  defp import_progress(user_id, dictionary_entry_id, status, existing_progress) do
+    case existing_progress do
       nil ->
         mark_word(user_id, dictionary_entry_id, status)
 

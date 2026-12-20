@@ -26,10 +26,11 @@ defmodule LanguageApp.Content.WordAudio do
 
   alias LanguageApp.Repo
   alias LanguageApp.Storage
-  alias LanguageApp.Content.Speech
+  alias LanguageApp.Content.{SeedAssets, Speech}
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @default_concurrency 4
+  @seed_prefix "seed"
 
   @type word_audio :: %{
           String.t() => String.t()
@@ -199,6 +200,79 @@ defmodule LanguageApp.Content.WordAudio do
         end
     end
   end
+
+  @doc """
+  Links dictionary entries that have no `audio_url` to pregenerated seed clips.
+
+  Seed clips use the deterministic `key/3` naming under `<prefix>/audio/words/`
+  (default prefix `#{@seed_prefix}`). An entry is linked only when its clip file
+  exists under the seed asset root, so missing clips are left alone and the
+  browser fallback still applies. Existing `audio_url` values are preserved.
+
+  Options:
+
+    * `:root` - seed asset root directory (default `SeedAssets.default_root/0`)
+    * `:prefix` - storage key prefix (default `#{@seed_prefix}`)
+
+  Returns the number of dictionary entries actually linked. Entries whose
+  `audio_url` becomes non-blank concurrently are skipped by the update condition
+  and are not counted.
+  """
+  @spec link_seed_audio!(keyword()) :: non_neg_integer()
+  def link_seed_audio!(opts \\ []) do
+    root = Keyword.get_lazy(opts, :root, &SeedAssets.default_root/0)
+    prefix = normalize_prefix(Keyword.get(opts, :prefix, @seed_prefix))
+
+    entries =
+      Repo.all(
+        from d in DictionaryEntry,
+          where: is_nil(d.audio_url) or d.audio_url == "",
+          select: {d.simplified, d.pinyin}
+      )
+
+    rows =
+      entries
+      |> Enum.flat_map(fn {simplified, pinyin} ->
+        key = key(simplified, pinyin, prefix)
+
+        if seed_clip_exists?(root, key, prefix) do
+          [%{simplified: simplified, pinyin: to_string(pinyin || ""), audio_url: key}]
+        else
+          []
+        end
+      end)
+
+    {:ok, linked} =
+      Repo.transaction(fn ->
+        Enum.reduce(rows, 0, fn row, acc ->
+          {count, _} =
+            Repo.update_all(
+              from(d in DictionaryEntry,
+                where:
+                  d.simplified == ^row.simplified and d.pinyin == ^row.pinyin and
+                    (is_nil(d.audio_url) or d.audio_url == "")
+              ),
+              set: [audio_url: row.audio_url]
+            )
+
+          acc + count
+        end)
+      end)
+
+    linked
+  end
+
+  defp seed_clip_exists?(root, key, prefix) when is_binary(key) and is_binary(prefix) do
+    relative =
+      case String.replace_prefix(key, prefix <> "/", "") do
+        ^key -> key
+        relative -> relative
+      end
+
+    File.regular?(Path.join(root, relative))
+  end
+
+  defp seed_clip_exists?(_root, _key, _prefix), do: false
 
   @doc "Finds a dictionary entry by exact simplified form and pinyin, or nil."
   @spec find_entry(String.t(), String.t() | nil) :: DictionaryEntry.t() | nil

@@ -48,7 +48,7 @@ mix phx.server  # http://localhost:4000
 
 1. Imports `priv/data/hsk_words.json` into `dictionary_entries` (11,092 source records → 11,008 unique entries).
 2. Restores the 18 seed stories from `priv/repo/seed_data/stories.json`. Audio and covers live under `priv/static/uploads/seed/` and are served through short-lived signed `/uploads/seed/...` URLs.
-3. Ships standalone pronunciation clips for the HSK dictionary under `priv/static/uploads/seed/audio/words/` (one deterministic-hash MP3 per word, ~11,000 clips / ~112 MB). The seed manifest links clips for story words on `mix setup`; the full dictionary backfill is reproducible with `mix content.generate_word_audio --all --prefix seed --concurrency 8` (requires a seeded dictionary and Azure Speech credentials).
+3. Ships standalone pronunciation clips for the HSK dictionary under `priv/static/uploads/seed/audio/words/` (one deterministic-hash MP3 per word, ~11,000 clips / ~112 MB). `mix setup` and release boot link every dictionary entry that has a committed clip, so flashcards and the tone guesser use pregenerated audio for the whole dictionary. The full dictionary backfill is reproducible with `mix content.generate_word_audio --all --prefix seed --concurrency 8` (requires a seeded dictionary and Azure Speech credentials).
 
 `mix setup` intentionally creates **no user accounts**. For local manual testing you can seed deterministic accounts on top of the content seed:
 

@@ -99,6 +99,24 @@ defmodule LanguageApp.Storage do
   end
 
   @doc """
+  Returns whether an object exists in configured storage.
+
+  Adapters may implement `exists?/2` (R2 verifies with a HEAD request). Adapters
+  without that capability (local dev/test fixtures) are treated as available.
+  """
+  @spec exists?(key(), keyword()) :: boolean()
+  def exists?(key, opts \\ []) do
+    key = validate_key!(key)
+    adapter = adapter()
+
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :exists?, 2) do
+      adapter.exists?(key, opts) == true
+    else
+      true
+    end
+  end
+
+  @doc """
   Validates and normalizes an object key.
 
   Leading slashes are stripped; the key must be non-empty, at most 1024 bytes,

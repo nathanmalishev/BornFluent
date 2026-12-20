@@ -329,7 +329,9 @@ defmodule LanguageApp.CustomStoriesTest do
       assert Map.has_key?(errors_on(changeset), :prompt)
     end
 
-    test "creates a known-words-only request only when the user has known words", %{user: user} do
+    test "creates a word-list-only request when the user has words in their word list", %{
+      user: user
+    } do
       assert {:error, changeset} =
                CustomStories.create_request(user.id, %{
                  "kind" => "known_words",
@@ -338,10 +340,12 @@ defmodule LanguageApp.CustomStoriesTest do
                })
 
       assert errors_on(changeset).kind
-             |> Enum.any?(&(&1 =~ "at least one known word"))
+             |> Enum.any?(&(&1 =~ "at least one word in your word list"))
 
       {:ok, _} = Vocabulary.mark_word(user.id, entry!("学校").id, "known")
       {:ok, _} = Vocabulary.mark_word(user.id, entry!("老师").id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry!("今天").id, "saved")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry!("早上").id, "new")
 
       assert {:ok, request} =
                CustomStories.create_request(user.id, %{
@@ -353,8 +357,8 @@ defmodule LanguageApp.CustomStoriesTest do
       assert request.kind == "known_words"
       assert request.word_list == []
 
-      assert CustomStories.known_words(user.id, 1) == ["学校"]
-      assert CustomStories.known_words(user.id, 5) == ["学校"]
+      assert Enum.sort(CustomStories.known_words(user.id, 1)) == ["今天", "学校", "老师"]
+      assert Enum.sort(CustomStories.known_words(user.id, 5)) == ["今天", "学校", "老师"]
     end
 
     test "stores max_story_tokens with default 200 and validates the 30..500 range", %{

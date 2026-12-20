@@ -247,6 +247,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert {user, _inserted_at} = Accounts.get_user_by_session_token(token)
       assert user.username == "e2e_learner"
       refute user.hashed_password == @password
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
 
       conn = recycle(conn)
 
@@ -757,6 +758,10 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       # Guest reader: can read tokens, chapters, audio controls with signed URLs.
       {:ok, reader, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      reader |> element("#reader-settings-button") |> render_click()
+      reader |> element("#continuous-reading-toggle") |> render_click()
+      reader |> element("#reader-settings-close") |> render_click()
 
       assert has_element?(reader, "#reader-page")
       assert has_element?(reader, "#chapter-tab-#{chapter_one.id}[aria-selected='true']")

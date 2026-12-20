@@ -187,6 +187,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
+      view |> element("#reader-settings-button") |> render_click()
+      view |> element("#continuous-reading-toggle") |> render_click()
+      view |> element("#reader-settings-close") |> render_click()
+
       assert has_element?(view, "#reader-page")
       assert has_element?(view, "#reader-top-bar.sticky.top-0")
       assert has_element?(view, "#reader-back-link[href='/']")
@@ -454,14 +458,27 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert Settings.get_user_settings(user.id).shadow_pause_seconds == 5.0
       refute has_element?(view, "#shadow-pause-seconds")
 
+      # Browser button clicks include an empty "value" param; phx-value-seconds wins.
+      render_hook(view, "set_shadow_pause", %{
+        "value" => "",
+        "preset" => "true",
+        "seconds" => "8.0"
+      })
+
+      assert has_element?(view, "#reader-page[data-shadow-pause-seconds='8.0']")
+      assert Settings.get_user_settings(user.id).shadow_pause_seconds == 8.0
+
+      view |> element("#shadow-pause-option-5") |> render_click()
+      assert Settings.get_user_settings(user.id).shadow_pause_seconds == 5.0
+
       view |> element("#shadow-pause-option-custom") |> render_click()
       assert has_element?(view, "#shadow-pause-option-custom[aria-pressed='true']")
       refute has_element?(view, "#shadow-pause-option-5[aria-pressed='true']")
       assert has_element?(view, "#shadow-pause-seconds[value='5']")
 
       view
-      |> element("#shadow-pause-seconds")
-      |> render_change(%{"value" => "7.5"})
+      |> element("#shadow-pause-form")
+      |> render_change(%{"seconds" => "7.5"})
 
       assert has_element?(view, "#reader-page[data-shadow-pause-seconds='7.5']")
       assert has_element?(view, "#audio-player[data-shadow-pause-seconds='7.5']")
@@ -471,8 +488,8 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       # Out-of-range custom pauses are ignored without persisting.
       view
-      |> element("#shadow-pause-seconds")
-      |> render_change(%{"value" => "99"})
+      |> element("#shadow-pause-form")
+      |> render_change(%{"seconds" => "99"})
 
       assert has_element?(view, "#reader-page[data-shadow-pause-seconds='7.5']")
       assert Settings.get_user_settings(user.id).shadow_pause_seconds == 7.5
@@ -553,8 +570,8 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#shadow-pause-seconds[value='8']")
 
       view
-      |> element("#shadow-pause-seconds")
-      |> render_change(%{"value" => "4"})
+      |> element("#shadow-pause-form")
+      |> render_change(%{"seconds" => "4"})
 
       assert has_element?(view, "#reader-page[data-shadow-pause-seconds='4.0']")
 
@@ -717,6 +734,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
           audio_url: "audio/c2-s1.mp3"
         })
 
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
       assert has_element?(view, "#sentence-#{sentence_one.id}")
@@ -765,6 +783,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
           percent_complete: 80.0
         })
 
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
       assert has_element?(view, "#sentence-#{sentence_two.id}")
@@ -831,6 +850,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
         })
       end
 
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
       assert has_element?(
@@ -887,6 +907,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
     test "renders swipe and horizontally scrollable snap tab hooks", %{conn: conn} do
       %{story: story} = basic_story()
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      view |> element("#reader-settings-button") |> render_click()
+      view |> element("#continuous-reading-toggle") |> render_click()
+      view |> element("#reader-settings-close") |> render_click()
 
       assert has_element?(view, "#reader-content[phx-hook$='ChapterSwipe']")
       assert has_element?(view, "#reader-content.touch-pan-y")
@@ -1321,6 +1345,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
           end_ms: 600
         })
 
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
       view |> element("#audio-play-button") |> render_click()
@@ -1484,7 +1509,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
   end
 
   describe "continuous reading" do
-    test "toggles from the reader settings sheet, persists the preference, and shows all chapters",
+    test "defaults to whole-story reading and toggles/persists from the reader settings sheet",
          %{conn: conn} do
       user = user_fixture()
 
@@ -1498,12 +1523,25 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
-      refute has_element?(view, "#sentence-#{sentence_two.id}")
-      assert has_element?(view, "#chapter-tabs")
+      assert has_element?(view, "#reader-page[data-continuous-reading='true']")
+      assert has_element?(view, "#sentence-#{sentence_one.id}")
+      assert has_element?(view, "#sentence-#{sentence_two.id}")
+      assert has_element?(view, "#reader-chapter-#{chapter_one.id}")
+      assert has_element?(view, "#reader-chapter-#{chapter_two.id}")
+      refute has_element?(view, "#chapter-tabs")
 
       view |> element("#reader-settings-button") |> render_click()
 
+      assert has_element?(view, "#continuous-reading-toggle[aria-checked='true']")
+      view |> element("#continuous-reading-toggle") |> render_click()
+
+      assert has_element?(view, "#reader-page[data-continuous-reading='false']")
+      assert Settings.get_user_settings(user.id).continuous_reading == false
       assert has_element?(view, "#continuous-reading-toggle[aria-checked='false']")
+      assert has_element?(view, "#sentence-#{sentence_one.id}")
+      refute has_element?(view, "#sentence-#{sentence_two.id}")
+      assert has_element?(view, "#chapter-tabs")
+
       view |> element("#continuous-reading-toggle") |> render_click()
 
       assert has_element?(view, "#reader-page[data-continuous-reading='true']")
@@ -1598,16 +1636,25 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert %DateTime{} = progress.completed_at
     end
 
-    test "guests can toggle whole-story reading for the session without persisting", %{
-      conn: conn
-    } do
+    test "guests default to whole-story reading and can toggle it for the session without persisting",
+         %{conn: conn} do
       %{story: story, sentence_two: sentence_two} = two_chapter_story()
 
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
-      refute has_element?(view, "#sentence-#{sentence_two.id}")
+      assert has_element?(view, "#reader-page[data-continuous-reading='true']")
+      assert has_element?(view, "#sentence-#{sentence_two.id}")
+      refute has_element?(view, "#chapter-tabs")
+
       view |> element("#reader-settings-button") |> render_click()
+      assert has_element?(view, "#continuous-reading-toggle[aria-checked='true']")
+
+      view |> element("#continuous-reading-toggle") |> render_click()
+
+      assert has_element?(view, "#reader-page[data-continuous-reading='false']")
       assert has_element?(view, "#continuous-reading-toggle[aria-checked='false']")
+      refute has_element?(view, "#sentence-#{sentence_two.id}")
+      assert has_element?(view, "#chapter-tabs")
 
       view |> element("#continuous-reading-toggle") |> render_click()
 
@@ -1739,6 +1786,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
         chapter_two: chapter_two
       } = two_chapter_story()
 
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
       view

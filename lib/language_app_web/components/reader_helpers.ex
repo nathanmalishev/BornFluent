@@ -296,6 +296,28 @@ defmodule LanguageAppWeb.ReaderHelpers do
   defp validate_speed(speed) when is_float(speed) and speed > 0.25 and speed <= 3.0, do: speed
   defp validate_speed(_), do: nil
 
+  @doc """
+  Returns the first non-blank value among `keys` in an event params map.
+
+  Browser LiveView click events include `"value" => ""` for buttons without a
+  value attribute, which is truthy in Elixir. Use this to fall back to
+  `phx-value-*` params instead of letting an empty `"value"` win.
+  """
+  def first_present_param(params, keys) when is_map(params) and is_list(keys) do
+    Enum.find_value(keys, fn key ->
+      case Map.get(params, key) do
+        value when is_binary(value) ->
+          if String.trim(value) == "", do: nil, else: value
+
+        value when is_number(value) ->
+          value
+
+        _other ->
+          nil
+      end
+    end)
+  end
+
   @doc "Parses and validates a shadow-reading pause in seconds. Returns nil when invalid."
   def parse_pause_seconds(value) when is_number(value),
     do: validate_pause_seconds(value * 1.0)

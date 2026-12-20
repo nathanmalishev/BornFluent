@@ -2,6 +2,9 @@ defmodule LanguageAppWeb.VocabLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
   alias LanguageApp.Repo
+  alias LanguageApp.Content.{DeepSeek, WordLookup}
+  alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
+  alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
   alias LanguageApp.Vocabulary
   alias LanguageApp.Vocabulary.Category
 
@@ -212,6 +215,25 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert render(view) =~ "Imported 3 words into Lesson 1"
     end
 
+    test "does not add the same word to a user's vocabulary twice", %{conn: conn, user: user} do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      form = %{
+        "import" => %{"words" => "重复词", "category_id" => "", "new_category" => ""}
+      }
+
+      view |> form("#vocab-import-form", form) |> render_submit()
+      assert has_element?(view, "#saved-count", "1")
+      entry = Vocabulary.get_dictionary_entry_by_simplified("重复词")
+      assert has_element?(view, "#vocab-word-#{entry.id}")
+
+      view |> form("#vocab-import-form", form) |> render_submit()
+      assert has_element?(view, "#saved-count", "1")
+      assert render(view) =~ "already in your vocabulary"
+      assert has_element?(view, "#vocab-word-#{entry.id}")
+    end
+
     test "imports words as saved, learning, or known", %{conn: conn, user: user} do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
       view |> element("#vocab-import-toggle") |> render_click()
@@ -308,6 +330,71 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#vocab-word-#{apple.id}")
       assert has_element?(view, "#vocab-word-#{train.id}")
       assert has_element?(view, "#vocab-word-#{book.id}")
+    end
+
+    test "batches missing-definition lookups on import and refreshes when definitions arrive", %{
+      conn: conn,
+      user: user
+    } do
+      start_supervised!(DeepSeekFake)
+      DeepSeekFake.reset()
+
+      old_deepseek = Application.get_env(:language_app, DeepSeek)
+      Application.put_env(:language_app, DeepSeek, adapter: DeepSeekFake)
+
+      on_exit(fn ->
+        if is_nil(old_deepseek) do
+          Application.delete_env(:language_app, DeepSeek)
+        else
+          Application.put_env(:language_app, DeepSeek, old_deepseek)
+        end
+      end)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{"words" => "躺平，佛系", "category_id" => "", "new_category" => ""}
+      })
+      |> render_submit()
+
+      flat = Vocabulary.get_dictionary_entry_by_simplified("躺平")
+      buddha = Vocabulary.get_dictionary_entry_by_simplified("佛系")
+      assert flat.pinyin == ""
+      assert flat.definitions == []
+      assert has_element?(view, "#vocab-word-#{flat.id}")
+      assert view |> element("#vocab-word-#{flat.id}") |> render() =~ "No definition yet"
+
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert Enum.sort(job.args["entry_ids"]) == Enum.sort([flat.id, buddha.id])
+
+      DeepSeekFake.set(
+        lookup: [
+          %{
+            "words" => [
+              %{
+                "simplified" => "躺平",
+                "pinyin" => "tǎng píng",
+                "definitions" => ["to lie flat", "to opt out"],
+                "hsk_level" => 7
+              },
+              %{
+                "simplified" => "佛系",
+                "pinyin" => "fó xì",
+                "definitions" => ["laid-back"],
+                "hsk_level" => 7
+              }
+            ]
+          }
+        ]
+      )
+
+      assert {:ok, %{updated: 2}} = LookupWordDefinitionsWorker.perform(job)
+      assert :ok = WordLookup.broadcast_updated(job.args["entry_ids"])
+
+      assert render(view) =~ "to lie flat"
+      assert view |> element("#vocab-word-#{buddha.id}") |> render() =~ "laid-back"
     end
 
     test "shows an error when importing an empty list", %{conn: conn, user: user} do

@@ -1,7 +1,7 @@
 defmodule LanguageApp.Vocabulary.TonePairsTest do
   use LanguageApp.DataCase
 
-  alias LanguageApp.Vocabulary.TonePairs
+  alias LanguageApp.Vocabulary.{TonePairs, TonePools}
 
   describe "base_pinyin/1 and tone_signature/1" do
     test "strips tone marks, case, spaces, and apostrophes" do
@@ -73,6 +73,48 @@ defmodule LanguageApp.Vocabulary.TonePairsTest do
       assert TonePairs.list_rounds(hsk_level: 3) == []
     end
 
+    test "returns the same rounds and target sides for the same seed" do
+      for {a, pa, b, pb} <- [
+            {"妈", "mā", "马", "mǎ"},
+            {"书", "shū", "树", "shù"},
+            {"猫", "māo", "毛", "máo"}
+          ] do
+        dictionary_entry_fixture(%{simplified: a, pinyin: pa})
+        dictionary_entry_fixture(%{simplified: b, pinyin: pb})
+      end
+
+      first = TonePairs.list_rounds(seed: 42, limit: 3)
+      second = TonePairs.list_rounds(seed: 42, limit: 3)
+
+      assert Enum.map(first, &{&1.base, &1.left.id, &1.right.id, &1.target_side}) ==
+               Enum.map(second, &{&1.base, &1.left.id, &1.right.id, &1.target_side})
+    end
+
+    test "filters by curated difficulty pool" do
+      {left_word, right_word} = find_pool_pair(:easy)
+
+      left =
+        dictionary_entry_fixture(%{
+          simplified: left_word.simplified,
+          pinyin: left_word.pinyin,
+          hsk_level: left_word.hsk_level
+        })
+
+      right =
+        dictionary_entry_fixture(%{
+          simplified: right_word.simplified,
+          pinyin: right_word.pinyin,
+          hsk_level: right_word.hsk_level
+        })
+
+      assert [round] = TonePairs.list_rounds(difficulty: :easy)
+
+      assert MapSet.new([round.left.id, round.right.id]) ==
+               MapSet.new([left.id, right.id])
+
+      assert TonePairs.list_rounds(difficulty: :expert) == []
+    end
+
     test "filters by entry ids" do
       ma = dictionary_entry_fixture(%{simplified: "妈", pinyin: "mā"})
       horse = dictionary_entry_fixture(%{simplified: "马", pinyin: "mǎ"})
@@ -83,5 +125,24 @@ defmodule LanguageApp.Vocabulary.TonePairsTest do
       assert TonePairs.list_rounds(entry_ids: [ma.id]) == []
       assert TonePairs.list_rounds(entry_ids: []) == []
     end
+  end
+
+  defp find_pool_pair(level) do
+    TonePools.words(level)
+    |> Enum.group_by(&TonePairs.base_pinyin(&1.pinyin))
+    |> Enum.find_value(fn {base, words} ->
+      if base == "" do
+        nil
+      else
+        Enum.find_value(words, fn left ->
+          Enum.find_value(words, fn right ->
+            if left.simplified != right.simplified and
+                 TonePairs.tone_signature(left.pinyin) != TonePairs.tone_signature(right.pinyin) do
+              {left, right}
+            end
+          end)
+        end)
+      end
+    end)
   end
 end

@@ -37,6 +37,7 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
     field :ease_factor, :float, default: 2.5
     field :reps, :integer, default: 0
     field :lapses, :integer, default: 0
+    field :known_streak, :integer, default: 0
     field :last_reviewed_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
@@ -60,15 +61,17 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
       :ease_factor,
       :reps,
       :lapses,
+      :known_streak,
       :last_reviewed_at,
       :reference_sentence_id
     ])
-    |> validate_required([:status, :interval_days, :ease_factor, :reps, :lapses])
+    |> validate_required([:status, :interval_days, :ease_factor, :reps, :lapses, :known_streak])
     |> validate_inclusion(:status, @statuses)
     |> validate_number(:interval_days, greater_than_or_equal_to: 0.0)
     |> validate_number(:ease_factor, greater_than_or_equal_to: 1.3, less_than_or_equal_to: 3.0)
     |> validate_number(:reps, greater_than_or_equal_to: 0)
     |> validate_number(:lapses, greater_than_or_equal_to: 0)
+    |> validate_number(:known_streak, greater_than_or_equal_to: 0)
     |> unique_constraint(:dictionary_entry_id,
       name: :user_word_progress_user_id_dictionary_entry_id_index
     )

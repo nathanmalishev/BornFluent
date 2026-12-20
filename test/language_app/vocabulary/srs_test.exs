@@ -12,6 +12,11 @@ defmodule LanguageApp.Vocabulary.SRSTest do
       assert state.ease_factor == 2.5
       assert state.reps == 0
       assert state.lapses == 0
+      assert state.known_streak == 0
+    end
+
+    test "exposes the known promotion streak threshold" do
+      assert SRS.known_promotion_streak() == 3
     end
   end
 
@@ -58,6 +63,51 @@ defmodule LanguageApp.Vocabulary.SRSTest do
       assert result.lapses == 1
       assert result.status == "needs_practice"
       assert result.due_at == ~U[2026-01-15 12:10:00Z]
+    end
+  end
+
+  describe "known promotion" do
+    test "three consecutive good/easy reviews promote a word to known" do
+      first = SRS.review(SRS.new_state(), :good, now: @now)
+      assert first.status == "learning"
+      assert first.known_streak == 1
+
+      second = SRS.review(first, :easy, now: first.due_at)
+      assert second.status == "learning"
+      assert second.known_streak == 2
+
+      third = SRS.review(second, :good, now: second.due_at)
+      assert third.status == "known"
+      assert third.known_streak == 3
+    end
+
+    test "hard and again reset the known streak" do
+      first = SRS.review(SRS.new_state(), :good, now: @now)
+      second = SRS.review(first, :easy, now: first.due_at)
+      assert second.known_streak == 2
+
+      hard = SRS.review(second, :hard, now: second.due_at)
+      assert hard.status == "learning"
+      assert hard.known_streak == 0
+
+      good = SRS.review(hard, :good, now: hard.due_at)
+      assert good.known_streak == 1
+      assert good.status == "learning"
+
+      again = SRS.review(good, :again, now: good.due_at)
+      assert again.status == "needs_practice"
+      assert again.known_streak == 0
+    end
+
+    test "known words stay known on non-again ratings" do
+      known = SRS.review(%{SRS.new_state() | known_streak: 2}, :good, now: @now)
+      assert known.status == "known"
+
+      hard = SRS.review(Map.put(known, :status, "known"), :hard, now: known.due_at)
+      assert hard.status == "known"
+
+      again = SRS.review(Map.put(known, :status, "known"), :again, now: known.due_at)
+      assert again.status == "needs_practice"
     end
   end
 

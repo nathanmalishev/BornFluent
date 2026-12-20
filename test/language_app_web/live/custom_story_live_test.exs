@@ -392,21 +392,25 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-kind-step")
     end
 
-    test "known word list only shows known words and submits a known_words request", %{
+    test "my word list only shows all word-list words and submits a known_words request", %{
       conn: conn,
       user: user
     } do
       user = accept_terms!(user)
 
-      entry = Vocabulary.get_dictionary_entry_by_simplified("学校")
-      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      teacher = Vocabulary.get_dictionary_entry_by_simplified("老师")
+      today = Vocabulary.get_dictionary_entry_by_simplified("今天")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, teacher.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, today.id, "saved")
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom")
 
       open_kind(view, "known_words")
 
       assert has_element?(view, "#custom-known-words-info")
-      assert view |> element("#custom-known-words-info") |> render() =~ "1 known word"
+      assert view |> element("#custom-known-words-info") |> render() =~ "3 word(s)"
       refute has_element?(view, "#custom-word-list")
       refute has_element?(view, "#custom-story-prompt")
       refute has_element?(view, "#custom-vocab-preference-level")
@@ -414,7 +418,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       view
       |> form("#custom-story-form",
         custom_story: %{
-          "title" => "My Known Words Story",
+          "title" => "My Word List Story",
           "hsk_level" => "1",
           "voice" => "zh-CN-XiaoxiaoNeural"
         }
@@ -426,12 +430,12 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert [request] = CustomStories.list_user_requests(user.id)
       assert request.kind == "known_words"
       assert request.word_list == []
-      assert request.title == "My Known Words Story"
+      assert request.title == "My Word List Story"
 
       assert_enqueued(worker: GenerateStoryWorker, args: %{"request_id" => request.id})
     end
 
-    test "known word list only warns when the user has no known words", %{
+    test "my word list only warns when the user has no words in their word list", %{
       conn: conn,
       user: user
     } do
@@ -441,7 +445,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       open_kind(view, "known_words")
 
       assert view |> element("#custom-known-words-info") |> render() =~
-               "have any known words at HSK 3 or below"
+               "have any words in your word list at HSK 3 or below"
 
       view
       |> form("#custom-story-form",

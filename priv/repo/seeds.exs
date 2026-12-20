@@ -19,7 +19,7 @@
 require Logger
 Logger.configure(level: :warning)
 
-alias LanguageApp.Content.{HskImport, SeedManifest}
+alias LanguageApp.Content.{HskImport, SeedManifest, WordAudio}
 alias LanguageApp.Library
 
 IO.puts("== Seeding HSK 3.0 dictionary ==")
@@ -48,6 +48,9 @@ case SeedManifest.load(manifest_path) do
       restored sentences:#{stats.sentences}
       restored tokens:   #{stats.tokens}
     """)
+
+    linked = WordAudio.link_seed_audio!()
+    IO.puts("  linked seed word audio: #{linked}")
 
     manifest_stories = manifest["stories"] || []
     by_level = SeedManifest.count_by_level(manifest_stories)

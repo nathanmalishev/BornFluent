@@ -1,5 +1,10 @@
 This is a web application written using the Phoenix web framework.
 
+## Iron Laws (non-negotiable)
+
+- **Interactive LiveView state must be URL/query-param driven.** Resumable UI state (selected set/mode, session seed, current item/question, revealed/answered state, selections, progress, scores, etc.) must round-trip through `handle_params/3` and `push_patch/2`, so refreshing, reconnecting after a LiveView disconnect, and browser back/forward restore the exact screen and progress. Do not keep resumable progress only in LiveView assigns, session state, localStorage, or JS hook memory; only ephemeral presentation state (drag offsets, playback position, animation) may live client-side. Canonicalize/normalize invalid params back to the canonical URL.
+- **Every behavior change must ship with tests.** Add or update automated ExUnit tests for new features, bug fixes, and changed behavior. Bug fixes need a regression test that would fail before the fix; LiveView changes must test URL param handling and reload/reconnect restoration, not just click events. Run the relevant `mix test test/...` during development and `mix precommit` before declaring work done. Never report a behavior change as complete without passing tests.
+
 ## Project guidelines
 
 - Use `mix precommit` alias when you are done with all changes and fix any pending issues

@@ -11,15 +11,16 @@ defmodule LanguageApp.Vocabulary.TonePairs do
 
   `list_rounds/1` shuffles candidate groups and picks one pair per base
   pronunciation, choosing a random target side per round. Pass `:limit` to cap
-  the number of rounds, `:hsk_level` to restrict to a discrete HSK level, or
-  `:entry_ids` to restrict to a specific set of dictionary entries (for
-  example the signed-in user's vocabulary).
+  the number of rounds, `:difficulty` to restrict to a curated Easy / Medium /
+  Hard / Expert word pool (`LanguageApp.Vocabulary.TonePools`), `:hsk_level` to
+  restrict to a discrete HSK level, or `:entry_ids` to restrict to a specific
+  set of dictionary entries (for example the signed-in user's vocabulary).
   """
 
   import Ecto.Query
 
   alias LanguageApp.Repo
-  alias LanguageApp.Vocabulary.DictionaryEntry
+  alias LanguageApp.Vocabulary.{DictionaryEntry, TonePools}
 
   @default_limit 20
 
@@ -95,15 +96,22 @@ defmodule LanguageApp.Vocabulary.TonePairs do
   Options:
 
     * `:limit` - maximum number of rounds (default #{@default_limit})
+    * `:difficulty` - restrict pairs to a curated pool (`:easy`, `:medium`,
+      `:hard`, or `:expert`) from `LanguageApp.Vocabulary.TonePools`
     * `:hsk_level` - restrict pairs to dictionary entries at HSK level 1..9
     * `:entry_ids` - restrict pairs to the given dictionary entry ids (an empty
       list returns no rounds; `nil` means no restriction)
+    * `:seed` - non-negative integer used for deterministic shuffling and target
+      side selection; omit for a random session. Passing the same seed and
+      dictionary data always returns the same rounds in the same order.
   """
   @spec list_rounds(keyword()) :: [round()]
   def list_rounds(opts \\ []) do
     limit = normalize_limit(Keyword.get(opts, :limit, @default_limit))
     hsk_level = normalize_hsk_level(Keyword.get(opts, :hsk_level))
+    difficulty = normalize_difficulty(Keyword.get(opts, :difficulty))
     entry_ids = normalize_entry_ids(Keyword.get(opts, :entry_ids))
+    seed = normalize_seed(Keyword.get(opts, :seed))
 
     cond do
       limit == 0 ->
@@ -113,38 +121,51 @@ defmodule LanguageApp.Vocabulary.TonePairs do
         []
 
       true ->
+        rng = seed_rng(seed)
+
         entries =
           hsk_level
           |> fetch_entries()
+          |> filter_by_difficulty(difficulty)
           |> filter_by_entry_ids(entry_ids)
 
-        entries
-        |> Enum.group_by(&base_pinyin(&1.pinyin))
-        |> Enum.reject(fn {base, group} ->
-          base == "" or length(group) < 2
-        end)
-        |> Enum.shuffle()
-        |> Enum.reduce_while([], fn {base, group}, acc ->
-          if length(acc) >= limit do
-            {:halt, acc}
-          else
-            case pick_pair(group) do
-              nil ->
-                {:cont, acc}
+        groups =
+          entries
+          |> Enum.group_by(&base_pinyin(&1.pinyin))
+          |> Enum.reject(fn {base, group} ->
+            base == "" or length(group) < 2
+          end)
+          |> Enum.sort_by(fn {base, group} -> {base, Enum.map(group, & &1.id)} end)
 
-              {left, right} ->
-                round = %{
-                  base: base,
-                  left: left,
-                  right: right,
-                  target_side: Enum.random([:left, :right])
-                }
+        {groups, rng} = seeded_shuffle(groups, rng)
 
-                {:cont, [round | acc]}
+        {rounds, _rng} =
+          Enum.reduce_while(groups, {[], rng}, fn {base, group}, {acc, rng} ->
+            if length(acc) >= limit do
+              {:halt, {acc, rng}}
+            else
+              {group, rng} = seeded_shuffle(group, rng)
+
+              case find_pair(group) do
+                nil ->
+                  {:cont, {acc, rng}}
+
+                {left, right} ->
+                  {target_side, rng} = random_side(rng)
+
+                  round = %{
+                    base: base,
+                    left: left,
+                    right: right,
+                    target_side: target_side
+                  }
+
+                  {:cont, {[round | acc], rng}}
+              end
             end
-          end
-        end)
-        |> Enum.reverse()
+          end)
+
+        Enum.reverse(rounds)
     end
   end
 
@@ -164,17 +185,17 @@ defmodule LanguageApp.Vocabulary.TonePairs do
     )
   end
 
+  defp filter_by_difficulty(entries, nil), do: entries
+
+  defp filter_by_difficulty(entries, difficulty) do
+    TonePools.filter_entries(entries, difficulty)
+  end
+
   defp filter_by_entry_ids(entries, nil), do: entries
 
   defp filter_by_entry_ids(entries, entry_ids) do
     allowed = MapSet.new(entry_ids)
     Enum.filter(entries, &MapSet.member?(allowed, &1.id))
-  end
-
-  defp pick_pair(entries) do
-    entries
-    |> Enum.shuffle()
-    |> find_pair()
   end
 
   defp find_pair([first | rest]) do
@@ -207,6 +228,8 @@ defmodule LanguageApp.Vocabulary.TonePairs do
   defp normalize_hsk_level(level) when is_integer(level) and level in 1..9, do: level
   defp normalize_hsk_level(_level), do: nil
 
+  defp normalize_difficulty(difficulty), do: TonePools.normalize_level(difficulty)
+
   defp normalize_entry_ids(nil), do: nil
 
   defp normalize_entry_ids(entry_ids) when is_list(entry_ids) do
@@ -216,4 +239,50 @@ defmodule LanguageApp.Vocabulary.TonePairs do
   end
 
   defp normalize_entry_ids(_entry_ids), do: nil
+
+  defp normalize_seed(seed) when is_integer(seed) and seed >= 0 do
+    rem(seed, 1_000_000_000)
+  end
+
+  defp normalize_seed(seed) when is_binary(seed) do
+    case Integer.parse(String.trim(seed)) do
+      {parsed, ""} when parsed >= 0 -> rem(parsed, 1_000_000_000)
+      _ -> random_seed()
+    end
+  end
+
+  defp normalize_seed(_seed), do: random_seed()
+
+  defp random_seed, do: :rand.uniform(999_999_999)
+
+  defp seed_rng(seed) do
+    :rand.seed_s(:exsss, {seed, seed + 1, seed + 2})
+  end
+
+  defp seeded_shuffle(list, rng) do
+    tuple = List.to_tuple(list)
+    {tuple, rng} = shuffle_tuple(tuple, tuple_size(tuple) - 1, rng)
+    {Tuple.to_list(tuple), rng}
+  end
+
+  defp shuffle_tuple(tuple, index, rng) when index <= 0, do: {tuple, rng}
+
+  defp shuffle_tuple(tuple, index, rng) do
+    {pick, rng} = :rand.uniform_s(index + 1, rng)
+    tuple = swap(tuple, index, pick - 1)
+    shuffle_tuple(tuple, index - 1, rng)
+  end
+
+  defp swap(tuple, index, index), do: tuple
+
+  defp swap(tuple, index, other_index) do
+    tuple
+    |> put_elem(index, elem(tuple, other_index))
+    |> put_elem(other_index, elem(tuple, index))
+  end
+
+  defp random_side(rng) do
+    {pick, rng} = :rand.uniform_s(2, rng)
+    {if(pick == 1, do: :left, else: :right), rng}
+  end
 end

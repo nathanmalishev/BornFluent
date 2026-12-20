@@ -25,12 +25,13 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/language_app"
 import topbar from "../vendor/topbar"
 import {PitchRecorder, PitchChart} from "./practice"
+import {ToneGuessChart} from "./tone_chart"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, PitchRecorder, PitchChart},
+  hooks: {...colocatedHooks, PitchRecorder, PitchChart, ToneGuessChart},
 })
 
 // Load Cloudflare Turnstile on pages that render the widget (registration).

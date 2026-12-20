@@ -80,6 +80,7 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert has_element?(view, "#library-sign-in[href='/users/log-in']")
       refute has_element?(view, "#library-account-link")
       assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
+      refute has_element?(view, "#library-tone-guess-link")
     end
 
     test "falls back to a placeholder for an invalid cover key", %{conn: conn} do
@@ -173,6 +174,26 @@ defmodule LanguageAppWeb.LibraryLiveTest do
   describe "library home (/) for signed-in users" do
     setup :register_and_log_in_user
 
+    test "uses consistent styling for the library top action buttons", %{conn: conn} do
+      {:ok, view, _html} = conn |> live(~p"/")
+
+      classes =
+        for id <- [
+              "library-community-link",
+              "library-custom-link",
+              "library-car-mode-link",
+              "library-tone-guess-link"
+            ] do
+          html = view |> element("##{id}") |> render()
+          [_, class] = Regex.run(~r/class="([^"]+)"/, html)
+          class
+        end
+
+      assert length(Enum.uniq(classes)) == 1
+      assert hd(classes) =~ "inline-flex min-h-11 items-center"
+      assert hd(classes) =~ "rounded-full border border-base-300/70 bg-base-200/50"
+    end
+
     test "shows greeting, account link, and Continue badge/progress from story progress", %{
       conn: conn,
       user: user
@@ -209,11 +230,14 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       refute has_element?(view, "#library-sign-in")
       assert has_element?(view, "#library-custom-link[href='/custom']")
       assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
+      assert has_element?(view, "#library-tone-guess-link[href='/vocab/tone-guess']")
 
       rendered = render(view)
       {custom_position, _} = :binary.match(rendered, "library-custom-link")
       {car_position, _} = :binary.match(rendered, "library-car-mode-link")
+      {tone_position, _} = :binary.match(rendered, "library-tone-guess-link")
       assert custom_position < car_position
+      assert car_position < tone_position
 
       # Story with progress: Continue badge, progress bar, chapter position, percent.
       assert has_element?(view, "#story-card-#{story.id}")

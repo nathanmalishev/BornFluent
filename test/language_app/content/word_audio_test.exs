@@ -84,6 +84,38 @@ defmodule LanguageApp.Content.WordAudioTest do
     end
   end
 
+  describe "link_seed_audio!/1" do
+    test "links entries with existing seed clips without overwriting existing audio" do
+      root = Path.join(System.tmp_dir!(), "seed-audio-test-#{System.unique_integer([:positive])}")
+      on_exit(fn -> File.rm_rf(root) end)
+
+      linked_entry = dictionary_entry_fixture(%{simplified: "百", pinyin: "bǎi"})
+      missing_entry = dictionary_entry_fixture(%{simplified: "摆", pinyin: "bǎi"})
+
+      existing_entry =
+        dictionary_entry_fixture(%{
+          simplified: "白",
+          pinyin: "bái",
+          audio_url: "seed/audio/words/custom.mp3"
+        })
+
+      key = WordAudio.key("百", "bǎi", "seed")
+      path = Path.join(root, String.replace_prefix(key, "seed/", ""))
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, "mp3")
+
+      assert WordAudio.link_seed_audio!(root: root) == 1
+
+      assert Vocabulary.get_dictionary_entry(linked_entry.id).audio_url == key
+      assert Vocabulary.get_dictionary_entry(missing_entry.id).audio_url == nil
+
+      assert Vocabulary.get_dictionary_entry(existing_entry.id).audio_url ==
+               "seed/audio/words/custom.mp3"
+
+      assert WordAudio.link_seed_audio!(root: root) == 0
+    end
+  end
+
   describe "ensure_entries_for_record/2" do
     test "generates one clip per distinct token word and reuses entries", %{prefix: prefix} do
       apple = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
@@ -167,6 +199,38 @@ defmodule LanguageApp.Content.WordAudioTest do
       assert message =~ "not found"
     end
 
+    test "regenerates a standalone clip when the referenced object is missing" do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          audio_url: "seed/audio/words/missing.mp3"
+        })
+
+      old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+      old_missing = Application.get_env(:language_app, :storage_stub_missing)
+
+      on_exit(fn ->
+        restore_env(LanguageApp.Storage, old_storage)
+        restore_env(:storage_stub_missing, old_missing)
+      end)
+
+      Application.put_env(:language_app, LanguageApp.Storage, adapter: LanguageApp.StorageStub)
+
+      Application.put_env(:language_app, :storage_stub_missing, ["seed/audio/words/missing.mp3"])
+
+      assert {:ok, %{dictionary_entry_id: id, skipped: false}} =
+               GenerateWordAudioWorker.perform(%Oban.Job{
+                 args: %{"dictionary_entry_id" => entry.id}
+               })
+
+      assert id == entry.id
+      updated = Vocabulary.get_dictionary_entry(entry.id)
+      refute updated.audio_url == "seed/audio/words/missing.mp3"
+      assert updated.audio_url =~ "audio/words/"
+      assert length(SpeechFake.calls()) == 1
+    end
+
     test "enqueue/1 inserts a unique job" do
       entry = dictionary_entry_fixture()
       assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
@@ -174,4 +238,7 @@ defmodule LanguageApp.Content.WordAudioTest do
       assert job.args["dictionary_entry_id"] == entry.id
     end
   end
+
+  defp restore_env(key, nil), do: Application.delete_env(:language_app, key)
+  defp restore_env(key, value), do: Application.put_env(:language_app, key, value)
 end
