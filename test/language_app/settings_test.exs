@@ -14,7 +14,7 @@ defmodule LanguageApp.SettingsTest do
                font_size: "medium",
                playback_speed: 1.0,
                auto_scroll: true,
-               continuous_reading: false,
+               continuous_reading: true,
                flashcard_mode: "read",
                shadow_reading: false,
                shadow_pause_seconds: 3.0
@@ -34,7 +34,7 @@ defmodule LanguageApp.SettingsTest do
       assert settings.font_size == "medium"
       assert settings.playback_speed == 1.0
       assert settings.auto_scroll == true
-      assert settings.continuous_reading == false
+      assert settings.continuous_reading == true
       assert settings.flashcard_mode == "read"
       assert settings.shadow_reading == false
       assert settings.shadow_pause_seconds == 3.0

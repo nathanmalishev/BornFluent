@@ -158,7 +158,7 @@ defmodule LanguageAppWeb.CarModeLive do
   def handle_event("search_stories", params, %{assigns: %{step: :select}} = socket)
       when is_map(params) do
     value =
-      case params["value"] || params["search"] do
+      case ReaderHelpers.first_present_param(params, ["value", "search"]) do
         value when is_binary(value) -> value
         _ -> ""
       end
@@ -227,7 +227,8 @@ defmodule LanguageAppWeb.CarModeLive do
   end
 
   def handle_event("set_car_shadow_pause", params, socket) when is_map(params) do
-    value = params["value"] || params["seconds"] || params["shadow_pause_seconds"]
+    value =
+      ReaderHelpers.first_present_param(params, ["value", "seconds", "shadow_pause_seconds"])
 
     case ReaderHelpers.parse_pause_seconds(value) do
       nil ->
@@ -264,7 +265,8 @@ defmodule LanguageAppWeb.CarModeLive do
   end
 
   def handle_event("set_car_repeat_count", params, socket) when is_map(params) do
-    value = params["value"] || params["count"] || params["story_repeat_count"]
+    value =
+      ReaderHelpers.first_present_param(params, ["value", "count", "story_repeat_count"])
 
     case parse_integer(value) do
       count when is_integer(count) and count >= 1 and count <= @max_story_repeats ->
@@ -591,6 +593,21 @@ defmodule LanguageAppWeb.CarModeLive do
         _ -> start_ms + max_token_end_ms
       end
 
+    end_ms = max(end_ms, start_ms + 1)
+    speech_end_ms = if max_token_end_ms > 0, do: start_ms + max_token_end_ms
+
+    boundary_ms =
+      cond do
+        is_integer(speech_end_ms) ->
+          min(end_ms, speech_end_ms + 120)
+
+        end_ms - start_ms > 320 ->
+          max(start_ms + 1, end_ms - 190)
+
+        true ->
+          end_ms
+      end
+
     %{
       id: sentence.id,
       chapter_id: sentence.chapter_id,
@@ -601,7 +618,8 @@ defmodule LanguageAppWeb.CarModeLive do
       english_audio_key: normalize_audio_key(sentence.english_audio_url),
       english_audio_url: resolve_audio_url(sentence.english_audio_url),
       start_ms: start_ms,
-      end_ms: max(end_ms, start_ms + 1)
+      end_ms: end_ms,
+      boundary_ms: boundary_ms
     }
   end
 
@@ -1457,18 +1475,23 @@ defmodule LanguageAppWeb.CarModeLive do
                 <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base-content/40">
                   <.icon name="hero-magnifying-glass" class="size-4" />
                 </span>
-                <input
-                  type="search"
-                  id="car-story-search"
-                  name="search"
-                  value={@story_search}
+                <form
+                  id="car-story-search-form"
                   phx-change="search_stories"
-                  phx-debounce="250"
-                  placeholder={gettext("Search stories")}
-                  autocomplete="off"
-                  aria-label={gettext("Search stories")}
-                  class="input min-h-11 w-full bg-base-100/60 pl-9 text-sm"
-                />
+                  phx-submit="search_stories"
+                >
+                  <input
+                    type="search"
+                    id="car-story-search"
+                    name="search"
+                    value={@story_search}
+                    phx-debounce="250"
+                    placeholder={gettext("Search stories")}
+                    autocomplete="off"
+                    aria-label={gettext("Search stories")}
+                    class="input min-h-11 w-full bg-base-100/60 pl-9 text-sm"
+                  />
+                </form>
               </div>
 
               <div class="flex items-center justify-between gap-2">
@@ -1757,20 +1780,25 @@ defmodule LanguageAppWeb.CarModeLive do
                     {gettext("Custom")}
                   </button>
                 </div>
-                <input
+                <form
                   :if={@shadow_pause_custom?}
-                  type="number"
-                  id="car-english-mode-pause-seconds"
-                  name="seconds"
-                  value={ReaderHelpers.format_speed(@shadow_pause_seconds)}
-                  min="1"
-                  max="30"
-                  step="any"
-                  inputmode="decimal"
+                  id="car-english-mode-pause-form"
                   phx-change="set_car_shadow_pause"
-                  aria-label={gettext("Custom pause in seconds")}
-                  class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
-                />
+                  phx-submit="set_car_shadow_pause"
+                >
+                  <input
+                    type="number"
+                    id="car-english-mode-pause-seconds"
+                    name="seconds"
+                    value={ReaderHelpers.format_speed(@shadow_pause_seconds)}
+                    min="1"
+                    max="30"
+                    step="any"
+                    inputmode="decimal"
+                    aria-label={gettext("Custom pause in seconds")}
+                    class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
+                  />
+                </form>
               </div>
             </section>
 
@@ -1837,18 +1865,23 @@ defmodule LanguageAppWeb.CarModeLive do
                 <label for="car-repeat-story-count" class="text-xs font-medium text-base-content/65">
                   {gettext("Times to play each story")}
                 </label>
-                <input
-                  type="number"
-                  id="car-repeat-story-count"
-                  name="count"
-                  value={@repeat_story_count}
-                  min="1"
-                  max="50"
-                  step="1"
-                  inputmode="numeric"
+                <form
+                  id="car-repeat-story-form"
                   phx-change="set_car_repeat_count"
-                  class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
-                />
+                  phx-submit="set_car_repeat_count"
+                >
+                  <input
+                    type="number"
+                    id="car-repeat-story-count"
+                    name="count"
+                    value={@repeat_story_count}
+                    min="1"
+                    max="50"
+                    step="1"
+                    inputmode="numeric"
+                    class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
+                  />
+                </form>
               </div>
             </section>
 
@@ -1934,6 +1967,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   data-car-sentence-id={sentence.id}
                   data-start-ms={sentence.start_ms}
                   data-end-ms={sentence.end_ms}
+                  data-boundary-ms={sentence.boundary_ms}
                   data-en-text={sentence.en_text}
                   data-en-audio-key={sentence.english_audio_key || ""}
                   data-en-audio-url={sentence.english_audio_url || ""}
@@ -2764,11 +2798,13 @@ defmodule LanguageAppWeb.CarModeLive do
               const id = el.dataset.carSentenceId || "";
               const start = parseInt(el.dataset.startMs || "", 10);
               const end = parseInt(el.dataset.endMs || "", 10);
+              const boundary = parseInt(el.dataset.boundaryMs || "", 10);
               if (!id || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
               sentences.push({
                 id: id,
                 startMs: start,
                 endMs: end,
+                boundaryMs: Number.isFinite(boundary) && boundary > start ? boundary : end,
                 enText: el.dataset.enText || "",
                 enAudioKey: el.dataset.enAudioKey || "",
                 enAudioUrl: el.dataset.enAudioUrl || ""
@@ -2844,7 +2880,8 @@ defmodule LanguageAppWeb.CarModeLive do
             if (ms < previous) return false;
 
             for (const sentence of this.sentences) {
-              if (sentence.endMs > previous && sentence.endMs <= ms) {
+              const boundaryMs = sentence.boundaryMs || sentence.endMs;
+              if (boundaryMs > previous && boundaryMs <= ms) {
                 if (this.ignoreBoundaryId === sentence.id) {
                   this.ignoreBoundaryId = null;
                   continue;
@@ -2942,8 +2979,8 @@ defmodule LanguageAppWeb.CarModeLive do
             this.stopFrame();
 
             const endMs = Math.max(sentence.startMs || 0, sentence.endMs - 1);
-            try { this.audio.currentTime = endMs / 1000; } catch (_e) {}
             this.audio.pause();
+            try { this.audio.currentTime = endMs / 1000; } catch (_e) {}
             this.showShadowStatusText("English");
             this.updateMediaPlaybackState();
 
@@ -3166,6 +3203,57 @@ defmodule LanguageAppWeb.CarModeLive do
             attempt(url);
           },
 
+          pickEnglishVoice() {
+            if (!this.speechSupported || !window.speechSynthesis.getVoices) return null;
+
+            let voices = [];
+            try {
+              voices = window.speechSynthesis.getVoices() || [];
+            } catch (_e) {
+              return null;
+            }
+
+            const novelty =
+              /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|fred|good news|hysterical|jester|junior|kathy|organ|ralph|superstar|trinoids|whisper|wobble|zarvox)(\s|\(|$)/i;
+
+            const english = voices.filter((voice) => {
+              const lang = String(voice.lang || "").toLowerCase();
+              const name = String(voice.name || "").trim();
+              return /^en([-_]|$)/.test(lang) && !novelty.test(name);
+            });
+
+            if (english.length === 0) return null;
+
+            const preferred = [
+              /natural/i,
+              /^google us english$/i,
+              /^samantha$/i,
+              /^ava\b/i,
+              /^allison$/i,
+              /^susan$/i,
+              /^alex$/i,
+              /^karen$/i,
+              /^serena$/i,
+              /^moira$/i,
+              /^daniel$/i,
+              /^google uk english female$/i,
+              /^microsoft (aria|jenny|guy|zira|david|mark)/i
+            ];
+
+            for (const pattern of preferred) {
+              const match = english.find((voice) => pattern.test(String(voice.name || "").trim()));
+              if (match) return match;
+            }
+
+            const nonCompact = english.filter(
+              (voice) => !/compact/i.test(String(voice.name || ""))
+            );
+            const pool = nonCompact.length > 0 ? nonCompact : english;
+            return (
+              pool.find((voice) => /^en[-_]us/i.test(String(voice.lang || ""))) || pool[0]
+            );
+          },
+
           speakEnglish(text, done) {
             const token = ++this.englishToken;
             let finished = false;
@@ -3189,18 +3277,13 @@ defmodule LanguageAppWeb.CarModeLive do
             try {
               window.speechSynthesis.cancel();
               const utterance = new SpeechSynthesisUtterance(text);
-              utterance.lang = "en-US";
+              const enVoice = this.pickEnglishVoice();
+              utterance.lang = (enVoice && enVoice.lang) || "en-US";
+              if (enVoice) utterance.voice = enVoice;
               const audioRate = (this.audio && this.audio.playbackRate) || 1;
               const rate = Math.max(0.75, Math.min(1.5, audioRate));
               utterance.rate = rate;
               utterance.pitch = 1;
-              const voices = window.speechSynthesis.getVoices
-                ? window.speechSynthesis.getVoices()
-                : [];
-              const enVoice = voices.find((voice) =>
-                (voice.lang || "").toLowerCase().startsWith("en")
-              );
-              if (enVoice) utterance.voice = enVoice;
               const words = text.split(/\s+/).filter(Boolean).length || 1;
               const timeoutMs = Math.max(3000, Math.round((words * 500 + 2000) / rate));
               this.englishTimer = window.setTimeout(() => {
@@ -3235,9 +3318,10 @@ defmodule LanguageAppWeb.CarModeLive do
 
           boundaryLeadMs() {
             const rate = (this.audio && this.audio.playbackRate) || 1;
-            // Fire a little ahead of the sentence end so the pause lands
-            // before the next sentence's first sample is audible.
-            return Math.max(20, Math.round(25 * rate));
+            // The server-provided boundary already lands after the last spoken
+            // token inside the clip's trailing silence. A small extra lead
+            // absorbs timer/rAF jitter without clipping the final word.
+            return Math.min(60, Math.max(20, Math.round(25 * rate)));
           },
 
           needsBoundaryAction(sentence) {
@@ -3253,7 +3337,8 @@ defmodule LanguageAppWeb.CarModeLive do
           nextScheduledBoundary(ms) {
             for (const sentence of this.sentences) {
               if (sentence.id === this.ignoreBoundaryId) continue;
-              if (sentence.endMs <= ms) continue;
+              const boundaryMs = sentence.boundaryMs || sentence.endMs;
+              if (boundaryMs <= ms) continue;
               if (!this.needsBoundaryAction(sentence)) continue;
               return sentence;
             }
@@ -3272,8 +3357,8 @@ defmodule LanguageAppWeb.CarModeLive do
             const sentence = this.nextScheduledBoundary(ms);
             if (!sentence) return;
 
-            const lead = this.boundaryLeadMs();
-            const targetMs = Math.max(0, sentence.endMs - lead);
+            const boundaryMs = sentence.boundaryMs || sentence.endMs;
+            const targetMs = Math.max(0, boundaryMs - this.boundaryLeadMs());
             const delay = Math.max(0, (targetMs - ms) / rate);
 
             this.boundaryTimer = window.setTimeout(() => {
@@ -3293,8 +3378,9 @@ defmodule LanguageAppWeb.CarModeLive do
             }
 
             const ms = this.currentTimeMs();
+            const boundaryMs = sentence.boundaryMs || sentence.endMs;
 
-            if (ms >= sentence.endMs) {
+            if (ms >= boundaryMs) {
               // Timer ran late; let the regular boundary path handle it.
               if (!this.maybeHandleSentenceBoundary(ms)) {
                 this.scheduleBoundaryCheck();
@@ -3304,7 +3390,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
             const targetMs = Math.max(
               sentence.startMs || 0,
-              sentence.endMs - this.boundaryLeadMs()
+              boundaryMs - this.boundaryLeadMs()
             );
             if (ms < targetMs) {
               // Playback stalled or rate changed; rearm the boundary timer.
@@ -3327,8 +3413,8 @@ defmodule LanguageAppWeb.CarModeLive do
             this.stopFrame();
 
             const endMs = Math.max(sentence.startMs || 0, sentence.endMs - 1);
-            try { this.audio.currentTime = endMs / 1000; } catch (_e) {}
             this.audio.pause();
+            try { this.audio.currentTime = endMs / 1000; } catch (_e) {}
 
             const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
             this.shadowDurationMs = durationMs;

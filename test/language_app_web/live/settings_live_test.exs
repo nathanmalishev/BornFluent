@@ -63,7 +63,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(view, "#tone-colors-input[checked]")
       assert has_element?(view, "#auto-scroll-input[checked]")
       refute has_element?(view, "#show-english-input[checked]")
-      refute has_element?(view, "#continuous-reading-input[checked]")
+      assert has_element?(view, "#continuous-reading-input[checked]")
       refute has_element?(view, "#shadow-reading-input[checked]")
       assert has_element?(view, "#shadow-pause-preset-3-0[aria-pressed='true']")
       refute has_element?(view, "#shadow-pause-preset-custom[aria-pressed='true']")
@@ -245,17 +245,19 @@ defmodule LanguageAppWeb.SettingsLiveTest do
     } do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
 
+      assert has_element?(view, "#continuous-reading-input[checked]")
+
       view
-      |> form("#settings-form", user_settings: %{"continuous_reading" => "true"})
+      |> form("#settings-form", user_settings: %{"continuous_reading" => "false"})
       |> render_change()
 
-      assert has_element?(view, "#continuous-reading-input[checked]")
+      refute has_element?(view, "#continuous-reading-input[checked]")
       assert is_nil(Settings.get_user_settings(user.id).id)
 
       view |> form("#settings-form") |> render_submit()
 
       assert has_element?(view, "#flash-info")
-      assert Settings.get_user_settings(user.id).continuous_reading == true
+      assert Settings.get_user_settings(user.id).continuous_reading == false
     end
 
     test "invalid settings show validation errors and are not persisted", %{

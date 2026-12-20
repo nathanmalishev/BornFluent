@@ -11,7 +11,7 @@ defmodule LanguageApp.Settings.UserSettings do
     * `font_size`: `"medium"` (allowed: `"small"`, `"medium"`, `"large"`, `"xlarge"`)
     * `playback_speed`: `1.0` (float, 0.25 < speed <= 3.0)
     * `auto_scroll`: `true` (follows the highlighted word during playback)
-    * `continuous_reading`: `false` (shows the whole story on one page instead of
+    * `continuous_reading`: `true` (shows the whole story on one page instead of
       a chapter at a time)
     * `flashcard_mode`: `"read"` (allowed: `"read"`, `"listen"`, `"both"`)
     * `shadow_reading`: `false` (pauses after each sentence for practice)
@@ -34,7 +34,7 @@ defmodule LanguageApp.Settings.UserSettings do
     font_size: "medium",
     playback_speed: 1.0,
     auto_scroll: true,
-    continuous_reading: false,
+    continuous_reading: true,
     flashcard_mode: "read",
     shadow_reading: false,
     shadow_pause_seconds: 3.0
@@ -52,7 +52,7 @@ defmodule LanguageApp.Settings.UserSettings do
     field :font_size, :string, default: "medium"
     field :playback_speed, :float, default: 1.0
     field :auto_scroll, :boolean, default: true
-    field :continuous_reading, :boolean, default: false
+    field :continuous_reading, :boolean, default: true
     field :flashcard_mode, :string, default: "read"
     field :shadow_reading, :boolean, default: false
     field :shadow_pause_seconds, :float, default: 3.0

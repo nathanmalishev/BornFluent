@@ -12,6 +12,15 @@ English definitions, and frequency ranks.
 
 See [`ATTRIBUTION.md`](ATTRIBUTION.md) for licenses and required notices.
 
+## Tone guesser word pools
+
+`priv/data/tone_pools.json` is a generated derivative of
+`hsk_words.json` containing four disjoint 100-word difficulty pools
+(`easy`, `medium`, `hard`, `expert`) used by the tone guesser. Regenerate it
+with `python3 scripts/generate_tone_pools.py`; see
+`docs/TONE_GUESSER_LEVELS.md` for the research basis and selection rules.
+
+
 ## Sources and versions
 
 | Data | Source | Version / snapshot | License |

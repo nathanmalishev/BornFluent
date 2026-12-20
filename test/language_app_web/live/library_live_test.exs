@@ -80,6 +80,7 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert has_element?(view, "#library-sign-in[href='/users/log-in']")
       refute has_element?(view, "#library-account-link")
       assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
+      refute has_element?(view, "#library-tone-guess-link")
     end
 
     test "falls back to a placeholder for an invalid cover key", %{conn: conn} do
@@ -209,11 +210,14 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       refute has_element?(view, "#library-sign-in")
       assert has_element?(view, "#library-custom-link[href='/custom']")
       assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
+      assert has_element?(view, "#library-tone-guess-link[href='/vocab/tone-guess']")
 
       rendered = render(view)
       {custom_position, _} = :binary.match(rendered, "library-custom-link")
       {car_position, _} = :binary.match(rendered, "library-car-mode-link")
+      {tone_position, _} = :binary.match(rendered, "library-tone-guess-link")
       assert custom_position < car_position
+      assert car_position < tone_position
 
       # Story with progress: Continue badge, progress bar, chapter position, percent.
       assert has_element?(view, "#story-card-#{story.id}")

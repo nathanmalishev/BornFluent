@@ -37,7 +37,7 @@ defmodule LanguageApp.DevSeed do
     font_size: "large",
     playback_speed: 1.25,
     auto_scroll: false,
-    continuous_reading: false,
+    continuous_reading: true,
     flashcard_mode: "both",
     shadow_reading: true,
     shadow_pause_seconds: 5.0

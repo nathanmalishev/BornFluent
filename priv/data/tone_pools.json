@@ -1,0 +1,3834 @@
+{
+  "version": 1,
+  "source": "priv/data/hsk_words.json",
+  "generated_by": "scripts/generate_tone_pools.py",
+  "words_per_level": 100,
+  "research_basis": [
+    "Kiriloff (1969), Wang et al. (1999), Gottfried & Suiter (1997): T1/T4 are easiest and T2/T3 is the most-confused contrast.",
+    "Chao (1968), Xu (1997): neutral tone and connected-speech sandhi weaken or shift pitch cues.",
+    "Pool design follows perceptual ease -> difficulty: T1/T4 anchors -> add T2 -> add T2/T3 and T3 sandhi -> neutral tone, sandhi, advanced low-frequency words."
+  ],
+  "levels": {
+    "easy": {
+      "label": "Easy",
+      "description": "High-frequency single syllables with clear tone contrasts.",
+      "focus": "Tone 1 vs Tone 4 anchors, plus Tone 1/Tone 3 and Tone 3/Tone 4.",
+      "tone_contrasts": {
+        "T1-T3": 11,
+        "T1-T4": 19,
+        "T3-T4": 20
+      },
+      "words": [
+        {
+          "simplified": "个",
+          "pinyin": "gè",
+          "hsk_level": 1,
+          "frequency_rank": 19,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "歌",
+          "pinyin": "gē",
+          "hsk_level": 1,
+          "frequency_rank": 702,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "一",
+          "pinyin": "yī",
+          "hsk_level": 1,
+          "frequency_rank": 21,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "亿",
+          "pinyin": "yì",
+          "hsk_level": 2,
+          "frequency_rank": 3215,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "中",
+          "pinyin": "zhōng",
+          "hsk_level": 1,
+          "frequency_rank": 71,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "重",
+          "pinyin": "zhòng",
+          "hsk_level": 1,
+          "frequency_rank": 608,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "地",
+          "pinyin": "dì",
+          "hsk_level": 1,
+          "frequency_rank": 132,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "低",
+          "pinyin": "dī",
+          "hsk_level": 2,
+          "frequency_rank": 951,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "新",
+          "pinyin": "xīn",
+          "hsk_level": 1,
+          "frequency_rank": 150,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "信",
+          "pinyin": "xìn",
+          "hsk_level": 2,
+          "frequency_rank": 419,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "话",
+          "pinyin": "huà",
+          "hsk_level": 1,
+          "frequency_rank": 157,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "花",
+          "pinyin": "huā",
+          "hsk_level": 1,
+          "frequency_rank": 435,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "见",
+          "pinyin": "jiàn",
+          "hsk_level": 1,
+          "frequency_rank": 178,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "间",
+          "pinyin": "jiān",
+          "hsk_level": 1,
+          "frequency_rank": 546,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "叫",
+          "pinyin": "jiào",
+          "hsk_level": 1,
+          "frequency_rank": 200,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "教",
+          "pinyin": "jiāo",
+          "hsk_level": 1,
+          "frequency_rank": 988,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "分",
+          "pinyin": "fēn",
+          "hsk_level": 1,
+          "frequency_rank": 372,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "份",
+          "pinyin": "fèn",
+          "hsk_level": 2,
+          "frequency_rank": 608,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "接",
+          "pinyin": "jiē",
+          "hsk_level": 2,
+          "frequency_rank": 425,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "借",
+          "pinyin": "jiè",
+          "hsk_level": 2,
+          "frequency_rank": 1495,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "变",
+          "pinyin": "biàn",
+          "hsk_level": 2,
+          "frequency_rank": 501,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "边",
+          "pinyin": "biān",
+          "hsk_level": 2,
+          "frequency_rank": 803,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "片",
+          "pinyin": "piàn",
+          "hsk_level": 2,
+          "frequency_rank": 560,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "篇",
+          "pinyin": "piān",
+          "hsk_level": 2,
+          "frequency_rank": 1691,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "书",
+          "pinyin": "shū",
+          "hsk_level": 1,
+          "frequency_rank": 560,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "树",
+          "pinyin": "shù",
+          "hsk_level": 1,
+          "frequency_rank": 1481,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "动",
+          "pinyin": "dòng",
+          "hsk_level": 1,
+          "frequency_rank": 588,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "东",
+          "pinyin": "dōng",
+          "hsk_level": 1,
+          "frequency_rank": 1509,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "杯",
+          "pinyin": "bēi",
+          "hsk_level": 1,
+          "frequency_rank": 684,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "背",
+          "pinyin": "bèi",
+          "hsk_level": 2,
+          "frequency_rank": 1623,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "班",
+          "pinyin": "bān",
+          "hsk_level": 1,
+          "frequency_rank": 1238,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "办",
+          "pinyin": "bàn",
+          "hsk_level": 2,
+          "frequency_rank": 691,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "克",
+          "pinyin": "kè",
+          "hsk_level": 2,
+          "frequency_rank": 738,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "科",
+          "pinyin": "kē",
+          "hsk_level": 2,
+          "frequency_rank": 1543,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "七",
+          "pinyin": "qī",
+          "hsk_level": 1,
+          "frequency_rank": 1419,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "气",
+          "pinyin": "qì",
+          "hsk_level": 2,
+          "frequency_rank": 772,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "记",
+          "pinyin": "jì",
+          "hsk_level": 1,
+          "frequency_rank": 1123,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "鸡",
+          "pinyin": "jī",
+          "hsk_level": 2,
+          "frequency_rank": 1356,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "等",
+          "pinyin": "děng",
+          "hsk_level": 1,
+          "frequency_rank": 83,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "灯",
+          "pinyin": "dēng",
+          "hsk_level": 2,
+          "frequency_rank": 2001,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "该",
+          "pinyin": "gāi",
+          "hsk_level": 2,
+          "frequency_rank": 116,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "改",
+          "pinyin": "gǎi",
+          "hsk_level": 2,
+          "frequency_rank": 1070,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "家",
+          "pinyin": "jiā",
+          "hsk_level": 1,
+          "frequency_rank": 124,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "假",
+          "pinyin": "jiǎ",
+          "hsk_level": 2,
+          "frequency_rank": 1053,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "手",
+          "pinyin": "shǒu",
+          "hsk_level": 1,
+          "frequency_rank": 190,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "收",
+          "pinyin": "shōu",
+          "hsk_level": 2,
+          "frequency_rank": 834,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "听",
+          "pinyin": "tīng",
+          "hsk_level": 1,
+          "frequency_rank": 190,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "挺",
+          "pinyin": "tǐng",
+          "hsk_level": 2,
+          "frequency_rank": 737,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "请",
+          "pinyin": "qǐng",
+          "hsk_level": 1,
+          "frequency_rank": 216,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "轻",
+          "pinyin": "qīng",
+          "hsk_level": 2,
+          "frequency_rank": 1814,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "生",
+          "pinyin": "shēng",
+          "hsk_level": 2,
+          "frequency_rank": 558,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "省",
+          "pinyin": "shěng",
+          "hsk_level": 2,
+          "frequency_rank": 1081,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "组",
+          "pinyin": "zǔ",
+          "hsk_level": 2,
+          "frequency_rank": 578,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "租",
+          "pinyin": "zū",
+          "hsk_level": 2,
+          "frequency_rank": 2332,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "包",
+          "pinyin": "bāo",
+          "hsk_level": 1,
+          "frequency_rank": 755,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "饱",
+          "pinyin": "bǎo",
+          "hsk_level": 2,
+          "frequency_rank": 4742,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "西",
+          "pinyin": "xī",
+          "hsk_level": 1,
+          "frequency_rank": 958,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "洗",
+          "pinyin": "xǐ",
+          "hsk_level": 1,
+          "frequency_rank": 1298,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "腿",
+          "pinyin": "tuǐ",
+          "hsk_level": 2,
+          "frequency_rank": 1216,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "推",
+          "pinyin": "tuī",
+          "hsk_level": 2,
+          "frequency_rank": 1277,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "有",
+          "pinyin": "yǒu",
+          "hsk_level": 1,
+          "frequency_rank": 9,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "右",
+          "pinyin": "yòu",
+          "hsk_level": 1,
+          "frequency_rank": 1481,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "就",
+          "pinyin": "jiù",
+          "hsk_level": 1,
+          "frequency_rank": 15,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "九",
+          "pinyin": "jiǔ",
+          "hsk_level": 1,
+          "frequency_rank": 2040,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "好",
+          "pinyin": "hǎo",
+          "hsk_level": 1,
+          "frequency_rank": 20,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "号",
+          "pinyin": "hào",
+          "hsk_level": 1,
+          "frequency_rank": 278,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "也",
+          "pinyin": "yě",
+          "hsk_level": 1,
+          "frequency_rank": 23,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "页",
+          "pinyin": "yè",
+          "hsk_level": 1,
+          "frequency_rank": 2404,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "去",
+          "pinyin": "qù",
+          "hsk_level": 1,
+          "frequency_rank": 38,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "取",
+          "pinyin": "qǔ",
+          "hsk_level": 2,
+          "frequency_rank": 1198,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "想",
+          "pinyin": "xiǎng",
+          "hsk_level": 1,
+          "frequency_rank": 44,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "像",
+          "pinyin": "xiàng",
+          "hsk_level": 2,
+          "frequency_rank": 151,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "那",
+          "pinyin": "nà",
+          "hsk_level": 1,
+          "frequency_rank": 48,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "哪",
+          "pinyin": "nǎ",
+          "hsk_level": 1,
+          "frequency_rank": 547,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "做",
+          "pinyin": "zuò",
+          "hsk_level": 1,
+          "frequency_rank": 53,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "左",
+          "pinyin": "zuǒ",
+          "hsk_level": 1,
+          "frequency_rank": 1382,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "点",
+          "pinyin": "diǎn",
+          "hsk_level": 1,
+          "frequency_rank": 58,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "电",
+          "pinyin": "diàn",
+          "hsk_level": 1,
+          "frequency_rank": 1027,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "大",
+          "pinyin": "dà",
+          "hsk_level": 1,
+          "frequency_rank": 66,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "打",
+          "pinyin": "dǎ",
+          "hsk_level": 1,
+          "frequency_rank": 153,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "两",
+          "pinyin": "liǎng",
+          "hsk_level": 1,
+          "frequency_rank": 81,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "辆",
+          "pinyin": "liàng",
+          "hsk_level": 2,
+          "frequency_rank": 699,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "最",
+          "pinyin": "zuì",
+          "hsk_level": 1,
+          "frequency_rank": 89,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "嘴",
+          "pinyin": "zuǐ",
+          "hsk_level": 2,
+          "frequency_rank": 1059,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "小",
+          "pinyin": "xiǎo",
+          "hsk_level": 1,
+          "frequency_rank": 100,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "笑",
+          "pinyin": "xiào",
+          "hsk_level": 1,
+          "frequency_rank": 382,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "买",
+          "pinyin": "mǎi",
+          "hsk_level": 1,
+          "frequency_rank": 240,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "卖",
+          "pinyin": "mài",
+          "hsk_level": 2,
+          "frequency_rank": 590,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "唱",
+          "pinyin": "chàng",
+          "hsk_level": 1,
+          "frequency_rank": 813,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "场",
+          "pinyin": "chǎng",
+          "hsk_level": 2,
+          "frequency_rank": 286,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "水",
+          "pinyin": "shuǐ",
+          "hsk_level": 1,
+          "frequency_rank": 335,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "睡",
+          "pinyin": "shuì",
+          "hsk_level": 1,
+          "frequency_rank": 464,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "晚",
+          "pinyin": "wǎn",
+          "hsk_level": 1,
+          "frequency_rank": 558,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "万",
+          "pinyin": "wàn",
+          "hsk_level": 2,
+          "frequency_rank": 557,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "句",
+          "pinyin": "jù",
+          "hsk_level": 2,
+          "frequency_rank": 598,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "举",
+          "pinyin": "jǔ",
+          "hsk_level": 2,
+          "frequency_rank": 2311,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "狗",
+          "pinyin": "gǒu",
+          "hsk_level": 2,
+          "frequency_rank": 620,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "够",
+          "pinyin": "gòu",
+          "hsk_level": 2,
+          "frequency_rank": 1173,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "考",
+          "pinyin": "kǎo",
+          "hsk_level": 1,
+          "frequency_rank": 2030,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "靠",
+          "pinyin": "kào",
+          "hsk_level": 2,
+          "frequency_rank": 622,
+          "tones": [
+            4
+          ]
+        }
+      ]
+    },
+    "medium": {
+      "label": "Medium",
+      "description": "Adds Tone 2 and high-frequency two-syllable contrasts.",
+      "focus": "Tone 2 vs Tone 1/Tone 4, with high-frequency disyllables; no Tone 2/Tone 3 yet.",
+      "tone_contrasts": {
+        "T1-T2": 6,
+        "T1-T2/T2-T4": 2,
+        "T1-T3": 2,
+        "T1-T4": 10,
+        "T1-T4/T2-T4": 2,
+        "T2-T4": 26,
+        "T3-T4": 2
+      },
+      "words": [
+        {
+          "simplified": "是",
+          "pinyin": "shì",
+          "hsk_level": 1,
+          "frequency_rank": 4,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "十",
+          "pinyin": "shí",
+          "hsk_level": 1,
+          "frequency_rank": 865,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "这",
+          "pinyin": "zhè",
+          "hsk_level": 1,
+          "frequency_rank": 11,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "折",
+          "pinyin": "zhé",
+          "hsk_level": 4,
+          "frequency_rank": 3422,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "和",
+          "pinyin": "hé",
+          "hsk_level": 1,
+          "frequency_rank": 19,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "喝",
+          "pinyin": "hē",
+          "hsk_level": 1,
+          "frequency_rank": 428,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "人",
+          "pinyin": "rén",
+          "hsk_level": 1,
+          "frequency_rank": 19,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "任",
+          "pinyin": "rèn",
+          "hsk_level": 3,
+          "frequency_rank": 1943,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "要",
+          "pinyin": "yào",
+          "hsk_level": 1,
+          "frequency_rank": 19,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "摇",
+          "pinyin": "yáo",
+          "hsk_level": 4,
+          "frequency_rank": 3118,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "会",
+          "pinyin": "huì",
+          "hsk_level": 1,
+          "frequency_rank": 23,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "回",
+          "pinyin": "huí",
+          "hsk_level": 1,
+          "frequency_rank": 225,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "还",
+          "pinyin": "huán",
+          "hsk_level": 1,
+          "frequency_rank": 37,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "换",
+          "pinyin": "huàn",
+          "hsk_level": 2,
+          "frequency_rank": 618,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "照",
+          "pinyin": "zhào",
+          "hsk_level": 3,
+          "frequency_rank": 1165,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "着",
+          "pinyin": "zháo",
+          "hsk_level": 4,
+          "frequency_rank": 38,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "为",
+          "pinyin": "wèi",
+          "hsk_level": 2,
+          "frequency_rank": 58,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "围",
+          "pinyin": "wéi",
+          "hsk_level": 3,
+          "frequency_rank": 2818,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "过",
+          "pinyin": "guò",
+          "hsk_level": 1,
+          "frequency_rank": 60,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "国",
+          "pinyin": "guó",
+          "hsk_level": 1,
+          "frequency_rank": 1527,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "二",
+          "pinyin": "èr",
+          "hsk_level": 1,
+          "frequency_rank": 664,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "而",
+          "pinyin": "ér",
+          "hsk_level": 4,
+          "frequency_rank": 75,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "年",
+          "pinyin": "nián",
+          "hsk_level": 1,
+          "frequency_rank": 79,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "念",
+          "pinyin": "niàn",
+          "hsk_level": 3,
+          "frequency_rank": 2410,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "天",
+          "pinyin": "tiān",
+          "hsk_level": 1,
+          "frequency_rank": 83,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "甜",
+          "pinyin": "tián",
+          "hsk_level": 3,
+          "frequency_rank": 2472,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "太",
+          "pinyin": "tài",
+          "hsk_level": 1,
+          "frequency_rank": 87,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "台",
+          "pinyin": "tái",
+          "hsk_level": 3,
+          "frequency_rank": 696,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "次",
+          "pinyin": "cì",
+          "hsk_level": 1,
+          "frequency_rank": 99,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "词",
+          "pinyin": "cí",
+          "hsk_level": 2,
+          "frequency_rank": 1572,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "前",
+          "pinyin": "qián",
+          "hsk_level": 1,
+          "frequency_rank": 127,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "千",
+          "pinyin": "qiān",
+          "hsk_level": 2,
+          "frequency_rank": 1728,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "菜",
+          "pinyin": "cài",
+          "hsk_level": 1,
+          "frequency_rank": 1448,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "才",
+          "pinyin": "cái",
+          "hsk_level": 2,
+          "frequency_rank": 133,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "成",
+          "pinyin": "chéng",
+          "hsk_level": 2,
+          "frequency_rank": 227,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "称",
+          "pinyin": "chēng",
+          "hsk_level": 2,
+          "frequency_rank": 1100,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "问",
+          "pinyin": "wèn",
+          "hsk_level": 1,
+          "frequency_rank": 246,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "闻",
+          "pinyin": "wén",
+          "hsk_level": 2,
+          "frequency_rank": 2427,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "岁",
+          "pinyin": "suì",
+          "hsk_level": 1,
+          "frequency_rank": 266,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "随",
+          "pinyin": "suí",
+          "hsk_level": 3,
+          "frequency_rank": 915,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "到",
+          "pinyin": "dào",
+          "hsk_level": 1,
+          "frequency_rank": 29,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "刀",
+          "pinyin": "dāo",
+          "hsk_level": 3,
+          "frequency_rank": 1285,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "上",
+          "pinyin": "shàng",
+          "hsk_level": 1,
+          "frequency_rank": 29,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "伤",
+          "pinyin": "shāng",
+          "hsk_level": 3,
+          "frequency_rank": 715,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "八",
+          "pinyin": "bā",
+          "hsk_level": 1,
+          "frequency_rank": 1362,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "把",
+          "pinyin": "bǎ",
+          "hsk_level": 3,
+          "frequency_rank": 50,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "但",
+          "pinyin": "dàn",
+          "hsk_level": 2,
+          "frequency_rank": 55,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "单",
+          "pinyin": "dān",
+          "hsk_level": 4,
+          "frequency_rank": 931,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "真",
+          "pinyin": "zhēn",
+          "hsk_level": 1,
+          "frequency_rank": 76,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "阵",
+          "pinyin": "zhèn",
+          "hsk_level": 4,
+          "frequency_rank": 3920,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "出",
+          "pinyin": "chū",
+          "hsk_level": 1,
+          "frequency_rank": 85,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "处",
+          "pinyin": "chù",
+          "hsk_level": 4,
+          "frequency_rank": 505,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "爱",
+          "pinyin": "ài",
+          "hsk_level": 1,
+          "frequency_rank": 130,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "矮",
+          "pinyin": "ǎi",
+          "hsk_level": 4,
+          "frequency_rank": 3952,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "吃",
+          "pinyin": "chī",
+          "hsk_level": 1,
+          "frequency_rank": 142,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "尺",
+          "pinyin": "chǐ",
+          "hsk_level": 4,
+          "frequency_rank": 4305,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "并",
+          "pinyin": "bìng",
+          "hsk_level": 3,
+          "frequency_rank": 148,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "冰",
+          "pinyin": "bīng",
+          "hsk_level": 4,
+          "frequency_rank": 2036,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "比",
+          "pinyin": "bǐ",
+          "hsk_level": 1,
+          "frequency_rank": 155,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "避",
+          "pinyin": "bì",
+          "hsk_level": 4,
+          "frequency_rank": 6063,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "知道",
+          "pinyin": "zhīdào",
+          "hsk_level": 1,
+          "frequency_rank": 105,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "直到",
+          "pinyin": "zhídào",
+          "hsk_level": 3,
+          "frequency_rank": 1292,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "时间",
+          "pinyin": "shíjiān",
+          "hsk_level": 1,
+          "frequency_rank": 127,
+          "tones": [
+            2,
+            1
+          ]
+        },
+        {
+          "simplified": "事件",
+          "pinyin": "shìjiàn",
+          "hsk_level": 3,
+          "frequency_rank": 973,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "成为",
+          "pinyin": "chéngwéi",
+          "hsk_level": 2,
+          "frequency_rank": 267,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "称为",
+          "pinyin": "chēngwéi",
+          "hsk_level": 3,
+          "frequency_rank": 2946,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "座位",
+          "pinyin": "zuòwèi",
+          "hsk_level": 2,
+          "frequency_rank": 4477,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "作为",
+          "pinyin": "zuòwéi",
+          "hsk_level": 4,
+          "frequency_rank": 405,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "同时",
+          "pinyin": "tóngshí",
+          "hsk_level": 2,
+          "frequency_rank": 566,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "同事",
+          "pinyin": "tóngshì",
+          "hsk_level": 2,
+          "frequency_rank": 2337,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "城市",
+          "pinyin": "chéngshì",
+          "hsk_level": 3,
+          "frequency_rank": 593,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "诚实",
+          "pinyin": "chéngshí",
+          "hsk_level": 4,
+          "frequency_rank": 5528,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "练习",
+          "pinyin": "liànxí",
+          "hsk_level": 2,
+          "frequency_rank": 3084,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "联系",
+          "pinyin": "liánxì",
+          "hsk_level": 3,
+          "frequency_rank": 667,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "生命",
+          "pinyin": "shēngmìng",
+          "hsk_level": 3,
+          "frequency_rank": 705,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "声明",
+          "pinyin": "shēngmíng",
+          "hsk_level": 3,
+          "frequency_rank": 2813,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "受到",
+          "pinyin": "shòudào",
+          "hsk_level": 2,
+          "frequency_rank": 858,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "收到",
+          "pinyin": "shōudào",
+          "hsk_level": 2,
+          "frequency_rank": 1171,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "汽车",
+          "pinyin": "qìchē",
+          "hsk_level": 1,
+          "frequency_rank": 898,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "骑车",
+          "pinyin": "qí chē",
+          "hsk_level": 2,
+          "frequency_rank": 7235,
+          "tones": [
+            2,
+            1
+          ]
+        },
+        {
+          "simplified": "失去",
+          "pinyin": "shīqù",
+          "hsk_level": 3,
+          "frequency_rank": 949,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "市区",
+          "pinyin": "shìqū",
+          "hsk_level": 4,
+          "frequency_rank": 5603,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "事实",
+          "pinyin": "shìshí",
+          "hsk_level": 3,
+          "frequency_rank": 1092,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "实施",
+          "pinyin": "shíshī",
+          "hsk_level": 4,
+          "frequency_rank": 2584,
+          "tones": [
+            2,
+            1
+          ]
+        },
+        {
+          "simplified": "实现",
+          "pinyin": "shíxiàn",
+          "hsk_level": 2,
+          "frequency_rank": 1144,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "事先",
+          "pinyin": "shìxiān",
+          "hsk_level": 4,
+          "frequency_rank": 4757,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "事业",
+          "pinyin": "shìyè",
+          "hsk_level": 3,
+          "frequency_rank": 1326,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "失业",
+          "pinyin": "shīyè",
+          "hsk_level": 4,
+          "frequency_rank": 4758,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "承认",
+          "pinyin": "chéngrèn",
+          "hsk_level": 4,
+          "frequency_rank": 1327,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "成人",
+          "pinyin": "chéngrén",
+          "hsk_level": 4,
+          "frequency_rank": 4923,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "实际",
+          "pinyin": "shíjì",
+          "hsk_level": 2,
+          "frequency_rank": 1981,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "世纪",
+          "pinyin": "shìjì",
+          "hsk_level": 3,
+          "frequency_rank": 1599,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "食物",
+          "pinyin": "shíwù",
+          "hsk_level": 2,
+          "frequency_rank": 1768,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "事物",
+          "pinyin": "shìwù",
+          "hsk_level": 4,
+          "frequency_rank": 3523,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "实验",
+          "pinyin": "shíyàn",
+          "hsk_level": 3,
+          "frequency_rank": 1879,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "试验",
+          "pinyin": "shìyàn",
+          "hsk_level": 3,
+          "frequency_rank": 2151,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "现金",
+          "pinyin": "xiànjīn",
+          "hsk_level": 3,
+          "frequency_rank": 2030,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "先进",
+          "pinyin": "xiānjìn",
+          "hsk_level": 3,
+          "frequency_rank": 3190,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "机器",
+          "pinyin": "jīqì",
+          "hsk_level": 3,
+          "frequency_rank": 2625,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "极其",
+          "pinyin": "jíqí",
+          "hsk_level": 4,
+          "frequency_rank": 4627,
+          "tones": [
+            2,
+            2
+          ]
+        }
+      ]
+    },
+    "hard": {
+      "label": "Hard",
+      "description": "Mid-frequency words including the hardest tonal contrasts.",
+      "focus": "Tone 2 vs Tone 3 minimal pairs, multiple tone contrasts, and Tone 3 sandhi patterns.",
+      "tone_contrasts": {
+        "T1-T2/T3-T4": 1,
+        "T1-T3": 7,
+        "T1-T3/T2-T4": 2,
+        "T1-T3/T3-T4": 1,
+        "T1-T4/T2-T3": 2,
+        "T1-T4/T3-T4": 2,
+        "T2-T3": 26,
+        "T2-T3/T2-T4": 1,
+        "T2-T4/T3-T4": 2,
+        "T3-T4": 6
+      },
+      "words": [
+        {
+          "simplified": "了",
+          "pinyin": "liǎo",
+          "hsk_level": 3,
+          "frequency_rank": 3,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "聊",
+          "pinyin": "liáo",
+          "hsk_level": 6,
+          "frequency_rank": 2302,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "只",
+          "pinyin": "zhǐ",
+          "hsk_level": 2,
+          "frequency_rank": 98,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "值",
+          "pinyin": "zhí",
+          "hsk_level": 3,
+          "frequency_rank": 1322,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "鱼",
+          "pinyin": "yú",
+          "hsk_level": 2,
+          "frequency_rank": 1189,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "与",
+          "pinyin": "yǔ",
+          "hsk_level": 6,
+          "frequency_rank": 147,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "每",
+          "pinyin": "měi",
+          "hsk_level": 3,
+          "frequency_rank": 340,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "煤",
+          "pinyin": "méi",
+          "hsk_level": 5,
+          "frequency_rank": 8197,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "无",
+          "pinyin": "wú",
+          "hsk_level": 4,
+          "frequency_rank": 344,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "舞",
+          "pinyin": "wǔ",
+          "hsk_level": 5,
+          "frequency_rank": 1675,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "脸",
+          "pinyin": "liǎn",
+          "hsk_level": 2,
+          "frequency_rank": 629,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "连",
+          "pinyin": "lián",
+          "hsk_level": 3,
+          "frequency_rank": 406,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "政府",
+          "pinyin": "zhèngfǔ",
+          "hsk_level": 4,
+          "frequency_rank": 527,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "征服",
+          "pinyin": "zhēngfú",
+          "hsk_level": 4,
+          "frequency_rank": 5954,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "强",
+          "pinyin": "qiáng",
+          "hsk_level": 3,
+          "frequency_rank": 529,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "抢",
+          "pinyin": "qiǎng",
+          "hsk_level": 5,
+          "frequency_rank": 1191,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "活",
+          "pinyin": "huó",
+          "hsk_level": 3,
+          "frequency_rank": 556,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "火",
+          "pinyin": "huǒ",
+          "hsk_level": 3,
+          "frequency_rank": 1181,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "选",
+          "pinyin": "xuǎn",
+          "hsk_level": 2,
+          "frequency_rank": 590,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "悬",
+          "pinyin": "xuán",
+          "hsk_level": 6,
+          "frequency_rank": 7493,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "使用",
+          "pinyin": "shǐyòng",
+          "hsk_level": 2,
+          "frequency_rank": 641,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "实用",
+          "pinyin": "shíyòng",
+          "hsk_level": 4,
+          "frequency_rank": 8149,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "米",
+          "pinyin": "mǐ",
+          "hsk_level": 2,
+          "frequency_rank": 663,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "迷",
+          "pinyin": "mí",
+          "hsk_level": 3,
+          "frequency_rank": 2123,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "法",
+          "pinyin": "fǎ",
+          "hsk_level": 4,
+          "frequency_rank": 706,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "罚",
+          "pinyin": "fá",
+          "hsk_level": 5,
+          "frequency_rank": 3393,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "鞋",
+          "pinyin": "xié",
+          "hsk_level": 2,
+          "frequency_rank": 1249,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "血",
+          "pinyin": "xiě",
+          "hsk_level": 3,
+          "frequency_rank": 726,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "往",
+          "pinyin": "wǎng",
+          "hsk_level": 2,
+          "frequency_rank": 760,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "王",
+          "pinyin": "wáng",
+          "hsk_level": 4,
+          "frequency_rank": 1039,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "眼",
+          "pinyin": "yǎn",
+          "hsk_level": 2,
+          "frequency_rank": 762,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "盐",
+          "pinyin": "yán",
+          "hsk_level": 4,
+          "frequency_rank": 3653,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "只能",
+          "pinyin": "zhǐ néng",
+          "hsk_level": 2,
+          "frequency_rank": 874,
+          "tones": [
+            3,
+            2
+          ]
+        },
+        {
+          "simplified": "职能",
+          "pinyin": "zhínéng",
+          "hsk_level": 5,
+          "frequency_rank": 15427,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "离",
+          "pinyin": "lí",
+          "hsk_level": 2,
+          "frequency_rank": 912,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "礼",
+          "pinyin": "lǐ",
+          "hsk_level": 5,
+          "frequency_rank": 2414,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "同意",
+          "pinyin": "tóngyì",
+          "hsk_level": 3,
+          "frequency_rank": 985,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "统一",
+          "pinyin": "tǒngyī",
+          "hsk_level": 4,
+          "frequency_rank": 3308,
+          "tones": [
+            3,
+            1
+          ]
+        },
+        {
+          "simplified": "及时",
+          "pinyin": "jíshí",
+          "hsk_level": 3,
+          "frequency_rank": 2280,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "即使",
+          "pinyin": "jíshǐ",
+          "hsk_level": 5,
+          "frequency_rank": 1004,
+          "tones": [
+            2,
+            3
+          ]
+        },
+        {
+          "simplified": "值得",
+          "pinyin": "zhídé",
+          "hsk_level": 3,
+          "frequency_rank": 1037,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "只得",
+          "pinyin": "zhǐdé",
+          "hsk_level": 6,
+          "frequency_rank": 15228,
+          "tones": [
+            3,
+            2
+          ]
+        },
+        {
+          "simplified": "牛",
+          "pinyin": "niú",
+          "hsk_level": 3,
+          "frequency_rank": 1148,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "扭",
+          "pinyin": "niǔ",
+          "hsk_level": 6,
+          "frequency_rank": 4948,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "市场",
+          "pinyin": "shìchǎng",
+          "hsk_level": 3,
+          "frequency_rank": 1190,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "时常",
+          "pinyin": "shícháng",
+          "hsk_level": 5,
+          "frequency_rank": 7880,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "图",
+          "pinyin": "tú",
+          "hsk_level": 3,
+          "frequency_rank": 1231,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "土",
+          "pinyin": "tǔ",
+          "hsk_level": 3,
+          "frequency_rank": 2399,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "反",
+          "pinyin": "fǎn",
+          "hsk_level": 4,
+          "frequency_rank": 1290,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "烦",
+          "pinyin": "fán",
+          "hsk_level": 4,
+          "frequency_rank": 2084,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "阻止",
+          "pinyin": "zǔzhǐ",
+          "hsk_level": 4,
+          "frequency_rank": 2318,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "组织",
+          "pinyin": "zǔzhī",
+          "hsk_level": 5,
+          "frequency_rank": 590,
+          "tones": [
+            3,
+            1
+          ]
+        },
+        {
+          "simplified": "经典",
+          "pinyin": "jīngdiǎn",
+          "hsk_level": 4,
+          "frequency_rank": 2400,
+          "tones": [
+            1,
+            3
+          ]
+        },
+        {
+          "simplified": "景点",
+          "pinyin": "jǐngdiǎn",
+          "hsk_level": 6,
+          "frequency_rank": 13894,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "机遇",
+          "pinyin": "jīyù",
+          "hsk_level": 4,
+          "frequency_rank": 6091,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "给予",
+          "pinyin": "jǐyǔ",
+          "hsk_level": 6,
+          "frequency_rank": 2680,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "主管",
+          "pinyin": "zhǔguǎn",
+          "hsk_level": 5,
+          "frequency_rank": 2737,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "主观",
+          "pinyin": "zhǔguān",
+          "hsk_level": 5,
+          "frequency_rank": 9403,
+          "tones": [
+            3,
+            1
+          ]
+        },
+        {
+          "simplified": "典礼",
+          "pinyin": "diǎnlǐ",
+          "hsk_level": 5,
+          "frequency_rank": 5455,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "电力",
+          "pinyin": "diànlì",
+          "hsk_level": 6,
+          "frequency_rank": 3716,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "鼓掌",
+          "pinyin": "gǔzhǎng",
+          "hsk_level": 5,
+          "frequency_rank": 6623,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "故障",
+          "pinyin": "gùzhàng",
+          "hsk_level": 6,
+          "frequency_rank": 4690,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "大家",
+          "pinyin": "dàjiā",
+          "hsk_level": 2,
+          "frequency_rank": 189,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "打架",
+          "pinyin": "dǎjià",
+          "hsk_level": 5,
+          "frequency_rank": 5413,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "见到",
+          "pinyin": "jiàndào",
+          "hsk_level": 2,
+          "frequency_rank": 341,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "剪刀",
+          "pinyin": "jiǎndāo",
+          "hsk_level": 5,
+          "frequency_rank": 9563,
+          "tones": [
+            3,
+            1
+          ]
+        },
+        {
+          "simplified": "想到",
+          "pinyin": "xiǎngdào",
+          "hsk_level": 2,
+          "frequency_rank": 733,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "向导",
+          "pinyin": "xiàngdǎo",
+          "hsk_level": 5,
+          "frequency_rank": 15744,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "位置",
+          "pinyin": "wèizhì",
+          "hsk_level": 4,
+          "frequency_rank": 1003,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "为止",
+          "pinyin": "wéizhǐ",
+          "hsk_level": 5,
+          "frequency_rank": 2138,
+          "tones": [
+            2,
+            3
+          ]
+        },
+        {
+          "simplified": "显示",
+          "pinyin": "xiǎnshì",
+          "hsk_level": 3,
+          "frequency_rank": 1030,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "现实",
+          "pinyin": "xiànshí",
+          "hsk_level": 3,
+          "frequency_rank": 1237,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "经理",
+          "pinyin": "jīnglǐ",
+          "hsk_level": 2,
+          "frequency_rank": 1838,
+          "tones": [
+            1,
+            3
+          ]
+        },
+        {
+          "simplified": "经历",
+          "pinyin": "jīnglì",
+          "hsk_level": 3,
+          "frequency_rank": 1047,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "加入",
+          "pinyin": "jiārù",
+          "hsk_level": 4,
+          "frequency_rank": 1056,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "假如",
+          "pinyin": "jiǎrú",
+          "hsk_level": 4,
+          "frequency_rank": 3671,
+          "tones": [
+            3,
+            2
+          ]
+        },
+        {
+          "simplified": "以来",
+          "pinyin": "yǐlái",
+          "hsk_level": 3,
+          "frequency_rank": 1117,
+          "tones": [
+            3,
+            2
+          ]
+        },
+        {
+          "simplified": "依赖",
+          "pinyin": "yīlài",
+          "hsk_level": 6,
+          "frequency_rank": 4839,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "建立",
+          "pinyin": "jiànlì",
+          "hsk_level": 3,
+          "frequency_rank": 1182,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "简历",
+          "pinyin": "jiǎnlì",
+          "hsk_level": 4,
+          "frequency_rank": 7973,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "习惯",
+          "pinyin": "xíguàn",
+          "hsk_level": 2,
+          "frequency_rank": 1251,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "吸管",
+          "pinyin": "xīguǎn",
+          "hsk_level": 4,
+          "frequency_rank": 18880,
+          "tones": [
+            1,
+            3
+          ]
+        },
+        {
+          "simplified": "讲",
+          "pinyin": "jiǎng",
+          "hsk_level": 2,
+          "frequency_rank": 555,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "将",
+          "pinyin": "jiāng",
+          "hsk_level": 5,
+          "frequency_rank": 100,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "它",
+          "pinyin": "tā",
+          "hsk_level": 2,
+          "frequency_rank": 114,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "塔",
+          "pinyin": "tǎ",
+          "hsk_level": 6,
+          "frequency_rank": 2198,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "当",
+          "pinyin": "dāng",
+          "hsk_level": 2,
+          "frequency_rank": 155,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "挡",
+          "pinyin": "dǎng",
+          "hsk_level": 5,
+          "frequency_rank": 3211,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "死",
+          "pinyin": "sǐ",
+          "hsk_level": 3,
+          "frequency_rank": 177,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "寺",
+          "pinyin": "sì",
+          "hsk_level": 6,
+          "frequency_rank": 7938,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "长",
+          "pinyin": "zhǎng",
+          "hsk_level": 2,
+          "frequency_rank": 246,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "张",
+          "pinyin": "zhāng",
+          "hsk_level": 3,
+          "frequency_rank": 316,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "朝",
+          "pinyin": "cháo",
+          "hsk_level": 3,
+          "frequency_rank": 1321,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "吵",
+          "pinyin": "chǎo",
+          "hsk_level": 3,
+          "frequency_rank": 2738,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "养",
+          "pinyin": "yǎng",
+          "hsk_level": 2,
+          "frequency_rank": 1346,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "羊",
+          "pinyin": "yáng",
+          "hsk_level": 3,
+          "frequency_rank": 2574,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "型",
+          "pinyin": "xíng",
+          "hsk_level": 4,
+          "frequency_rank": 1361,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "醒",
+          "pinyin": "xǐng",
+          "hsk_level": 4,
+          "frequency_rank": 1399,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "皮",
+          "pinyin": "pí",
+          "hsk_level": 3,
+          "frequency_rank": 1409,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "匹",
+          "pinyin": "pǐ",
+          "hsk_level": 5,
+          "frequency_rank": 3794,
+          "tones": [
+            3
+          ]
+        }
+      ]
+    },
+    "expert": {
+      "label": "Expert",
+      "description": "Advanced, lower-frequency words with neutral tones and connected-speech changes.",
+      "focus": "Neutral tone, Tone 3 sandhi, 一/不 sandhi, and subtle advanced contrasts.",
+      "tone_contrasts": {
+        "T1-T2": 1,
+        "T1-T2/T2-T4": 1,
+        "T1-T2/T3-T4": 1,
+        "T1-T3": 3,
+        "T1-T3/T2-T3": 3,
+        "T1-T3/T3-T4": 5,
+        "T1-T4": 1,
+        "T1-T4/T2-T4": 1,
+        "T2-T3": 3,
+        "T2-T4": 1,
+        "T3-T4": 8,
+        "neutral/other": 22
+      },
+      "words": [
+        {
+          "simplified": "架势",
+          "pinyin": "jiàshi",
+          "hsk_level": 8,
+          "frequency_rank": 16551,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "假使",
+          "pinyin": "jiǎshǐ",
+          "hsk_level": 9,
+          "frequency_rank": 36984,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "笛子",
+          "pinyin": "dízi",
+          "hsk_level": 9,
+          "frequency_rank": 23092,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "底子",
+          "pinyin": "dǐzi",
+          "hsk_level": 9,
+          "frequency_rank": 26414,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "柿子",
+          "pinyin": "shìzi",
+          "hsk_level": 9,
+          "frequency_rank": 20350,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "师资",
+          "pinyin": "shīzī",
+          "hsk_level": 9,
+          "frequency_rank": 45241,
+          "tones": [
+            1,
+            1
+          ]
+        },
+        {
+          "simplified": "莲子",
+          "pinyin": "liánzǐ",
+          "hsk_level": 9,
+          "frequency_rank": 20235,
+          "tones": [
+            2,
+            3
+          ]
+        },
+        {
+          "simplified": "帘子",
+          "pinyin": "liánzi",
+          "hsk_level": 9,
+          "frequency_rank": 28809,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "路子",
+          "pinyin": "lùzi",
+          "hsk_level": 8,
+          "frequency_rank": 13393,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "炉子",
+          "pinyin": "lúzi",
+          "hsk_level": 8,
+          "frequency_rank": 16127,
+          "tones": [
+            2
+          ]
+        },
+        {
+          "simplified": "庄园",
+          "pinyin": "zhuāngyuán",
+          "hsk_level": 8,
+          "frequency_rank": 12957,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "状元",
+          "pinyin": "zhuàngyuan",
+          "hsk_level": 9,
+          "frequency_rank": 23703,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "罐头",
+          "pinyin": "guàntou",
+          "hsk_level": 8,
+          "frequency_rank": 11202,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "关头",
+          "pinyin": "guāntóu",
+          "hsk_level": 8,
+          "frequency_rank": 13674,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "鳄鱼",
+          "pinyin": "èyú",
+          "hsk_level": 8,
+          "frequency_rank": 10043,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "俄语",
+          "pinyin": "Éyǔ",
+          "hsk_level": 8,
+          "frequency_rank": 16273,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "胆子",
+          "pinyin": "dǎnzi",
+          "hsk_level": 8,
+          "frequency_rank": 9776,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "担子",
+          "pinyin": "dànzi",
+          "hsk_level": 9,
+          "frequency_rank": 19039,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "牢牢",
+          "pinyin": "láoláo",
+          "hsk_level": 7,
+          "frequency_rank": 9553,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "姥姥",
+          "pinyin": "lǎolao",
+          "hsk_level": 8,
+          "frequency_rank": 12173,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "包袱",
+          "pinyin": "bāofu",
+          "hsk_level": 7,
+          "frequency_rank": 9285,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "抱负",
+          "pinyin": "bàofù",
+          "hsk_level": 9,
+          "frequency_rank": 20578,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "点子",
+          "pinyin": "diǎnzi",
+          "hsk_level": 7,
+          "frequency_rank": 9273,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "垫子",
+          "pinyin": "diànzi",
+          "hsk_level": 9,
+          "frequency_rank": 20740,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "点心",
+          "pinyin": "diǎnxin",
+          "hsk_level": 7,
+          "frequency_rank": 8628,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "电信",
+          "pinyin": "diànxìn",
+          "hsk_level": 8,
+          "frequency_rank": 11442,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "鄙视",
+          "pinyin": "bǐshì",
+          "hsk_level": 7,
+          "frequency_rank": 8470,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "比试",
+          "pinyin": "bǐshi",
+          "hsk_level": 9,
+          "frequency_rank": 22158,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "靴子",
+          "pinyin": "xuēzi",
+          "hsk_level": 7,
+          "frequency_rank": 7637,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "学子",
+          "pinyin": "xuézǐ",
+          "hsk_level": 9,
+          "frequency_rank": 37016,
+          "tones": [
+            2,
+            3
+          ]
+        },
+        {
+          "simplified": "报酬",
+          "pinyin": "bàochou",
+          "hsk_level": 7,
+          "frequency_rank": 6322,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "报仇",
+          "pinyin": "bàochóu",
+          "hsk_level": 7,
+          "frequency_rank": 8334,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "见识",
+          "pinyin": "jiànshi",
+          "hsk_level": 7,
+          "frequency_rank": 5520,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "坚实",
+          "pinyin": "jiānshí",
+          "hsk_level": 8,
+          "frequency_rank": 12299,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "假装",
+          "pinyin": "jiǎzhuāng",
+          "hsk_level": 7,
+          "frequency_rank": 4610,
+          "tones": [
+            3,
+            1
+          ]
+        },
+        {
+          "simplified": "嫁妆",
+          "pinyin": "jiàzhuang",
+          "hsk_level": 9,
+          "frequency_rank": 26214,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "父子",
+          "pinyin": "fùzǐ",
+          "hsk_level": 6,
+          "frequency_rank": 8135,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "斧子",
+          "pinyin": "fǔzi",
+          "hsk_level": 9,
+          "frequency_rank": 29863,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "欺负",
+          "pinyin": "qīfu",
+          "hsk_level": 6,
+          "frequency_rank": 4731,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "起伏",
+          "pinyin": "qǐfú",
+          "hsk_level": 8,
+          "frequency_rank": 9804,
+          "tones": [
+            3,
+            2
+          ]
+        },
+        {
+          "simplified": "截止",
+          "pinyin": "jiézhǐ",
+          "hsk_level": 6,
+          "frequency_rank": 9317,
+          "tones": [
+            2,
+            3
+          ]
+        },
+        {
+          "simplified": "戒指",
+          "pinyin": "jièzhi",
+          "hsk_level": 7,
+          "frequency_rank": 4707,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "余额",
+          "pinyin": "yú'é",
+          "hsk_level": 8,
+          "frequency_rank": 13488,
+          "tones": [
+            2,
+            2
+          ]
+        },
+        {
+          "simplified": "曰",
+          "pinyin": "yuē",
+          "hsk_level": 8,
+          "frequency_rank": 15711,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "巨额",
+          "pinyin": "jù'é",
+          "hsk_level": 7,
+          "frequency_rank": 8536,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "倔",
+          "pinyin": "juè",
+          "hsk_level": 9,
+          "frequency_rank": 23393,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "哇",
+          "pinyin": "wa",
+          "hsk_level": 6,
+          "frequency_rank": 762,
+          "tones": [
+            5
+          ]
+        },
+        {
+          "simplified": "挖",
+          "pinyin": "wā",
+          "hsk_level": 6,
+          "frequency_rank": 2449,
+          "tones": [
+            1
+          ]
+        },
+        {
+          "simplified": "嘛",
+          "pinyin": "ma",
+          "hsk_level": 6,
+          "frequency_rank": 614,
+          "tones": [
+            5
+          ]
+        },
+        {
+          "simplified": "码",
+          "pinyin": "mǎ",
+          "hsk_level": 7,
+          "frequency_rank": 2833,
+          "tones": [
+            3
+          ]
+        },
+        {
+          "simplified": "啦",
+          "pinyin": "la",
+          "hsk_level": 6,
+          "frequency_rank": 246,
+          "tones": [
+            5
+          ]
+        },
+        {
+          "simplified": "蜡",
+          "pinyin": "là",
+          "hsk_level": 8,
+          "frequency_rank": 12778,
+          "tones": [
+            4
+          ]
+        },
+        {
+          "simplified": "解体",
+          "pinyin": "jiětǐ",
+          "hsk_level": 9,
+          "frequency_rank": 16739,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "阶梯",
+          "pinyin": "jiētī",
+          "hsk_level": 9,
+          "frequency_rank": 17459,
+          "tones": [
+            1,
+            1
+          ]
+        },
+        {
+          "simplified": "饱满",
+          "pinyin": "bǎomǎn",
+          "hsk_level": 8,
+          "frequency_rank": 16473,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "爆满",
+          "pinyin": "bàomǎn",
+          "hsk_level": 9,
+          "frequency_rank": 24881,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "首府",
+          "pinyin": "shǒufǔ",
+          "hsk_level": 8,
+          "frequency_rank": 13328,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "收复",
+          "pinyin": "shōufù",
+          "hsk_level": 9,
+          "frequency_rank": 26991,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "不予",
+          "pinyin": "bù yǔ",
+          "hsk_level": 8,
+          "frequency_rank": 12523,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "哺育",
+          "pinyin": "bǔyù",
+          "hsk_level": 9,
+          "frequency_rank": 32916,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "古董",
+          "pinyin": "gǔdǒng",
+          "hsk_level": 8,
+          "frequency_rank": 10388,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "鼓动",
+          "pinyin": "gǔdòng",
+          "hsk_level": 9,
+          "frequency_rank": 18489,
+          "tones": [
+            3,
+            4
+          ]
+        },
+        {
+          "simplified": "简短",
+          "pinyin": "jiǎnduǎn",
+          "hsk_level": 8,
+          "frequency_rank": 10248,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "间断",
+          "pinyin": "jiànduàn",
+          "hsk_level": 8,
+          "frequency_rank": 12754,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "予以",
+          "pinyin": "yǔyǐ",
+          "hsk_level": 7,
+          "frequency_rank": 8707,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "寓意",
+          "pinyin": "yùyì",
+          "hsk_level": 9,
+          "frequency_rank": 18653,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "统统",
+          "pinyin": "tǒngtǒng",
+          "hsk_level": 7,
+          "frequency_rank": 7958,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "通通",
+          "pinyin": "tōngtōng",
+          "hsk_level": 8,
+          "frequency_rank": 14122,
+          "tones": [
+            1,
+            1
+          ]
+        },
+        {
+          "simplified": "税收",
+          "pinyin": "shuìshōu",
+          "hsk_level": 7,
+          "frequency_rank": 7717,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "水手",
+          "pinyin": "shuǐshǒu",
+          "hsk_level": 8,
+          "frequency_rank": 11321,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "享有",
+          "pinyin": "xiǎngyǒu",
+          "hsk_level": 7,
+          "frequency_rank": 7670,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "香油",
+          "pinyin": "xiāngyóu",
+          "hsk_level": 9,
+          "frequency_rank": 30870,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "一体",
+          "pinyin": "yītǐ",
+          "hsk_level": 7,
+          "frequency_rank": 7220,
+          "tones": [
+            1,
+            3
+          ]
+        },
+        {
+          "simplified": "遗体",
+          "pinyin": "yítǐ",
+          "hsk_level": 7,
+          "frequency_rank": 8520,
+          "tones": [
+            2,
+            3
+          ]
+        },
+        {
+          "simplified": "小区",
+          "pinyin": "xiǎoqū",
+          "hsk_level": 7,
+          "frequency_rank": 6982,
+          "tones": [
+            3,
+            1
+          ]
+        },
+        {
+          "simplified": "小曲",
+          "pinyin": "xiǎoqǔ",
+          "hsk_level": 9,
+          "frequency_rank": 34172,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "高贵",
+          "pinyin": "gāoguì",
+          "hsk_level": 7,
+          "frequency_rank": 6767,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "搞鬼",
+          "pinyin": "gǎoguǐ",
+          "hsk_level": 9,
+          "frequency_rank": 35904,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "不已",
+          "pinyin": "bùyǐ",
+          "hsk_level": 7,
+          "frequency_rank": 6315,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "不宜",
+          "pinyin": "bùyí",
+          "hsk_level": 8,
+          "frequency_rank": 10511,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "一面",
+          "pinyin": "yīmiàn",
+          "hsk_level": 7,
+          "frequency_rank": 2535,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "以免",
+          "pinyin": "yǐmiǎn",
+          "hsk_level": 7,
+          "frequency_rank": 6746,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "一一",
+          "pinyin": "yīyī",
+          "hsk_level": 7,
+          "frequency_rank": 2016,
+          "tones": [
+            1,
+            1
+          ]
+        },
+        {
+          "simplified": "异议",
+          "pinyin": "yìyì",
+          "hsk_level": 7,
+          "frequency_rank": 9182,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "只管",
+          "pinyin": "zhǐguǎn",
+          "hsk_level": 6,
+          "frequency_rank": 15701,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "直观",
+          "pinyin": "zhíguān",
+          "hsk_level": 9,
+          "frequency_rank": 21729,
+          "tones": [
+            2,
+            1
+          ]
+        },
+        {
+          "simplified": "一齐",
+          "pinyin": "yīqí",
+          "hsk_level": 6,
+          "frequency_rank": 13522,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "遗弃",
+          "pinyin": "yíqì",
+          "hsk_level": 8,
+          "frequency_rank": 10752,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "理财",
+          "pinyin": "lǐcái",
+          "hsk_level": 6,
+          "frequency_rank": 9621,
+          "tones": [
+            3,
+            2
+          ]
+        },
+        {
+          "simplified": "理睬",
+          "pinyin": "lǐcǎi",
+          "hsk_level": 8,
+          "frequency_rank": 16350,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "法语",
+          "pinyin": "Fǎyǔ",
+          "hsk_level": 6,
+          "frequency_rank": 9377,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "发育",
+          "pinyin": "fāyù",
+          "hsk_level": 7,
+          "frequency_rank": 6591,
+          "tones": [
+            1,
+            4
+          ]
+        },
+        {
+          "simplified": "补习",
+          "pinyin": "bǔxí",
+          "hsk_level": 6,
+          "frequency_rank": 22013,
+          "tones": [
+            3,
+            2
+          ]
+        },
+        {
+          "simplified": "不惜",
+          "pinyin": "bùxī",
+          "hsk_level": 7,
+          "frequency_rank": 5983,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "一行",
+          "pinyin": "yīxíng",
+          "hsk_level": 6,
+          "frequency_rank": 13419,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "异性",
+          "pinyin": "yìxìng",
+          "hsk_level": 7,
+          "frequency_rank": 5644,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "大道",
+          "pinyin": "dàdào",
+          "hsk_level": 6,
+          "frequency_rank": 3934,
+          "tones": [
+            4,
+            4
+          ]
+        },
+        {
+          "simplified": "打倒",
+          "pinyin": "dǎdǎo",
+          "hsk_level": 7,
+          "frequency_rank": 7962,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "远远",
+          "pinyin": "yuǎnyuǎn",
+          "hsk_level": 6,
+          "frequency_rank": 3328,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "渊源",
+          "pinyin": "yuānyuán",
+          "hsk_level": 9,
+          "frequency_rank": 18462,
+          "tones": [
+            1,
+            2
+          ]
+        }
+      ]
+    }
+  }
+}

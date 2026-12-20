@@ -290,6 +290,15 @@ defmodule LanguageAppWeb.LibraryLive do
             <.icon name="hero-truck" class="size-4" />
             {gettext("Car mode")}
           </.link>
+          <.link
+            :if={@current_user}
+            id="library-tone-guess-link"
+            navigate={~p"/vocab/tone-guess"}
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+          >
+            <.icon name="hero-speaker-wave" class="size-4" />
+            {gettext("Tone guesser")}
+          </.link>
         </div>
 
         <nav

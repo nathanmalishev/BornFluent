@@ -165,7 +165,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert has_element?(view, "#car-story-prev-page:not([disabled])")
       assert has_element?(view, "#car-story-next-page[disabled]")
 
-      view |> element("#car-story-search") |> render_change(%{"value" => "Story 8"})
+      view |> element("#car-story-search-form") |> render_change(%{"search" => "Story 8"})
       assert has_element?(view, "#car-story-page-label", "Page 1 of 1")
       assert has_element?(view, "#car-story-option-#{unique_story.id}")
       refute has_element?(view, "#car-story-option-#{Enum.at(stories, 0).id}")
@@ -174,7 +174,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert has_element?(view, "#car-continue-button:not([disabled])")
       assert view |> element("#car-selected-count") |> render() =~ "1 story selected"
 
-      view |> element("#car-story-search") |> render_change(%{"value" => "zzz-no-match"})
+      view |> element("#car-story-search-form") |> render_change(%{"search" => "zzz-no-match"})
       assert has_element?(view, "#car-stories-search-empty")
 
       view |> element("#car-clear-story-search") |> render_click()
@@ -695,6 +695,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
         })
 
       {_chapter, [sentence | _]} = add_chapter(story, ["第一句。", "第二句。"])
+      token_fixture(sentence, %{start_ms: 50, end_ms: 900})
 
       {:ok, view, _html} = live(conn, ~p"/car-mode")
 
@@ -712,19 +713,32 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert has_element?(view, "#car-english-mode-pause-option-5[aria-pressed='true']")
       assert view |> element("#car-english-mode-pause-label") |> render() =~ "5s"
 
+      # Browser button clicks include an empty "value" param; phx-value-seconds wins.
+      render_hook(view, "set_car_shadow_pause", %{
+        "value" => "",
+        "preset" => "true",
+        "seconds" => "8.0"
+      })
+
+      assert has_element?(view, "#car-english-mode-pause-option-8[aria-pressed='true']")
+      assert view |> element("#car-english-mode-pause-label") |> render() =~ "8s"
+
+      view |> element("#car-english-mode-pause-option-5") |> render_click()
+      assert has_element?(view, "#car-english-mode-pause-option-5[aria-pressed='true']")
+
       view |> element("#car-english-mode-pause-option-custom") |> render_click()
       assert has_element?(view, "#car-english-mode-pause-seconds")
       refute has_element?(view, "#car-english-mode-pause-option-5[aria-pressed='true']")
 
       view
-      |> element("#car-english-mode-pause-seconds")
-      |> render_change(%{"value" => "7.5"})
+      |> element("#car-english-mode-pause-form")
+      |> render_change(%{"seconds" => "7.5"})
 
       assert view |> element("#car-english-mode-pause-label") |> render() =~ "7.5s"
 
       view
-      |> element("#car-english-mode-pause-seconds")
-      |> render_change(%{"value" => "99"})
+      |> element("#car-english-mode-pause-form")
+      |> render_change(%{"seconds" => "99"})
 
       assert view |> element("#car-english-mode-pause-label") |> render() =~ "7.5s"
 
@@ -745,20 +759,20 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       assert has_element?(view, "#car-repeat-story-controls")
 
       view
-      |> element("#car-repeat-story-count")
-      |> render_change(%{"value" => "3"})
+      |> element("#car-repeat-story-form")
+      |> render_change(%{"count" => "3"})
 
       assert has_element?(view, "#car-repeat-story-count[value='3']")
 
       view
-      |> element("#car-repeat-story-count")
-      |> render_change(%{"value" => "0"})
+      |> element("#car-repeat-story-form")
+      |> render_change(%{"count" => "0"})
 
       assert has_element?(view, "#car-repeat-story-count[value='3']")
 
       view
-      |> element("#car-repeat-story-count")
-      |> render_change(%{"value" => "51"})
+      |> element("#car-repeat-story-form")
+      |> render_change(%{"count" => "51"})
 
       assert has_element?(view, "#car-repeat-story-count[value='3']")
 
@@ -782,7 +796,7 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
       assert has_element?(
                view,
-               "#car-sentence-data [data-car-sentence-id='#{sentence.id}'][data-en-text='Sentence 1']"
+               "#car-sentence-data [data-car-sentence-id='#{sentence.id}'][data-en-text='Sentence 1'][data-boundary-ms='1020']"
              )
     end
 
@@ -814,8 +828,8 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       view |> element("#car-repeat-story-toggle") |> render_click()
 
       view
-      |> element("#car-repeat-story-count")
-      |> render_change(%{"value" => "2"})
+      |> element("#car-repeat-story-form")
+      |> render_change(%{"count" => "2"})
 
       view |> element("#car-start-button") |> render_click()
 

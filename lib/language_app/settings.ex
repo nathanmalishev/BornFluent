@@ -22,7 +22,7 @@ defmodule LanguageApp.Settings do
 
   `%{pinyin_mode: "smart", show_english: false, tone_colors: true,
   theme: "dark", font_size: "medium", playback_speed: 1.0, auto_scroll: true,
-  continuous_reading: false, flashcard_mode: "read", shadow_reading: false,
+  continuous_reading: true, flashcard_mode: "read", shadow_reading: false,
   shadow_pause_seconds: 3.0}`.
   """
   @spec defaults() :: map()
