@@ -211,7 +211,7 @@ defmodule LanguageAppWeb.PracticeLive do
           tone_colors: socket.assigns.settings.tone_colors == true
         )
 
-      chart_payload = Map.get(result, :chart) || %{}
+      chart_payload = chart_payload_for(result, attempt)
 
       socket =
         socket
@@ -271,16 +271,16 @@ defmodule LanguageAppWeb.PracticeLive do
   defp move_item(socket, delta) do
     items = socket.assigns.items
     index = socket.assigns.current_index
+    target = index + delta
 
-    case Enum.at(items, index + delta) do
-      nil ->
-        {:noreply, socket}
-
-      item ->
-        {:noreply,
-         push_patch(socket,
-           to: practice_path(socket.assigns.mode, socket.assigns.level, item.id)
-         )}
+    with true <- target >= 0,
+         %{} = item <- Enum.at(items, target) do
+      {:noreply,
+       push_patch(socket,
+         to: practice_path(socket.assigns.mode, socket.assigns.level, item.id)
+       )}
+    else
+      _ -> {:noreply, socket}
     end
   end
 
@@ -314,7 +314,7 @@ defmodule LanguageAppWeb.PracticeLive do
         tone_colors: socket.assigns.settings.tone_colors == true
       )
 
-    chart_payload = Map.get(result, :chart) || %{}
+    chart_payload = chart_payload_for(result, attempt)
 
     socket
     |> assign(:result, result)
@@ -322,6 +322,11 @@ defmodule LanguageAppWeb.PracticeLive do
     |> assign(:chart_payload, chart_payload)
     |> assign(:attempt_id, attempt.id)
     |> push_event("pitch_chart", chart_payload)
+  end
+
+  defp chart_payload_for(result, attempt) do
+    (Map.get(result, :chart) || %{})
+    |> Map.put(:attempt_id, attempt.id)
   end
 
   defp load_matching_attempt(_user_id, nil, _mode, _current_item), do: nil
@@ -570,7 +575,9 @@ defmodule LanguageAppWeb.PracticeLive do
                 id="practice-set-summary"
                 class="truncate text-xs font-medium text-base-content/55 sm:text-sm"
               >
-                {set_summary(@mode, @level)} · {@current_index + 1}/{@item_count}
+                {set_summary(@mode, @level)}{if @item_count > 0,
+                  do: " · #{@current_index + 1}/#{@item_count}",
+                  else: ""}
               </span>
             </h1>
           </div>
@@ -780,13 +787,7 @@ defmodule LanguageAppWeb.PracticeLive do
 
           <div
             id="practice-feedback-region"
-            class={[
-              "flex min-h-0 flex-1 flex-col gap-2",
-              if(@details_open?,
-                do: "overflow-y-auto overscroll-contain",
-                else: "overflow-hidden"
-              )
-            ]}
+            class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain"
           >
             <div
               id="practice-chart"

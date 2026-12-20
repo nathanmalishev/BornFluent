@@ -129,6 +129,7 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       assert view |> element("#practice-page") |> render() =~ "overflow-hidden"
       assert has_element?(view, "#nav-practice[href='/practice'][aria-current='page']")
       assert has_element?(view, "#practice-feedback-region")
+      assert view |> element("#practice-feedback-region") |> render() =~ "overflow-y-auto"
 
       # Selection and microphone setup are moved to /practice/setup to save space.
       refute has_element?(view, "#practice-mode-tabs")
@@ -363,11 +364,18 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       assert practice_query(prev_path)["id"] == to_string(first.id)
       assert restored |> element("#practice-word-hanzi") |> render() =~ "你好"
 
+      # Previous at the first item never wraps around to the last item.
+      render_hook(restored, "prev_item", %{})
+      assert restored |> element("#practice-word-hanzi") |> render() =~ "你好"
+
       {:ok, empty_view, _html} =
         conn |> log_in_user(user) |> live(practice_path("words", 9, nil))
 
       assert has_element?(empty_view, "#practice-empty")
       refute has_element?(empty_view, "#practice-word-card")
+      summary_html = empty_view |> element("#practice-set-summary") |> render()
+      assert summary_html =~ "HSK 9"
+      refute summary_html =~ "1/0"
     end
 
     test "sentence mode renders the compact sentence card, model audio, and recorder attrs", %{
@@ -442,7 +450,10 @@ defmodule LanguageAppWeb.PracticeLiveTest do
                "attempt" => to_string(payload.attempt_id)
              }
 
+      attempt_id = payload.attempt_id
+
       assert_push_event(view, "pitch_chart", %{
+        attempt_id: ^attempt_id,
         spans: [
           %{index: 0, hanzi: "你", policy_outcome: "accepted_variant"},
           %{index: 1},
@@ -641,7 +652,10 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       view |> render_hook("assessment_ready", %{"attempt_id" => payload.attempt_id})
       assert_patch(view)
 
+      attempt_id = payload.attempt_id
+
       assert_push_event(view, "pitch_chart", %{
+        attempt_id: ^attempt_id,
         duration_ms: 1000,
         spans: [%{index: 0, hanzi: "你", policy_outcome: "accepted_variant"} | _]
       })

@@ -110,6 +110,18 @@ defmodule LanguageApp.Storage.R2 do
     end
   end
 
+  @doc """
+  Returns true only when the object is present in R2 (HEAD succeeds).
+  Missing objects or HEAD errors are treated as unavailable.
+  """
+  @spec exists?(String.t(), keyword()) :: boolean()
+  def exists?(key, opts \\ []) when is_binary(key) do
+    case head(key, opts) do
+      {:ok, _meta} -> true
+      _ -> false
+    end
+  end
+
   @impl true
   def put(key, binary, content_type \\ "application/octet-stream") do
     put(key, binary, content_type, [])

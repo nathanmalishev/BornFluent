@@ -309,6 +309,47 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert reloaded_cards =~ "马"
     end
 
+    test "keeps a My words session stable when saved vocabulary changes mid-session", %{
+      conn: conn,
+      user: user
+    } do
+      ma = dictionary_entry_fixture(%{simplified: "妈", pinyin: "mā", hsk_level: 1})
+      horse = dictionary_entry_fixture(%{simplified: "马", pinyin: "mǎ", hsk_level: 1})
+      book = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū", hsk_level: 1})
+      tree = dictionary_entry_fixture(%{simplified: "树", pinyin: "shù", hsk_level: 1})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, ma.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, horse.id, "known")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/tone-guess")
+      view |> element("#tone-guess-my-words-button") |> render_click()
+      session_path = assert_patch(view)
+      session_query = session_path |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+
+      assert session_query["words"] ==
+               ma.id |> then(&Enum.sort([&1, horse.id])) |> Enum.join(",")
+
+      arena = view |> element("#tone-guess-arena") |> render()
+      left = view |> element("#tone-guess-left") |> render()
+      [_, target_word] = Regex.run(~r/data-audio-text="([^"]+)"/, arena)
+      target_side = if left =~ target_word, do: "left", else: "right"
+
+      view |> element("#tone-guess-#{target_side}") |> render_click()
+      assert_patch(view)
+      view |> element("#tone-guess-next") |> render_click()
+      summary_path = assert_patch(view)
+
+      # Saving a new tone pair changes the user's vocabulary, but the existing
+      # session URL keeps the original entry snapshot.
+      {:ok, _} = Vocabulary.mark_word(user.id, book.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, tree.id, "known")
+
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(summary_path)
+      assert has_element?(restored, "#tone-guess-summary")
+      assert has_element?(restored, "#tone-guess-summary-score", "1 of 1")
+      refute has_element?(restored, "#tone-guess-arena")
+    end
+
     test "shows an empty state when saved words do not form a tone pair", %{
       conn: conn,
       user: user
@@ -384,10 +425,12 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       restarted_path = assert_patch(summary_view)
       restarted_query = restarted_path |> URI.parse() |> Map.get(:query) |> URI.decode_query()
       assert restarted_query["q"] == "0"
-      refute restarted_query["seed"] == query["seed"]
+      refute Map.has_key?(restarted_query, "picked")
+      refute Map.has_key?(restarted_query, "c")
 
       {:ok, restarted_view, _html} = conn |> log_in_user(user) |> live(restarted_path)
       assert has_element?(restarted_view, "#tone-guess-arena")
+      refute has_element?(restarted_view, "#tone-guess-feedback")
     end
 
     test "canonicalizes invalid tone guess params back to the setup screen", %{

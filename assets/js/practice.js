@@ -79,6 +79,8 @@ export const PitchRecorder = {
     this.starting = false
     this.processing = false
     this.selectedDeviceId = ""
+    this.recordingContext = null
+    this.targetKey = null
     this.detectedSound = false
     this.silenceWarned = false
     this.maxMeterRms = 0
@@ -154,9 +156,10 @@ export const PitchRecorder = {
     window.addEventListener("practice:reset", this.onReset)
 
     this.contextEl = this.getContextEl()
+    this.targetKey = this.currentTargetKey()
     this.observer = null
     if (this.contextEl && typeof MutationObserver !== "undefined") {
-      this.observer = new MutationObserver(() => this.syncDisabled())
+      this.observer = new MutationObserver(() => this.handleContextChange())
       this.observer.observe(this.contextEl, {
         attributes: true,
         attributeFilter: ["data-disabled", "data-target-id", "data-kind", "data-assess-url", "data-max-duration-ms"],
@@ -167,7 +170,7 @@ export const PitchRecorder = {
   },
 
   updated() {
-    this.syncDisabled()
+    this.handleContextChange()
   },
 
   destroyed() {
@@ -187,6 +190,47 @@ export const PitchRecorder = {
   getContextEl() {
     const id = this.el.dataset.contextId || "practice-recorder-context"
     return document.getElementById(id)
+  },
+
+  currentTargetKey() {
+    const cfg = this.getConfig()
+    return `${cfg.kind}:${cfg.targetId}`
+  },
+
+  handleContextChange() {
+    const nextKey = this.currentTargetKey()
+
+    if (this.targetKey && nextKey !== this.targetKey) {
+      if (this.recording || this.processing || this.starting) {
+        this.discardRecordingForTargetChange()
+      } else {
+        this.recordingContext = null
+        this.extractionToken += 1
+        this.actualContour = null
+        this.revokeBlobUrl()
+        this.clearError()
+        this.setStatus("Ready")
+      }
+    }
+
+    this.targetKey = nextKey
+    this.syncDisabled()
+  },
+
+  discardRecordingForTargetChange() {
+    this.recording = false
+    this.processing = false
+    this.starting = false
+    this.recordingContext = null
+    this.clearTimers()
+    this.teardownMeter()
+    this.cleanupRecorder()
+    this.actualContour = null
+    this.extractionToken += 1
+    this.revokeBlobUrl()
+    this.clearError()
+    this.setStatus("Item changed — recording discarded.")
+    this.updateRecorderControls()
   },
 
   getConfig() {
@@ -409,15 +453,16 @@ export const PitchRecorder = {
       return
     }
 
-    const audioConstraints = {
+    const baseConstraints = {
       channelCount: 1,
       echoCancellation: false,
       noiseSuppression: false,
       autoGainControl: true,
     }
-    if (this.selectedDeviceId) {
-      audioConstraints.deviceId = {exact: this.selectedDeviceId}
-    }
+    const requestedDeviceId = this.selectedDeviceId || ""
+    const audioConstraints = requestedDeviceId
+      ? {...baseConstraints, deviceId: {exact: requestedDeviceId}}
+      : baseConstraints
 
     this.starting = true
     this.updateRecorderControls()
@@ -426,10 +471,46 @@ export const PitchRecorder = {
     try {
       stream = await navigator.mediaDevices.getUserMedia({audio: audioConstraints})
     } catch (error) {
-      this.starting = false
-      this.updateRecorderControls()
-      this.showError(micErrorMessage(error))
+      if (!this.starting || this.destroyed) {
+        this.stopStream(stream)
+        return
+      }
+
+      if (
+        requestedDeviceId &&
+        ["OverconstrainedError", "NotFoundError", "DevicesNotFoundError"].includes(error && error.name)
+      ) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({audio: baseConstraints})
+          this.selectedDeviceId = ""
+          try {
+            window.localStorage.removeItem("practice_mic_device_id")
+          } catch (_error) {
+            // ignore storage failures
+          }
+        } catch (fallbackError) {
+          this.starting = false
+          this.updateRecorderControls()
+          this.showError(micErrorMessage(fallbackError))
+          return
+        }
+      } else {
+        this.starting = false
+        this.updateRecorderControls()
+        this.showError(micErrorMessage(error))
+        return
+      }
+    }
+
+    if (!this.starting || this.destroyed) {
+      this.stopStream(stream)
       return
+    }
+
+    this.recordingContext = {
+      url: cfg.url,
+      kind: cfg.kind,
+      targetId: cfg.targetId,
     }
 
     this.refreshMicDevices()
@@ -526,6 +607,7 @@ export const PitchRecorder = {
     this.recording = false
     this.processing = false
     this.starting = false
+    this.recordingContext = null
     this.clearTimers()
     this.teardownMeter()
     this.cleanupRecorder()
@@ -589,7 +671,8 @@ export const PitchRecorder = {
   },
 
   async uploadRecording(blob, durationMs) {
-    const cfg = this.getConfig()
+    const cfg = this.recordingContext || this.getConfig()
+    const contextKey = `${cfg.kind}:${cfg.targetId}`
     this.processing = false
 
     if (!cfg.url || !cfg.targetId || !cfg.kind) {
@@ -625,8 +708,20 @@ export const PitchRecorder = {
       }
 
       if (response.ok && data && data.attempt_id) {
+        if (this.currentTargetKey() !== contextKey || this.destroyed) {
+          this.setBusy(false)
+          this.revokeBlobUrl()
+          this.syncDisabled()
+          return
+        }
+
         this.setBusy(false)
         this.setStatus("Result ready — drawing pitch…")
+        window.dispatchEvent(
+          new CustomEvent("practice:recording", {
+            detail: {attemptId: data.attempt_id},
+          })
+        )
         this.pushEvent("assessment_ready", {attempt_id: data.attempt_id})
         this.syncDisabled()
         this.startPitchExtraction(blob, {
@@ -634,6 +729,7 @@ export const PitchRecorder = {
           mime: blob.type,
           size: blob.size,
           durationMs,
+          attemptId: data.attempt_id,
         })
       } else {
         const message = (data && data.error && data.error.message) || "Assessment failed — please try again."
@@ -758,6 +854,7 @@ export const PitchChart = {
   mounted() {
     this.destroyed = false
     this.payload = this.parseChart()
+    this.attemptId = this.attemptIdFromPayload(this.payload)
     this.actualContour = null
     this.actualError = null
     this.recording = null
@@ -780,14 +877,29 @@ export const PitchChart = {
 
     this.handleEvent("pitch_chart", (payload) => {
       this.payload = payload || {}
-      if (!this.payload.spans || this.payload.spans.length === 0) {
+      const incomingAttemptId = this.attemptIdFromPayload(this.payload)
+      const hasSpans = this.payload.spans && this.payload.spans.length > 0
+
+      if (!hasSpans) {
+        this.clearRecording()
+      } else if (
+        incomingAttemptId &&
+        this.recording &&
+        String(this.recording.attemptId || "") !== String(incomingAttemptId)
+      ) {
         this.clearRecording()
       }
+
+      if (incomingAttemptId) this.attemptId = incomingAttemptId
       this.renderChart()
     })
 
     this.onRecording = (event) => {
       const detail = (event && event.detail) || {}
+
+      if (detail.attemptId && this.recording) {
+        this.recording.attemptId = detail.attemptId
+      }
 
       if (detail.blobUrl) {
         this.recording = {
@@ -795,6 +907,7 @@ export const PitchChart = {
           durationMs: detail.durationMs || (this.payload && this.payload.duration_ms) || 0,
           mime: detail.mime || "",
           size: detail.size || 0,
+          attemptId: detail.attemptId || null,
         }
         this.setupAudio(detail.blobUrl)
       } else if (detail.durationMs && this.recording) {
@@ -854,6 +967,12 @@ export const PitchChart = {
     } catch (_error) {
       return {}
     }
+  },
+
+  attemptIdFromPayload(payload) {
+    if (!payload) return null
+    const value = payload.attempt_id != null ? payload.attempt_id : payload.attemptId
+    return value == null ? null : String(value)
   },
 
   setupAudio(blobUrl) {

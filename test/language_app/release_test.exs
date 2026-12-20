@@ -78,6 +78,69 @@ defmodule LanguageApp.ReleaseTest do
     path
   end
 
+  test "skips word audio linking during Release.sync on R2 until seed asset sync succeeds" do
+    dir = temp_dir()
+    manifest_path = save_manifest!(dir, "empty.json", [])
+    seed_audio_root = Path.join(dir, "seed-assets")
+
+    entry =
+      dictionary_entry_fixture(%{
+        simplified: "百",
+        pinyin: "bǎi",
+        definitions: ["hundred"],
+        hsk_level: 1
+      })
+
+    clip_key = WordAudio.key("百", "bǎi", "seed")
+    clip_path = Path.join(seed_audio_root, String.replace_prefix(clip_key, "seed/", ""))
+    File.mkdir_p!(Path.dirname(clip_path))
+    File.write!(clip_path, "mp3")
+
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+
+    on_exit(fn -> restore_env(LanguageApp.Storage, old_storage) end)
+
+    Application.put_env(
+      :language_app,
+      LanguageApp.Storage,
+      Keyword.put(old_storage || [], :adapter, LanguageApp.Storage.R2)
+    )
+
+    synced =
+      Release.sync(
+        manifest_path: manifest_path,
+        dictionary_path: "/nonexistent/hsk.json",
+        seed_audio_root: seed_audio_root
+      )
+
+    assert synced.word_audio_linked == 0
+    assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == nil
+
+    # A failed asset sync must not publish references to missing objects.
+    assert_raise RuntimeError, fn ->
+      Release.sync_seed_assets(
+        seed_audio_root: seed_audio_root,
+        head_fun: fn _key -> :missing end,
+        put_fun: fn _key, _body, _content_type -> {:error, :upload_failed} end,
+        manifest_get_fun: fn -> :missing end,
+        manifest_put_fun: fn _binary -> :ok end
+      )
+    end
+
+    assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == nil
+
+    # Once upload succeeds, the standalone reference is safe to link.
+    Release.sync_seed_assets(
+      seed_audio_root: seed_audio_root,
+      head_fun: fn _key -> :missing end,
+      put_fun: fn key, _body, _content_type -> {:ok, key} end,
+      manifest_get_fun: fn -> :missing end,
+      manifest_put_fun: fn _binary -> :ok end
+    )
+
+    assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == clip_key
+  end
+
   test "sync/1 imports HSK when empty, restores only missing stories, and is idempotent" do
     dir = temp_dir()
 
@@ -187,4 +250,7 @@ defmodule LanguageApp.ReleaseTest do
              chapters: length(Library.get_story_with_content(first_story.id).chapters)
            }
   end
+
+  defp restore_env(module, nil), do: Application.delete_env(:language_app, module)
+  defp restore_env(module, value), do: Application.put_env(:language_app, module, value)
 end

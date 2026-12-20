@@ -214,7 +214,9 @@ defmodule LanguageApp.Content.WordAudio do
     * `:root` - seed asset root directory (default `SeedAssets.default_root/0`)
     * `:prefix` - storage key prefix (default `#{@seed_prefix}`)
 
-  Returns the number of dictionary entries linked.
+  Returns the number of dictionary entries actually linked. Entries whose
+  `audio_url` becomes non-blank concurrently are skipped by the update condition
+  and are not counted.
   """
   @spec link_seed_audio!(keyword()) :: non_neg_integer()
   def link_seed_audio!(opts \\ []) do
@@ -228,38 +230,36 @@ defmodule LanguageApp.Content.WordAudio do
           select: {d.simplified, d.pinyin}
       )
 
-    now = DateTime.utc_now() |> DateTime.truncate(:second)
-
     rows =
       entries
       |> Enum.flat_map(fn {simplified, pinyin} ->
         key = key(simplified, pinyin, prefix)
 
         if seed_clip_exists?(root, key, prefix) do
-          [
-            %{
-              simplified: simplified,
-              pinyin: to_string(pinyin || ""),
-              audio_url: key,
-              inserted_at: now,
-              updated_at: now
-            }
-          ]
+          [%{simplified: simplified, pinyin: to_string(pinyin || ""), audio_url: key}]
         else
           []
         end
       end)
 
-    rows
-    |> Enum.chunk_every(500)
-    |> Enum.each(fn batch ->
-      Repo.insert_all(DictionaryEntry, batch,
-        on_conflict: {:replace, [:audio_url]},
-        conflict_target: [:simplified, :pinyin]
-      )
-    end)
+    {:ok, linked} =
+      Repo.transaction(fn ->
+        Enum.reduce(rows, 0, fn row, acc ->
+          {count, _} =
+            Repo.update_all(
+              from(d in DictionaryEntry,
+                where:
+                  d.simplified == ^row.simplified and d.pinyin == ^row.pinyin and
+                    (is_nil(d.audio_url) or d.audio_url == "")
+              ),
+              set: [audio_url: row.audio_url]
+            )
 
-    length(rows)
+          acc + count
+        end)
+      end)
+
+    linked
   end
 
   defp seed_clip_exists?(root, key, prefix) when is_binary(key) and is_binary(prefix) do

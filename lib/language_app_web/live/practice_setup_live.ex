@@ -222,6 +222,9 @@ defmodule LanguageAppWeb.PracticeSetupLive do
               this.meterData = null
               this.timer = null
               this.testing = false
+              this.pending = false
+              this.isDestroyed = false
+              this.testToken = 0
               this.deviceId = ""
 
               try {
@@ -250,7 +253,7 @@ defmodule LanguageAppWeb.PracticeSetupLive do
               }
 
               this.onTest = () => {
-                if (this.testing) this.stopTest()
+                if (this.testing || this.pending) this.stopTest()
                 else this.startTest()
               }
 
@@ -267,6 +270,7 @@ defmodule LanguageAppWeb.PracticeSetupLive do
             },
 
             destroyed() {
+              this.isDestroyed = true
               this.stopTest()
               if (this.select) this.select.removeEventListener("change", this.onChange)
               if (this.testButton) this.testButton.removeEventListener("click", this.onTest)
@@ -283,25 +287,28 @@ defmodule LanguageAppWeb.PracticeSetupLive do
               try {
                 const devices = await navigator.mediaDevices.enumerateDevices()
                 const inputs = devices.filter((device) => device.kind === "audioinput")
-                const previous = this.deviceId || this.select.value || ""
+                const saved = this.deviceId || ""
+                const hasSaved = saved && inputs.some((device) => device.deviceId === saved)
+
+                const options = inputs.map((device, index) => {
+                  const label = device.label || `Microphone ${index + 1}`
+                  const value = this.escapeAttr(device.deviceId || "")
+                  return `<option value="${value}">${this.escapeHtml(label)}</option>`
+                })
+
+                // Before permission is granted browsers may omit labels/device IDs.
+                // Keep an explicitly saved preference visible and resettable instead
+                // of silently dropping it from both the UI and localStorage.
+                if (saved && !hasSaved) {
+                  options.unshift(
+                    `<option value="${this.escapeAttr(saved)}">Saved microphone</option>`
+                  )
+                }
 
                 this.select.innerHTML =
-                  '<option value="">Default microphone</option>' +
-                  inputs
-                    .map((device, index) => {
-                      const label = device.label || `Microphone ${index + 1}`
-                      const value = this.escapeAttr(device.deviceId || "")
-                      return `<option value="${value}">${this.escapeHtml(label)}</option>`
-                    })
-                    .join("")
+                  '<option value="">Default microphone</option>' + options.join("")
 
-                if (previous && inputs.some((device) => device.deviceId === previous)) {
-                  this.select.value = previous
-                  this.deviceId = previous
-                } else {
-                  this.select.value = ""
-                  this.deviceId = ""
-                }
+                this.select.value = saved || ""
               } catch (_error) {
                 // keep the default microphone option when enumeration is unavailable
               }
@@ -318,22 +325,69 @@ defmodule LanguageAppWeb.PracticeSetupLive do
                 return
               }
 
-              const constraints = {
+              const token = ++this.testToken
+              this.pending = true
+              if (this.testButton) this.testButton.textContent = "Stop"
+
+              const baseConstraints = {
                 channelCount: 1,
                 echoCancellation: false,
                 noiseSuppression: false,
                 autoGainControl: true,
               }
+              const requestedDeviceId = this.deviceId || ""
+              const constraints = requestedDeviceId
+                ? {...baseConstraints, deviceId: {exact: requestedDeviceId}}
+                : baseConstraints
 
-              if (this.deviceId) constraints.deviceId = {exact: this.deviceId}
-
+              let stream
               try {
-                this.stream = await navigator.mediaDevices.getUserMedia({audio: constraints})
-              } catch (_error) {
-                this.setStatus("Could not access that microphone — choose another input and try again.")
+                stream = await navigator.mediaDevices.getUserMedia({audio: constraints})
+              } catch (error) {
+                if (token !== this.testToken || this.isDestroyed) return
+
+                if (
+                  requestedDeviceId &&
+                  ["OverconstrainedError", "NotFoundError", "DevicesNotFoundError"].includes(error && error.name)
+                ) {
+                  try {
+                    stream = await navigator.mediaDevices.getUserMedia({audio: baseConstraints})
+                  } catch (_fallbackError) {
+                    if (token !== this.testToken || this.isDestroyed) return
+                    this.pending = false
+                    if (this.testButton) this.testButton.textContent = "Test"
+                    this.setStatus("Could not access a microphone — choose another input and try again.")
+                    return
+                  }
+
+                  if (token !== this.testToken || this.isDestroyed) {
+                    this.stopStream(stream)
+                    return
+                  }
+
+                  this.deviceId = ""
+                  try {
+                    window.localStorage.removeItem("practice_mic_device_id")
+                  } catch (_error) {
+                    // ignore storage failures
+                  }
+                  this.refreshDevices()
+                  this.setStatus("Saved microphone was unavailable — using the default microphone.")
+                } else {
+                  this.pending = false
+                  if (this.testButton) this.testButton.textContent = "Test"
+                  this.setStatus("Could not access that microphone — choose another input and try again.")
+                  return
+                }
+              }
+
+              if (token !== this.testToken || this.isDestroyed) {
+                this.stopStream(stream)
                 return
               }
 
+              this.stream = stream
+              this.pending = false
               this.testing = true
               if (this.testButton) this.testButton.textContent = "Stop"
               this.setStatus("Testing microphone — say something.")
@@ -380,7 +434,9 @@ defmodule LanguageAppWeb.PracticeSetupLive do
             },
 
             stopTest() {
+              this.testToken += 1
               this.testing = false
+              this.pending = false
               if (this.timer) {
                 clearInterval(this.timer)
                 this.timer = null
@@ -399,18 +455,21 @@ defmodule LanguageAppWeb.PracticeSetupLive do
                 if (closePromise && typeof closePromise.catch === "function") closePromise.catch(() => {})
                 this.audioContext = null
               }
-              if (this.stream) {
-                this.stream.getTracks().forEach((track) => {
-                  try {
-                    track.stop()
-                  } catch (_error) {
-                    // ignore
-                  }
-                })
-                this.stream = null
-              }
+              this.stopStream(this.stream)
+              this.stream = null
               if (this.testButton) this.testButton.textContent = "Test"
               this.setStatus("Saved on this device. Recording on the practice page uses this microphone.")
+            },
+
+            stopStream(stream) {
+              if (!stream) return
+              stream.getTracks().forEach((track) => {
+                try {
+                  track.stop()
+                } catch (_error) {
+                  // ignore
+                }
+              })
             },
 
             setStatus(text) {

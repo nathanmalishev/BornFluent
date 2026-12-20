@@ -45,7 +45,12 @@ function contourForUrl(url) {
     } catch (_error) {
       return {points: [], error: "fetch_failed"}
     }
-  })()
+  })().then((result) => {
+    if ((!result || result.error) && CONTOUR_CACHE.get(url) === promise) {
+      CONTOUR_CACHE.delete(url)
+    }
+    return result
+  })
 
   CONTOUR_CACHE.set(url, promise)
 
@@ -114,7 +119,7 @@ function buildPaths(points, xFor, yFor) {
 
 export const ToneGuessChart = {
   mounted() {
-    this.destroyed = false
+    this.isDestroyed = false
     this.side = this.el.dataset.wordSide || ""
     this.word = this.el.dataset.wordText || ""
     this.pinyin = this.el.dataset.pinyin || ""
@@ -203,7 +208,7 @@ export const ToneGuessChart = {
   },
 
   destroyed() {
-    this.destroyed = true
+    this.isDestroyed = true
     this.stopRaf()
     window.removeEventListener("tone-guess:word-play", this.onWordPlay)
     const audio = this.audioElement()
@@ -236,7 +241,7 @@ export const ToneGuessChart = {
 
     const result = await contourForUrl(url)
 
-    if (this.destroyed || token !== this.token) return
+    if (this.isDestroyed || token !== this.token) return
 
     if (!result || result.error || !Array.isArray(result.points) || result.points.length === 0) {
       this.loading = false
@@ -259,7 +264,7 @@ export const ToneGuessChart = {
     if (!this.playing || !this.points) return
 
     const tick = () => {
-      if (this.destroyed || !this.playing) return
+      if (this.isDestroyed || !this.playing) return
       const audio = this.audioElement()
       if (audio) {
         this.lastMs = (audio.currentTime || 0) * 1000
@@ -286,7 +291,7 @@ export const ToneGuessChart = {
   },
 
   render() {
-    if (this.destroyed) return
+    if (this.isDestroyed) return
 
     const side = this.side || "word"
     const statusId = `tone-guess-chart-${side}-status`

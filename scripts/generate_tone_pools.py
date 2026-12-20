@@ -57,9 +57,19 @@ def tone_signature(pinyin):
 def tones(pinyin):
     return tuple(
         TONE_MAP[ch]
-        for ch in unicodedata.normalize("NFC", pinyin)
+        for ch in unicodedata.normalize("NFC", pinyin).lower()
         if ch in TONE_MAP
     )
+
+
+def syllable_forms(pinyin):
+    normalized = unicodedata.normalize("NFC", pinyin.strip().lower())
+    base = "".join(TONE_MARKS.get(ch, ch) for ch in normalized)
+    parts = [part for part in re.split(r"[\s'’\-·]+", base) if part]
+    # Apostrophes/spaces mark syllable boundaries that stripping them would lose
+    # (e.g. yu' e vs yue). Fall back to vowel-nucleus counting for unspaced pinyin.
+    syllables = max(len(parts), syllable_count(base))
+    return (syllables, base)
 
 
 def syllable_count(base):
@@ -354,6 +364,8 @@ def expert_entry(entry, _group):
 
 
 def expert_pair(left, right, group):
+    if syllable_forms(left["pinyin"]) != syllable_forms(right["pinyin"]):
+        return False
     left_tones = tones(left["pinyin"])
     right_tones = tones(right["pinyin"])
     if not left_tones and not right_tones:

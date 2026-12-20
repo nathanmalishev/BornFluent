@@ -52,6 +52,28 @@ defmodule LanguageApp.SettingsTest do
     end
   end
 
+  describe "default continuous reading migration" do
+    test "preserves an explicit persisted false opt-out" do
+      user = user_fixture()
+      {:ok, settings} = Settings.update_user_settings(user.id, %{continuous_reading: false})
+      assert settings.continuous_reading == false
+
+      migration =
+        Path.expand("priv/repo/migrations/20261220000410_default_continuous_reading_true.exs")
+
+      Code.require_file(migration)
+
+      module =
+        Module.concat([
+          LanguageApp.Repo.Migrations,
+          DefaultContinuousReadingTrue
+        ])
+
+      assert :ok = apply(module, :up, [])
+      assert Settings.get_user_settings(user.id).continuous_reading == false
+    end
+  end
+
   describe "update_user_settings/2" do
     setup do
       %{user: user_fixture()}

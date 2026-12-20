@@ -14,6 +14,7 @@ defmodule LanguageApp.Content.Workers.GenerateWordAudioWorker do
     max_attempts: 3,
     unique: [period: 86_400, keys: [:dictionary_entry_id]]
 
+  alias LanguageApp.Storage
   alias LanguageApp.Vocabulary
   alias LanguageApp.Content.WordAudio
   alias LanguageApp.Content.Workers.JobEnqueuer
@@ -30,10 +31,10 @@ defmodule LanguageApp.Content.Workers.GenerateWordAudioWorker do
             {:cancel, "dictionary entry not found: #{entry_id}"}
 
           entry ->
-            if present_string?(entry.audio_url) do
+            if present_string?(entry.audio_url) and playable?(entry.audio_url) do
               {:ok, %{dictionary_entry_id: entry_id, skipped: true, audio_url: entry.audio_url}}
             else
-              case WordAudio.ensure_entry_audio(entry) do
+              case WordAudio.ensure_entry_audio(entry, force: present_string?(entry.audio_url)) do
                 {:ok, updated} ->
                   {:ok,
                    %{
@@ -70,4 +71,12 @@ defmodule LanguageApp.Content.Workers.GenerateWordAudioWorker do
   defp parse_id(_), do: nil
 
   defp present_string?(value), do: is_binary(value) and String.trim(value) != ""
+
+  defp playable?(key) do
+    Storage.exists?(key)
+  rescue
+    _ -> false
+  catch
+    _, _ -> false
+  end
 end

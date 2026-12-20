@@ -27,6 +27,7 @@ defmodule LanguageApp.Vocabulary.SentenceRounds do
   import Ecto.Query
 
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
+  alias LanguageApp.Practice.Pinyin
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
   alias LanguageApp.Vocabulary.TonePairs
@@ -135,17 +136,24 @@ defmodule LanguageApp.Vocabulary.SentenceRounds do
       (sentence.tokens || [])
       |> Enum.flat_map(fn
         %{dictionary_entry: %{} = entry} = token ->
-          base = TonePairs.base_pinyin(entry.pinyin)
+          case token_context_pinyin(sentence, token, entry) do
+            {:ok, pinyin} ->
+              contextual_entry = %{entry | pinyin: pinyin}
+              base = TonePairs.base_pinyin(contextual_entry.pinyin)
 
-          variants =
-            variants_by_base
-            |> Map.get(base, [])
-            |> Enum.filter(&pair_with?(entry, &1))
+              variants =
+                variants_by_base
+                |> Map.get(base, [])
+                |> Enum.filter(&pair_with?(contextual_entry, &1))
 
-          if base != "" and entry.simplified not in [nil, ""] and variants != [] do
-            [%{token: token, entry: entry, variants: variants}]
-          else
-            []
+              if base != "" and contextual_entry.simplified not in [nil, ""] and variants != [] do
+                [%{token: token, entry: contextual_entry, variants: variants}]
+              else
+                []
+              end
+
+            :error ->
+              []
           end
 
         _other ->
@@ -153,6 +161,40 @@ defmodule LanguageApp.Vocabulary.SentenceRounds do
       end)
 
     %{sentence: sentence, candidates: candidates}
+  end
+
+  defp token_context_pinyin(sentence, token, entry) do
+    sentence_pinyin = Map.get(sentence, :pinyin)
+
+    if is_binary(sentence_pinyin) and String.trim(sentence_pinyin) != "" do
+      text = Map.get(sentence, :zh_text) || ""
+      char_start = Map.get(token, :char_start)
+      char_end = Map.get(token, :char_end)
+
+      with {:ok, syllables} <- Pinyin.syllables_from_text_and_pinyin(text, sentence_pinyin),
+           mapping <- syllable_by_grapheme(text, syllables),
+           true <- is_integer(char_start) and is_integer(char_end) and char_end > char_start,
+           parts <- Enum.map(char_start..(char_end - 1), &Map.get(mapping, &1)),
+           true <- Enum.all?(parts, &is_binary/1) do
+        {:ok, Enum.join(parts, " ")}
+      else
+        _ -> :error
+      end
+    else
+      {:ok, entry.pinyin}
+    end
+  end
+
+  defp syllable_by_grapheme(text, syllables) do
+    hanzi_indices =
+      text
+      |> String.graphemes()
+      |> Enum.with_index()
+      |> Enum.filter(fn {grapheme, _index} -> Regex.match?(~r/^\p{Han}$/u, grapheme) end)
+      |> Enum.map(&elem(&1, 1))
+
+    Enum.zip(hanzi_indices, syllables)
+    |> Map.new(fn {index, syllable} -> {index, syllable.citation_pinyin} end)
   end
 
   defp pair_with?(left, right) do

@@ -3,6 +3,17 @@ defmodule LanguageApp.Vocabulary.TonePoolsTest do
 
   alias LanguageApp.Vocabulary.{TonePairs, TonePools}
 
+  test "expert pairs never mix different syllable structures" do
+    words = TonePools.words(:expert)
+
+    words
+    |> Enum.group_by(&TonePairs.base_pinyin(&1.pinyin))
+    |> Enum.each(fn {base, group} ->
+      structures = group |> Enum.map(&syllable_structure(&1.pinyin)) |> Enum.uniq()
+      assert length(structures) == 1, "mixed syllable structures for #{base}: #{inspect(group)}"
+    end)
+  end
+
   test "exposes four ordered difficulty levels with 100 curated words each" do
     assert TonePools.levels() == [:easy, :medium, :hard, :expert]
 
@@ -79,5 +90,17 @@ defmodule LanguageApp.Vocabulary.TonePoolsTest do
     refute Enum.any?(Map.keys(easy_contrasts), &(&1 =~ "T2-T3"))
     assert Map.has_key?(hard_contrasts, "T2-T3")
     assert Map.has_key?(expert_contrasts, "neutral/other")
+  end
+
+  defp syllable_structure(pinyin) do
+    base =
+      pinyin
+      |> String.trim()
+      |> String.downcase()
+      |> TonePairs.base_pinyin()
+
+    separators = Regex.scan(~r/[\s'’\-·]+/, String.downcase(String.trim(pinyin))) |> length()
+    vowel_runs = Regex.scan(~r/[aeiouü]+/, base) |> length()
+    max(separators + 1, vowel_runs)
   end
 end

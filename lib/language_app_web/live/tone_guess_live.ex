@@ -35,7 +35,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
 
   @round_limit 20
   @levels Enum.to_list(1..9)
-  @url_param_keys ~w(set level seed q picked ans c)
+  @url_param_keys ~w(set level seed q picked ans c words)
   @session_path "/vocab/tone-guess"
 
   @impl true
@@ -87,7 +87,11 @@ defmodule LanguageAppWeb.ToneGuessLive do
   end
 
   def handle_event("choose_my_words", _params, socket) do
-    params = build_params(:my_words, nil, random_seed(), 0, nil, 0)
+    entry_ids = user_entry_ids(socket.assigns.current_user.id)
+
+    params =
+      build_params(:my_words, nil, random_seed(), 0, nil, 0, nil, words: entry_ids)
+
     {:noreply, push_patch(socket, to: tone_guess_path(params))}
   end
 
@@ -110,7 +114,9 @@ defmodule LanguageAppWeb.ToneGuessLive do
           socket.assigns.seed,
           socket.assigns.q,
           side,
-          correct_count
+          correct_count,
+          nil,
+          words: socket.assigns.session_entry_ids
         )
 
       {:noreply, push_patch(socket, to: tone_guess_path(params))}
@@ -149,7 +155,8 @@ defmodule LanguageAppWeb.ToneGuessLive do
           socket.assigns.q,
           nil,
           correct_count,
-          encode_answers(selected)
+          encode_answers(selected),
+          words: socket.assigns.session_entry_ids
         )
 
       {:noreply, push_patch(socket, to: tone_guess_path(params))}
@@ -167,7 +174,9 @@ defmodule LanguageAppWeb.ToneGuessLive do
           socket.assigns.seed,
           min(socket.assigns.q + 1, socket.assigns.total),
           nil,
-          socket.assigns.correct_count
+          socket.assigns.correct_count,
+          nil,
+          words: socket.assigns.session_entry_ids
         )
 
       {:noreply, push_patch(socket, to: tone_guess_path(params))}
@@ -185,7 +194,9 @@ defmodule LanguageAppWeb.ToneGuessLive do
           random_seed(),
           0,
           nil,
-          0
+          0,
+          nil,
+          words: socket.assigns.session_entry_ids
         )
 
       {:noreply, push_patch(socket, to: tone_guess_path(params))}
@@ -888,6 +899,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
             this.leftCard = this.el.querySelector("#tone-guess-left");
             this.rightCard = this.el.querySelector("#tone-guess-right");
             this.lastQuestionId = null;
+            this.lastAnswered = null;
             this.currentUrl = "";
             this.currentText = "";
             this.drag = null;
@@ -1031,16 +1043,24 @@ defmodule LanguageAppWeb.ToneGuessLive do
 
             if (questionId !== this.lastQuestionId) {
               this.lastQuestionId = questionId;
+              this.lastAnswered = answered;
               this.drag = null;
               this.resetCardStyles();
               this.currentUrl = "";
               this.currentText = this.el.dataset.audioText || "";
               this.stopSpeech();
-              if (this.audio) {
-                try { this.audio.pause(); } catch (_e) {}
-              }
+              this.stopAudio();
               if (questionId && !answered) this.playAudio();
+            } else if (this.lastAnswered === true && !answered) {
+              // Browser Back can restore an unanswered question with the same ID.
+              this.lastAnswered = false;
+              this.drag = null;
+              this.resetCardStyles();
+              this.stopSpeech();
+              this.stopAudio();
+              if (questionId) this.playAudio();
             } else if (answered) {
+              this.lastAnswered = true;
               this.drag = null;
               this.resetCardStyles();
             }
@@ -1142,6 +1162,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
           mounted() {
             this.audio = this.el.querySelector("#tone-guess-audio");
             this.lastQuestionId = null;
+            this.lastAnswered = null;
             this.currentUrl = "";
 
             this.onClick = (e) => {
@@ -1182,12 +1203,19 @@ defmodule LanguageAppWeb.ToneGuessLive do
 
             if (questionId !== this.lastQuestionId) {
               this.lastQuestionId = questionId;
+              this.lastAnswered = answered;
               this.currentUrl = "";
               this.stopSpeech();
-              if (this.audio) {
-                try { this.audio.pause(); } catch (_e) {}
-              }
+              this.stopAudio();
               if (questionId && !answered) this.playAudio();
+            } else if (this.lastAnswered === true && !answered) {
+              // Browser Back can restore an unanswered question with the same ID.
+              this.lastAnswered = false;
+              this.stopSpeech();
+              this.stopAudio();
+              if (questionId) this.playAudio();
+            } else if (answered) {
+              this.lastAnswered = true;
             }
           },
 
@@ -1269,6 +1297,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
     |> assign(:selected_answers, [])
     |> assign(:sentence_segments, [])
     |> assign(:my_words_count, 0)
+    |> assign(:session_entry_ids, [])
   end
 
   defp canonicalise_setup_params(socket, params) do
@@ -1281,7 +1310,16 @@ defmodule LanguageAppWeb.ToneGuessLive do
 
   defp apply_session_params(socket, params, source, hsk_level) do
     seed = parse_seed(params["seed"]) || random_seed()
-    rounds = build_rounds(socket, source, hsk_level, seed)
+
+    entry_ids =
+      if source == :my_words do
+        parse_entry_ids(params["words"]) ||
+          socket.assigns.current_user.id |> user_entry_ids() |> Enum.uniq() |> Enum.sort()
+      else
+        []
+      end
+
+    rounds = build_rounds(socket, source, hsk_level, seed, entry_ids)
     total = length(rounds)
     q = min(parse_non_negative_int(params["q"]) || 0, total)
     current = Enum.at(rounds, q)
@@ -1318,6 +1356,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
       |> assign(:answered_count, answered_count)
       |> assign(:correct_count, correct_count)
       |> assign(:answered?, answered?)
+      |> assign(:session_entry_ids, entry_ids)
       |> assign(:selected_side, picked)
       |> assign(:selected_answers, selected_answers)
       |> assign(:correct?, correct?)
@@ -1325,7 +1364,9 @@ defmodule LanguageAppWeb.ToneGuessLive do
       |> assign_current()
 
     ans = if source == :sentence, do: encode_answers(selected_answers), else: nil
-    expected = build_params(source, hsk_level, seed, q, picked, correct_count, ans)
+
+    expected =
+      build_params(source, hsk_level, seed, q, picked, correct_count, ans, words: entry_ids)
 
     if canonical_params_match?(params, expected) do
       {:noreply, socket}
@@ -1334,7 +1375,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
     end
   end
 
-  defp build_rounds(_socket, :sentence, hsk_level, seed) do
+  defp build_rounds(_socket, :sentence, hsk_level, seed, _entry_ids) do
     [hsk_level: hsk_level, limit: @round_limit, seed: seed]
     |> SentenceRounds.list_rounds()
     |> Enum.with_index()
@@ -1343,7 +1384,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
     end)
   end
 
-  defp build_rounds(_socket, :difficulty, difficulty, seed) do
+  defp build_rounds(_socket, :difficulty, difficulty, seed, _entry_ids) do
     [difficulty: difficulty, limit: @round_limit, seed: seed]
     |> TonePairs.list_rounds()
     |> Enum.with_index()
@@ -1352,17 +1393,16 @@ defmodule LanguageAppWeb.ToneGuessLive do
     end)
   end
 
-  defp build_rounds(socket, source, _level, seed) do
-    opts =
-      case source do
-        :my_words -> [entry_ids: user_entry_ids(socket.assigns.current_user.id)]
-        _other -> []
-      end
+  defp build_rounds(_socket, :my_words, _level, seed, entry_ids) do
+    TonePairs.list_rounds(entry_ids: entry_ids, limit: @round_limit, seed: seed)
+    |> Enum.with_index()
+    |> Enum.map(fn {round, index} ->
+      Map.put(round, :question_id, "#{index}-#{round.left.id}-#{round.right.id}")
+    end)
+  end
 
-    opts
-    |> Keyword.put_new(:limit, @round_limit)
-    |> Keyword.put(:seed, seed)
-    |> TonePairs.list_rounds()
+  defp build_rounds(_socket, _source, _level, seed, _entry_ids) do
+    TonePairs.list_rounds(limit: @round_limit, seed: seed)
     |> Enum.with_index()
     |> Enum.map(fn {round, index} ->
       Map.put(round, :question_id, "#{index}-#{round.left.id}-#{round.right.id}")
@@ -1470,7 +1510,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
 
   defp random_seed, do: :rand.uniform(999_999_999)
 
-  defp build_params(source, level, seed, q, picked, correct_count, ans \\ nil) do
+  defp build_params(source, level, seed, q, picked, correct_count, ans \\ nil, opts \\ []) do
     set =
       case source do
         :my_words -> "my"
@@ -1496,10 +1536,43 @@ defmodule LanguageAppWeb.ToneGuessLive do
     |> maybe_put("picked", picked)
     |> maybe_put("ans", ans)
     |> maybe_put(
+      "words",
+      if(source == :my_words, do: encode_entry_ids(Keyword.get(opts, :words)))
+    )
+    |> maybe_put(
       "c",
       if(is_integer(correct_count) and correct_count > 0, do: to_string(correct_count))
     )
   end
+
+  defp encode_entry_ids(ids) when is_list(ids) do
+    case ids |> Enum.filter(&is_integer/1) |> Enum.uniq() |> Enum.sort() do
+      [] -> nil
+      ids -> Enum.map_join(ids, ",", &Integer.to_string/1)
+    end
+  end
+
+  defp encode_entry_ids(_), do: nil
+
+  defp parse_entry_ids(value) when is_binary(value) and value != "" do
+    parsed =
+      value
+      |> String.split(",", trim: false)
+      |> Enum.map(fn part ->
+        case Integer.parse(String.trim(part)) do
+          {parsed, ""} when parsed > 0 -> parsed
+          _ -> nil
+        end
+      end)
+
+    if Enum.all?(parsed, &is_integer/1) do
+      parsed |> Enum.uniq() |> Enum.sort()
+    else
+      nil
+    end
+  end
+
+  defp parse_entry_ids(_value), do: nil
 
   defp maybe_put(params, _key, nil), do: params
   defp maybe_put(params, _key, ""), do: params

@@ -52,7 +52,10 @@ defmodule LanguageApp.Vocabulary.SentenceRoundsTest do
 
       published = story_fixture(%{status: "published", hsk_level: 1})
       published_chapter = chapter_fixture(published)
-      published_sentence = sentence_fixture(published_chapter, %{zh_text: "书。"})
+
+      published_sentence =
+        sentence_fixture(published_chapter, %{zh_text: "书。", pinyin: "shū."})
+
       token_fixture(published_sentence, token_attrs(book, "书", 0, 0, 1))
 
       draft = story_fixture(%{status: "draft", hsk_level: 1})
@@ -78,10 +81,10 @@ defmodule LanguageApp.Vocabulary.SentenceRoundsTest do
       cat = dictionary_entry_fixture(%{simplified: "猫", pinyin: "māo", hsk_level: 1})
       story = story_fixture(%{status: "published", hsk_level: 1})
       chapter = chapter_fixture(story)
-      sentence = sentence_fixture(chapter, %{zh_text: "猫。"})
+      sentence = sentence_fixture(chapter, %{zh_text: "猫。", pinyin: "māo."})
       token_fixture(sentence, token_attrs(cat, "猫", 0, 0, 1))
 
-      unlinked = sentence_fixture(chapter, %{zh_text: "喵。"})
+      unlinked = sentence_fixture(chapter, %{zh_text: "喵。", pinyin: "miāo."})
       token_fixture(unlinked, %{surface: "喵", pinyin: "miāo", char_start: 0, char_end: 1})
 
       assert SentenceRounds.list_rounds(hsk_level: 1, seed: 1) == []
@@ -132,6 +135,68 @@ defmodule LanguageApp.Vocabulary.SentenceRoundsTest do
       assert Enum.all?(blank_counts, &(&1 in [1, 2]))
     end
 
+    test "uses sentence-context pronunciation for polyphonic blanks" do
+      huan =
+        dictionary_entry_fixture(%{
+          simplified: "还",
+          pinyin: "huán",
+          definitions: ["return"],
+          hsk_level: 1
+        })
+
+      sea =
+        dictionary_entry_fixture(%{
+          simplified: "海",
+          pinyin: "hǎi",
+          definitions: ["sea"],
+          hsk_level: 1
+        })
+
+      story = story_fixture(%{status: "published", hsk_level: 1})
+      chapter = chapter_fixture(story)
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "我还来。",
+          pinyin: "wǒ hái lái.",
+          en_text: "I still come."
+        })
+
+      token_fixture(
+        sentence,
+        token_attrs(huan, "还", 0, 1, 2)
+      )
+
+      assert [round] = SentenceRounds.list_rounds(hsk_level: 1, seed: 1)
+      assert [blank] = round.blanks
+      assert blank.entry.id == huan.id
+      assert blank.entry.pinyin == "hái"
+
+      assert Enum.all?(blank.options, fn option ->
+               TonePairs.base_pinyin(option.pinyin) == "hai"
+             end)
+
+      assert Enum.any?(blank.options, &(&1.id == sea.id))
+      refute Enum.any?(blank.options, &(TonePairs.base_pinyin(&1.pinyin) == "huan"))
+    end
+
+    test "excludes ambiguous tokens when sentence pinyin cannot be resolved" do
+      huan = dictionary_entry_fixture(%{simplified: "还", pinyin: "huán", hsk_level: 1})
+      dictionary_entry_fixture(%{simplified: "海", pinyin: "hǎi", hsk_level: 1})
+      story = story_fixture(%{status: "published", hsk_level: 1})
+      chapter = chapter_fixture(story)
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "我还来。",
+          pinyin: "invalid pinyin mismatch"
+        })
+
+      token_fixture(sentence, token_attrs(huan, "还", 0, 1, 2))
+
+      assert SentenceRounds.list_rounds(hsk_level: 1, seed: 1) == []
+    end
+
     test "respects the limit and returns no rounds for an empty set" do
       book = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū", hsk_level: 1})
       dictionary_entry_fixture(%{simplified: "树", pinyin: "shù", hsk_level: 1})
@@ -155,7 +220,12 @@ defmodule LanguageApp.Vocabulary.SentenceRoundsTest do
       |> Enum.sort_by(fn {_entry, _surface, position} -> position end)
       |> Enum.map_join("", fn {_entry, surface, _position} -> surface end)
 
-    sentence = sentence_fixture(chapter, %{zh_text: zh_text})
+    pinyin =
+      token_specs
+      |> Enum.sort_by(fn {_entry, _surface, position} -> position end)
+      |> Enum.map_join(" ", fn {entry, _surface, _position} -> entry.pinyin end)
+
+    sentence = sentence_fixture(chapter, %{zh_text: zh_text, pinyin: pinyin <> "."})
 
     token_specs
     |> Enum.sort_by(fn {_entry, _surface, position} -> position end)

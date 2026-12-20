@@ -489,6 +489,44 @@ defmodule LanguageApp.LibraryTest do
              }
     end
 
+    test "falls back to the sentence clip when a standalone clip is missing from storage" do
+      entry =
+        dictionary_entry_fixture(%{
+          audio_url: "seed/audio/words/missing.mp3"
+        })
+
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+      sentence = sentence_fixture(chapter, %{audio_url: "seed/audio/legacy/sentence-1.mp3"})
+      token_fixture(sentence, %{dictionary_entry_id: entry.id, start_ms: 50, end_ms: 188})
+
+      old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+      old_missing = Application.get_env(:language_app, :storage_stub_missing)
+
+      on_exit(fn ->
+        restore_env(LanguageApp.Storage, old_storage)
+        restore_env(:storage_stub_missing, old_missing)
+      end)
+
+      Application.put_env(:language_app, LanguageApp.Storage, adapter: LanguageApp.StorageStub)
+
+      Application.put_env(:language_app, :storage_stub_missing, ["seed/audio/words/missing.mp3"])
+
+      assert Library.get_word_audio(entry.id) == %{
+               audio_key: "seed/audio/legacy/sentence-1.mp3",
+               start_ms: 50,
+               end_ms: 188
+             }
+
+      Application.put_env(:language_app, :storage_stub_missing, [])
+
+      assert Library.get_word_audio(entry.id) == %{
+               audio_key: "seed/audio/words/missing.mp3",
+               start_ms: 0,
+               end_ms: 0
+             }
+    end
+
     test "returns nil when the entry has no usable audio" do
       assert Library.get_word_audio(-1) == nil
       assert Library.get_word_audio(nil) == nil
@@ -717,4 +755,7 @@ defmodule LanguageApp.LibraryTest do
       assert Library.story_known_word_stats(user.id, [999_999])[999_999].percent == 0
     end
   end
+
+  defp restore_env(key, nil), do: Application.delete_env(:language_app, key)
+  defp restore_env(key, value), do: Application.put_env(:language_app, key, value)
 end

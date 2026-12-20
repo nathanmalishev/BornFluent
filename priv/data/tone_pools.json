@@ -2847,18 +2847,19 @@
       "description": "Advanced, lower-frequency words with neutral tones and connected-speech changes.",
       "focus": "Neutral tone, Tone 3 sandhi, 一/不 sandhi, and subtle advanced contrasts.",
       "tone_contrasts": {
-        "T1-T2": 1,
-        "T1-T2/T2-T4": 1,
+        "T1-T2": 2,
+        "T1-T2/T2-T4": 2,
         "T1-T2/T3-T4": 1,
         "T1-T3": 3,
         "T1-T3/T2-T3": 3,
         "T1-T3/T3-T4": 5,
         "T1-T4": 1,
+        "T1-T4/T2-T3": 1,
         "T1-T4/T2-T4": 1,
         "T2-T3": 3,
         "T2-T4": 1,
         "T3-T4": 8,
-        "neutral/other": 22
+        "neutral/other": 19
       },
       "words": [
         {
@@ -2990,25 +2991,6 @@
           "tones": [
             1,
             2
-          ]
-        },
-        {
-          "simplified": "鳄鱼",
-          "pinyin": "èyú",
-          "hsk_level": 8,
-          "frequency_rank": 10043,
-          "tones": [
-            4,
-            2
-          ]
-        },
-        {
-          "simplified": "俄语",
-          "pinyin": "Éyǔ",
-          "hsk_level": 8,
-          "frequency_rank": 16273,
-          "tones": [
-            3
           ]
         },
         {
@@ -3257,44 +3239,6 @@
           ]
         },
         {
-          "simplified": "余额",
-          "pinyin": "yú'é",
-          "hsk_level": 8,
-          "frequency_rank": 13488,
-          "tones": [
-            2,
-            2
-          ]
-        },
-        {
-          "simplified": "曰",
-          "pinyin": "yuē",
-          "hsk_level": 8,
-          "frequency_rank": 15711,
-          "tones": [
-            1
-          ]
-        },
-        {
-          "simplified": "巨额",
-          "pinyin": "jù'é",
-          "hsk_level": 7,
-          "frequency_rank": 8536,
-          "tones": [
-            4,
-            2
-          ]
-        },
-        {
-          "simplified": "倔",
-          "pinyin": "juè",
-          "hsk_level": 9,
-          "frequency_rank": 23393,
-          "tones": [
-            4
-          ]
-        },
-        {
           "simplified": "哇",
           "pinyin": "wa",
           "hsk_level": 6,
@@ -3405,26 +3349,6 @@
           "frequency_rank": 26991,
           "tones": [
             1,
-            4
-          ]
-        },
-        {
-          "simplified": "不予",
-          "pinyin": "bù yǔ",
-          "hsk_level": 8,
-          "frequency_rank": 12523,
-          "tones": [
-            4,
-            3
-          ]
-        },
-        {
-          "simplified": "哺育",
-          "pinyin": "bǔyù",
-          "hsk_level": 9,
-          "frequency_rank": 32916,
-          "tones": [
-            3,
             4
           ]
         },
@@ -3825,6 +3749,86 @@
           "frequency_rank": 18462,
           "tones": [
             1,
+            2
+          ]
+        },
+        {
+          "simplified": "舞蹈",
+          "pinyin": "wǔdǎo",
+          "hsk_level": 6,
+          "frequency_rank": 2684,
+          "tones": [
+            3,
+            3
+          ]
+        },
+        {
+          "simplified": "误导",
+          "pinyin": "wùdǎo",
+          "hsk_level": 7,
+          "frequency_rank": 9535,
+          "tones": [
+            4,
+            3
+          ]
+        },
+        {
+          "simplified": "仪式",
+          "pinyin": "yíshì",
+          "hsk_level": 6,
+          "frequency_rank": 2371,
+          "tones": [
+            2,
+            4
+          ]
+        },
+        {
+          "simplified": "一时",
+          "pinyin": "yīshí",
+          "hsk_level": 6,
+          "frequency_rank": 3531,
+          "tones": [
+            1,
+            2
+          ]
+        },
+        {
+          "simplified": "不值",
+          "pinyin": "bùzhí",
+          "hsk_level": 6,
+          "frequency_rank": 16754,
+          "tones": [
+            4,
+            2
+          ]
+        },
+        {
+          "simplified": "不知",
+          "pinyin": "bùzhī",
+          "hsk_level": 7,
+          "frequency_rank": 1487,
+          "tones": [
+            4,
+            1
+          ]
+        },
+        {
+          "simplified": "纲领",
+          "pinyin": "gānglǐng",
+          "hsk_level": 9,
+          "frequency_rank": 25287,
+          "tones": [
+            1,
+            3
+          ]
+        },
+        {
+          "simplified": "杠铃",
+          "pinyin": "gànglíng",
+          "hsk_level": 9,
+          "frequency_rank": 42600,
+          "tones": [
+            4,
             2
           ]
         }
