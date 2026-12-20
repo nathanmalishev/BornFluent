@@ -200,7 +200,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
   defp custom_generation_inputs(%Request{kind: "known_words"} = request, level) do
     case CustomStories.known_words(request.user_id, level) do
       [] ->
-        {:error, "No known words available at or below HSK #{level}; mark words as known first."}
+        {:error, "No words in the word list at or below HSK #{level}; save some words first."}
 
       words ->
         {:ok, {words, [], nil}}

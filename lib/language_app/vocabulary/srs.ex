@@ -13,18 +13,24 @@ defmodule LanguageApp.Vocabulary.SRS do
   `:easy`.
 
     * `:again` - lapse: returns to a 10-minute learning step, `reps` resets to 0,
-      `lapses` increments, ease decreases by 0.20, and status becomes
-      `"needs_practice"`.
+      `known_streak` resets to 0, `lapses` increments, ease decreases by 0.20,
+      and status becomes `"needs_practice"`.
     * `:hard` - first review gives 0.5 days; later reviews multiply the current
-      interval by 1.2 (minimum 1 day). Ease decreases by 0.15.
+      interval by 1.2 (minimum 1 day). Ease decreases by 0.15 and the known
+      streak resets to 0 because `:hard` does not count toward promotion.
     * `:good` - first review gives 1 day; later reviews multiply by the current
       ease factor (minimum 1 day). Ease unchanged.
     * `:easy` - first review gives 4 days; later reviews multiply by
       `interval * ease * 1.3` (minimum 4 days). Ease increases by 0.15.
 
-  `ease_factor` is clamped to `[1.3, 3.0]`. Status for `:hard`, `:good`, and
-  `:easy` is `"learning"`. `interval_days` is a float number of days (sub-day
-  intervals are allowed, e.g. 10 minutes ≈ 0.0069 days) and `due_at` is
+  `:good` and `:easy` increment `known_streak`; after 3 consecutive good/easy
+  reviews (`known_promotion_streak/0`) status becomes `"known"`. `:again` and
+  `:hard` reset the streak. A word already marked `"known"` stays `"known"` on
+  non-again ratings.
+
+  `ease_factor` is clamped to `[1.3, 3.0]`. Otherwise status is `"learning"`.
+  `interval_days` is a float number of days (sub-day intervals are allowed,
+  e.g. 10 minutes ≈ 0.0069 days) and `due_at` is
   `now + round(interval_days * 86_400)` seconds.
 
   ## Example
@@ -40,19 +46,23 @@ defmodule LanguageApp.Vocabulary.SRS do
           required(:interval_days) => float(),
           required(:ease_factor) => float(),
           required(:reps) => non_neg_integer(),
-          required(:lapses) => non_neg_integer()
+          required(:lapses) => non_neg_integer(),
+          optional(:known_streak) => non_neg_integer(),
+          optional(:status) => String.t()
         }
   @type result :: %{
           interval_days: float(),
           ease_factor: float(),
           reps: non_neg_integer(),
           lapses: non_neg_integer(),
+          known_streak: non_neg_integer(),
           due_at: DateTime.t(),
           last_reviewed_at: DateTime.t(),
           status: String.t()
         }
 
   @ratings [:again, :hard, :good, :easy]
+  @known_promotion_streak 3
   # 10-minute learning step expressed in days.
   @again_interval_days 600 / 86_400
   @min_ease 1.3
@@ -63,12 +73,22 @@ defmodule LanguageApp.Vocabulary.SRS do
   @doc "Returns the default SRS state for an unseen word."
   @spec new_state() :: state()
   def new_state do
-    %{interval_days: 0.0, ease_factor: @default_ease, reps: 0, lapses: 0}
+    %{
+      interval_days: 0.0,
+      ease_factor: @default_ease,
+      reps: 0,
+      lapses: 0,
+      known_streak: 0
+    }
   end
 
   @doc "Returns the supported ratings."
   @spec ratings() :: [rating()]
   def ratings, do: @ratings
+
+  @doc "Number of consecutive Good/Easy reviews required to promote a word to Known."
+  @spec known_promotion_streak() :: pos_integer()
+  def known_promotion_streak, do: @known_promotion_streak
 
   @doc """
   Calculates the due timestamp for an interval in days.
@@ -103,15 +123,26 @@ defmodule LanguageApp.Vocabulary.SRS do
     ease = state_number(state, :ease_factor, @default_ease)
     reps = state_integer(state, :reps, 0)
     lapses = state_integer(state, :lapses, 0)
+    known_streak = state_integer(state, :known_streak, 0)
+    current_status = Map.get(state, :status)
+    normalized_rating = normalize_rating!(rating)
 
-    {interval, ease, reps, lapses, status} =
-      schedule(normalize_rating!(rating), interval, ease, reps, lapses)
+    {interval, ease, reps, lapses, known_streak, status} =
+      schedule(normalized_rating, interval, ease, reps, lapses, known_streak)
+
+    status =
+      if current_status == "known" and normalized_rating != :again do
+        "known"
+      else
+        status
+      end
 
     %{
       interval_days: interval,
       ease_factor: ease,
       reps: reps,
       lapses: lapses,
+      known_streak: known_streak,
       due_at: due_at(now, interval),
       last_reviewed_at: now,
       status: status
@@ -138,11 +169,11 @@ defmodule LanguageApp.Vocabulary.SRS do
     raise ArgumentError, "invalid SRS rating: #{inspect(rating)}"
   end
 
-  defp schedule(:again, _interval, ease, _reps, lapses) do
-    {@again_interval_days, clamp_ease(ease - 0.2), 0, lapses + 1, "needs_practice"}
+  defp schedule(:again, _interval, ease, _reps, lapses, _known_streak) do
+    {@again_interval_days, clamp_ease(ease - 0.2), 0, lapses + 1, 0, "needs_practice"}
   end
 
-  defp schedule(:hard, interval, ease, reps, lapses) do
+  defp schedule(:hard, interval, ease, reps, lapses, _known_streak) do
     next_interval =
       if reps == 0 or interval <= 0.0 do
         0.5
@@ -150,10 +181,10 @@ defmodule LanguageApp.Vocabulary.SRS do
         max(interval * 1.2, 1.0)
       end
 
-    {round_interval(next_interval), clamp_ease(ease - 0.15), reps + 1, lapses, "learning"}
+    {round_interval(next_interval), clamp_ease(ease - 0.15), reps + 1, lapses, 0, "learning"}
   end
 
-  defp schedule(:good, interval, ease, reps, lapses) do
+  defp schedule(:good, interval, ease, reps, lapses, known_streak) do
     next_interval =
       if reps == 0 or interval <= 0.0 do
         1.0
@@ -161,10 +192,16 @@ defmodule LanguageApp.Vocabulary.SRS do
         max(interval * ease, 1.0)
       end
 
-    {round_interval(next_interval), clamp_ease(ease), reps + 1, lapses, "learning"}
+    promote_success(
+      round_interval(next_interval),
+      clamp_ease(ease),
+      reps + 1,
+      lapses,
+      known_streak
+    )
   end
 
-  defp schedule(:easy, interval, ease, reps, lapses) do
+  defp schedule(:easy, interval, ease, reps, lapses, known_streak) do
     next_interval =
       if reps == 0 or interval <= 0.0 do
         4.0
@@ -172,7 +209,19 @@ defmodule LanguageApp.Vocabulary.SRS do
         max(interval * ease * 1.3, 4.0)
       end
 
-    {round_interval(next_interval), clamp_ease(ease + 0.15), reps + 1, lapses, "learning"}
+    promote_success(
+      round_interval(next_interval),
+      clamp_ease(ease + 0.15),
+      reps + 1,
+      lapses,
+      known_streak
+    )
+  end
+
+  defp promote_success(interval, ease, reps, lapses, known_streak) do
+    next_streak = known_streak + 1
+    status = if next_streak >= @known_promotion_streak, do: "known", else: "learning"
+    {interval, ease, reps, lapses, next_streak, status}
   end
 
   defp clamp_ease(ease) do

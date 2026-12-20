@@ -23,6 +23,8 @@ defmodule LanguageApp.Content.DeepSeekTest do
 
       assert {:error, :missing_api_key} =
                Client.verify_story(ContentFixtures.valid_story(), 1, api_key: "")
+
+      assert {:error, :missing_api_key} = Client.lookup_words(["你好"], api_key: "")
     end
   end
 
@@ -60,6 +62,47 @@ defmodule LanguageApp.Content.DeepSeekTest do
       plain = Client.build_request_body("deepseek-flash", [], [])
       refute Map.has_key?(plain, :thinking)
       refute Map.has_key?(plain, :reasoning_effort)
+    end
+
+    test "lookup_words/2 posts batched words and decodes the JSON object" do
+      parent = self()
+
+      plug = fn conn ->
+        send(parent, {:lookup_request, conn.method, conn.request_path})
+
+        body =
+          Jason.encode!(%{
+            "choices" => [
+              %{
+                "finish_reason" => "stop",
+                "message" => %{
+                  "content" =>
+                    Jason.encode!(%{
+                      "words" => [
+                        %{
+                          "simplified" => "躺平",
+                          "pinyin" => "tǎng píng",
+                          "definitions" => ["to lie flat"],
+                          "hsk_level" => 7
+                        }
+                      ]
+                    })
+                }
+              }
+            ]
+          })
+
+        Plug.Conn.send_resp(conn, 200, body)
+      end
+
+      assert {:ok, %{"words" => [%{"simplified" => "躺平"}]}} =
+               Client.lookup_words(["躺平"],
+                 api_key: "test-key",
+                 base_url: "https://example.test",
+                 req_options: [plug: plug]
+               )
+
+      assert_receive {:lookup_request, "POST", "/chat/completions"}
     end
 
     test "decode_completion_body/1 extracts choices[0].message.content JSON" do
@@ -214,6 +257,21 @@ defmodule LanguageApp.Content.DeepSeekTest do
       assert user =~ "HSK level 7"
     end
 
+    test "word lookup prompt includes every requested word and strict JSON schema" do
+      messages = Prompts.word_lookup_messages(["躺平", "佛系", "躺平", " "])
+
+      assert [%{role: "system", content: system}, %{role: "user", content: user}] = messages
+      assert system =~ Prompts.word_lookup_prompt_version()
+      assert system =~ "one entry for EVERY requested word"
+      assert system =~ "\"words\""
+      assert system =~ "\"pinyin\""
+      assert system =~ "\"definitions\""
+      assert system =~ "\"hsk_level\""
+      assert user =~ "躺平"
+      assert user =~ "佛系"
+      refute user =~ "躺平\",\"躺平"
+    end
+
     test "verification prompt is independent, includes story JSON, level and schema" do
       story = ContentFixtures.valid_story()
 
@@ -269,6 +327,24 @@ defmodule LanguageApp.Content.DeepSeekTest do
       assert verify_call.type == :verify
       assert verify_call.level == 1
       assert verify_call.input == {good_story, 1}
+    end
+
+    test "scripts batched word lookups and records lookup calls" do
+      response = %{
+        "words" => [
+          %{"simplified" => "躺平", "pinyin" => "tǎng píng", "definitions" => ["lie flat"]}
+        ]
+      }
+
+      Fake.set(lookup: [response])
+
+      assert {:ok, ^response} =
+               DeepSeek.lookup_words(["躺平", "佛系"], adapter: Fake, model: "lookup-model")
+
+      assert [call] = Fake.calls()
+      assert call.type == :lookup
+      assert call.input == ["躺平", "佛系"]
+      assert call.opts[:model] == "lookup-model"
     end
 
     test "supports error tuples, functions and exhausts lists" do

@@ -321,6 +321,18 @@ defmodule LanguageApp.VocabularyTest do
       assert marked.due_at == past
     end
 
+    test "manual status changes reset the known streak", %{user: user, entry: entry} do
+      now = ~U[2026-03-01 08:00:00Z]
+      {:ok, first} = Vocabulary.review_word(user.id, entry.id, :good, now: now)
+      {:ok, second} = Vocabulary.review_word(user.id, entry.id, :good, now: first.due_at)
+      assert second.known_streak == 2
+
+      {:ok, marked} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+      assert marked.status == "learning"
+      assert marked.known_streak == 0
+    end
+
     test "marking known leaves a future due_at and status semantics intact", %{
       user: user,
       entry: entry
@@ -557,6 +569,48 @@ defmodule LanguageApp.VocabularyTest do
       assert hard.reps == 2
     end
 
+    test "three consecutive good/easy reviews promote the word to known", %{
+      user: user,
+      entry: entry,
+      now: now
+    } do
+      {:ok, first} = Vocabulary.review_word(user.id, entry.id, :good, now: now)
+      assert first.status == "learning"
+      assert first.known_streak == 1
+
+      {:ok, second} = Vocabulary.review_word(user.id, entry.id, :easy, now: first.due_at)
+      assert second.status == "learning"
+      assert second.known_streak == 2
+
+      {:ok, third} = Vocabulary.review_word(user.id, entry.id, :good, now: second.due_at)
+      assert third.status == "known"
+      assert third.known_streak == 3
+
+      assert Enum.map(
+               Vocabulary.list_saved_words(user.id, status: :known),
+               & &1.dictionary_entry_id
+             ) ==
+               [entry.id]
+    end
+
+    test "hard resets the known streak without counting toward promotion", %{
+      user: user,
+      entry: entry,
+      now: now
+    } do
+      {:ok, first} = Vocabulary.review_word(user.id, entry.id, :good, now: now)
+      {:ok, second} = Vocabulary.review_word(user.id, entry.id, :good, now: first.due_at)
+      assert second.known_streak == 2
+
+      {:ok, hard} = Vocabulary.review_word(user.id, entry.id, :hard, now: second.due_at)
+      assert hard.status == "learning"
+      assert hard.known_streak == 0
+
+      {:ok, third} = Vocabulary.review_word(user.id, entry.id, :good, now: hard.due_at)
+      assert third.status == "learning"
+      assert third.known_streak == 1
+    end
+
     test "review_word returns changeset errors for unknown users/entries", %{
       user: user,
       entry: entry
@@ -676,19 +730,38 @@ defmodule LanguageApp.VocabularyTest do
                Vocabulary.import_words(user.id, "苹果", status: "bogus")
     end
 
-    test "keeps existing progress status while updating category" do
+    test "skips words already in the user's vocabulary without changing progress or category" do
       user = user_fixture()
       entry = dictionary_entry_fixture(%{simplified: "知道"})
       {:ok, category} = Vocabulary.create_category(user.id, "Review")
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
 
       assert {:ok, report} = Vocabulary.import_words(user.id, "知道", category_id: category.id)
-      assert report.imported == 1
+      assert report.imported == 0
       assert report.created_entries == 0
+      assert report.duplicates == ["知道"]
+      assert report.entry_ids == []
 
       progress = Vocabulary.get_user_progress(user.id, entry.id)
       assert progress.status == "known"
-      assert progress.category_id == category.id
+      assert progress.category_id == nil
+    end
+
+    test "deduplicates words already saved for the user across imports" do
+      user = user_fixture()
+
+      assert {:ok, first} = Vocabulary.import_words(user.id, "苹果，香蕉")
+      assert first.imported == 2
+      assert first.duplicates == []
+
+      assert {:ok, second} = Vocabulary.import_words(user.id, "苹果，书")
+      assert second.imported == 1
+      assert second.duplicates == ["苹果"]
+      assert second.created_entries == 1
+
+      saved = Vocabulary.list_saved_words(user.id, status: :all)
+      assert length(saved) == 3
+      assert length(Enum.uniq_by(saved, & &1.dictionary_entry_id)) == 3
     end
   end
 

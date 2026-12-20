@@ -389,8 +389,9 @@ defmodule LanguageApp.CustomStories do
   end
 
   @doc """
-  Returns all words the user marked `known` at or below `level`, ordered by
-  frequency then form. Used by `kind: "known_words"` custom stories.
+  Returns all words in the user's word list (any status except `"new"`) at or
+  below `level`, ordered by frequency then form. Used by `kind: "known_words"`
+  custom stories.
   """
   @spec known_words(integer(), 1..9) :: [String.t()]
   def known_words(user_id, level) when is_integer(user_id) and level in 1..9 do
@@ -399,7 +400,7 @@ defmodule LanguageApp.CustomStories do
         join: d in DictionaryEntry,
         on: d.id == p.dictionary_entry_id,
         where:
-          p.user_id == ^user_id and p.status == "known" and not is_nil(d.hsk_level) and
+          p.user_id == ^user_id and p.status != "new" and not is_nil(d.hsk_level) and
             d.hsk_level <= ^level,
         distinct: true,
         order_by: [asc_nulls_last: d.frequency_rank, asc: d.simplified],
@@ -979,7 +980,7 @@ defmodule LanguageApp.CustomStories do
         Ecto.Changeset.add_error(
           changeset,
           :kind,
-          "you need at least one known word at or below HSK #{level} — mark words as known first"
+          "you need at least one word in your word list at or below HSK #{level} — save some words first"
         )
       end
     else

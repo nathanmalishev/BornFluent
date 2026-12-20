@@ -1,0 +1,307 @@
+defmodule LanguageApp.Content.WordLookup do
+  @moduledoc """
+  Batched DeepSeek dictionary lookup for imported Chinese words that have no
+  English definition yet.
+
+  Imported words that are not found in the HSK/dictionary data are created with
+  an empty pinyin and empty definitions. This module collects those missing
+  entries, sends their Chinese words to DeepSeek in one batch, validates the
+  returned JSON, and fills only missing fields on each dictionary entry
+  (definitions, and pinyin/HSK level when blank). Existing definitions and
+  existing pinyin/HSK values are never overwritten.
+
+  Updates are broadcast on `"word_definitions"` so open vocabulary screens can
+  refresh automatically.
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Content.DeepSeek
+  alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary
+  alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
+
+  @pubsub LanguageApp.PubSub
+  @topic "word_definitions"
+
+  @type lookup_result :: %{
+          pinyin: String.t() | nil,
+          definitions: [String.t()],
+          hsk_level: 1..9 | nil
+        }
+
+  @doc "Subscribes the caller to dictionary definition updates."
+  @spec subscribe() :: :ok
+  def subscribe do
+    Phoenix.PubSub.subscribe(@pubsub, @topic)
+  end
+
+  @doc "Broadcasts that the given dictionary entries were updated."
+  @spec broadcast_updated([integer()]) :: :ok
+  def broadcast_updated(entry_ids) when is_list(entry_ids) do
+    Phoenix.PubSub.broadcast(@pubsub, @topic, {:word_definitions_updated, entry_ids})
+  end
+
+  @doc """
+  Returns true when a dictionary entry has no usable English definition.
+  """
+  @spec missing_definition?(DictionaryEntry.t() | map()) :: boolean()
+  def missing_definition?(%DictionaryEntry{definitions: definitions}),
+    do: not definitions_present?(definitions)
+
+  def missing_definition?(%{definitions: definitions}),
+    do: not definitions_present?(definitions)
+
+  def missing_definition?(_entry), do: true
+
+  @doc """
+  Returns the missing-definition entries among `entry_ids`.
+  """
+  @spec missing_entries([integer()]) :: [DictionaryEntry.t()]
+  def missing_entries(entry_ids) when is_list(entry_ids) do
+    ids = normalize_ids(entry_ids)
+
+    if ids == [] do
+      []
+    else
+      Repo.all(from d in DictionaryEntry, where: d.id in ^ids)
+      |> Enum.filter(&missing_definition?/1)
+    end
+  end
+
+  @doc """
+  Enqueues DeepSeek lookup batches for a user's saved dictionary entries that
+  have no English definition. Does nothing when nothing is missing.
+  """
+  @spec enqueue_for_user(integer()) :: :ok
+  def enqueue_for_user(user_id) when is_integer(user_id) do
+    entry_ids =
+      Repo.all(
+        from p in UserWordProgress,
+          join: d in DictionaryEntry,
+          on: d.id == p.dictionary_entry_id,
+          where: p.user_id == ^user_id and p.status != "new",
+          select: d
+      )
+      |> Enum.filter(&missing_definition?/1)
+      |> Enum.map(& &1.id)
+      |> Enum.uniq()
+
+    enqueue_entries(entry_ids)
+  end
+
+  @doc """
+  Filters `entry_ids` to entries that still lack definitions and enqueues one
+  batched lookup job per chunk.
+  """
+  @spec enqueue_entries([integer()]) :: :ok
+  def enqueue_entries(entry_ids) when is_list(entry_ids) do
+    entry_ids
+    |> missing_entries()
+    |> Enum.map(& &1.id)
+    |> Enum.uniq()
+    |> LanguageApp.Content.Workers.LookupWordDefinitionsWorker.enqueue()
+
+    :ok
+  end
+
+  @doc """
+  Looks up all missing words for `entry_ids` in one batched DeepSeek call and
+  persists the returned pinyin/definitions/HSK level.
+
+  Returns `{:ok, summary}` or `{:error, reason}` from the LLM adapter.
+  """
+  @spec fill_entries([integer()], keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def fill_entries(entry_ids, opts \\ []) when is_list(entry_ids) and is_list(opts) do
+    entries = missing_entries(entry_ids)
+
+    if entries == [] do
+      {:ok, %{requested: 0, updated: 0, updated_ids: [], unresolved_ids: []}}
+    else
+      words =
+        entries
+        |> Enum.map(& &1.simplified)
+        |> Enum.filter(&is_binary/1)
+        |> Enum.map(&String.trim/1)
+        |> Enum.reject(&(&1 == ""))
+        |> Enum.uniq()
+
+      case DeepSeek.lookup_words(words, opts) do
+        {:ok, response} ->
+          results = parse_response(response)
+
+          {updated_ids, unresolved_ids} =
+            Enum.reduce(entries, {[], []}, fn entry, {updated_acc, unresolved_acc} ->
+              case Map.get(results, String.trim(to_string(entry.simplified))) do
+                %{definitions: [_ | _]} = result ->
+                  attrs = update_attrs(entry, result)
+
+                  case Vocabulary.update_dictionary_entry(entry, attrs) do
+                    {:ok, updated} -> {[updated.id | updated_acc], unresolved_acc}
+                    {:error, _changeset} -> {updated_acc, [entry.id | unresolved_acc]}
+                  end
+
+                _ ->
+                  {updated_acc, [entry.id | unresolved_acc]}
+              end
+            end)
+
+          updated_ids = Enum.reverse(updated_ids)
+          unresolved_ids = Enum.reverse(unresolved_ids)
+          if updated_ids != [], do: broadcast_updated(updated_ids)
+
+          {:ok,
+           %{
+             requested: length(entries),
+             updated: length(updated_ids),
+             updated_ids: updated_ids,
+             unresolved_ids: unresolved_ids
+           }}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+  @doc false
+  def normalize_ids(entry_ids) when is_list(entry_ids) do
+    entry_ids
+    |> Enum.map(&parse_id/1)
+    |> Enum.filter(&is_integer/1)
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+
+  defp parse_id(value) when is_integer(value) and value > 0, do: value
+
+  defp parse_id(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {parsed, ""} when parsed > 0 -> parsed
+      _ -> nil
+    end
+  end
+
+  defp parse_id(_value), do: nil
+
+  defp parse_response(%{"words" => list}) when is_list(list), do: normalize_results(list)
+  defp parse_response(%{words: list}) when is_list(list), do: normalize_results(list)
+  defp parse_response(%{"results" => list}) when is_list(list), do: normalize_results(list)
+  defp parse_response(%{results: list}) when is_list(list), do: normalize_results(list)
+  defp parse_response(_response), do: %{}
+
+  defp normalize_results(list) do
+    Enum.reduce(list, %{}, fn item, acc ->
+      simplified = item |> fetch("simplified") |> to_string() |> String.trim()
+      definitions = item |> fetch("definitions") |> normalize_definitions()
+      pinyin = item |> fetch("pinyin") |> normalize_optional_string()
+      hsk_level = item |> fetch("hsk_level") |> parse_hsk_level()
+
+      if simplified != "" and definitions != [] do
+        Map.put(acc, simplified, %{
+          pinyin: pinyin,
+          definitions: definitions,
+          hsk_level: hsk_level
+        })
+      else
+        acc
+      end
+    end)
+  end
+
+  defp update_attrs(entry, result) do
+    %{definitions: result.definitions}
+    |> maybe_put(
+      :pinyin,
+      if(not present_string?(entry.pinyin), do: result.pinyin, else: nil)
+    )
+    |> maybe_put(
+      :hsk_level,
+      if(is_nil(entry.hsk_level), do: result.hsk_level, else: nil)
+    )
+  end
+
+  defp normalize_definitions(list) when is_list(list) do
+    list
+    |> Enum.map(&normalize_optional_string/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.take(3)
+  end
+
+  defp normalize_definitions(value) when is_binary(value) do
+    case normalize_optional_string(value) do
+      nil -> []
+      definition -> [definition]
+    end
+  end
+
+  defp normalize_definitions(_value), do: []
+
+  defp normalize_optional_string(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_optional_string(_value), do: nil
+
+  defp parse_hsk_level(level) when is_integer(level) and level in 1..9, do: level
+
+  defp parse_hsk_level(level) when is_binary(level) do
+    case Integer.parse(String.trim(level)) do
+      {parsed, ""} when parsed in 1..9 -> parsed
+      _ -> nil
+    end
+  end
+
+  defp parse_hsk_level(_level), do: nil
+
+  defp definitions_present?(definitions) when is_list(definitions) do
+    Enum.any?(definitions, &definition_present?/1)
+  end
+
+  defp definitions_present?(%{} = definitions) do
+    definitions_present?(Map.values(definitions))
+  end
+
+  defp definitions_present?(definition), do: definition_present?(definition)
+
+  defp definition_present?(definition) when is_binary(definition),
+    do: String.trim(definition) != ""
+
+  defp definition_present?(definition) when is_map(definition) do
+    definitions_present?(Map.values(definition))
+  end
+
+  defp definition_present?(_definition), do: false
+
+  defp present_string?(value), do: is_binary(value) and String.trim(value) != ""
+
+  @key_atoms %{
+    "simplified" => :simplified,
+    "definitions" => :definitions,
+    "pinyin" => :pinyin,
+    "hsk_level" => :hsk_level
+  }
+
+  defp fetch(map, key) when is_map(map) do
+    cond do
+      Map.has_key?(map, key) ->
+        Map.get(map, key)
+
+      atom = Map.get(@key_atoms, key) ->
+        Map.get(map, atom)
+
+      true ->
+        nil
+    end
+  end
+
+  defp fetch(_map, _key), do: nil
+
+  defp maybe_put(map, _key, value) when value in [nil, ""], do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+end

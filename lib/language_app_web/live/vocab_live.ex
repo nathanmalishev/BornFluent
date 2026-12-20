@@ -11,6 +11,7 @@ defmodule LanguageAppWeb.VocabLive do
 
   import LanguageAppWeb.VocabComponents
 
+  alias LanguageApp.Content.WordLookup
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Vocabulary
 
@@ -28,7 +29,16 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:import_form, import_form(%{}))
       |> load_vocab()
 
+    if connected?(socket) do
+      _ = WordLookup.subscribe()
+      _ = WordLookup.enqueue_for_user(socket.assigns.current_user.id)
+    end
+
     {:ok, socket}
+  end
+
+  def handle_info({:word_definitions_updated, _entry_ids}, socket) do
+    {:noreply, load_vocab(socket)}
   end
 
   def handle_event("filter", %{"filter" => filter}, socket) when filter in @filters do
@@ -79,6 +89,7 @@ defmodule LanguageAppWeb.VocabLive do
     case Vocabulary.import_words(user.id, words, opts) do
       {:ok, %{imported: imported} = report} ->
         _ = enqueue_missing_word_audio(report)
+        _ = WordLookup.enqueue_entries(report.entry_ids)
 
         socket =
           socket
@@ -89,6 +100,13 @@ defmodule LanguageAppWeb.VocabLive do
           cond do
             imported > 0 ->
               put_flash(socket, :info, import_success_message(report))
+
+            report.duplicates != [] and report.invalid == [] ->
+              put_flash(
+                socket,
+                :info,
+                gettext("Those words are already in your vocabulary.")
+              )
 
             report.invalid != [] ->
               put_flash(
@@ -283,9 +301,20 @@ defmodule LanguageAppWeb.VocabLive do
         gettext("Imported %{count} %{words}", count: report.imported, words: word_label)
       end
 
-    case report.invalid do
-      [] -> message
-      invalid -> message <> " · " <> gettext("skipped %{count} invalid", count: length(invalid))
+    message =
+      case report.invalid do
+        [] -> message
+        invalid -> message <> " · " <> gettext("skipped %{count} invalid", count: length(invalid))
+      end
+
+    case Map.get(report, :duplicates, []) do
+      [] ->
+        message
+
+      duplicates ->
+        message <>
+          " · " <>
+          gettext("skipped %{count} already saved", count: length(duplicates))
     end
   end
 

@@ -307,7 +307,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert story_call.opts[:target_words] == []
     end
 
-    test "uses the user's known words for known-words-only requests",
+    test "uses any words from the user's word list for word-list-only requests",
          %{user: user} = context do
       {:ok, _} =
         Vocabulary.mark_word(
@@ -320,7 +320,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
         Vocabulary.mark_word(
           user.id,
           Vocabulary.get_dictionary_entry_by_simplified("老师").id,
-          "known"
+          "learning"
         )
 
       request =

@@ -10,13 +10,14 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
       Application.put_env(:language_app, LanguageApp.Content.DeepSeek,
         adapter: LanguageApp.Content.DeepSeek.Fake)
 
-  `story` / `verify` may be:
+  `story` / `verify` / `lookup` may be:
 
     * a list of responses consumed in order (each item is a map/JSON response,
       `{:ok, map}`, `{:error, reason}`, or a handler function);
     * a handler function: for `story`, `fn level, opts -> response end`; for
       `verify`, `fn story, level, opts -> response end` (or arity 2
-      `fn story, opts -> response end`);
+      `fn story, opts -> response end`); for `lookup`,
+      `fn words, opts -> response end` (or arity 1 `fn words -> response end`);
     * a single map / `{:ok, map}` / `{:error, reason}` returned every time.
 
   Calls are recorded and can be inspected with `calls/0` (oldest first).
@@ -26,7 +27,7 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
 
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
-    Agent.start_link(fn -> %{story: nil, verify: nil, calls: []} end, name: name)
+    Agent.start_link(fn -> %{story: nil, verify: nil, lookup: nil, calls: []} end, name: name)
   end
 
   @doc "Child spec so `start_supervised!(LanguageApp.Content.DeepSeek.Fake)` works."
@@ -47,6 +48,7 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
         state
         | story: Map.get(config, :story, state.story),
           verify: Map.get(config, :verify, state.verify),
+          lookup: Map.get(config, :lookup, state.lookup),
           calls: []
       }
     end)
@@ -55,7 +57,7 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
   @doc "Resets all scripted responses and clears recorded calls."
   def reset do
     if Process.whereis(__MODULE__) do
-      Agent.update(__MODULE__, fn _ -> %{story: nil, verify: nil, calls: []} end)
+      Agent.update(__MODULE__, fn _ -> %{story: nil, verify: nil, lookup: nil, calls: []} end)
     end
 
     :ok
@@ -78,6 +80,11 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
   @impl true
   def verify_story(story, level, opts \\ []) do
     respond(:verify, {story, level}, opts)
+  end
+
+  @impl true
+  def lookup_words(words, opts \\ []) do
+    respond(:lookup, words, opts)
   end
 
   ## Internal
@@ -106,7 +113,12 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
       call = %{
         type: kind,
         input: input,
-        level: if(kind == :story, do: input, else: elem(input, 1)),
+        level:
+          case kind do
+            :story -> input
+            :verify -> elem(input, 1)
+            _ -> nil
+          end,
         opts: opts,
         feedback: opt(opts, :feedback),
         target_words: opt(opts, :target_words)
@@ -138,6 +150,12 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
 
         {:story, 2} ->
           fun.(input, opts)
+
+        {:lookup, 2} ->
+          fun.(input, opts)
+
+        {:lookup, 1} ->
+          fun.(input)
 
         _ ->
           raise ArgumentError, "unsupported fake handler arity #{arity} for #{kind}"

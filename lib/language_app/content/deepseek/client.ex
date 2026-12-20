@@ -29,6 +29,7 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   @default_connect_timeout 15_000
   @default_max_tokens 32_768
   @default_verifier_max_tokens 32_768
+  @default_lookup_max_tokens 32_768
   @default_max_retries 2
 
   @impl true
@@ -95,6 +96,37 @@ defmodule LanguageApp.Content.DeepSeek.Client do
 
     with {:ok, content} <- chat_completion(body, opts) do
       decode_json_content(content)
+    end
+  end
+
+  @impl true
+  @spec lookup_words([String.t()], keyword() | map()) :: {:ok, map()} | {:error, term()}
+  def lookup_words(words, opts \\ []) when is_list(words) do
+    messages = Prompts.word_lookup_messages(words)
+    model = DeepSeek.model(opts)
+
+    body =
+      build_request_body(model, messages, %{
+        temperature: opt(opts, :temperature, 0.0),
+        max_tokens: opt(opts, :max_tokens, @default_lookup_max_tokens),
+        thinking: opt_with_default(opts, :thinking, %{type: "disabled"}),
+        reasoning_effort: opt(opts, :reasoning_effort)
+      })
+
+    case call_and_decode(body, opts) do
+      {:error, {:response_truncated, _}} = error ->
+        fallback_body =
+          body
+          |> Map.put(
+            :max_tokens,
+            max(opt(opts, :max_tokens, @default_lookup_max_tokens), @default_lookup_max_tokens)
+          )
+          |> Map.put(:thinking, %{type: "disabled"})
+
+        if fallback_body == body, do: error, else: call_and_decode(fallback_body, opts)
+
+      other ->
+        other
     end
   end
 
