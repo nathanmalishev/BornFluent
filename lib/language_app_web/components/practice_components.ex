@@ -39,6 +39,7 @@ defmodule LanguageAppWeb.PracticeComponents do
   attr :result, :map, required: true
   attr :has_next?, :boolean, default: false
   attr :settings, :map, default: nil
+  attr :details_open?, :boolean, default: false
 
   def result(assigns) do
     sentence? = Map.get(assigns.result, :kind) == "sentence"
@@ -52,6 +53,7 @@ defmodule LanguageAppWeb.PracticeComponents do
       )
       |> assign(:dimensions, if(sentence?, do: @sentence_dimensions, else: @score_dimensions))
       |> assign(:tone_colors?, tone_colors?(assigns.settings))
+      |> assign(:details_open?, assigns.details_open? == true)
       |> assign(
         :sentence_segments,
         if(sentence?, do: sentence_display_segments(assigns.result), else: [])
@@ -62,223 +64,272 @@ defmodule LanguageAppWeb.PracticeComponents do
       id="practice-result"
       data-assessable={to_string(@result.assessable)}
       data-kind={@result[:kind] || "word"}
-      class="space-y-4 rounded-2xl border border-base-300/70 bg-base-200/40 p-4 sm:p-5"
+      data-details-open={to_string(@details_open?)}
+      class="rounded-2xl border border-base-300/70 bg-base-200/40 p-2.5 sm:p-4"
     >
       <div
         :if={@show_test_mode_notice?}
         id="practice-test-mode-notice"
-        class="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-700 dark:text-sky-300"
+        class="mb-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[0.7rem] font-medium text-sky-700 dark:text-sky-300"
       >
         {gettext("Test mode: these are fixture scores, not real pronunciation feedback.")}
       </div>
 
-      <%= if @result.assessable do %>
-        <div
-          id="practice-score-cards"
-          class={[
-            "grid grid-cols-2 gap-2",
-            if(@sentence?, do: "sm:grid-cols-3 lg:grid-cols-6", else: "sm:grid-cols-5")
-          ]}
-        >
+      <div id="practice-result-summary" class="flex flex-wrap items-center gap-1">
+        <%= if @result.assessable do %>
           <div
-            :for={{key, label, id} <- @dimensions}
-            id={id}
+            id="practice-overall-compact"
             class={[
-              "rounded-xl border px-3 py-2.5",
-              score_card_class(dimension_decision(@result, key))
+              "flex items-baseline gap-1.5 rounded-xl border px-2.5 py-1",
+              score_card_class(dimension_decision(@result, "overall"))
             ]}
           >
-            <p class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-base-content/55">
-              {label}
-            </p>
-            <p class="mt-1 text-xl font-semibold tabular-nums">
-              {format_score(score_value(@result.scores, key))}
-            </p>
-          </div>
-        </div>
-
-        <%= if @sentence? do %>
-          <div
-            :if={@sentence_segments != []}
-            id="practice-sentence-characters"
-            class="flex flex-wrap items-end gap-x-2 gap-y-2 rounded-xl border border-base-300/60 bg-base-100/70 px-3 py-3"
-          >
-            <%= for segment <- @sentence_segments do %>
-              <%= case segment do %>
-                <% {:plain, text} -> %>
-                  <span class="pb-3 text-xl leading-none text-base-content/45">{text}</span>
-                <% {:token, characters} -> %>
-                  <span class="inline-flex flex-wrap items-end gap-1">
-                    <%= for character <- characters do %>
-                      <span
-                        id={"practice-char-#{character.syllable.index}"}
-                        data-outcome={character.syllable.policy_outcome}
-                        data-grapheme-index={character.grapheme_index}
-                        data-token-position={character.token_position}
-                        title={character.syllable.copy}
-                        class={[
-                          "inline-flex flex-col items-center rounded-lg border px-1.5 py-1",
-                          outcome_border_class(character.syllable.outcome)
-                        ]}
-                      >
-                        <span class="font-cjk text-lg font-semibold leading-none">
-                          {character.syllable.hanzi}
-                        </span>
-                        <span
-                          id={"practice-syllable-#{character.syllable.index}"}
-                          class={[
-                            "mt-0.5 text-[0.65rem] font-semibold leading-none",
-                            outcome_text_class(character.syllable.outcome)
-                          ]}
-                        >
-                          {character.syllable.surface_pinyin || character.syllable.pinyin || "—"}
-                        </span>
-                        <span class="mt-0.5 text-[0.6rem] font-medium leading-none text-base-content/55">
-                          {tone_chip_compact(character.syllable)}
-                        </span>
-                      </span>
-                    <% end %>
-                  </span>
-              <% end %>
-            <% end %>
+            <span class="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-base-content/55">
+              {gettext("Overall")}
+            </span>
+            <span class="text-lg font-semibold tabular-nums">
+              {format_score(score_value(@result.scores, "overall"))}
+            </span>
           </div>
 
-          <p
-            :if={@sentence_segments == []}
-            id="practice-sentence-alignment-message"
-            class="rounded-xl border border-base-300/60 bg-base-100/70 px-3 py-2.5 text-sm text-base-content/65"
+          <button
+            id="practice-details-toggle"
+            type="button"
+            phx-click="toggle_details"
+            aria-expanded={to_string(@details_open?)}
+            aria-controls="practice-result-details"
+            class="inline-flex min-h-9 items-center gap-1 rounded-full border border-base-300 bg-base-100 px-2.5 py-1.5 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
           >
-            {gettext(
-              "Per-character feedback is unavailable for this recording; sentence scores are shown above."
-            )}
-          </p>
+            <.icon
+              name={if @details_open?, do: "hero-chevron-up", else: "hero-chevron-down"}
+              class="size-3.5"
+            />
+            {if @details_open?, do: gettext("Hide details"), else: gettext("Details")}
+          </button>
         <% else %>
-          <div id="practice-syllables" class="space-y-2">
-            <div
-              :for={syllable <- @result.syllables}
-              id={"practice-syllable-#{syllable.index}"}
-              data-outcome={syllable.policy_outcome}
-              class={[
-                "flex items-start gap-3 rounded-xl border px-3 py-3",
-                outcome_border_class(syllable.outcome)
-              ]}
-            >
-              <div class="flex w-14 shrink-0 flex-col items-center gap-0.5">
-                <span class="font-cjk text-2xl font-semibold leading-none">{syllable.hanzi}</span>
-                <span
-                  id={"practice-syllable-pinyin-#{syllable.index}"}
-                  class={[
-                    "text-xs font-medium",
-                    pinyin_class(syllable.surface_pinyin || syllable.pinyin, @tone_colors?)
-                  ]}
-                >
-                  {syllable.surface_pinyin || syllable.pinyin || "—"}
-                </span>
-              </div>
-
-              <div class="min-w-0 flex-1 space-y-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span
-                    id={"practice-syllable-chip-#{syllable.index}"}
-                    class={[
-                      "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
-                      outcome_badge_class(syllable.outcome)
-                    ]}
-                  >
-                    {syllable.label} · {tone_chip_text(syllable)}
-                  </span>
-                  <span
-                    :if={syllable.surface_tone != syllable.citation_tone}
-                    class="text-[0.7rem] font-medium text-base-content/55"
-                  >
-                    T{syllable.citation_tone} → T{syllable.surface_tone}
-                  </span>
-                </div>
-
-                <p
-                  id={"practice-syllable-copy-#{syllable.index}"}
-                  class="text-sm leading-snug text-base-content/75"
-                >
-                  {syllable.copy}
-                </p>
-
-                <p :if={syllable.style_note} class="text-xs leading-snug text-base-content/55">
-                  {syllable.style_note}
-                </p>
-
-                <p
-                  :if={syllable.coach_hint}
-                  class="text-xs font-medium leading-snug text-amber-700 dark:text-amber-300"
-                >
-                  {syllable.coach_hint}
-                </p>
-              </div>
-            </div>
+          <div
+            id="practice-unassessable-compact"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-amber-800 dark:text-amber-200"
+          >
+            <.icon name="hero-exclamation-circle" class="size-4" />
+            <span class="text-sm font-semibold">{gettext("No score")}</span>
           </div>
         <% end %>
 
-        <div
-          :if={@result.sandhi_notes != []}
-          id="practice-sandhi-notes"
-          class="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2.5"
-        >
-          <h3 class="text-xs font-semibold uppercase tracking-[0.14em] text-primary/85">
-            {gettext("Pronunciation notes")}
-          </h3>
-          <ul class="mt-1.5 space-y-1">
-            <li
-              :for={{note, index} <- Enum.with_index(@result.sandhi_notes)}
-              id={"practice-sandhi-note-#{index}"}
-              class="text-sm leading-snug text-base-content/80"
-            >
-              {note}
-            </li>
-          </ul>
+        <div class="ml-auto flex items-center gap-1">
+          <button
+            id="practice-retry-button"
+            type="button"
+            phx-click={JS.push("retry") |> JS.dispatch("practice:reset")}
+            class="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-base-300 bg-base-100 px-2.5 py-1.5 text-xs font-semibold text-base-content transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <.icon name="hero-arrow-path" class="size-3.5" />
+            {gettext("Retry")}
+          </button>
+          <button
+            id={if @sentence?, do: "practice-next-sentence-button", else: "practice-next-word-button"}
+            type="button"
+            phx-click={JS.push("next_item") |> JS.dispatch("practice:reset")}
+            disabled={!@has_next?}
+            aria-label={if @sentence?, do: gettext("Next sentence"), else: gettext("Next word")}
+            class="inline-flex min-h-9 items-center justify-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-content transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {gettext("Next")}
+            <.icon name="hero-arrow-right" class="size-3.5" />
+          </button>
         </div>
+      </div>
 
-        <p
-          :if={@result.summary && @result.summary.worst_tip}
-          id="practice-tip"
-          class="flex items-start gap-2 rounded-xl bg-base-200/70 px-3 py-2.5 text-sm leading-snug text-base-content/80"
+      <%= if @result.assessable do %>
+        <div
+          id="practice-result-details"
+          class={["mt-2.5 min-h-0 space-y-2.5", !@details_open? && "hidden"]}
         >
-          <.icon name="hero-sparkles" class="mt-0.5 size-4 shrink-0 text-primary" />
-          <span>{@result.summary.worst_tip}</span>
-        </p>
+          <div
+            id="practice-score-cards"
+            class={[
+              "grid grid-cols-2 gap-1.5",
+              if(@sentence?, do: "sm:grid-cols-3 lg:grid-cols-6", else: "sm:grid-cols-5")
+            ]}
+          >
+            <div
+              :for={{key, label, id} <- @dimensions}
+              id={id}
+              class={[
+                "rounded-xl border px-2.5 py-2",
+                score_card_class(dimension_decision(@result, key))
+              ]}
+            >
+              <p class="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-base-content/55">
+                {label}
+              </p>
+              <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                {format_score(score_value(@result.scores, key))}
+              </p>
+            </div>
+          </div>
+
+          <%= if @sentence? do %>
+            <div
+              :if={@sentence_segments != []}
+              id="practice-sentence-characters"
+              class="flex flex-wrap items-end gap-x-2 gap-y-2 rounded-xl border border-base-300/60 bg-base-100/70 px-3 py-3"
+            >
+              <%= for segment <- @sentence_segments do %>
+                <%= case segment do %>
+                  <% {:plain, text} -> %>
+                    <span class="pb-3 text-xl leading-none text-base-content/45">{text}</span>
+                  <% {:token, characters} -> %>
+                    <span class="inline-flex flex-wrap items-end gap-1">
+                      <%= for character <- characters do %>
+                        <span
+                          id={"practice-char-#{character.syllable.index}"}
+                          data-outcome={character.syllable.policy_outcome}
+                          data-grapheme-index={character.grapheme_index}
+                          data-token-position={character.token_position}
+                          title={character.syllable.copy}
+                          class={[
+                            "inline-flex flex-col items-center rounded-lg border px-1.5 py-1",
+                            outcome_border_class(character.syllable.outcome)
+                          ]}
+                        >
+                          <span class="font-cjk text-lg font-semibold leading-none">
+                            {character.syllable.hanzi}
+                          </span>
+                          <span
+                            id={"practice-syllable-#{character.syllable.index}"}
+                            class={[
+                              "mt-0.5 text-[0.65rem] font-semibold leading-none",
+                              outcome_text_class(character.syllable.outcome)
+                            ]}
+                          >
+                            {character.syllable.surface_pinyin || character.syllable.pinyin || "—"}
+                          </span>
+                          <span class="mt-0.5 text-[0.6rem] font-medium leading-none text-base-content/55">
+                            {tone_chip_compact(character.syllable)}
+                          </span>
+                        </span>
+                      <% end %>
+                    </span>
+                <% end %>
+              <% end %>
+            </div>
+
+            <p
+              :if={@sentence_segments == []}
+              id="practice-sentence-alignment-message"
+              class="rounded-xl border border-base-300/60 bg-base-100/70 px-3 py-2.5 text-sm text-base-content/65"
+            >
+              {gettext(
+                "Per-character feedback is unavailable for this recording; sentence scores are shown above."
+              )}
+            </p>
+          <% else %>
+            <div id="practice-syllables" class="space-y-1.5">
+              <div
+                :for={syllable <- @result.syllables}
+                id={"practice-syllable-#{syllable.index}"}
+                data-outcome={syllable.policy_outcome}
+                class={[
+                  "flex items-start gap-2.5 rounded-xl border px-2.5 py-2.5",
+                  outcome_border_class(syllable.outcome)
+                ]}
+              >
+                <div class="flex w-14 shrink-0 flex-col items-center gap-0.5">
+                  <span class="font-cjk text-2xl font-semibold leading-none">{syllable.hanzi}</span>
+                  <span
+                    id={"practice-syllable-pinyin-#{syllable.index}"}
+                    class={[
+                      "text-xs font-medium",
+                      pinyin_class(syllable.surface_pinyin || syllable.pinyin, @tone_colors?)
+                    ]}
+                  >
+                    {syllable.surface_pinyin || syllable.pinyin || "—"}
+                  </span>
+                </div>
+
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span
+                      id={"practice-syllable-chip-#{syllable.index}"}
+                      class={[
+                        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                        outcome_badge_class(syllable.outcome)
+                      ]}
+                    >
+                      {syllable.label} · {tone_chip_text(syllable)}
+                    </span>
+                    <span
+                      :if={syllable.surface_tone != syllable.citation_tone}
+                      class="text-[0.7rem] font-medium text-base-content/55"
+                    >
+                      T{syllable.citation_tone} → T{syllable.surface_tone}
+                    </span>
+                  </div>
+
+                  <p
+                    id={"practice-syllable-copy-#{syllable.index}"}
+                    class="text-sm leading-snug text-base-content/75"
+                  >
+                    {syllable.copy}
+                  </p>
+
+                  <p :if={syllable.style_note} class="text-xs leading-snug text-base-content/55">
+                    {syllable.style_note}
+                  </p>
+
+                  <p
+                    :if={syllable.coach_hint}
+                    class="text-xs font-medium leading-snug text-amber-700 dark:text-amber-300"
+                  >
+                    {syllable.coach_hint}
+                  </p>
+                </div>
+              </div>
+            </div>
+          <% end %>
+
+          <div
+            :if={@result.sandhi_notes != []}
+            id="practice-sandhi-notes"
+            class="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2.5"
+          >
+            <h3 class="text-xs font-semibold uppercase tracking-[0.14em] text-primary/85">
+              {gettext("Pronunciation notes")}
+            </h3>
+            <ul class="mt-1.5 space-y-1">
+              <li
+                :for={{note, index} <- Enum.with_index(@result.sandhi_notes)}
+                id={"practice-sandhi-note-#{index}"}
+                class="text-sm leading-snug text-base-content/80"
+              >
+                {note}
+              </li>
+            </ul>
+          </div>
+
+          <p
+            :if={@result.summary && @result.summary.worst_tip}
+            id="practice-tip"
+            class="flex items-start gap-2 rounded-xl bg-base-200/70 px-3 py-2.5 text-sm leading-snug text-base-content/80"
+          >
+            <.icon name="hero-sparkles" class="mt-0.5 size-4 shrink-0 text-primary" />
+            <span>{@result.summary.worst_tip}</span>
+          </p>
+        </div>
       <% else %>
         <div
           id="practice-unassessable-message"
-          class="rounded-xl border border-base-300/70 bg-base-200/60 px-4 py-4 text-sm leading-relaxed text-base-content/80"
+          class="mt-2.5 rounded-xl border border-base-300/70 bg-base-200/60 px-3 py-2.5 text-sm leading-relaxed text-base-content/80"
         >
           <p class="font-semibold text-base-content">
             {gettext("No score for this recording")}
           </p>
-          <p id="practice-unassessable-copy" class="mt-1">
+          <p id="practice-unassessable-copy" class="mt-1 text-xs">
             {@result.message || gettext("We couldn't assess that recording — please try again.")}
           </p>
         </div>
       <% end %>
-
-      <div class="flex flex-wrap items-center gap-2 pt-1">
-        <button
-          id="practice-retry-button"
-          type="button"
-          phx-click={JS.push("retry") |> JS.dispatch("practice:reset")}
-          class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-base-300 bg-base-100 px-4 py-2 text-sm font-semibold text-base-content transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <.icon name="hero-arrow-path" class="size-4" />
-          {gettext("Try again")}
-        </button>
-        <button
-          id={if @sentence?, do: "practice-next-sentence-button", else: "practice-next-word-button"}
-          type="button"
-          phx-click={JS.push("next_item") |> JS.dispatch("practice:reset")}
-          disabled={!@has_next?}
-          class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          {if @sentence?, do: gettext("Next sentence"), else: gettext("Next word")}
-          <.icon name="hero-arrow-right" class="size-4" />
-        </button>
-      </div>
     </section>
     """
   end
@@ -297,18 +348,10 @@ defmodule LanguageAppWeb.PracticeComponents do
   def recorder(assigns) do
     assigns =
       assigns
-      |> assign(
-        :instructions,
-        if(assigns.kind == "sentence",
-          do: gettext("Tap Record, read the sentence, then Stop."),
-          else: gettext("Tap Record, say the word, then Stop.")
-        )
-      )
-      |> assign(:sentence?, assigns.kind == "sentence")
       |> assign(:disabled_attr, !assigns.assessment_enabled? or is_nil(assigns.target_id))
 
     ~H"""
-    <section class="space-y-2">
+    <section class="shrink-0">
       <div
         id="practice-recorder"
         phx-hook="PitchRecorder"
@@ -318,46 +361,22 @@ defmodule LanguageAppWeb.PracticeComponents do
         data-target-id={@target_id}
         data-max-duration-ms={@max_duration_ms}
         data-context-id="practice-recorder-context"
-        class="rounded-2xl border border-base-300/70 bg-base-100 p-4 shadow-sm"
+        class="rounded-2xl border border-base-300/70 bg-base-100 p-2 shadow-sm"
       >
-        <p class="text-sm font-medium text-base-content/80">{@instructions}</p>
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          <label for="practice-mic-select" class="text-xs font-medium text-base-content/60">
-            {gettext("Microphone")}
-          </label>
-          <select
-            id="practice-mic-select"
-            class="min-h-9 max-w-full rounded-lg border border-base-300 bg-base-100 px-2 py-1 text-xs font-medium text-base-content"
-            aria-label={gettext("Choose microphone input device")}
-          >
-            <option value="">{gettext("Default microphone")}</option>
-          </select>
-        </div>
-        <div
-          id="practice-mic-level"
-          class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-base-200"
-          aria-hidden="true"
-        >
-          <div
-            id="practice-mic-level-bar"
-            class="h-full w-0 rounded-full bg-primary transition-[width] duration-75"
-          >
-          </div>
-        </div>
-        <div class="mt-3 flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2">
           <button
             id="practice-record-button"
             type="button"
             disabled={@disabled_attr}
             data-state="idle"
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2 text-base font-semibold text-primary-content transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span id="practice-record-idle-content" class="inline-flex items-center gap-1.5">
-              <.icon name="hero-microphone" class="size-4" />
+              <.icon name="hero-microphone" class="size-5" />
               {gettext("Record")}
             </span>
             <span id="practice-record-stop-content" class="inline-flex items-center gap-1.5" hidden>
-              <.icon name="hero-stop" class="size-4" />
+              <.icon name="hero-stop" class="size-5" />
               {gettext("Stop")}
             </span>
           </button>
@@ -365,33 +384,27 @@ defmodule LanguageAppWeb.PracticeComponents do
             id="practice-cancel-button"
             type="button"
             hidden
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:text-rose-300"
+            class="inline-flex min-h-12 items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:text-rose-300"
           >
             <.icon name="hero-x-mark" class="size-4" />
             {gettext("Cancel")}
           </button>
         </div>
-        <p
-          id="practice-recorder-status"
-          class="mt-2.5 text-sm text-base-content/60"
-          aria-live="polite"
-        >
-          {gettext("Ready")}
-        </p>
-        <p
-          id="practice-recorder-error"
-          class="mt-1 hidden text-sm text-rose-600 dark:text-rose-400"
-          role="alert"
-        >
-        </p>
-        <p class="mt-1.5 text-[11px] leading-snug text-base-content/45">
-          {gettext(
-            "Recording is sent to our scoring processor (TonePerfect) for scoring; we do not store the audio on our servers. TonePerfect deletes audio after scoring and keeps results up to 24 hours for retries. We store scores, syllable feedback, and attempt metadata for your practice progress."
-          )}
-          <span :if={@sentence?}>
-            {gettext(" Aim for about 15 seconds (1 credit); recordings stop at 30 seconds.")}
-          </span>
-        </p>
+        <div class="mt-1 flex items-center gap-2 px-1">
+          <p
+            id="practice-recorder-status"
+            class="text-xs text-base-content/60"
+            aria-live="polite"
+          >
+            {gettext("Ready")}
+          </p>
+          <p
+            id="practice-recorder-error"
+            class="hidden text-xs text-rose-600 dark:text-rose-400"
+            role="alert"
+          >
+          </p>
+        </div>
       </div>
 
       <div

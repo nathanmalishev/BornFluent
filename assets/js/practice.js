@@ -947,7 +947,7 @@ export const PitchChart = {
     if (spans.length === 0) {
       this.layout = null
       this.el.innerHTML =
-        '<p id="practice-chart-placeholder" class="text-sm text-base-content/50">Record to see your tone curve.</p>'
+        '<p id="practice-chart-placeholder" class="text-xs text-base-content/50">Record to see your tone curve.</p>'
       return
     }
 

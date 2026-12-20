@@ -76,6 +76,35 @@ defmodule LanguageAppWeb.PracticeLiveTest do
     LanguageApp.Practice.get_practice_sentence(sentence.id)
   end
 
+  defp practice_path(mode, level, item_id, opts \\ []) do
+    query =
+      [
+        mode: mode,
+        level: level,
+        id: item_id,
+        attempt: opts[:attempt],
+        details: if(opts[:details], do: "true")
+      ]
+      |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
+      |> URI.encode_query()
+
+    "/practice?" <> query
+  end
+
+  defp practice_query(path) do
+    path
+    |> URI.parse()
+    |> Map.get(:query)
+    |> Kernel.||("")
+    |> URI.decode_query()
+  end
+
+  defp element_href(view, selector) do
+    html = view |> element(selector) |> render()
+    [_, href] = Regex.run(~r/href="([^"]+)"/, html)
+    String.replace(href, "&amp;", "&")
+  end
+
   describe "signed out" do
     test "redirects to the login page", %{conn: conn} do
       assert redirected_to(get(conn, ~p"/practice")) == "/users/log-in"
@@ -87,7 +116,7 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       %{user: user_fixture()}
     end
 
-    test "renders the practice shell with mode tabs, level filters, word card and recorder/chart hooks",
+    test "renders the compact one-page practice shell with item card and recorder/chart hooks",
          %{
            conn: conn,
            user: user
@@ -97,11 +126,25 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
 
       assert has_element?(view, "#practice-page[data-mode='words'][data-level='1']")
+      assert view |> element("#practice-page") |> render() =~ "overflow-hidden"
       assert has_element?(view, "#nav-practice[href='/practice'][aria-current='page']")
-      assert has_element?(view, "#practice-mode-words[aria-selected='true']")
-      assert has_element?(view, "#practice-mode-sentences[aria-selected='false']")
-      assert has_element?(view, "#practice-level-filters")
-      assert has_element?(view, "#practice-level-1[aria-pressed='true']")
+      assert has_element?(view, "#practice-feedback-region")
+
+      # Selection and microphone setup are moved to /practice/setup to save space.
+      refute has_element?(view, "#practice-mode-tabs")
+      refute has_element?(view, "#practice-level-filters")
+      refute has_element?(view, "#practice-mic-select")
+      refute has_element?(view, "#practice-mic-level")
+      refute has_element?(view, "#practice-item-list")
+
+      setup_href = element_href(view, "#practice-setup-link")
+      assert URI.parse(setup_href).path == "/practice/setup"
+
+      assert practice_query(setup_href) == %{
+               "mode" => "words",
+               "level" => "1",
+               "id" => to_string(first.id)
+             }
 
       assert view |> element("#practice-word-hanzi") |> render() =~ "你好"
       assert view |> element("#practice-word-pinyin") |> render() =~ "nǐ hǎo"
@@ -118,8 +161,6 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       assert has_element?(view, "#practice-record-idle-content")
       assert has_element?(view, "#practice-record-stop-content[hidden]")
       assert has_element?(view, "#practice-cancel-button[hidden]")
-      assert has_element?(view, "#practice-mic-select")
-      assert has_element?(view, "#practice-mic-level")
       refute has_element?(view, "#practice-listen-button")
       assert has_element?(view, "#practice-model-audio")
       assert has_element?(view, "#practice-chart[phx-hook='PitchChart'][phx-update='ignore']")
@@ -130,6 +171,35 @@ defmodule LanguageAppWeb.PracticeLiveTest do
              )
 
       refute has_element?(view, "#practice-result")
+    end
+
+    test "canonicalizes invalid URL params and restores item state on reload", %{
+      conn: conn,
+      user: user
+    } do
+      %{first: first, second: second} = entries_for_level_one()
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live("/practice?mode=bogus&level=99&id=999&attempt=999&details=true")
+
+      # Invalid params are normalized to the canonical words/HSK 1/first-item state.
+      assert has_element?(view, "#practice-page[data-mode='words'][data-level='1']")
+      assert view |> element("#practice-word-hanzi") |> render() =~ "你好"
+      refute has_element?(view, "#practice-result")
+
+      # The canonical URL can be shared/reloaded directly.
+      {:ok, canonical_view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, first.id))
+
+      assert canonical_view |> element("#practice-word-hanzi") |> render() =~ "你好"
+
+      item_path = practice_path("words", 1, second.id)
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(item_path)
+
+      assert restored |> element("#practice-word-hanzi") |> render() =~ "谢谢"
+      assert restored |> element("#practice-word-position") |> render() =~ "2 / 2"
     end
 
     test "shows defs and model audio when enabled", %{conn: conn, user: user} do
@@ -146,7 +216,8 @@ defmodule LanguageAppWeb.PracticeLiveTest do
           audio_storage_key: "audio/words/nihao.mp3"
         })
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice")
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, first.id))
 
       assert view |> element("#practice-word-definitions") |> render() =~ "hello"
       refute has_element?(view, "#practice-listen-button[disabled]")
@@ -192,7 +263,9 @@ defmodule LanguageAppWeb.PracticeLiveTest do
         req_options: [plug: plug]
       )
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, entry.id))
+
       render_async(view)
 
       assert has_element?(view, "#practice-listen-button:not([disabled])")
@@ -207,7 +280,9 @@ defmodule LanguageAppWeb.PracticeLiveTest do
                storage_key
 
       # New session for the same word uses the cached contour and does not call Azure again.
-      {:ok, view2, _html} = build_conn() |> log_in_user(user) |> live(~p"/practice?level=1")
+      {:ok, view2, _html} =
+        build_conn() |> log_in_user(user) |> live(practice_path("words", 1, entry.id))
+
       assert has_element?(view2, "#practice-listen-button:not([disabled])")
       assert view2 |> element("#practice-model-audio") |> render() =~ "/uploads/#{storage_key}"
       refute_receive {:azure_request, _, _}, 100
@@ -217,7 +292,7 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       conn: conn,
       user: user
     } do
-      dictionary_entry_fixture(%{simplified: "你好", pinyin: "nǐ hǎo", hsk_level: 1})
+      entry = dictionary_entry_fixture(%{simplified: "你好", pinyin: "nǐ hǎo", hsk_level: 1})
       parent = self()
 
       old_config = Application.get_env(:language_app, WordAudio)
@@ -236,7 +311,9 @@ defmodule LanguageAppWeb.PracticeLiveTest do
         req_options: [plug: plug]
       )
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, entry.id))
+
       render_async(view)
 
       assert_receive :azure_failed
@@ -245,7 +322,7 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       assert has_element?(view, "#practice-record-button")
     end
 
-    test "next/prev/select_item and level filters update the current word", %{
+    test "next/prev updates the item, patches the URL, and reload restores it", %{
       conn: conn,
       user: user
     } do
@@ -260,45 +337,49 @@ defmodule LanguageAppWeb.PracticeLiveTest do
           frequency_rank: 1
         })
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, first.id))
+
+      assert view |> element("#practice-word-hanzi") |> render() =~ "你好"
 
       view |> element("#practice-next-button") |> render_click()
+      next_path = assert_patch(view)
+
+      assert practice_query(next_path) == %{
+               "mode" => "words",
+               "level" => "1",
+               "id" => to_string(second.id)
+             }
+
       assert view |> element("#practice-word-hanzi") |> render() =~ "谢谢"
       assert view |> element("#practice-word-position") |> render() =~ "2 / 2"
       assert has_element?(view, "#practice-prev-button:not([disabled])")
 
-      view |> element("#practice-prev-button") |> render_click()
-      assert view |> element("#practice-word-hanzi") |> render() =~ "你好"
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(next_path)
+      assert restored |> element("#practice-word-hanzi") |> render() =~ "谢谢"
 
-      view |> element("#practice-item-#{second.id}") |> render_click()
-      assert view |> element("#practice-word-hanzi") |> render() =~ "谢谢"
-      assert has_element?(view, "#practice-recorder-context[data-target-id='#{second.id}']")
+      restored |> element("#practice-prev-button") |> render_click()
+      prev_path = assert_patch(restored)
+      assert practice_query(prev_path)["id"] == to_string(first.id)
+      assert restored |> element("#practice-word-hanzi") |> render() =~ "你好"
 
-      view |> element("#practice-item-#{first.id}") |> render_click()
-      assert view |> element("#practice-word-hanzi") |> render() =~ "你好"
+      {:ok, empty_view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 9, nil))
 
-      view |> element("#practice-level-2") |> render_click()
-      assert has_element?(view, "#practice-page[data-level='2']")
-      assert view |> element("#practice-word-hanzi") |> render() =~ "学习"
-      assert view |> element("#practice-word-hsk") |> render() =~ "HSK 2"
-
-      view |> element("#practice-level-9") |> render_click()
-      assert has_element?(view, "#practice-empty")
-      refute has_element?(view, "#practice-word-card")
+      assert has_element?(empty_view, "#practice-empty")
+      refute has_element?(empty_view, "#practice-word-card")
     end
 
-    test "switches to sentence mode and renders sentence card, model audio, and recorder attrs",
-         %{
-           conn: conn,
-           user: user
-         } do
+    test "sentence mode renders the compact sentence card, model audio, and recorder attrs", %{
+      conn: conn,
+      user: user
+    } do
       entries_for_level_one()
       sentence = sentence_with_tokens()
       story = sentence.chapter.story
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
-
-      view |> element("#practice-mode-sentences") |> render_click()
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("sentences", 1, sentence.id))
 
       assert has_element?(view, "#practice-page[data-mode='sentences']")
       assert has_element?(view, "#practice-sentence-card")
@@ -328,12 +409,9 @@ defmodule LanguageAppWeb.PracticeLiveTest do
 
       assert has_element?(view, "#practice-chart[phx-hook='PitchChart']")
       refute has_element?(view, "#practice-result")
-
-      view |> element("#practice-mode-words") |> render_click()
-      assert has_element?(view, "#practice-word-card")
     end
 
-    test "sentence assessment_ready renders fluency, char chips, punctuation, sandhi note, and chart push",
+    test "sentence assessment_ready renders compact summary, expandable scrollable details, chart push, and restores from URL",
          %{
            conn: conn,
            user: user
@@ -351,10 +429,18 @@ defmodule LanguageAppWeb.PracticeLiveTest do
 
       assert payload.assessable == true
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
-      view |> element("#practice-mode-sentences") |> render_click()
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("sentences", 1, sentence.id))
 
       view |> render_hook("assessment_ready", %{"attempt_id" => payload.attempt_id})
+      result_path = assert_patch(view)
+
+      assert practice_query(result_path) == %{
+               "mode" => "sentences",
+               "level" => "1",
+               "id" => to_string(sentence.id),
+               "attempt" => to_string(payload.attempt_id)
+             }
 
       assert_push_event(view, "pitch_chart", %{
         spans: [
@@ -366,6 +452,10 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       })
 
       assert has_element?(view, "#practice-result[data-kind='sentence'][data-assessable='true']")
+      assert has_element?(view, "#practice-overall-compact")
+      assert has_element?(view, "#practice-details-toggle[aria-expanded='false']")
+      assert view |> element("#practice-result-details") |> render() =~ "hidden"
+      assert has_element?(view, "#practice-result-details.hidden")
       assert view |> element("#practice-score-fluency") |> render() =~ "89"
       assert has_element?(view, "#practice-score-overall")
       assert has_element?(view, "#practice-score-tone")
@@ -399,7 +489,24 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       assert has_element?(view, "#practice-next-sentence-button")
       refute has_element?(view, "#practice-next-word-button")
 
+      # Expanding details updates the URL and makes the feedback region scrollable.
+      view |> element("#practice-details-toggle") |> render_click()
+      details_path = assert_patch(view)
+      assert practice_query(details_path)["details"] == "true"
+      assert has_element?(view, "#practice-details-toggle[aria-expanded='true']")
+      refute has_element?(view, "#practice-result-details.hidden")
+      assert view |> element("#practice-feedback-region") |> render() =~ "overflow-y-auto"
+
+      # Reloading the URL restores the attempt result and expanded details.
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(details_path)
+      assert has_element?(restored, "#practice-result[data-kind='sentence']")
+      assert has_element?(restored, "#practice-details-toggle[aria-expanded='true']")
+      refute has_element?(restored, "#practice-result-details.hidden")
+
       view |> element("#practice-retry-button") |> render_click()
+      retry_path = assert_patch(view)
+      refute Map.has_key?(practice_query(retry_path), "attempt")
+      refute Map.has_key?(practice_query(retry_path), "details")
       refute has_element?(view, "#practice-result")
     end
 
@@ -407,35 +514,42 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       story = story_fixture(%{status: "published", hsk_level: 1})
       chapter = chapter_fixture(story)
 
-      sentence_fixture(chapter, %{
-        zh_text: "第一句。",
-        pinyin: "dì yī jù.",
-        en_text: "First sentence."
-      })
+      first =
+        sentence_fixture(chapter, %{
+          zh_text: "第一句。",
+          pinyin: "dì yī jù.",
+          en_text: "First sentence."
+        })
 
-      sentence_fixture(chapter, %{
-        zh_text: "第二句。",
-        pinyin: "dì èr jù.",
-        en_text: "Second sentence."
-      })
+      second =
+        sentence_fixture(chapter, %{
+          zh_text: "第二句。",
+          pinyin: "dì èr jù.",
+          en_text: "Second sentence."
+        })
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
-      view |> element("#practice-mode-sentences") |> render_click()
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("sentences", 1, first.id))
 
       assert view |> element("#practice-sentence-hanzi") |> render() =~ "第一句。"
       view |> element("#practice-next-button") |> render_click()
+      next_path = assert_patch(view)
+      assert practice_query(next_path)["id"] == to_string(second.id)
       assert view |> element("#practice-sentence-hanzi") |> render() =~ "第二句。"
       assert view |> element("#practice-sentence-position") |> render() =~ "2 / 2"
 
       view |> element("#practice-prev-button") |> render_click()
+      prev_path = assert_patch(view)
+      assert practice_query(prev_path)["id"] == to_string(first.id)
       assert view |> element("#practice-sentence-hanzi") |> render() =~ "第一句。"
     end
 
     test "sentence without audio_url disables listen", %{conn: conn, user: user} do
-      sentence_with_tokens(%{audio_url: nil, zh_text: "没有声音。", pinyin: "méi yǒu shēng yīn."})
+      sentence =
+        sentence_with_tokens(%{audio_url: nil, zh_text: "没有声音。", pinyin: "méi yǒu shēng yīn."})
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
-      view |> element("#practice-mode-sentences") |> render_click()
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("sentences", 1, sentence.id))
 
       assert has_element?(view, "#practice-listen-button-sentence[disabled]")
       refute view |> element("#practice-model-audio-sentence") |> render() =~ "uploads"
@@ -445,7 +559,7 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       conn: conn,
       user: user
     } do
-      sentence_with_tokens()
+      sentence = sentence_with_tokens()
 
       {:ok, _settings} =
         LanguageApp.Settings.update_user_settings(user.id, %{
@@ -453,8 +567,8 @@ defmodule LanguageAppWeb.PracticeLiveTest do
           show_english: true
         })
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
-      view |> element("#practice-mode-sentences") |> render_click()
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("sentences", 1, sentence.id))
 
       refute has_element?(view, "#practice-sentence-pinyin")
       assert view |> element("#practice-sentence-english") |> render() =~ "Hello, world!"
@@ -495,9 +609,11 @@ defmodule LanguageAppWeb.PracticeLiveTest do
 
       assert payload.assessable == false
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
-      view |> element("#practice-mode-sentences") |> render_click()
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("sentences", 1, sentence.id))
+
       view |> render_hook("assessment_ready", %{"attempt_id" => payload.attempt_id})
+      assert_patch(view)
 
       assert has_element?(view, "#practice-result[data-kind='sentence'][data-assessable='false']")
       assert has_element?(view, "#practice-unassessable-message")
@@ -507,10 +623,11 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       refute view |> element("#practice-result") |> render() =~ "rose"
     end
 
-    test "assessment_ready renders the accepted result, sandhi note, and pushes chart data", %{
-      conn: conn,
-      user: user
-    } do
+    test "assessment_ready renders the accepted word result compactly, sandhi note, and pushes chart data",
+         %{
+           conn: conn,
+           user: user
+         } do
       %{first: first} = entries_for_level_one()
 
       assert {:ok, payload} =
@@ -518,9 +635,11 @@ defmodule LanguageAppWeb.PracticeLiveTest do
 
       assert payload.assessable == true
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, first.id))
 
       view |> render_hook("assessment_ready", %{"attempt_id" => payload.attempt_id})
+      assert_patch(view)
 
       assert_push_event(view, "pitch_chart", %{
         duration_ms: 1000,
@@ -528,6 +647,8 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       })
 
       assert has_element?(view, "#practice-result[data-assessable='true']")
+      assert has_element?(view, "#practice-overall-compact")
+      assert has_element?(view, "#practice-details-toggle[aria-expanded='false']")
       assert has_element?(view, "#practice-score-overall")
       assert has_element?(view, "#practice-score-pronunciation")
       assert has_element?(view, "#practice-score-tone")
@@ -551,6 +672,7 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       assert view |> element("#practice-syllable-chip-1") |> render() =~ "Correct"
 
       view |> element("#practice-retry-button") |> render_click()
+      assert_patch(view)
       refute has_element?(view, "#practice-result")
     end
 
@@ -566,8 +688,11 @@ defmodule LanguageAppWeb.PracticeLiveTest do
 
       assert payload.assessable == false
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, first.id))
+
       view |> render_hook("assessment_ready", %{"attempt_id" => payload.attempt_id})
+      assert_patch(view)
 
       assert has_element?(view, "#practice-result[data-assessable='false']")
       assert has_element?(view, "#practice-unassessable-message")
@@ -587,7 +712,9 @@ defmodule LanguageAppWeb.PracticeLiveTest do
       assert {:ok, payload} =
                Practice.assess_word(other_user, first, "audio-bytes", "nihao.webm", "audio/webm")
 
-      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/practice?level=1")
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(practice_path("words", 1, first.id))
+
       view |> render_hook("assessment_ready", %{"attempt_id" => payload.attempt_id})
 
       refute has_element?(view, "#practice-result")
