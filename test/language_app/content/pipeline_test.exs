@@ -6,8 +6,10 @@ defmodule LanguageApp.Content.PipelineTest do
   alias LanguageApp.Content.Speech.Fake, as: SpeechFake
   alias LanguageApp.ContentFixtures
   alias LanguageApp.Library
+  alias LanguageApp.Repo
   alias LanguageApp.Storage.Local
   alias LanguageApp.Vocabulary
+  alias LanguageApp.Vocabulary.DictionaryEntry
 
   @verification_pass %{
     "passed" => true,
@@ -90,6 +92,12 @@ defmodule LanguageApp.Content.PipelineTest do
       ],
       extra
     )
+  end
+
+  defp sentence_texts do
+    ContentFixtures.valid_story()["chapters"]
+    |> Enum.flat_map(& &1["sentences"])
+    |> Enum.map(& &1["zh_text"])
   end
 
   defp out_of_level_story do
@@ -397,7 +405,7 @@ defmodule LanguageApp.Content.PipelineTest do
         assert call.opts[:voice] == voices[speaker]
       end
 
-      assert Enum.all?(word_calls, &(&1.opts[:voice] == voices["narrator"]))
+      assert Enum.all?(word_calls, &(&1.opts[:voice] == Speech.default_voice()))
       assert Enum.any?(sentence_calls, &(&1.opts[:voice] == voices["妈妈"]))
       assert Enum.any?(sentence_calls, &(&1.opts[:voice] == voices["老师"]))
     end
@@ -433,19 +441,32 @@ defmodule LanguageApp.Content.PipelineTest do
     end
 
     test "uses one voice for every sentence in a story and honors a pinned voice", context do
+      sentence_texts = sentence_texts()
+
       DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
 
-      assert {:ok, _record} = Pipeline.generate_story(1, pipeline_opts(context))
+      assert {:ok, record} = Pipeline.generate_story(1, pipeline_opts(context))
+
+      calls = SpeechFake.calls()
+      sentence_calls = Enum.filter(calls, &(&1.text in sentence_texts))
+
+      word_calls =
+        Enum.filter(calls, fn call ->
+          call.text not in sentence_texts and call.opts[:voice] != Speech.english_voice()
+        end)
+
+      assert length(word_calls) == length(record["word_audio"])
+      assert Enum.all?(word_calls, &(&1.opts[:voice] == Speech.default_voice()))
 
       [voice] =
-        SpeechFake.calls()
-        |> Enum.reject(&(&1.opts[:voice] == Speech.english_voice()))
+        sentence_calls
         |> Enum.map(& &1.opts[:voice])
         |> Enum.uniq()
 
       assert voice in Speech.voices()
 
       SpeechFake.reset()
+      Repo.update_all(DictionaryEntry, set: [audio_url: nil])
       DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
 
       assert {:ok, _record} =
@@ -454,12 +475,22 @@ defmodule LanguageApp.Content.PipelineTest do
                  pipeline_opts(context, speech_opts: [voice: "zh-CN-YunxiNeural"])
                )
 
-      assert SpeechFake.calls()
-             |> Enum.reject(&(&1.opts[:voice] == Speech.english_voice()))
+      pinned_calls = SpeechFake.calls()
+      pinned_sentence_calls = Enum.filter(pinned_calls, &(&1.text in sentence_texts))
+
+      pinned_word_calls =
+        Enum.filter(pinned_calls, fn call ->
+          call.text not in sentence_texts and call.opts[:voice] != Speech.english_voice()
+        end)
+
+      assert pinned_sentence_calls
              |> Enum.map(& &1.opts[:voice])
              |> Enum.uniq() == ["zh-CN-YunxiNeural"]
 
-      assert SpeechFake.calls()
+      assert pinned_word_calls != []
+      assert Enum.all?(pinned_word_calls, &(&1.opts[:voice] == Speech.default_voice()))
+
+      assert pinned_calls
              |> Enum.filter(&(&1.opts[:voice] == Speech.english_voice()))
              |> length() == 12
     end

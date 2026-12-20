@@ -17,11 +17,14 @@ defmodule LanguageApp.Practice.WordAudio do
 
   Options:
 
-    * `:api_key`, `:region`, `:voice`, `:storage_key`, `:duration_ms`
+    * `:api_key`, `:region`, `:storage_key`, `:duration_ms`
+    * `:voice` - ignored; practice word audio always uses the default female
+      voice (`LanguageApp.Content.Speech.default_voice/0`)
     * `:req_options` (merged into `Req.post/2`, tests inject `plug: plug`)
     * `:receive_timeout` (default 30_000)
 
-  Configuration may also be supplied via
+  All standalone word clips use the same default female voice so vocabulary and
+  tone practice sound consistent across words. Configuration may also be supplied via
   `config :language_app, LanguageApp.Practice.WordAudio, key: value` (env vars
   remain the fallback). Azure REST returns raw MP3 without word timings; the
   canonical chart targets are used for charts, and `duration_ms` is estimated
@@ -36,7 +39,6 @@ defmodule LanguageApp.Practice.WordAudio do
 
   @azure_output_format "audio-24khz-48kbitrate-mono-mp3"
   @default_receive_timeout 30_000
-  @voice_regex ~r/^[A-Za-z0-9-]+$/
 
   @type audio_result :: %{
           url: String.t(),
@@ -44,6 +46,10 @@ defmodule LanguageApp.Practice.WordAudio do
           duration_ms: non_neg_integer() | nil,
           voice: String.t() | nil
         }
+
+  @doc "Voice used for every practice/model word clip."
+  @spec word_voice() :: String.t()
+  def word_voice, do: Speech.default_voice()
 
   @doc "Builds the Azure SSML request body with XML-escaped text."
   @spec build_ssml(String.t(), String.t()) :: String.t()
@@ -236,19 +242,7 @@ defmodule LanguageApp.Practice.WordAudio do
     end
   end
 
-  defp resolve_voice(configured_voice) do
-    candidate =
-      blank_to_nil(configured_voice) ||
-        blank_to_nil(Speech.pinned_voice([])) ||
-        Speech.voice([]) ||
-        Speech.default_voice()
-
-    if is_binary(candidate) and Regex.match?(@voice_regex, candidate) do
-      candidate
-    else
-      Speech.default_voice()
-    end
-  end
+  defp resolve_voice(_configured_voice), do: word_voice()
 
   defp numeric_pinyin(nil), do: nil
 

@@ -258,9 +258,15 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       {english_calls, chinese_calls} =
         Enum.split_with(calls, &(&1.opts[:voice] == Speech.english_voice()))
 
+      sentence_texts = sentence_texts()
+      sentence_calls = Enum.filter(chinese_calls, &(&1.text in sentence_texts))
+      word_calls = Enum.filter(chinese_calls, &(&1.text not in sentence_texts))
+
       assert length(english_calls) == 12
-      assert length(chinese_calls) > 12
-      assert Enum.all?(chinese_calls, &(&1.opts[:voice] == "zh-CN-YunxiNeural"))
+      assert length(sentence_calls) > 0
+      assert Enum.all?(sentence_calls, &(&1.opts[:voice] == "zh-CN-YunxiNeural"))
+      assert word_calls != []
+      assert Enum.all?(word_calls, &(&1.opts[:voice] == Speech.default_voice()))
 
       DeepSeekFake.set(verify: [@verification_pass])
       verify_job = enqueued_job!(VerifyStoryWorker, "story_id", story_id)
@@ -433,7 +439,13 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
         Enum.split_with(successful_tail, &(&1.opts[:voice] == Speech.english_voice()))
 
       assert length(chinese_tail) >= 12
-      assert Enum.all?(chinese_tail, &(&1.opts[:voice] == Speech.voice([])))
+
+      assert Enum.filter(chinese_tail, &(&1.opts[:voice] == Speech.voice([])))
+             |> length() >= 12
+
+      assert Enum.filter(chinese_tail, &(&1.opts[:voice] == Speech.default_voice()))
+             |> length() > 0
+
       assert length(english_tail) == 12
 
       story = Library.get_story_with_content(story_id)
@@ -687,6 +699,12 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
 
     assert Pipeline.apply_custom_title(story, nil) == story
     assert Pipeline.apply_custom_title(story, "   ") == story
+  end
+
+  defp sentence_texts do
+    ContentFixtures.valid_story()["chapters"]
+    |> Enum.flat_map(& &1["sentences"])
+    |> Enum.map(& &1["zh_text"])
   end
 
   test "worker configuration keeps Oban retries/default backoff and unique keys including request_id" do
