@@ -5,28 +5,34 @@ defmodule LanguageApp.Content.SeedAssets do
 
   Seed stories generated locally write their SVG covers and MP3 audio under
   `priv/static/uploads/seed/`. Those files are committed/packaged into the
-  release image (see `.dockerignore`), and `LanguageApp.Release.setup/0` calls
-  `sync!/1` before the app starts so production Cloudflare R2 always has the
-  media for newly added stories without any manual upload step.
+  release image (see `.dockerignore`). After Phoenix starts listening,
+  `LanguageApp.Application` calls `sync!/1` in a background task so production
+  Cloudflare R2 always has the media for newly added stories without blocking
+  deploys or health checks.
 
   In development/test the storage adapter is `LanguageApp.Storage.Local`, and
   the files already live at their final keys under `priv/static/uploads`, so
   `sync/1` is a no-op unless test hooks are injected. In production
-  (`LanguageApp.Storage.R2`) each file's key/content type is compared to R2
-  with a signed `HEAD`:
+  (`LanguageApp.Storage.R2`) a manifest object (`seed/_seed_assets_manifest.json`)
+  caches the MD5 of every previously synced file so unchanged files are skipped
+  without network calls. Files not in the manifest (or changed locally) are
+  compared to R2 with a signed `HEAD`:
 
+    * manifest MD5 matches local file MD5 -> skip without R2 requests;
     * missing object -> upload;
     * ETag equal to the local file's MD5 (quotes and case normalized) -> skip;
     * changed MD5, multipart ETag (`<hex>-<part>`), missing/weak ETag, or
       non-MD5 ETag -> upload conservatively;
-    * `HEAD` or `PUT` failure -> reported in `failed`; `sync!/1` logs and raises
-      so a deploy never silently leaves media missing.
+    * `HEAD` or `PUT` failure -> reported in `failed`; `sync!/1` logs and raises.
+      The background boot task logs the error without crashing the app.
 
   Options:
 
     * `:root` - seed asset root directory (default `default_root/0`)
     * `:head_fun` - `fn key -> {:ok, %{etag: ..., content_length: ...}} | :missing | {:error, reason} end`
     * `:put_fun` - `fn key, binary, content_type -> {:ok, key} | {:error, reason} end`
+    * `:manifest_get_fun` - `fn -> {:ok, binary} | :missing | {:error, reason} end`
+    * `:manifest_put_fun` - `fn binary -> {:ok, key} | :ok | {:error, reason} end`
     * `:concurrency` - concurrent file syncs (default 8)
   """
 
@@ -37,6 +43,8 @@ defmodule LanguageApp.Content.SeedAssets do
 
   @default_key_prefix "seed"
   @default_concurrency 8
+  @manifest_key "seed/_seed_assets_manifest.json"
+  @manifest_version 1
 
   @content_types %{
     ".svg" => "image/svg+xml",
@@ -220,58 +228,82 @@ defmodule LanguageApp.Content.SeedAssets do
     concurrency = max(1, Keyword.get(opts, :concurrency, @default_concurrency))
     head_fun = Keyword.get(opts, :head_fun, &default_head/1)
     put_fun = Keyword.get(opts, :put_fun, &default_put/3)
+    manifest_io = manifest_io(opts)
+    manifest = load_manifest(manifest_io)
 
     outcomes =
       entries
       |> Task.async_stream(
-        fn entry -> sync_entry(entry, head_fun, put_fun) end,
+        fn entry -> sync_entry(entry, head_fun, put_fun, manifest) end,
         max_concurrency: concurrency,
         timeout: :infinity,
         ordered: true
       )
       |> Enum.to_list()
 
-    entries
-    |> Enum.zip(outcomes)
-    |> Enum.reduce(%{uploaded: 0, skipped: 0, failed: []}, fn {entry, outcome}, acc ->
-      result =
+    {summary, synced_manifest} =
+      entries
+      |> Enum.zip(outcomes)
+      |> Enum.reduce({%{uploaded: 0, skipped: 0, failed: []}, %{}}, fn {entry, outcome},
+                                                                       {acc, manifest_acc} ->
         case outcome do
-          {:ok, tagged} -> tagged
-          {:exit, reason} -> {:failed, entry.key, {:task_exit, reason}}
-        end
+          {:ok, {:uploaded, key, md5}} ->
+            {%{acc | uploaded: acc.uploaded + 1}, Map.put(manifest_acc, key, md5)}
 
-      case result do
-        :uploaded -> %{acc | uploaded: acc.uploaded + 1}
-        :skipped -> %{acc | skipped: acc.skipped + 1}
-        {:failed, key, reason} -> %{acc | failed: acc.failed ++ [{key, reason}]}
-      end
-    end)
+          {:ok, {:skipped, key, md5}} ->
+            {%{acc | skipped: acc.skipped + 1}, Map.put(manifest_acc, key, md5)}
+
+          {:ok, {:failed, key, reason}} ->
+            {%{acc | failed: acc.failed ++ [{key, reason}]}, manifest_acc}
+
+          {:exit, reason} ->
+            {%{acc | failed: acc.failed ++ [{entry.key, {:task_exit, reason}}]}, manifest_acc}
+        end
+      end)
+
+    save_manifest(manifest_io, synced_manifest, manifest)
+    summary
   end
 
-  defp sync_entry(entry, head_fun, put_fun) do
-    case safe_head(head_fun, entry.key) do
-      {:ok, %{etag: etag}} ->
-        case etag_md5(etag) do
-          nil ->
-            upload_entry(entry, put_fun)
+  defp sync_entry(entry, head_fun, put_fun, manifest) do
+    case read_entry(entry) do
+      {:ok, binary} ->
+        local_md5 = md5_hex(binary)
 
-          remote_md5 ->
-            with {:ok, binary} <- read_entry(entry) do
-              if md5_hex(binary) == remote_md5 do
-                :skipped
-              else
-                put_entry(entry, binary, put_fun)
-              end
-            else
-              {:error, reason} -> {:failed, entry.key, reason}
-            end
+        if Map.get(manifest, entry.key) == local_md5 do
+          {:skipped, entry.key, local_md5}
+        else
+          sync_remote(entry, binary, local_md5, head_fun, put_fun)
         end
-
-      :missing ->
-        upload_entry(entry, put_fun)
 
       {:error, reason} ->
         {:failed, entry.key, reason}
+    end
+  end
+
+  defp sync_remote(entry, binary, local_md5, head_fun, put_fun) do
+    case safe_head(head_fun, entry.key) do
+      {:ok, %{etag: etag}} ->
+        case etag_md5(etag) do
+          ^local_md5 ->
+            {:skipped, entry.key, local_md5}
+
+          _other ->
+            upload_or_fail(entry, binary, local_md5, put_fun)
+        end
+
+      :missing ->
+        upload_or_fail(entry, binary, local_md5, put_fun)
+
+      {:error, reason} ->
+        {:failed, entry.key, reason}
+    end
+  end
+
+  defp upload_or_fail(entry, binary, local_md5, put_fun) do
+    case put_entry(entry, binary, put_fun) do
+      :uploaded -> {:uploaded, entry.key, local_md5}
+      {:failed, key, reason} -> {:failed, key, reason}
     end
   end
 
@@ -291,13 +323,6 @@ defmodule LanguageApp.Content.SeedAssets do
   defp normalize_head(:missing), do: :missing
   defp normalize_head({:error, reason}), do: {:error, reason}
   defp normalize_head(other), do: {:error, {:invalid_head_response, other}}
-
-  defp upload_entry(entry, put_fun) do
-    case read_entry(entry) do
-      {:ok, binary} -> put_entry(entry, binary, put_fun)
-      {:error, reason} -> {:failed, entry.key, reason}
-    end
-  end
 
   defp read_entry(entry) do
     case File.read(entry.path) do
@@ -342,9 +367,96 @@ defmodule LanguageApp.Content.SeedAssets do
 
   defp md5_hex(binary), do: :crypto.hash(:md5, binary) |> Base.encode16(case: :lower)
 
+  defp manifest_io(opts) do
+    if Keyword.has_key?(opts, :manifest_get_fun) or
+         Keyword.has_key?(opts, :manifest_put_fun) or Storage.adapter() == R2 do
+      {
+        Keyword.get(opts, :manifest_get_fun, &default_manifest_get/0),
+        Keyword.get(opts, :manifest_put_fun, &default_manifest_put/1)
+      }
+    end
+  end
+
+  defp load_manifest(nil), do: %{}
+
+  defp load_manifest({get_fun, _put_fun}) do
+    case safe_manifest_get(get_fun) do
+      {:ok, binary} when is_binary(binary) -> decode_manifest(binary)
+      _ -> %{}
+    end
+  end
+
+  defp decode_manifest(binary) do
+    case Jason.decode(binary) do
+      {:ok, %{"version" => @manifest_version, "files" => files}} when is_map(files) ->
+        Enum.reduce(files, %{}, fn
+          {key, md5}, acc when is_binary(key) and is_binary(md5) ->
+            normalized = String.downcase(md5)
+
+            if Regex.match?(~r/^[0-9a-f]{32}$/, normalized) do
+              Map.put(acc, key, normalized)
+            else
+              acc
+            end
+
+          _, acc ->
+            acc
+        end)
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp save_manifest(nil, _manifest, _previous), do: :ok
+
+  defp save_manifest({_get_fun, put_fun}, manifest, previous) do
+    if manifest != previous do
+      payload = Jason.encode!(%{"version" => @manifest_version, "files" => manifest})
+
+      case safe_manifest_put(put_fun, payload) do
+        {:ok, _key} ->
+          :ok
+
+        :ok ->
+          :ok
+
+        {:error, reason} ->
+          Logger.warning("seed asset manifest upload failed: #{inspect(reason)}")
+
+        other ->
+          Logger.warning("seed asset manifest upload failed: #{inspect(other)}")
+      end
+    end
+
+    :ok
+  end
+
+  defp safe_manifest_get(get_fun) do
+    get_fun.()
+  rescue
+    _ -> :missing
+  catch
+    _, _ -> :missing
+  end
+
+  defp safe_manifest_put(put_fun, payload) do
+    put_fun.(payload)
+  rescue
+    error -> {:error, {:manifest_put_exception, Exception.message(error)}}
+  catch
+    kind, reason -> {:error, {:manifest_put_exception, {kind, reason}}}
+  end
+
   defp default_head(key), do: R2.head(key)
 
   defp default_put(key, binary, content_type) do
     Storage.put(key, binary, content_type)
+  end
+
+  defp default_manifest_get, do: R2.get(@manifest_key)
+
+  defp default_manifest_put(payload) do
+    Storage.put(@manifest_key, payload, "application/json")
   end
 end

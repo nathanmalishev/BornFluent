@@ -229,5 +229,97 @@ defmodule LanguageApp.Content.SeedAssetsTest do
 
       assert SeedAssets.sync(root: root) == %{uploaded: 0, skipped: 0, failed: []}
     end
+
+    test "uses the cached manifest to skip unchanged files without network calls" do
+      root = temp_root()
+      write_asset(root, "covers/same.svg", "same")
+      write_asset(root, "covers/new.svg", "new")
+
+      parent = self()
+
+      manifest = %{
+        "version" => 1,
+        "files" => %{
+          "seed/covers/same.svg" => md5_hex("same"),
+          "seed/covers/gone.svg" => md5_hex("gone")
+        }
+      }
+
+      head_fun = fn key ->
+        send(parent, {:head, key})
+        :missing
+      end
+
+      put_fun = fn key, _binary, _content_type ->
+        send(parent, {:put, key})
+        {:ok, key}
+      end
+
+      manifest_put_fun = fn payload ->
+        send(parent, {:manifest_put, payload})
+        {:ok, "seed/_seed_assets_manifest.json"}
+      end
+
+      summary =
+        SeedAssets.sync(
+          root: root,
+          head_fun: head_fun,
+          put_fun: put_fun,
+          manifest_get_fun: fn -> {:ok, Jason.encode!(manifest)} end,
+          manifest_put_fun: manifest_put_fun
+        )
+
+      assert summary == %{uploaded: 1, skipped: 1, failed: []}
+      refute_received {:head, "seed/covers/same.svg"}
+      assert_received {:head, "seed/covers/new.svg"}
+      assert_received {:put, "seed/covers/new.svg"}
+      assert_received {:manifest_put, payload}
+
+      decoded = Jason.decode!(payload)
+      assert decoded["version"] == 1
+
+      assert decoded["files"] == %{
+               "seed/covers/same.svg" => md5_hex("same"),
+               "seed/covers/new.svg" => md5_hex("new")
+             }
+
+      summary =
+        SeedAssets.sync(
+          root: root,
+          head_fun: head_fun,
+          put_fun: put_fun,
+          manifest_get_fun: fn -> {:ok, payload} end,
+          manifest_put_fun: manifest_put_fun
+        )
+
+      assert summary == %{uploaded: 0, skipped: 2, failed: []}
+      refute_received {:head, _}
+      refute_received {:put, _}
+      refute_received {:manifest_put, _}
+    end
+
+    test "falls back to HEAD checks when the manifest is missing or malformed" do
+      root = temp_root()
+      write_asset(root, "covers/a.svg", "<svg/>")
+
+      head_fun = fn _key -> {:ok, %{etag: "\"#{md5_hex("<svg/>")}\"", content_length: 6}} end
+
+      for manifest_get_fun <- [
+            fn -> :missing end,
+            fn -> {:ok, "not json"} end,
+            fn -> {:error, :boom} end
+          ] do
+        summary =
+          SeedAssets.sync(
+            root: root,
+            head_fun: head_fun,
+            put_fun: fn _key, _binary, _content_type -> flunk("should not upload") end,
+            manifest_get_fun: manifest_get_fun,
+            manifest_put_fun: fn _payload -> {:ok, "seed/_seed_assets_manifest.json"} end
+          )
+
+        assert summary == %{uploaded: 0, skipped: 1, failed: []}
+      end
+    end
   end
 end

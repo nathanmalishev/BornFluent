@@ -150,7 +150,7 @@ This defaults to **one new story per HSK level (1–9)**, then deploys to Fly. A
 1. Computes the next story slot(s) per HSK level from `priv/repo/seed_data/stories.json` (existing slots are preserved).
 2. Runs the real pipeline: DeepSeek story generation → deterministic validation → independent AI verifier → Azure Speech audio + word timings → cover image; saves the updated manifest and assets under `priv/static/uploads/seed/`.
 3. If any story fails verification/generation, exits non-zero and **does not deploy**.
-4. Runs `fly deploy --app bornfluent --config fly.toml --ha=false --yes`. On boot, the release migrates SQLite, restores only manifest stories missing from the DB (existing stories untouched), and uploads missing/changed seed assets to R2 automatically. Existing users, progress, vocabulary, and settings are preserved because they live on the Fly volume (`/data`) and are never reset by deploy.
+4. Runs `fly deploy --app bornfluent --config fly.toml --ha=false --yes`. On boot, the release migrates SQLite, restores only manifest stories missing from the DB (existing stories untouched), and uploads missing/changed seed assets to R2 automatically in a background task after Phoenix starts (so large seed catalogs never block health checks). Existing users, progress, vocabulary, and settings are preserved because they live on the Fly volume (`/data`) and are never reset by deploy.
 
 **Useful variations:**
 
@@ -217,7 +217,7 @@ mix content.generate_word_audio --all --prefix seed --concurrency 8
 All media is private in both development and production:
 
 - **Development/test:** `LanguageApp.Storage.Local` writes files under `priv/static/uploads` and returns short-lived HMAC-signed `/uploads/<key>?expires=...&signature=...` GET/PUT URLs. Expired, tampered, wrong-method, and content-type-mismatched requests are rejected with `403`. Signed GETs support Range requests for audio playback.
-- **Production:** `LanguageApp.Storage.R2` uses a private Cloudflare R2 bucket and SigV4 presigned GET/PUT URLs (default one-hour TTL). Server-side uploads/deletes call the R2 S3-compatible API directly. On boot, `SeedAssets.sync!/1` compares `priv/static/uploads/seed/**` to R2 with signed `HEAD` requests and uploads only missing/changed files (ETag vs local MD5), raising if any upload fails.
+- **Production:** `LanguageApp.Storage.R2` uses a private Cloudflare R2 bucket and SigV4 presigned GET/PUT URLs (default one-hour TTL). Server-side uploads/deletes call the R2 S3-compatible API directly. After Phoenix starts, a background task calls `SeedAssets.sync!/1`, which skips unchanged files via an R2 manifest cache and verifies/uploads missing or changed files with signed `HEAD`/`PUT` requests (ETag vs local MD5); failures are logged loudly without blocking boot.
 
 ## Testing and checks
 

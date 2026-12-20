@@ -10,13 +10,15 @@ defmodule LanguageApp.Release do
     2. imports the HSK dictionary only when `dictionary_entries` is empty;
     3. incrementally restores any manifest seed stories missing from the
        database (`SeedManifest.restore_missing!/2`) without touching existing
-       stories, chapters, sentences, tokens, users, progress or settings;
-    4. uploads missing/changed seed media from the release image to object
-       storage (`SeedAssets.sync!/1`, a no-op for local storage, R2 in
-       production) and raises if any asset fails so deploys never silently
-       leave media missing.
+       stories, chapters, sentences, tokens, users, progress or settings.
 
-  It logs a concise summary with no secrets.
+  After Phoenix starts listening, `LanguageApp.Application` runs
+  `sync_seed_assets_safely/0` in a background task to upload missing/changed
+  seed media from the release image to object storage (`SeedAssets.sync!/1`, a
+  no-op for local storage, R2 in production). Keeping asset sync off the boot
+  path means a large seed catalog never blocks health checks or deploys.
+
+  It logs concise summaries with no secrets.
   """
   @app :language_app
 
@@ -27,10 +29,10 @@ defmodule LanguageApp.Release do
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @doc """
-  Migrates the database, incrementally syncs dictionary/seed stories, and
-  uploads missing seed assets to object storage. Intended to run on boot in
-  production before the app starts. Existing data (including users and
-  progress) is preserved.
+  Migrates the database and incrementally syncs dictionary/seed stories.
+  Intended to run on boot in production before the app starts. Existing data
+  (including users and progress) is preserved. Seed media sync runs after boot
+  in the background via `sync_seed_assets_safely/0`.
   """
   def setup do
     load_app()
@@ -46,10 +48,49 @@ defmodule LanguageApp.Release do
         summary
       end)
 
-    asset_summary = SeedAssets.sync!()
-
-    log_setup_summary(db_summaries, asset_summary)
+    log_setup_summary(db_summaries)
     :ok
+  end
+
+  @doc """
+  Synchronizes seed media from the release image to configured object storage.
+
+  Called in a background task by `LanguageApp.Application` after the HTTP
+  endpoint starts, so large seed asset catalogs do not block boot or health
+  checks.
+  """
+  @spec sync_seed_assets() :: SeedAssets.summary()
+  def sync_seed_assets do
+    load_app()
+    summary = SeedAssets.sync!()
+
+    Logger.info(
+      "Seed asset sync complete: " <>
+        "seed_assets_uploaded=#{summary.uploaded} " <>
+        "seed_assets_skipped=#{summary.skipped}"
+    )
+
+    summary
+  end
+
+  @doc """
+  Runs `sync_seed_assets/0` and logs (instead of raising) failures. Intended
+  for the background boot task so a sync error never crashes the application.
+  """
+  @spec sync_seed_assets_safely() :: SeedAssets.summary() | {:error, String.t()}
+  def sync_seed_assets_safely do
+    Logger.info("Seed asset sync started in background")
+
+    try do
+      sync_seed_assets()
+    rescue
+      error ->
+        Logger.error(
+          "Seed asset sync failed: " <> Exception.format(:error, error, __STACKTRACE__)
+        )
+
+        {:error, Exception.message(error)}
+    end
   end
 
   @doc """
@@ -112,7 +153,7 @@ defmodule LanguageApp.Release do
     end
   end
 
-  defp log_setup_summary(db_summaries, asset_summary) do
+  defp log_setup_summary(db_summaries) do
     db = List.first(db_summaries) || %{}
 
     Logger.info(
@@ -120,8 +161,7 @@ defmodule LanguageApp.Release do
         "dictionary_imported=#{Map.get(db, :dictionary_imported, 0)} " <>
         "stories_restored=#{Map.get(db, :stories, 0)} " <>
         "stories_skipped=#{Map.get(db, :skipped, 0)} " <>
-        "seed_assets_uploaded=#{asset_summary.uploaded} " <>
-        "seed_assets_skipped=#{asset_summary.skipped}"
+        "seed_assets=syncing_in_background"
     )
   end
 
@@ -142,7 +182,7 @@ defmodule LanguageApp.Release do
     Application.ensure_all_started(:ssl)
     # `release eval` does not start dependency applications. Req needs its
     # application (Req.Application) running so the `Req.Finch` pool registry
-    # exists before `SeedAssets.sync!/1` issues R2 HEAD/PUT requests.
+    # exists before `SeedAssets.sync!/1` issues R2 GET/HEAD/PUT requests.
     Application.ensure_all_started(:req)
     Application.ensure_loaded(@app)
   end

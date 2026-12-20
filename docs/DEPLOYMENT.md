@@ -92,7 +92,7 @@ aws s3 sync priv/static/uploads/seed "s3://$R2_BUCKET/seed" \
 
 (or use `wrangler r2 object put` / the Cloudflare dashboard). Keep the bucket private — the app serves short-lived presigned URLs.
 
-The SQLite database is migrated and seeded automatically on boot: `rel/overlays/bin/server` runs `LanguageApp.Release.setup()` before starting Phoenix. `setup/0` runs migrations and seeds HSK vocabulary + seed stories only when the database is empty, so existing data on the volume is preserved across deploys. Session tokens also live in that database, and the signed session cookie is persistent for the same 14-day window, so signed-in users stay signed in across deploys and browser restarts as long as `SECRET_KEY_BASE` is unchanged and the volume is intact.
+The SQLite database is migrated and seeded automatically on boot: `rel/overlays/bin/server` runs `LanguageApp.Release.setup()` before starting Phoenix. `setup/0` runs migrations and seeds HSK vocabulary + seed stories only when the database is empty, so existing data on the volume is preserved across deploys. Seed media sync to R2 runs in a background task after Phoenix starts, using an R2 manifest cache to skip unchanged files. Session tokens also live in that database, and the signed session cookie is persistent for the same 14-day window, so signed-in users stay signed in across deploys and browser restarts as long as `SECRET_KEY_BASE` is unchanged and the volume is intact.
 
 ## 4. Deploy
 
@@ -102,7 +102,7 @@ flyctl deploy --app bornfluent --config fly.toml --ha=false --yes
 
 What happens:
 1. Docker build compiles deps, installs Tailwind/esbuild, compiles, builds + digests static assets, assembles OTP release.
-2. `/app/bin/server` runs `LanguageApp.Release.setup()` (migrate + seed only if empty) then starts the server with `PHX_SERVER=true`.
+2. `/app/bin/server` runs `LanguageApp.Release.setup()` (migrate + seed only if empty) then starts the server with `PHX_SERVER=true`. Seed media sync runs in the background after Phoenix starts listening, so it never blocks health checks.
 3. Fly health checks hit `GET /health`, which verifies SQLite connectivity (`200 ok` / `503 unavailable`, plus `X-App-Version`). `GET /ping` returns JSON `{"status":"ok","version":"x.y.z"}` for a quick versioned health check.
 
 Set Fly health check path to `/health` (already in `fly.toml`); `/health` and `/ping` are excluded from forced HTTPS redirects in `config/prod.exs`.

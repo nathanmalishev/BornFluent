@@ -56,7 +56,7 @@ Some English titles repeat across levels (for example "The Letter in the Old Boo
 
 Local `restore!/2` restoration is idempotent: existing seed stories are matched by `source: "seed"` and `cover_image_url`, their chapters/sentences/tokens are rebuilt, and tokens are linked to dictionary entries by `(simplified, pinyin)`. No API keys or network access are needed.
 
-Production boot (`LanguageApp.Release.setup/0`) uses `SeedManifest.restore_missing!/2` instead: manifest stories already in the DB (same matching logic, falling back to `hsk_level` + `title_zh`) are skipped untouched, only missing stories are inserted (getting new IDs), and existing stories/chapters/sentences/tokens, users, progress, and settings are preserved. After DB sync, `LanguageApp.Content.SeedAssets.sync!/1` compares `priv/static/uploads/seed/**` to R2 with signed `HEAD` ETags and uploads only missing/changed files (raising on failure).
+Production boot (`LanguageApp.Release.setup/0`) uses `SeedManifest.restore_missing!/2` instead: manifest stories already in the DB (same matching logic, falling back to `hsk_level` + `title_zh`) are skipped untouched, only missing stories are inserted (getting new IDs), and existing stories/chapters/sentences/tokens, users, progress, and settings are preserved. After Phoenix starts, `LanguageApp.Content.SeedAssets.sync!/1` runs in a background task: it skips unchanged files via an R2 manifest cache and compares/uploads new or changed files under `priv/static/uploads/seed/**` with signed `HEAD`/`PUT` requests (logging failures without blocking boot).
 
 ## 3. Commands
 

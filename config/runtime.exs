@@ -178,6 +178,10 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
+  # Run seed media sync after the HTTP endpoint starts so a large seed asset
+  # catalog never blocks health checks or Fly deploys.
+  config :language_app, :sync_seed_assets_on_boot, true
+
   # Optional PBKDF2 work-factor override. It may be raised above the OWASP
   # baseline but never lowered below 210,000 rounds.
   case System.get_env("PBKDF2_ROUNDS") do
