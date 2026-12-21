@@ -9,11 +9,17 @@ defmodule LanguageAppWeb.FlashcardsLive do
   at the end of the session deck instead of completing it, so a review only
   finishes once every card is rated `hard`, `good`, or `easy`.
 
+  The session can be scoped to one vocabulary category via the `category`
+  query param (`all`/omitted, `uncategorized`, or a user-owned category id).
+  Invalid or foreign category values canonicalize back to `all`, and changing
+  category starts a fresh session.
+
   The review UI is URL/query-param driven so reloading or reconnecting restores
-  the exact place in the session: `mode`, `card` (current dictionary entry id or
-  `"done"`), `revealed`, `completed`, `total`, and rating counts (`again`,
-  `hard`, `good`, `easy`). State changes patch the URL (`push_patch/2`) and
-  `handle_params/3` rebuilds assigns from the URL plus the due queue.
+  the exact place in the session: `mode`, `category`, `card` (current dictionary
+  entry id or `"done"`), `revealed`, `completed`, `total`, and rating counts
+  (`again`, `hard`, `good`, `easy`). State changes patch the URL
+  (`push_patch/2`) and `handle_params/3` rebuilds assigns from the URL plus the
+  due queue.
 
   The card prompt supports three persisted study modes (`user_settings.flashcard_mode`):
   `"read"` shows the Mandarin characters, `"listen"` plays the word audio
@@ -37,7 +43,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   @rating_keys ~w(again hard good easy)
   @passing_rating_keys ~w(hard good easy)
   @modes ~w(read listen both)
-  @url_param_keys ~w(mode card revealed completed total again hard good easy requeue)
+  @url_param_keys ~w(mode category card revealed completed total again hard good easy requeue)
 
   def mount(_params, _session, socket) do
     socket =
@@ -47,6 +53,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:rating_options, rating_options())
       |> assign(:mode_options, mode_options())
       |> assign(:mode, "read")
+      |> assign(:category, "all")
+      |> assign(:categories, [])
+      |> assign(:selected_category, nil)
+      |> assign(:category_label, nil)
+      |> assign(:category_options, [])
+      |> assign(:has_category_picker?, false)
       |> assign(:queue, [])
       |> assign(:total, 0)
       |> assign(:completed, 0)
@@ -65,6 +77,15 @@ defmodule LanguageAppWeb.FlashcardsLive do
     settings = Settings.get_user_settings(user.id)
     mode = normalize_mode(params["mode"] || settings.flashcard_mode)
 
+    categories = Vocabulary.list_categories(user.id)
+    has_uncategorized? = Vocabulary.has_uncategorized_words?(user.id)
+    category = normalize_category(params["category"], categories, has_uncategorized?)
+    category_scope = category_scope(category)
+    selected_category = Enum.find(categories, &(to_string(&1.id) == category))
+    category_label = category_label(category, selected_category)
+    now = DateTime.utc_now()
+    counts = Vocabulary.due_category_counts(user.id, now: now)
+
     ratings = parse_rating_counts(params)
 
     passing_total =
@@ -76,8 +97,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
     card_param = parse_card_param(params["card"])
     requeued_ids = parse_requeue_ids(params["requeue"])
-    due = Vocabulary.due_words(user.id, limit: @session_limit)
-    requeued_entries = load_requeued_entries(user.id, requeued_ids)
+    due = Vocabulary.due_words(user.id, limit: @session_limit, category: category_scope, now: now)
+    requeued_entries = load_requeued_entries(user.id, requeued_ids, category_scope)
     effective_requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
 
     {queue, card_matched?, finished?} =
@@ -98,6 +119,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
     socket =
       socket
       |> assign(:mode, mode)
+      |> assign(:category, category)
+      |> assign(:categories, categories)
+      |> assign(:selected_category, selected_category)
+      |> assign(:category_label, category_label)
+      |> assign(:has_category_picker?, categories != [])
+      |> assign(:category_options, category_options(categories, counts, has_uncategorized?))
       |> assign(:queue, queue)
       |> assign(:total, total)
       |> assign(:completed, completed)
@@ -111,6 +138,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     expected =
       build_review_params(
         mode,
+        category,
         card_param_value(current, finished?),
         revealed?,
         completed,
@@ -147,6 +175,48 @@ defmodule LanguageAppWeb.FlashcardsLive do
   end
 
   def handle_event("set_mode", _params, socket), do: {:noreply, socket}
+
+  def handle_event("set_category", %{"category" => category}, socket)
+      when is_binary(category) do
+    user = socket.assigns.current_user
+
+    canonical =
+      normalize_category(
+        category,
+        socket.assigns.categories,
+        Vocabulary.has_uncategorized_words?(user.id)
+      )
+
+    if canonical == socket.assigns.category do
+      {:noreply, socket}
+    else
+      scope = category_scope(canonical)
+      now = DateTime.utc_now()
+      due = Vocabulary.due_words(user.id, limit: @session_limit, category: scope, now: now)
+
+      card_id =
+        case due do
+          [first | _] -> first.dictionary_entry_id
+          [] -> nil
+        end
+
+      params =
+        build_review_params(
+          socket.assigns.mode,
+          canonical,
+          card_id,
+          false,
+          0,
+          length(due),
+          empty_ratings(),
+          []
+        )
+
+      {:noreply, push_patch(socket, to: review_path(params))}
+    end
+  end
+
+  def handle_event("set_category", _params, socket), do: {:noreply, socket}
 
   def handle_event("rate", %{"rating" => rating} = params, socket)
       when rating in @rating_keys do
@@ -188,6 +258,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
           params =
             build_review_params(
               socket.assigns.mode,
+              socket.assigns.category,
               card_value,
               false,
               completed,
@@ -235,13 +306,24 @@ defmodule LanguageAppWeb.FlashcardsLive do
     Enum.take(due, remaining_capacity) ++ requeued_entries
   end
 
-  defp load_requeued_entries(_user_id, []), do: []
+  defp load_requeued_entries(_user_id, [], _scope), do: []
 
-  defp load_requeued_entries(user_id, entry_ids) do
+  defp load_requeued_entries(user_id, entry_ids, scope) do
     entry_ids
     |> Enum.map(&Vocabulary.get_user_progress(user_id, &1))
     |> Enum.reject(&is_nil/1)
+    |> Enum.filter(&in_category_scope?(&1, scope))
   end
+
+  defp in_category_scope?(_progress, :all), do: true
+  defp in_category_scope?(%{category_id: nil}, :uncategorized), do: true
+  defp in_category_scope?(%{category_id: _id}, :uncategorized), do: false
+
+  defp in_category_scope?(%{category_id: category_id}, scope) when is_integer(scope) do
+    category_id == scope
+  end
+
+  defp in_category_scope?(_progress, _scope), do: false
 
   defp parse_requeue_ids(value) when is_binary(value) do
     value
@@ -276,6 +358,64 @@ defmodule LanguageAppWeb.FlashcardsLive do
   end
 
   defp resolve_queue(due, nil, _completed), do: {due, false, false}
+
+  defp normalize_category(value, categories, has_uncategorized?) do
+    trimmed = value |> to_string() |> String.trim()
+
+    cond do
+      trimmed in ["", "all"] ->
+        "all"
+
+      trimmed == "uncategorized" ->
+        if has_uncategorized?, do: "uncategorized", else: "all"
+
+      true ->
+        case Integer.parse(trimmed) do
+          {id, ""} ->
+            if Enum.any?(categories, &(&1.id == id)), do: to_string(id), else: "all"
+
+          _ ->
+            "all"
+        end
+    end
+  end
+
+  defp category_scope("all"), do: :all
+  defp category_scope("uncategorized"), do: :uncategorized
+
+  defp category_scope(category) when is_binary(category) do
+    case Integer.parse(category) do
+      {id, ""} -> id
+      _ -> :all
+    end
+  end
+
+  defp category_label("all", _category), do: nil
+  defp category_label("uncategorized", _category), do: gettext("Uncategorized")
+  defp category_label(_category, %{name: name}), do: name
+  defp category_label(_category, _selected), do: nil
+
+  defp category_options(categories, counts, has_uncategorized?) do
+    all = [%{id: "all", label: gettext("All categories"), count: counts.all}]
+
+    uncategorized =
+      if has_uncategorized? do
+        [%{id: "uncategorized", label: gettext("Uncategorized"), count: counts.uncategorized}]
+      else
+        []
+      end
+
+    categories =
+      Enum.map(categories, fn category ->
+        %{
+          id: to_string(category.id),
+          label: category.name,
+          count: Map.get(counts.categories, category.id, 0)
+        }
+      end)
+
+    all ++ uncategorized ++ categories
+  end
 
   defp parse_card_param("done"), do: :done
 
@@ -321,6 +461,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     total = assigns.total
     ratings = Keyword.get(overrides, :ratings, assigns.ratings)
     requeued_ids = Keyword.get(overrides, :requeued_ids, assigns.requeued_ids)
+    category = Keyword.get(overrides, :category, assigns.category)
 
     card_value =
       cond do
@@ -331,6 +472,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
     build_review_params(
       mode,
+      category,
       card_value,
       revealed?,
       completed,
@@ -342,6 +484,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp build_review_params(
          mode,
+         category,
          card_value,
          revealed?,
          completed,
@@ -355,6 +498,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
         "completed" => Integer.to_string(completed),
         "total" => Integer.to_string(total)
       }
+      |> maybe_put("category", if(category not in ["all", nil], do: category))
       |> maybe_put("card", card_value && to_string(card_value))
       |> maybe_put("revealed", if(revealed?, do: "true"))
       |> maybe_put(
@@ -531,7 +675,17 @@ defmodule LanguageAppWeb.FlashcardsLive do
             <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary">
               {gettext("Review")}
             </p>
-            <h1 class="text-2xl font-semibold tracking-tight">{gettext("Flashcards")}</h1>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-2xl font-semibold tracking-tight">{gettext("Flashcards")}</h1>
+              <span
+                :if={@category_label}
+                id="flashcard-category-label"
+                class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300"
+              >
+                <.icon name="hero-folder" class="size-3.5" />
+                {@category_label}
+              </span>
+            </div>
             <p class="text-sm text-base-content/70">
               {gettext("Recall the meaning before revealing the answer.")}
             </p>
@@ -545,6 +699,36 @@ defmodule LanguageAppWeb.FlashcardsLive do
             <.icon name="hero-arrow-left" class="size-5" />
           </.link>
         </header>
+
+        <div
+          :if={@has_category_picker?}
+          id="flashcard-category-picker"
+          role="group"
+          aria-label={gettext("Review category")}
+          class="flex flex-wrap gap-1.5"
+        >
+          <button
+            :for={option <- @category_options}
+            id={"flashcard-category-#{option.id}"}
+            type="button"
+            phx-click="set_category"
+            phx-value-category={option.id}
+            aria-pressed={to_string(@category == option.id)}
+            class={[
+              "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              if(@category == option.id,
+                do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
+                else:
+                  "border-base-300/70 bg-base-200/40 text-base-content/65 hover:border-primary/30 hover:bg-base-200/80 hover:text-base-content"
+              )
+            ]}
+          >
+            <span>{option.label}</span>
+            <span class="rounded-full bg-base-300/60 px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums">
+              {option.count}
+            </span>
+          </button>
+        </div>
 
         <%= cond do %>
           <% @finished? -> %>
@@ -606,11 +790,24 @@ defmodule LanguageAppWeb.FlashcardsLive do
               <div class="mx-auto flex size-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
                 <.icon name="hero-check-circle" class="size-7" />
               </div>
-              <h2 class="mt-4 text-lg font-semibold">{gettext("No words due")}</h2>
+              <h2 class="mt-4 text-lg font-semibold">
+                {if @category != "all" and @category_label,
+                  do: gettext("No words due in %{category}", category: @category_label),
+                  else: gettext("No words due")}
+              </h2>
               <p class="mt-1 text-sm text-base-content/65">
                 {gettext("You're all caught up. Save new words while reading or come back later.")}
               </p>
               <div class="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                <.link
+                  :if={@category != "all"}
+                  id="review-all-categories"
+                  navigate={~p"/vocab/review"}
+                  class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <.icon name="hero-rectangle-stack" class="size-4" />
+                  {gettext("Review all categories")}
+                </.link>
                 <.link
                   id="flashcards-empty-back-link"
                   navigate={~p"/vocab"}
@@ -699,11 +896,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
               <div
                 id="flashcard"
-                phx-click={if not @revealed?, do: "reveal"}
-                class={[
-                  "overflow-hidden rounded-3xl border border-base-300/70 bg-gradient-to-br from-base-200/90 via-base-200/70 to-base-100/60 p-5 shadow-sm sm:p-6",
-                  not @revealed? && "cursor-pointer"
-                ]}
+                class="overflow-hidden rounded-3xl border border-base-300/70 bg-gradient-to-br from-base-200/90 via-base-200/70 to-base-100/60 p-5 shadow-sm sm:p-6"
               >
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-2">
@@ -759,7 +952,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
                       {format_definitions(@current_entry.definitions, 3)}
                     </p>
                   <% else %>
-                    <p class="mt-6 text-sm text-base-content/50">{gettext("Tap to reveal")}</p>
+                    <p class="mt-6 text-sm text-base-content/50">
+                      {gettext("Show the answer to check yourself")}
+                    </p>
                   <% end %>
                 </div>
 

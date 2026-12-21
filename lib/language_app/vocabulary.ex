@@ -444,7 +444,8 @@ defmodule LanguageApp.Vocabulary do
   preloaded.
 
   Only rows with status `"learning"` or `"needs_practice"` are included.
-  Options: `:now`, `:limit`.
+  Options: `:now`, `:limit`, `:category` (`:all`/omitted, `:uncategorized`, or a
+  category id — the `:limit` applies after the category filter).
   """
   @spec due_words(integer(), keyword()) :: [UserWordProgress.t()]
   def due_words(user_id, opts \\ []) when is_integer(user_id) do
@@ -456,6 +457,7 @@ defmodule LanguageApp.Vocabulary do
       p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
         not is_nil(p.due_at) and p.due_at <= ^now
     )
+    |> filter_due_category(opts[:category])
     |> order_by([p], asc: p.due_at, asc: p.id)
     |> maybe_limit(opts[:limit])
     |> preload([:dictionary_entry, :reference_sentence])
@@ -467,12 +469,58 @@ defmodule LanguageApp.Vocabulary do
   def count_due_words(user_id, opts \\ []) when is_integer(user_id) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
 
-    Repo.one(
+    UserWordProgress
+    |> where(
+      [p],
+      p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
+        not is_nil(p.due_at) and p.due_at <= ^now
+    )
+    |> filter_due_category(opts[:category])
+    |> select([p], count(p.id))
+    |> Repo.one()
+  end
+
+  @doc """
+  Returns due-word counts grouped for the review category picker.
+
+  Returns `%{all: total, uncategorized: n, categories: %{category_id => n}}`
+  using the same due predicate as `due_words/2`. Accepts `:now`.
+  """
+  @spec due_category_counts(integer(), keyword()) :: %{
+          all: non_neg_integer(),
+          uncategorized: non_neg_integer(),
+          categories: %{integer() => non_neg_integer()}
+        }
+  def due_category_counts(user_id, opts \\ []) when is_integer(user_id) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+
+    rows =
+      Repo.all(
+        from p in UserWordProgress,
+          where:
+            p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
+              not is_nil(p.due_at) and p.due_at <= ^now,
+          group_by: p.category_id,
+          select: {p.category_id, count(p.id)}
+      )
+
+    categories =
+      for {category_id, count} <- rows, is_integer(category_id), into: %{} do
+        {category_id, count}
+      end
+
+    uncategorized = Enum.find_value(rows, 0, fn {id, count} -> if is_nil(id), do: count end)
+    all = rows |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+
+    %{all: all, uncategorized: uncategorized, categories: categories}
+  end
+
+  @doc "Returns true when the user has any word-progress row without a category."
+  @spec has_uncategorized_words?(integer()) :: boolean()
+  def has_uncategorized_words?(user_id) when is_integer(user_id) do
+    Repo.exists?(
       from p in UserWordProgress,
-        where:
-          p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
-            not is_nil(p.due_at) and p.due_at <= ^now,
-        select: count(p.id)
+        where: p.user_id == ^user_id and is_nil(p.category_id)
     )
   end
 
@@ -717,6 +765,25 @@ defmodule LanguageApp.Vocabulary do
 
   defp maybe_limit(query, nil), do: query
   defp maybe_limit(query, limit) when is_integer(limit) and limit >= 0, do: limit(query, ^limit)
+
+  defp filter_due_category(query, category) when category in [nil, :all, "all"], do: query
+
+  defp filter_due_category(query, category) when category in [:uncategorized, "uncategorized"] do
+    where(query, [p], is_nil(p.category_id))
+  end
+
+  defp filter_due_category(query, category) when is_integer(category) do
+    where(query, [p], p.category_id == ^category)
+  end
+
+  defp filter_due_category(query, category) when is_binary(category) do
+    case Integer.parse(String.trim(category)) do
+      {id, ""} -> where(query, [p], p.category_id == ^id)
+      _ -> where(query, false)
+    end
+  end
+
+  defp filter_due_category(query, _category), do: where(query, false)
 
   defp filter_status(query, nil), do: where(query, [p], p.status != "new")
   defp filter_status(query, :all), do: query
