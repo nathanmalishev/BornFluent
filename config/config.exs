@@ -49,7 +49,14 @@ config :language_app, LanguageApp.Repo,
 config :language_app, Oban,
   engine: Oban.Engines.Lite,
   repo: LanguageApp.Repo,
-  queues: [default: 10, content: 5, audio: 5, verification: 3]
+  queues: [default: 10, content: 5, audio: 5, verification: 3],
+  plugins: [
+    {Oban.Plugins.Cron,
+     crontab: [
+       # Link saved vocabulary to matching published-story sentences.
+       {"*/15 * * * *", LanguageApp.Content.Workers.LinkVocabToStoriesWorker}
+     ]}
+  ]
 
 # Object storage abstraction. Development and test use local disk under
 # priv/static/uploads served through short-lived HMAC-signed /uploads/... URLs;

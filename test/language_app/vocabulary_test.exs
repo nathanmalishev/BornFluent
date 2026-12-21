@@ -505,6 +505,110 @@ defmodule LanguageApp.VocabularyTest do
       assert {:error, changeset} = duplicate
       assert "has already been taken" in errors_on(changeset).dictionary_entry_id
     end
+
+    test "filters due words and counts by category, uncategorized, or all", %{
+      user: user,
+      now: now
+    } do
+      other = user_fixture()
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, foreign} = Vocabulary.create_category(other.id, "Foreign")
+
+      food_word = dictionary_entry_fixture()
+      travel_word = dictionary_entry_fixture()
+      uncategorized_word = dictionary_entry_fixture()
+      future_food = dictionary_entry_fixture()
+
+      insert_progress(user, food_word,
+        status: "learning",
+        due_at: DateTime.add(now, -1800, :second),
+        category_id: food.id
+      )
+
+      insert_progress(user, travel_word,
+        status: "needs_practice",
+        due_at: DateTime.add(now, -3600, :second),
+        category_id: travel.id
+      )
+
+      insert_progress(user, uncategorized_word,
+        status: "learning",
+        due_at: DateTime.add(now, -600, :second)
+      )
+
+      insert_progress(user, future_food,
+        status: "learning",
+        due_at: DateTime.add(now, 3600, :second),
+        category_id: food.id
+      )
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, category: food.id),
+               & &1.dictionary_entry_id
+             ) ==
+               [food_word.id]
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, category: travel.id),
+               & &1.dictionary_entry_id
+             ) ==
+               [travel_word.id]
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, category: :uncategorized),
+               & &1.dictionary_entry_id
+             ) == [uncategorized_word.id]
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, category: :all),
+               & &1.dictionary_entry_id
+             ) == [travel_word.id, food_word.id, uncategorized_word.id]
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, limit: 1, category: food.id),
+               & &1.dictionary_entry_id
+             ) == [food_word.id]
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, category: to_string(travel.id)),
+               & &1.dictionary_entry_id
+             ) == [travel_word.id]
+
+      assert Vocabulary.due_words(user.id, now: now, category: foreign.id) == []
+      assert Vocabulary.due_words(user.id, now: now, category: 999_999) == []
+      assert Vocabulary.due_words(user.id, now: now, category: "bogus") == []
+
+      assert Vocabulary.count_due_words(user.id, now: now, category: food.id) == 1
+      assert Vocabulary.count_due_words(user.id, now: now, category: travel.id) == 1
+      assert Vocabulary.count_due_words(user.id, now: now, category: :uncategorized) == 1
+      assert Vocabulary.count_due_words(user.id, now: now) == 3
+
+      assert Vocabulary.due_category_counts(user.id, now: now) == %{
+               all: 3,
+               uncategorized: 1,
+               categories: %{food.id => 1, travel.id => 1}
+             }
+
+      assert Vocabulary.due_category_counts(other.id, now: now) == %{
+               all: 0,
+               uncategorized: 0,
+               categories: %{}
+             }
+    end
+
+    test "reports uncategorized word presence", %{user: user} do
+      refute Vocabulary.has_uncategorized_words?(user.id)
+
+      entry = dictionary_entry_fixture()
+      {:ok, category} = Vocabulary.create_category(user.id, "Food")
+      insert_progress(user, entry, status: "learning", category_id: category.id)
+      refute Vocabulary.has_uncategorized_words?(user.id)
+
+      other_entry = dictionary_entry_fixture()
+      insert_progress(user, other_entry, status: "learning")
+      assert Vocabulary.has_uncategorized_words?(user.id)
+    end
   end
 
   describe "review_word/4 and update_srs/3" do
@@ -766,8 +870,19 @@ defmodule LanguageApp.VocabularyTest do
   end
 
   defp insert_progress(user, entry, attrs) do
-    %UserWordProgress{user_id: user.id, dictionary_entry_id: entry.id}
-    |> UserWordProgress.changeset(Map.new(attrs))
-    |> Repo.insert!()
+    {category_id, attrs} = Map.pop(Map.new(attrs), :category_id)
+
+    progress =
+      %UserWordProgress{user_id: user.id, dictionary_entry_id: entry.id}
+      |> UserWordProgress.changeset(attrs)
+      |> Repo.insert!()
+
+    if category_id do
+      progress
+      |> Ecto.Changeset.change(category_id: category_id)
+      |> Repo.update!()
+    else
+      progress
+    end
   end
 end

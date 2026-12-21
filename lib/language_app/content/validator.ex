@@ -98,6 +98,16 @@ defmodule LanguageApp.Content.Validator do
       (default 5); pass `0` for strict level checking
     * `:max_level_delta` - how many HSK levels above `level` a single token
       may go within that tolerance (default 2)
+    * `:allow_unknown_words` - when true, unknown/non-dictionary tokens are
+      tolerated (used for authored imports with proper names); default false
+    * `:allow_custom_characters` - when true, character labels may be proper
+      names or other non-dictionary labels (with explicit genders); default
+      false
+    * `:max_characters` - maximum cast size (default 3)
+    * `:min_tokens_per_sentence` - minimum tokens per sentence (default 2)
+    * `:authored_source` - optional parsed authored source map (with
+      `sentences`, `characters`, `narrator_gender`) used to verify that the
+      generated JSON preserved the source text, speakers and cast exactly
   """
   @spec validate(term(), 1..9, Tokenizer.index() | nil, keyword()) :: result()
   def validate(story, level, index \\ nil, opts \\ []) when level in 1..9 do
@@ -179,7 +189,9 @@ defmodule LanguageApp.Content.Validator do
 
     {errors, chapters} = validate_story_fields(story, errors, opts)
     errors = validate_narrator_gender(errors, fetch(story, "narrator_gender"))
-    {errors, characters} = validate_characters(fetch(story, "characters"), level, index, errors)
+
+    {errors, characters} =
+      validate_characters(fetch(story, "characters"), level, index, errors, opts)
 
     {errors, chapters_tokens, total_sentences, all_tokens, speakers} =
       validate_chapters(chapters, level, index, characters, errors, opts)
@@ -190,6 +202,7 @@ defmodule LanguageApp.Content.Validator do
       validate_token_count(errors, length(all_tokens), min_tokens_total, max_tokens_total)
 
     errors = apply_hsk_tolerance(errors, all_tokens, level, opts)
+    errors = validate_authored_source(story, errors, opts)
 
     {errors, chapters_tokens, total_sentences, all_tokens}
   end
@@ -335,7 +348,8 @@ defmodule LanguageApp.Content.Validator do
                     level,
                     index,
                     characters,
-                    inner_errs
+                    inner_errs,
+                    opts
                   )
 
                 sp_acc = if is_binary(speaker), do: MapSet.put(sp_acc, speaker), else: sp_acc
@@ -367,16 +381,18 @@ defmodule LanguageApp.Content.Validator do
     {errors, [], 0, [], MapSet.new()}
   end
 
-  defp validate_characters(nil, _level, _index, errors), do: {errors, []}
+  defp validate_characters(nil, _level, _index, errors, _opts), do: {errors, []}
 
-  defp validate_characters(characters, level, index, errors) when is_list(characters) do
+  defp validate_characters(characters, level, index, errors, opts) when is_list(characters) do
+    max_characters = Keyword.get(opts, :max_characters, @max_characters)
+
     errors =
-      if length(characters) > @max_characters do
+      if length(characters) > max_characters do
         add_error(
           errors,
           :too_many_characters,
           "characters",
-          "at most #{@max_characters} characters are allowed, got #{length(characters)}"
+          "at most #{max_characters} characters are allowed, got #{length(characters)}"
         )
       else
         errors
@@ -400,7 +416,7 @@ defmodule LanguageApp.Content.Validator do
 
           true ->
             name = String.trim(name)
-            {errs, valid?} = validate_character_name(errs, name, path, level, index)
+            {errs, valid?} = validate_character_name(errs, name, path, level, index, opts)
             errs = validate_character_gender(errs, name, gender, object?, path)
 
             cond do
@@ -420,7 +436,7 @@ defmodule LanguageApp.Content.Validator do
     {errors, names}
   end
 
-  defp validate_characters(other, _level, _index, errors) do
+  defp validate_characters(other, _level, _index, errors, _opts) do
     {add_error(
        errors,
        :invalid_schema,
@@ -489,7 +505,9 @@ defmodule LanguageApp.Content.Validator do
     end
   end
 
-  defp validate_character_name(errors, name, path, level, index) do
+  defp validate_character_name(errors, name, path, level, index, opts) do
+    allow_custom? = Keyword.get(opts, :allow_custom_characters, false)
+
     cond do
       name == "narrator" ->
         {add_error(
@@ -501,6 +519,9 @@ defmodule LanguageApp.Content.Validator do
 
       String.length(name) > 20 ->
         {add_error(errors, :invalid_character, path, "character name is too long"), false}
+
+      allow_custom? ->
+        {errors, true}
 
       true ->
         tokens = Tokenizer.tokenize(name, index)
@@ -609,7 +630,7 @@ defmodule LanguageApp.Content.Validator do
     end)
   end
 
-  defp validate_sentence(sentence, path, level, index, characters, errors)
+  defp validate_sentence(sentence, path, level, index, characters, errors, opts)
        when is_map(sentence) do
     zh = fetch(sentence, "zh_text")
     pinyin = fetch(sentence, "pinyin")
@@ -619,6 +640,9 @@ defmodule LanguageApp.Content.Validator do
     {errors, _zh} = validate_zh_text(errors, zh, path)
     errors = validate_pinyin(errors, pinyin, path)
     errors = validate_english(errors, en, path)
+
+    min_tokens_per_sentence =
+      Keyword.get(opts, :min_tokens_per_sentence, @min_tokens_per_sentence)
 
     tokens =
       if is_binary(zh) and String.trim(zh) != "" do
@@ -632,28 +656,34 @@ defmodule LanguageApp.Content.Validator do
         tokens == [] ->
           add_error(errors, :empty_sentence, path, "zh_text contains no dictionary words")
 
-        length(tokens) < @min_tokens_per_sentence ->
+        length(tokens) < min_tokens_per_sentence ->
           add_error(
             errors,
             :too_few_tokens,
             path,
-            "sentence has #{length(tokens)} token(s), minimum is #{@min_tokens_per_sentence}"
+            "sentence has #{length(tokens)} token(s), minimum is #{min_tokens_per_sentence}"
           )
 
         true ->
           errors
       end
 
+    allow_unknown? = Keyword.get(opts, :allow_unknown_words, false)
+
     errors =
       Enum.reduce(tokens, errors, fn token, acc ->
         cond do
           is_nil(token.dictionary_entry_id) or is_nil(token.hsk_level) ->
-            add_error(
-              acc,
-              :unknown_word,
-              path,
-              "unknown word \"#{token.surface}\" at char #{token.char_start}..#{token.char_end} is not in the HSK dictionary; use only dictionary words (no names)"
-            )
+            if allow_unknown? do
+              acc
+            else
+              add_error(
+                acc,
+                :unknown_word,
+                path,
+                "unknown word \"#{token.surface}\" at char #{token.char_start}..#{token.char_end} is not in the HSK dictionary; use only dictionary words (no names)"
+              )
+            end
 
           token.hsk_level > level ->
             add_error(
@@ -671,7 +701,7 @@ defmodule LanguageApp.Content.Validator do
     {errors, tokens, speaker}
   end
 
-  defp validate_sentence(sentence, path, _level, _index, _characters, errors) do
+  defp validate_sentence(sentence, path, _level, _index, _characters, errors, _opts) do
     {add_error(
        errors,
        :invalid_schema,
@@ -815,6 +845,112 @@ defmodule LanguageApp.Content.Validator do
     end)
   end
 
+  defp validate_authored_source(story, errors, opts) do
+    case Keyword.get(opts, :authored_source) do
+      %{} = source ->
+        expected_sentences = fetch(source, "sentences") || []
+        expected_characters = fetch(source, "characters") || []
+
+        actual_sentences =
+          (fetch(story, "chapters") || [])
+          |> Enum.flat_map(fn chapter ->
+            if is_map(chapter) do
+              fetch(chapter, "sentences") || []
+            else
+              []
+            end
+          end)
+          |> Enum.map(fn sentence ->
+            if is_map(sentence) do
+              %{
+                "speaker" => normalize_speaker(fetch(sentence, "speaker")),
+                "zh_text" => normalize_text(fetch(sentence, "zh_text"))
+              }
+            else
+              %{"speaker" => nil, "zh_text" => nil}
+            end
+          end)
+
+        normalized_expected =
+          Enum.map(expected_sentences, fn sentence ->
+            %{
+              "speaker" => normalize_speaker(fetch(sentence, "speaker")),
+              "zh_text" => normalize_text(fetch(sentence, "zh_text"))
+            }
+          end)
+
+        errors =
+          if actual_sentences == normalized_expected do
+            errors
+          else
+            add_error(
+              errors,
+              :authored_text_mismatch,
+              "chapters",
+              "authored import must preserve every source sentence and speaker exactly; expected #{length(normalized_expected)} sentence(s), got #{length(actual_sentences)}"
+            )
+          end
+
+        actual_characters =
+          (fetch(story, "characters") || [])
+          |> Enum.map(&character_entry/1)
+          |> Enum.map(fn {name, gender, _object?} ->
+            %{
+              "name" => name && String.trim(name),
+              "gender" => normalize_gender(gender)
+            }
+          end)
+
+        normalized_expected_characters =
+          Enum.map(expected_characters, fn character ->
+            {name, gender, _object?} = character_entry(character)
+
+            %{
+              "name" => name && String.trim(name),
+              "gender" => normalize_gender(gender)
+            }
+          end)
+
+        if actual_characters == normalized_expected_characters do
+          errors
+        else
+          add_error(
+            errors,
+            :authored_characters_mismatch,
+            "characters",
+            "authored import must preserve the source cast names and genders exactly"
+          )
+        end
+
+      _ ->
+        errors
+    end
+  end
+
+  defp normalize_speaker(nil), do: "narrator"
+
+  defp normalize_speaker(speaker) when is_binary(speaker) do
+    case String.trim(speaker) do
+      "" -> "narrator"
+      "narrator" -> "narrator"
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_speaker(_), do: nil
+
+  defp normalize_text(text) when is_binary(text), do: String.trim(text)
+  defp normalize_text(_), do: nil
+
+  defp normalize_gender(nil), do: nil
+
+  defp normalize_gender(gender) do
+    case Cast.normalize_gender(gender) do
+      nil -> nil
+      value -> Atom.to_string(value)
+    end
+  end
+
   defp add_error(errors, code, path, message) do
     [%{code: code, path: path, message: message} | errors]
   end
@@ -840,5 +976,6 @@ defmodule LanguageApp.Content.Validator do
   defp safe_atom("role"), do: :role
   defp safe_atom("gender"), do: :gender
   defp safe_atom("narrator_gender"), do: :narrator_gender
+  defp safe_atom("speaker"), do: :speaker
   defp safe_atom(_), do: nil
 end

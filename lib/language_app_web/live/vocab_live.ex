@@ -206,7 +206,8 @@ defmodule LanguageAppWeb.VocabLive do
     |> assign(:categories, categories)
     |> assign(:search_form, to_form(%{"query" => query}))
     |> assign(:category_filter_form, to_form(%{"value" => category_filter}, as: :category_filter))
-    |> assign(:due_count, Vocabulary.count_due_words(user.id))
+    |> assign(:due_count, due_count_for(user.id, category_filter))
+    |> assign(:review_path, review_path(category_filter))
     |> assign(:counts, counts)
     |> assign(:words_empty?, words == [])
     |> assign(:has_saved_words?, counts.all > 0)
@@ -317,6 +318,21 @@ defmodule LanguageAppWeb.VocabLive do
           gettext("skipped %{count} already saved", count: length(duplicates))
     end
   end
+
+  defp due_count_for(user_id, "all"), do: Vocabulary.count_due_words(user_id)
+
+  defp due_count_for(user_id, "uncategorized"),
+    do: Vocabulary.count_due_words(user_id, category: :uncategorized)
+
+  defp due_count_for(user_id, category_filter) do
+    case Integer.parse(category_filter) do
+      {category_id, ""} -> Vocabulary.count_due_words(user_id, category: category_id)
+      _ -> Vocabulary.count_due_words(user_id)
+    end
+  end
+
+  defp review_path("all"), do: ~p"/vocab/review"
+  defp review_path(category_filter), do: ~p"/vocab/review?category=#{category_filter}"
 
   defp category_options(categories) do
     Enum.map(categories, &{&1.name, to_string(&1.id)})
@@ -498,7 +514,7 @@ defmodule LanguageAppWeb.VocabLive do
             <%= if @due_count > 0 do %>
               <.link
                 id="start-review-link"
-                navigate={~p"/vocab/review"}
+                navigate={@review_path}
                 class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <.icon name="hero-bolt" class="size-5" />

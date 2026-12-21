@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.FlashcardsLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  alias LanguageApp.{Settings, Vocabulary}
+  alias LanguageApp.{Repo, Settings, Vocabulary}
 
   describe "signed out" do
     test "redirects to the login page", %{conn: conn} do
@@ -172,6 +172,47 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(reloaded, "#summary-good-count", "1")
       assert has_element?(reloaded, "#summary-hard-count", "1")
       assert has_element?(reloaded, "#summary-again-count", "2")
+    end
+
+    test "only the show-answer button reveals the card", %{conn: conn, user: user} do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"]
+        })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      refute has_element?(view, "#flashcard-pinyin")
+      refute has_element?(view, "#rate-good")
+
+      # The card itself (and its contents) has no reveal handler; only the
+      # Show answer button triggers reveal.
+      refute has_element?(view, "#flashcard[phx-click]")
+
+      triggers =
+        view
+        |> element("#flashcard")
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[phx-click='reveal']")
+
+      assert LazyHTML.attribute(triggers, "id") == ["show-answer-button"]
+
+      assert triggers |> LazyHTML.query("#show-answer-button") |> LazyHTML.text() |> String.trim() ==
+               "Show answer"
+
+      assert has_element?(view, "#show-answer-button")
+      refute has_element?(view, "#flashcard-pinyin")
+      refute has_element?(view, "#rate-good")
+
+      view |> element("#show-answer-button") |> render_click()
+      assert has_element?(view, "#flashcard-pinyin", "píng guǒ")
+      assert has_element?(view, "#rate-good")
+      refute has_element?(view, "#show-answer-button")
     end
 
     test "ignores ratings before reveal and stale double-tap ratings for the next card", %{
@@ -426,6 +467,54 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == nil
     end
 
+    test "shows the story sentence after the background linker links an imported word", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1,
+          audio_url: "seed/audio/words/apple.mp3"
+        })
+
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "我吃苹果。",
+          audio_url: "seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+        })
+
+      token_fixture(sentence, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: nil,
+        hsk_level: 1
+      })
+
+      {:ok, _report} = Vocabulary.import_words(user.id, "苹果", status: "learning")
+      assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == nil
+
+      assert %{linked: 1} = LanguageApp.Vocabulary.StoryLinker.link_missing()
+      assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == sentence.id
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(view, "#flashcard-sentence")
+
+      assert has_element?(
+               view,
+               "#flashcard-study[data-sentence-audio-url*='sentence-1.mp3']"
+             )
+
+      view |> element("#show-answer-button") |> render_click()
+      assert has_element?(view, "#flashcard-sentence-text", "我吃苹果。")
+    end
+
     test "restores the revealed card, requeued deck, and counters from the URL on reconnect",
          %{conn: conn, user: user} do
       first = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
@@ -480,8 +569,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
-      # Tapping the card itself reveals the answer too.
-      view |> element("#flashcard") |> render_click()
+      view |> element("#show-answer-button") |> render_click()
       assert view |> element("#flashcard") |> render() =~ "chá"
       view |> element("#rate-hard") |> render_click()
 
@@ -640,5 +728,298 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#flashcard")
       assert has_element?(view, "#show-answer-button")
     end
+
+    test "scopes review to a selected category and shows due counts per category", %{
+      conn: conn,
+      user: user
+    } do
+      other = user_fixture()
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, _foreign} = Vocabulary.create_category(other.id, "Foreign")
+
+      food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
+      uncategorized_entry = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, uncategorized_entry.id, "needs_practice")
+
+      assign_category(user, food_entry, food)
+      assign_category(user, travel_entry, travel)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+
+      assert has_element?(view, "#flashcard-category-picker")
+      assert has_element?(view, "#flashcard-category-select")
+
+      select_html = view |> element("#flashcard-category-select") |> render()
+      assert select_html =~ "All categories (3)"
+      assert select_html =~ "Food (1)"
+      assert select_html =~ "Travel (1)"
+      assert select_html =~ "Uncategorized (1)"
+      assert select_html =~ ~s(option selected="" value="#{food.id}")
+      assert has_element?(view, "#flashcard-category-label", "Food")
+      assert view |> element("#flashcard") |> render() =~ "苹果"
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
+
+      view
+      |> form("#flashcard-category-picker", %{
+        "category" => %{"value" => to_string(travel.id)}
+      })
+      |> render_change()
+
+      travel_path = assert_patch(view)
+      travel_query = URI.parse(travel_path).query |> URI.decode_query()
+      assert travel_query["category"] == to_string(travel.id)
+      assert travel_query["completed"] == "0"
+      assert travel_query["total"] == "1"
+      assert travel_query["card"] == to_string(travel_entry.id)
+
+      assert has_element?(view, "#flashcard-category-label", "Travel")
+      assert view |> element("#flashcard") |> render() =~ "旅行"
+    end
+
+    test "changing category mid-session starts a fresh session", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
+      assign_category(user, food_entry, food)
+      assign_category(user, travel_entry, travel)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-good") |> render_click()
+      rated_path = assert_patch(view)
+      rated_query = URI.parse(rated_path).query |> URI.decode_query()
+      assert rated_query["category"] == to_string(food.id)
+      assert rated_query["completed"] == "1"
+      assert rated_query["good"] == "1"
+
+      view
+      |> form("#flashcard-category-picker", %{
+        "category" => %{"value" => to_string(travel.id)}
+      })
+      |> render_change()
+
+      switched_path = assert_patch(view)
+      switched_query = URI.parse(switched_path).query |> URI.decode_query()
+      assert switched_query["category"] == to_string(travel.id)
+      assert Map.get(switched_query, "completed") in [nil, "0"]
+      assert switched_query["total"] == "1"
+      refute Map.has_key?(switched_query, "good")
+      refute Map.has_key?(switched_query, "requeue")
+      assert view |> element("#flashcard") |> render() =~ "旅行"
+      assert has_element?(view, "#flashcard-progress", "0 of 1")
+    end
+
+    test "canonicalizes invalid, foreign, and stale category params to all", %{
+      conn: conn,
+      user: user
+    } do
+      other = user_fixture()
+      {:ok, foreign} = Vocabulary.create_category(other.id, "Foreign")
+      entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+
+      for bad <- [to_string(foreign.id), "999999", "food"] do
+        {:ok, view, _html} =
+          conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{bad}")
+
+        assert view |> element("#flashcard") |> render() =~ "苹果"
+        view |> element("#show-answer-button") |> render_click()
+        patched = assert_patch(view)
+        query = URI.parse(patched).query |> URI.decode_query()
+        refute Map.has_key?(query, "category")
+      end
+
+      # Uncategorized is dropped when the user has no uncategorized saved words.
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      assign_category(user, entry, food)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?category=uncategorized")
+
+      assert has_element?(view, "#flashcard")
+      view |> element("#show-answer-button") |> render_click()
+      patched = assert_patch(view)
+      refute URI.parse(patched).query |> URI.decode_query() |> Map.has_key?("category")
+    end
+
+    test "keeps uncategorized scope when uncategorized words exist", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      unfiled = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+      {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, unfiled.id, "needs_practice")
+      assign_category(user, food_entry, food)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?category=uncategorized")
+
+      assert has_element?(view, "#flashcard-category-label", "Uncategorized")
+      select_html = view |> element("#flashcard-category-select") |> render()
+      assert select_html =~ ~s(option selected="" value="uncategorized")
+      assert view |> element("#flashcard") |> render() =~ "书"
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
+    end
+
+    test "filters requeued ids from the URL to the selected category", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
+      {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
+      assign_category(user, food_entry, food)
+      assign_category(user, travel_entry, travel)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(
+          ~p"/vocab/review?category=#{food.id}&requeue=#{travel_entry.id}&card=#{food_entry.id}"
+        )
+
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
+      assert view |> element("#flashcard") |> render() =~ "苹果"
+
+      view |> element("#show-answer-button") |> render_click()
+      view |> element("#rate-good") |> render_click()
+
+      assert has_element?(view, "#flashcard-summary")
+      assert has_element?(view, "#summary-good-count", "1")
+      refute has_element?(view, "#summary-good-count", "2")
+    end
+
+    test "restores a scoped session from the URL on reload", %{conn: conn, user: user} do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
+      {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
+      assign_category(user, food_entry, food)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-again") |> render_click()
+      requeued_path = assert_patch(view)
+      requeue_query = URI.parse(requeued_path).query |> URI.decode_query()
+      assert requeue_query["category"] == to_string(food.id)
+      assert requeue_query["requeue"] == to_string(food_entry.id)
+      refute String.contains?(requeue_query["requeue"], to_string(travel_entry.id))
+
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(requeued_path)
+      assert has_element?(restored, "#flashcard-category-label", "Food")
+      assert restored |> element("#flashcard") |> render() =~ "苹果"
+      assert restored |> element("#flashcard-progress") |> render() =~ "0 of 1"
+      restored_select_html = restored |> element("#flashcard-category-select") |> render()
+      assert restored_select_html =~ ~s(option selected="" value="#{food.id}")
+
+      restored |> element("#show-answer-button") |> render_click()
+      assert_patch(restored)
+      restored |> element("#rate-good") |> render_click()
+      done_path = assert_patch(restored)
+
+      assert URI.parse(done_path).query |> URI.decode_query() |> Map.get("category") ==
+               to_string(food.id)
+
+      {:ok, summary, _html} = conn |> log_in_user(user) |> live(done_path)
+      assert has_element?(summary, "#flashcard-summary")
+      assert has_element?(summary, "#summary-good-count", "1")
+    end
+
+    test "shows a scoped empty state with a link back to all categories", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
+      assign_category(user, food_entry, food)
+
+      {:ok, empty, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{travel.id}")
+
+      assert has_element?(empty, "#flashcard-empty")
+      assert empty |> element("#flashcard-empty") |> render() =~ "No words due in Travel"
+      assert has_element?(empty, "#flashcard-category-picker")
+      assert has_element?(empty, "#review-all-categories[href='/vocab/review']")
+
+      empty
+      |> form("#flashcard-category-picker", %{"category" => %{"value" => "all"}})
+      |> render_change()
+
+      all_path = assert_patch(empty)
+      refute URI.parse(all_path).query |> URI.decode_query() |> Map.has_key?("category")
+      assert empty |> element("#flashcard") |> render() =~ "苹果"
+    end
+
+    test "hides the category picker when the user has no categories", %{conn: conn, user: user} do
+      entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      refute has_element?(view, "#flashcard-category-picker")
+      assert view |> element("#flashcard") |> render() =~ "苹果"
+    end
+
+    test "keeps the 50-word session limit within the selected category", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      other_category_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
+      {:ok, _} = Vocabulary.mark_word(user.id, other_category_entry.id, "needs_practice")
+
+      entries =
+        for _ <- 1..51 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+          assign_category(user, entry, food)
+          entry
+        end
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 50"
+      view |> element("#show-answer-button") |> render_click()
+      view |> element("#rate-good") |> render_click()
+      assert view |> element("#flashcard-progress") |> render() =~ "1 of 50"
+      assert has_element?(view, "#flashcard-remaining", "49 remaining")
+      next_entry = Enum.at(entries, 1)
+      assert view |> element("#flashcard") |> render() =~ next_entry.simplified
+    end
+  end
+
+  defp assign_category(user, entry, category) do
+    user.id
+    |> Vocabulary.get_user_progress(entry.id)
+    |> Ecto.Changeset.change(category_id: category.id)
+    |> Repo.update!()
   end
 end

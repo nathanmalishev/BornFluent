@@ -332,6 +332,61 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#vocab-word-#{book.id}")
     end
 
+    test "scopes the due summary count and review link to the active category filter", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+
+      apple = dictionary_entry_fixture(%{simplified: "苹果"})
+      train = dictionary_entry_fixture(%{simplified: "火车"})
+      book = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, apple.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, train.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, book.id, "needs_practice")
+
+      for {entry, category} <- [{apple, food}, {train, travel}] do
+        Vocabulary.get_user_progress(user.id, entry.id)
+        |> Ecto.Changeset.change(category_id: category.id)
+        |> Repo.update!()
+      end
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+
+      assert has_element?(view, "#due-count", "3")
+      assert has_element?(view, "#start-review-link[href='/vocab/review']")
+
+      view
+      |> form("#vocab-category-filter-form", %{
+        "category_filter" => %{"value" => to_string(food.id)}
+      })
+      |> render_change()
+
+      assert has_element?(view, "#due-count", "1")
+      assert has_element?(view, "#start-review-link[href='/vocab/review?category=#{food.id}']")
+
+      view
+      |> form("#vocab-category-filter-form", %{
+        "category_filter" => %{"value" => "uncategorized"}
+      })
+      |> render_change()
+
+      assert has_element?(view, "#due-count", "1")
+
+      assert has_element?(
+               view,
+               "#start-review-link[href='/vocab/review?category=uncategorized']"
+             )
+
+      view
+      |> form("#vocab-category-filter-form", %{"category_filter" => %{"value" => "all"}})
+      |> render_change()
+
+      assert has_element?(view, "#due-count", "3")
+      assert has_element?(view, "#start-review-link[href='/vocab/review']")
+    end
+
     test "batches missing-definition lookups on import and refreshes when definitions arrive", %{
       conn: conn,
       user: user
