@@ -141,6 +141,10 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       compare_html = view |> element("#tone-guess-compare") |> render()
       assert compare_html =~ pair.left.simplified
       assert compare_html =~ pair.right.simplified
+      assert compare_html =~ "meaning of #{pair.left.simplified}"
+      assert compare_html =~ "meaning of #{pair.right.simplified}"
+      assert has_element?(view, "#tone-guess-compare-left-definition")
+      assert has_element?(view, "#tone-guess-compare-right-definition")
 
       assert has_element?(view, "#tone-guess-chart-left[phx-hook='ToneGuessChart']")
       assert has_element?(view, "#tone-guess-chart-right[phx-hook='ToneGuessChart']")
@@ -199,6 +203,8 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert has_element?(view, "#tone-guess-next", "See results")
       assert has_element?(view, "#tone-guess-compare-left")
       assert has_element?(view, "#tone-guess-compare-right")
+      assert has_element?(view, "#tone-guess-compare-left-definition")
+      assert has_element?(view, "#tone-guess-compare-right-definition")
       assert has_element?(view, "#tone-guess-chart-left[phx-hook='ToneGuessChart']")
       assert has_element?(view, "#tone-guess-chart-right[phx-hook='ToneGuessChart']")
     end
@@ -407,6 +413,8 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert has_element?(answered_view, "#tone-guess-progress", "Question 1 of 1")
       assert has_element?(answered_view, "#tone-guess-compare-left")
       assert has_element?(answered_view, "#tone-guess-compare-right")
+      assert has_element?(answered_view, "#tone-guess-compare-left-definition")
+      assert has_element?(answered_view, "#tone-guess-compare-right-definition")
       assert has_element?(answered_view, "#tone-guess-chart-left")
       assert has_element?(answered_view, "#tone-guess-chart-right")
 
@@ -779,7 +787,7 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
     attrs = %{
       simplified: word.simplified,
       pinyin: word.pinyin,
-      definitions: ["definition"],
+      definitions: ["meaning of #{word.simplified}"],
       hsk_level: word.hsk_level || 1
     }
 

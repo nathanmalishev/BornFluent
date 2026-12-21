@@ -28,12 +28,12 @@ defmodule Mix.Tasks.Storage.BackfillCacheControl do
   alias LanguageApp.Storage
   alias LanguageApp.Storage.R2
 
-  @r2_env %{
+  @r2_env [
     account_id: "R2_ACCOUNT_ID",
     bucket: "R2_BUCKET",
     access_key_id: "R2_ACCESS_KEY_ID",
     secret_access_key: "R2_SECRET_ACCESS_KEY"
-  }
+  ]
 
   @impl Mix.Task
   def run(args) do

@@ -57,6 +57,33 @@ defmodule LanguageApp.Content.WordAudioTest do
       assert length(SpeechFake.calls()) == 1
     end
 
+    test "always synthesizes word audio with the default female voice", %{prefix: prefix} do
+      entry = dictionary_entry_fixture(%{simplified: "老师", pinyin: "lǎoshī"})
+
+      old_voice = System.get_env("AZURE_SPEECH_VOICE")
+      System.put_env("AZURE_SPEECH_VOICE", "zh-CN-YunxiNeural")
+
+      on_exit(fn ->
+        if is_nil(old_voice) do
+          System.delete_env("AZURE_SPEECH_VOICE")
+        else
+          System.put_env("AZURE_SPEECH_VOICE", old_voice)
+        end
+      end)
+
+      assert {:ok, _updated} =
+               WordAudio.ensure_entry_audio(entry,
+                 key_prefix: prefix,
+                 voice: "zh-CN-YunxiNeural",
+                 speech_opts: [voice: "zh-CN-XiaoyiNeural", main_voice: "zh-CN-YunyangNeural"]
+               )
+
+      assert [%{text: "老师", opts: opts}] = SpeechFake.calls()
+      assert opts[:voice] == Speech.default_voice()
+      assert opts[:voice] == "zh-CN-XiaoxiaoNeural"
+      refute Keyword.has_key?(opts, :main_voice)
+    end
+
     test "returns a structured error when speech fails", %{prefix: prefix} do
       entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       SpeechFake.set(speech: fn _text, _opts -> {:error, :rate_limited} end)

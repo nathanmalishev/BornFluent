@@ -737,7 +737,6 @@ defmodule LanguageApp.Content.Pipeline do
     speech_opts = speech_opts(opts)
     cast = Cast.assign_voices(record["cast"] || initial_cast(record), speech_opts)
     record = Map.put(record, "cast", cast)
-    word_speech_opts = cast_word_speech_opts(speech_opts, cast)
 
     chapters = record["chapters"] || []
 
@@ -768,7 +767,7 @@ defmodule LanguageApp.Content.Pipeline do
 
         word_opts = [
           key_prefix: prefix,
-          speech_opts: word_speech_opts,
+          speech_opts: speech_opts,
           tts_concurrency: concurrency
         ]
 
@@ -782,13 +781,6 @@ defmodule LanguageApp.Content.Pipeline do
 
       {:error, failure} ->
         {:error, failure}
-    end
-  end
-
-  defp cast_word_speech_opts(speech_opts, cast) do
-    case Cast.voice_for(cast, Cast.narrator()) do
-      voice when is_binary(voice) and voice != "" -> Keyword.put(speech_opts, :voice, voice)
-      _ -> speech_opts
     end
   end
 

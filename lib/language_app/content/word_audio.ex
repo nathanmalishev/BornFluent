@@ -20,6 +20,11 @@ defmodule LanguageApp.Content.WordAudio do
   `ensure_entries_for_record/2` after sentence synthesis; imported/marked words
   can be filled in asynchronously by
   `LanguageApp.Content.Workers.GenerateWordAudioWorker`.
+
+  All standalone word clips are always synthesized with the default female
+  voice (`LanguageApp.Content.Speech.default_voice/0`), regardless of any
+  per-story narrator/character voice or caller `:voice` option. This keeps
+  vocabulary and tone-guesser audio consistent across the app.
   """
 
   import Ecto.Query
@@ -65,9 +70,9 @@ defmodule LanguageApp.Content.WordAudio do
 
     * `:key_prefix` - storage prefix (nil/blank => `audio/words/...`)
     * `:speech_opts` - options passed to `LanguageApp.Content.Speech.synthesize/2`
-      (including the adapter override in tests)
-    * `:voice` - explicit voice override; otherwise the pinned/default voice is
-      used
+      (including the adapter override in tests); any `:voice`/`:main_voice` is
+      ignored because word clips always use the default female voice
+    * `:voice` - ignored; word clips always use the default female voice
   """
   @spec synthesize_word(String.t(), String.t() | nil, keyword()) ::
           {:ok, %{simplified: String.t(), pinyin: String.t(), audio_url: String.t()}}
@@ -363,14 +368,9 @@ defmodule LanguageApp.Content.WordAudio do
   defp build_speech_opts(opts) do
     base = Keyword.get(opts, :speech_opts, [])
 
-    voice =
-      Keyword.get(opts, :voice) || Keyword.get(base, :voice) || Speech.voice(base)
-
-    if is_binary(voice) and voice != "" do
-      Keyword.put(base, :voice, voice)
-    else
-      base
-    end
+    base
+    |> Keyword.delete(:main_voice)
+    |> Keyword.put(:voice, Speech.default_voice())
   end
 
   defp normalize_prefix(nil), do: nil

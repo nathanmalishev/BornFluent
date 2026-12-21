@@ -132,7 +132,7 @@ defmodule LanguageApp.Practice.WordAudioTest do
 
       key = "#{prefix}/word-#{entry.id}.mp3"
       assert result.storage_key == key
-      assert result.voice == "zh-CN-XiaoyiNeural"
+      assert result.voice == "zh-CN-XiaoxiaoNeural"
       assert result.duration_ms == 100
       assert URI.parse(result.url).path == "/uploads/#{key}"
 
@@ -148,13 +148,13 @@ defmodule LanguageApp.Practice.WordAudioTest do
       assert headers["x-microsoft-outputformat"] ==
                "audio-24khz-48kbitrate-mono-mp3"
 
-      assert body == WordAudio.build_ssml("你好", "zh-CN-XiaoyiNeural")
+      assert body == WordAudio.build_ssml("你好", "zh-CN-XiaoxiaoNeural")
 
       contour = Practice.get_reference_contour("word", "dictionary_entry:#{entry.id}")
       assert contour.audio_storage_key == key
       assert contour.text == "你好"
       assert contour.pinyin_numeric == "ni3 hao3"
-      assert contour.voice == "zh-CN-XiaoyiNeural"
+      assert contour.voice == "zh-CN-XiaoxiaoNeural"
       assert contour.duration_ms == 100
 
       # Second call uses the cache — no Azure request even with bad/no credentials.
@@ -171,7 +171,7 @@ defmodule LanguageApp.Practice.WordAudioTest do
       assert URI.parse(cached.url).path == URI.parse(result.url).path
       assert cached.storage_key == key
       assert cached.duration_ms == 100
-      assert cached.voice == "zh-CN-XiaoyiNeural"
+      assert cached.voice == "zh-CN-XiaoxiaoNeural"
       assert Repo.aggregate(LanguageApp.Practice.ReferenceContour, :count) == 1
 
       # Practice.ensure_word_audio/2 wrapper hits the same cache.
@@ -196,7 +196,7 @@ defmodule LanguageApp.Practice.WordAudioTest do
       assert_receive {:azure_request, "POST", _, _, _, _}
     end
 
-    test "defaults voice from Speech.voice/1 and default voice when invalid", %{
+    test "always uses the default female voice even when another voice is configured", %{
       prefix: prefix
     } do
       entry = word_entry(%{simplified: "不是", pinyin: "bùshì"})
@@ -209,12 +209,22 @@ defmodule LanguageApp.Practice.WordAudioTest do
 
       assert {:ok, result} = WordAudio.ensure_audio(entry, opts)
       assert result.voice == "zh-CN-XiaoxiaoNeural"
-      assert_receive {:azure_request, _, _, _, _, _}
+      assert_receive {:azure_request, _, _, _, _, body1}
+      assert body1 == WordAudio.build_ssml("不是", "zh-CN-XiaoxiaoNeural")
 
       entry2 = word_entry(%{simplified: "一起", pinyin: "yīqǐ"})
       opts2 = synth_opts(prefix, entry2, audio_plug(parent), voice: "invalid voice; drop table")
       assert {:ok, result2} = WordAudio.ensure_audio(entry2, opts2)
       assert result2.voice == "zh-CN-XiaoxiaoNeural"
+      assert_receive {:azure_request, _, _, _, _, body2}
+      assert body2 == WordAudio.build_ssml("一起", "zh-CN-XiaoxiaoNeural")
+
+      entry3 = word_entry(%{simplified: "老师", pinyin: "lǎoshī"})
+      opts3 = synth_opts(prefix, entry3, audio_plug(parent), voice: "zh-CN-YunxiNeural")
+      assert {:ok, result3} = WordAudio.ensure_audio(entry3, opts3)
+      assert result3.voice == "zh-CN-XiaoxiaoNeural"
+      assert_receive {:azure_request, _, _, _, _, body3}
+      assert body3 == WordAudio.build_ssml("老师", "zh-CN-XiaoxiaoNeural")
     end
 
     test "maps HTTP, timeout and transport failures without leaking the key", %{

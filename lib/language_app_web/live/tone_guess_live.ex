@@ -804,6 +804,12 @@ defmodule LanguageAppWeb.ToneGuessLive do
                             {@current.left.pinyin}
                           </span>
                         </button>
+                        <p
+                          id="tone-guess-compare-left-definition"
+                          class="px-1 text-xs leading-relaxed text-base-content/65"
+                        >
+                          {format_definitions(@current.left.definitions, 2)}
+                        </p>
                         <div
                           id="tone-guess-chart-left"
                           phx-hook="ToneGuessChart"
@@ -841,6 +847,12 @@ defmodule LanguageAppWeb.ToneGuessLive do
                             {@current.right.pinyin}
                           </span>
                         </button>
+                        <p
+                          id="tone-guess-compare-right-definition"
+                          class="px-1 text-xs leading-relaxed text-base-content/65"
+                        >
+                          {format_definitions(@current.right.definitions, 2)}
+                        </p>
                         <div
                           id="tone-guess-chart-right"
                           phx-hook="ToneGuessChart"
