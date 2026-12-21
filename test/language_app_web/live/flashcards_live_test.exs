@@ -467,6 +467,54 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == nil
     end
 
+    test "shows the story sentence after the background linker links an imported word", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1,
+          audio_url: "seed/audio/words/apple.mp3"
+        })
+
+      story = story_fixture(%{status: "published"})
+      chapter = chapter_fixture(story)
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "我吃苹果。",
+          audio_url: "seed/audio/hsk1-1/chapter-1/sentence-1.mp3"
+        })
+
+      token_fixture(sentence, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: nil,
+        hsk_level: 1
+      })
+
+      {:ok, _report} = Vocabulary.import_words(user.id, "苹果", status: "learning")
+      assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == nil
+
+      assert %{linked: 1} = LanguageApp.Vocabulary.StoryLinker.link_missing()
+      assert Vocabulary.get_user_progress(user.id, entry.id).reference_sentence_id == sentence.id
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(view, "#flashcard-sentence")
+
+      assert has_element?(
+               view,
+               "#flashcard-study[data-sentence-audio-url*='sentence-1.mp3']"
+             )
+
+      view |> element("#show-answer-button") |> render_click()
+      assert has_element?(view, "#flashcard-sentence-text", "我吃苹果。")
+    end
+
     test "restores the revealed card, requeued deck, and counters from the URL on reconnect",
          %{conn: conn, user: user} do
       first = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
