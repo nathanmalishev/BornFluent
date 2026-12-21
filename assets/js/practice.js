@@ -62,7 +62,7 @@ function micErrorMessage(error) {
 
 export const PitchRecorder = {
   mounted() {
-    this.destroyed = false
+    this.isDestroyed = false
     this.recording = false
     this.uploading = false
     this.mediaRecorder = null
@@ -174,7 +174,7 @@ export const PitchRecorder = {
   },
 
   destroyed() {
-    this.destroyed = true
+    this.isDestroyed = true
     this.extractionToken += 1
     this.cleanupRecorder()
     this.revokeBlobUrl()
@@ -471,7 +471,7 @@ export const PitchRecorder = {
     try {
       stream = await navigator.mediaDevices.getUserMedia({audio: audioConstraints})
     } catch (error) {
-      if (!this.starting || this.destroyed) {
+      if (!this.starting || this.isDestroyed) {
         this.stopStream(stream)
         return
       }
@@ -502,7 +502,7 @@ export const PitchRecorder = {
       }
     }
 
-    if (!this.starting || this.destroyed) {
+    if (!this.starting || this.isDestroyed) {
       this.stopStream(stream)
       return
     }
@@ -621,7 +621,7 @@ export const PitchRecorder = {
   finalizeRecording() {
     this.clearTimers()
     this.recording = false
-    if (this.destroyed) {
+    if (this.isDestroyed) {
       this.stopStream(this.stream)
       this.stream = null
       this.chunks = []
@@ -708,7 +708,7 @@ export const PitchRecorder = {
       }
 
       if (response.ok && data && data.attempt_id) {
-        if (this.currentTargetKey() !== contextKey || this.destroyed) {
+        if (this.currentTargetKey() !== contextKey || this.isDestroyed) {
           this.setBusy(false)
           this.revokeBlobUrl()
           this.syncDisabled()
@@ -751,7 +751,7 @@ export const PitchRecorder = {
 
     extractContourFromBlob(blob, {targetSampleRate: 16000})
       .then((result) => {
-        if (this.destroyed || token !== this.extractionToken) return
+        if (this.isDestroyed || token !== this.extractionToken) return
         this.actualContour = result
         const success = result && Array.isArray(result.points) && result.points.some((p) => p.voiced) && !result.error
         this.setStatus(success ? "Result ready." : "Result ready — pitch curve unavailable.")
@@ -762,7 +762,7 @@ export const PitchRecorder = {
         )
       })
       .catch(() => {
-        if (this.destroyed || token !== this.extractionToken) return
+        if (this.isDestroyed || token !== this.extractionToken) return
         const failed = {points: [], medianHz: null, voicedRatio: 0, error: "extraction_failed"}
         this.actualContour = failed
         this.setStatus("Result ready — pitch curve unavailable.")
@@ -852,7 +852,7 @@ const CHART_MARGIN = {left: 44, right: 16, top: 36, bottom: 28}
 
 export const PitchChart = {
   mounted() {
-    this.destroyed = false
+    this.isDestroyed = false
     this.payload = this.parseChart()
     this.attemptId = this.attemptIdFromPayload(this.payload)
     this.actualContour = null
@@ -953,7 +953,7 @@ export const PitchChart = {
   },
 
   destroyed() {
-    this.destroyed = true
+    this.isDestroyed = true
     this.stopPlayback()
     this.destroyAudio()
     window.removeEventListener("practice:recording", this.onRecording)
@@ -1059,7 +1059,7 @@ export const PitchChart = {
   },
 
   renderChart() {
-    if (this.destroyed) return
+    if (this.isDestroyed) return
 
     const spans = (this.payload && this.payload.spans) || []
 
@@ -1378,7 +1378,7 @@ export const PitchChart = {
     this.stopRaf()
 
     const tick = () => {
-      if (this.destroyed || !this.audio) return
+      if (this.isDestroyed || !this.audio) return
 
       const tMs = this.audio.currentTime * 1000
 
