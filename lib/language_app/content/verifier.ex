@@ -53,7 +53,8 @@ defmodule LanguageApp.Content.Verifier do
         :min_sentences_per_chapter,
         :max_sentences_per_chapter,
         :min_tokens_total,
-        :max_tokens_total
+        :max_tokens_total,
+        :authored
       ])
 
     call_opts = Keyword.drop(opts, [:verifier_min_score])

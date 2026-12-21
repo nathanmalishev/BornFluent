@@ -8,9 +8,11 @@ defmodule LanguageApp.Vocabulary.StoryLinker do
   `dictionary_entry_id` or the token's `surface` matching the entry's
   `simplified` form.
 
-  Sentences with available audio (sentence or chapter audio) are preferred so
-  flashcards can offer the "From the story" sentence playback, followed by
-  deterministic story/chapter/sentence order.
+  Among matching sentences, the easiest match is chosen: lowest HSK story
+  level first. Within the same HSK level, sentences with available audio
+  (sentence or chapter audio) are preferred so flashcards can offer the "From
+  the story" sentence playback, then deterministic story/chapter/sentence/token
+  order (the first match found when levels cannot be compared).
 
   Rows already linked elsewhere (for example when the learner marked the word
   inside the reader) are never overwritten. Work is done in keyset-paginated
@@ -142,6 +144,7 @@ defmodule LanguageApp.Vocabulary.StoryLinker do
         on: st.id == c.story_id,
         where: st.status == "published",
         order_by: [
+          asc: st.hsk_level,
           asc: st.id,
           asc: c.position,
           asc: s.position,
@@ -152,6 +155,12 @@ defmodule LanguageApp.Vocabulary.StoryLinker do
           entry_id: t.dictionary_entry_id,
           surface: t.surface,
           sentence_id: s.id,
+          story_hsk_level: st.hsk_level,
+          story_id: st.id,
+          chapter_position: c.position,
+          sentence_position: s.position,
+          token_position: t.position,
+          token_id: t.id,
           sentence_audio_url: s.audio_url,
           chapter_audio_url: c.audio_url
         }
@@ -179,7 +188,15 @@ defmodule LanguageApp.Vocabulary.StoryLinker do
     query
     |> Repo.all()
     |> Enum.sort_by(fn row ->
-      if row_has_audio?(row), do: 0, else: 1
+      {
+        row.story_hsk_level || 99,
+        if(row_has_audio?(row), do: 0, else: 1),
+        row.story_id,
+        row.chapter_position,
+        row.sentence_position,
+        row.token_position,
+        row.token_id
+      }
     end)
     |> Enum.reduce(%{}, fn row, acc ->
       matched_ids =

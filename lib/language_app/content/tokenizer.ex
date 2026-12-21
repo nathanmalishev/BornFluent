@@ -100,6 +100,39 @@ defmodule LanguageApp.Content.Tokenizer do
   end
 
   @doc """
+  Returns an index extended with extra entries (for example proper names with
+  pinyin for authored stories). Existing dictionary entries win on conflicts;
+  extra entries are typically emitted with `id: nil` and `hsk_level: nil`.
+  """
+  @spec augment_index(index(), [DictionaryEntry.t() | map()]) :: index()
+  def augment_index(%{by_simplified: existing, max_length: max_length} = index, entries)
+      when is_list(entries) do
+    new_entries =
+      entries
+      |> Enum.map(&normalize_entry/1)
+      |> Enum.reject(fn entry ->
+        entry.simplified in [nil, ""] or Map.has_key?(existing, entry.simplified)
+      end)
+
+    if new_entries == [] do
+      index
+    else
+      merged =
+        Enum.reduce(new_entries, existing, fn entry, acc ->
+          Map.put_new(acc, entry.simplified, entry)
+        end)
+
+      merged_max =
+        merged
+        |> Map.keys()
+        |> Enum.map(&String.length/1)
+        |> Enum.max(fn -> max_length end)
+
+      %{index | by_simplified: merged, max_length: merged_max}
+    end
+  end
+
+  @doc """
   Loads all dictionary entries from the database and builds an index.
 
   Options:

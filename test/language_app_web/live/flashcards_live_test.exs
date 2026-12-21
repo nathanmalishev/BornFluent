@@ -753,16 +753,24 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
         conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
 
       assert has_element?(view, "#flashcard-category-picker")
-      assert has_element?(view, "#flashcard-category-all", "3")
-      assert has_element?(view, "#flashcard-category-#{food.id}", "1")
-      assert has_element?(view, "#flashcard-category-#{travel.id}", "1")
-      assert has_element?(view, "#flashcard-category-uncategorized", "1")
+      assert has_element?(view, "#flashcard-category-select")
+
+      select_html = view |> element("#flashcard-category-select") |> render()
+      assert select_html =~ "All categories (3)"
+      assert select_html =~ "Food (1)"
+      assert select_html =~ "Travel (1)"
+      assert select_html =~ "Uncategorized (1)"
+      assert select_html =~ ~s(option selected="" value="#{food.id}")
       assert has_element?(view, "#flashcard-category-label", "Food")
-      assert has_element?(view, "#flashcard-category-#{food.id}[aria-pressed='true']")
       assert view |> element("#flashcard") |> render() =~ "苹果"
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
 
-      view |> element("#flashcard-category-#{travel.id}") |> render_click()
+      view
+      |> form("#flashcard-category-picker", %{
+        "category" => %{"value" => to_string(travel.id)}
+      })
+      |> render_change()
+
       travel_path = assert_patch(view)
       travel_query = URI.parse(travel_path).query |> URI.decode_query()
       assert travel_query["category"] == to_string(travel.id)
@@ -800,7 +808,12 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert rated_query["completed"] == "1"
       assert rated_query["good"] == "1"
 
-      view |> element("#flashcard-category-#{travel.id}") |> render_click()
+      view
+      |> form("#flashcard-category-picker", %{
+        "category" => %{"value" => to_string(travel.id)}
+      })
+      |> render_change()
+
       switched_path = assert_patch(view)
       switched_query = URI.parse(switched_path).query |> URI.decode_query()
       assert switched_query["category"] == to_string(travel.id)
@@ -860,7 +873,8 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
         conn |> log_in_user(user) |> live(~p"/vocab/review?category=uncategorized")
 
       assert has_element?(view, "#flashcard-category-label", "Uncategorized")
-      assert has_element?(view, "#flashcard-category-uncategorized[aria-pressed='true']")
+      select_html = view |> element("#flashcard-category-select") |> render()
+      assert select_html =~ ~s(option selected="" value="uncategorized")
       assert view |> element("#flashcard") |> render() =~ "书"
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
     end
@@ -920,7 +934,8 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(restored, "#flashcard-category-label", "Food")
       assert restored |> element("#flashcard") |> render() =~ "苹果"
       assert restored |> element("#flashcard-progress") |> render() =~ "0 of 1"
-      assert has_element?(restored, "#flashcard-category-#{food.id}[aria-pressed='true']")
+      restored_select_html = restored |> element("#flashcard-category-select") |> render()
+      assert restored_select_html =~ ~s(option selected="" value="#{food.id}")
 
       restored |> element("#show-answer-button") |> render_click()
       assert_patch(restored)
@@ -953,7 +968,10 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(empty, "#flashcard-category-picker")
       assert has_element?(empty, "#review-all-categories[href='/vocab/review']")
 
-      empty |> element("#flashcard-category-all") |> render_click()
+      empty
+      |> form("#flashcard-category-picker", %{"category" => %{"value" => "all"}})
+      |> render_change()
+
       all_path = assert_patch(empty)
       refute URI.parse(all_path).query |> URI.decode_query() |> Map.has_key?("category")
       assert empty |> element("#flashcard") |> render() =~ "苹果"

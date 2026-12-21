@@ -91,6 +91,109 @@ defmodule LanguageApp.Vocabulary.StoryLinkerTest do
     assert progress_for(user, other_entry).reference_sentence_id == manual_sentence.id
   end
 
+  test "prefers the lowest HSK story when a word matches multiple sentences" do
+    user = user_fixture()
+    entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+
+    harder_story = story_fixture(%{status: "published", hsk_level: 3})
+    harder_chapter = chapter_fixture(harder_story)
+
+    harder_sentence =
+      sentence_fixture(harder_chapter, %{zh_text: "我在市场买苹果。", audio_url: "seed/audio/harder.mp3"})
+
+    token_fixture(harder_sentence, %{
+      surface: "苹果",
+      pinyin: "píng guǒ",
+      dictionary_entry_id: entry.id
+    })
+
+    easier_story = story_fixture(%{status: "published", hsk_level: 1})
+    easier_chapter = chapter_fixture(easier_story)
+
+    easier_sentence =
+      sentence_fixture(easier_chapter, %{zh_text: "我吃苹果。", audio_url: "seed/audio/easier.mp3"})
+
+    token_fixture(easier_sentence, %{
+      surface: "苹果",
+      pinyin: "píng guǒ",
+      dictionary_entry_id: entry.id
+    })
+
+    {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+    assert %{linked: 1} = StoryLinker.link_missing()
+    assert progress_for(user, entry).reference_sentence_id == easier_sentence.id
+  end
+
+  test "lowest HSK story wins even when a harder matching sentence has audio" do
+    user = user_fixture()
+    entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+
+    harder_story = story_fixture(%{status: "published", hsk_level: 3})
+    harder_chapter = chapter_fixture(harder_story)
+
+    harder_sentence =
+      sentence_fixture(harder_chapter, %{
+        zh_text: "我在市场买苹果。",
+        audio_url: "seed/audio/harder.mp3"
+      })
+
+    token_fixture(harder_sentence, %{
+      surface: "苹果",
+      pinyin: "píng guǒ",
+      dictionary_entry_id: entry.id
+    })
+
+    easier_story = story_fixture(%{status: "published", hsk_level: 1})
+    easier_chapter = chapter_fixture(easier_story)
+    easier_sentence = sentence_fixture(easier_chapter, %{zh_text: "我吃苹果。"})
+
+    token_fixture(easier_sentence, %{
+      surface: "苹果",
+      pinyin: "píng guǒ",
+      dictionary_entry_id: entry.id
+    })
+
+    {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+    assert %{linked: 1} = StoryLinker.link_missing()
+    assert progress_for(user, entry).reference_sentence_id == easier_sentence.id
+  end
+
+  test "falls back to the first match when stories share the same HSK level" do
+    user = user_fixture()
+    entry = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+
+    first_story = story_fixture(%{status: "published", hsk_level: 2})
+    first_chapter = chapter_fixture(first_story)
+
+    first_sentence =
+      sentence_fixture(first_chapter, %{zh_text: "我看书。", audio_url: "seed/audio/first.mp3"})
+
+    token_fixture(first_sentence, %{
+      surface: "书",
+      pinyin: "shū",
+      dictionary_entry_id: entry.id
+    })
+
+    second_story = story_fixture(%{status: "published", hsk_level: 2})
+    second_chapter = chapter_fixture(second_story)
+
+    second_sentence =
+      sentence_fixture(second_chapter, %{zh_text: "这是书。", audio_url: "seed/audio/second.mp3"})
+
+    token_fixture(second_sentence, %{
+      surface: "书",
+      pinyin: "shū",
+      dictionary_entry_id: entry.id
+    })
+
+    {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+    assert %{linked: 1} = StoryLinker.link_missing()
+    assert progress_for(user, entry).reference_sentence_id == first_sentence.id
+  end
+
   test "ignores draft stories, unrelated words, existing links, and new rows" do
     user = user_fixture()
     entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})

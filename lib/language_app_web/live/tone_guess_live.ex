@@ -782,7 +782,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
                       {gettext("Compare both words")}
                     </p>
                     <p class="mt-0.5 text-[0.68rem] leading-snug text-base-content/50">
-                      {gettext("Tap a word to hear it and watch its pitch.")}
+                      {gettext("Tap a word to hear it.")}
                     </p>
                     <div class="mt-2 grid grid-cols-2 gap-2">
                       <div class="min-w-0 space-y-2">
@@ -790,7 +790,6 @@ defmodule LanguageAppWeb.ToneGuessLive do
                           id="tone-guess-compare-left"
                           type="button"
                           data-word-play="true"
-                          data-word-side="left"
                           data-audio-url={@left_audio_url || ""}
                           data-audio-text={@current.left.simplified}
                           aria-label={gettext("Play left word audio")}
@@ -810,30 +809,12 @@ defmodule LanguageAppWeb.ToneGuessLive do
                         >
                           {format_definitions(@current.left.definitions, 2)}
                         </p>
-                        <div
-                          id="tone-guess-chart-left"
-                          phx-hook="ToneGuessChart"
-                          phx-update="ignore"
-                          data-word-side="left"
-                          data-audio-url={@left_audio_url || ""}
-                          data-word-text={@current.left.simplified}
-                          data-pinyin={@current.left.pinyin}
-                          aria-label={
-                            gettext("Pitch graph for %{word}", word: @current.left.simplified)
-                          }
-                          class="min-h-[84px] rounded-xl border border-base-300/60 bg-base-100/60 p-1.5"
-                        >
-                          <p class="px-1 py-2 text-[0.68rem] leading-snug text-base-content/45">
-                            {gettext("Pitch graph appears after your guess.")}
-                          </p>
-                        </div>
                       </div>
                       <div class="min-w-0 space-y-2">
                         <button
                           id="tone-guess-compare-right"
                           type="button"
                           data-word-play="true"
-                          data-word-side="right"
                           data-audio-url={@right_audio_url || ""}
                           data-audio-text={@current.right.simplified}
                           aria-label={gettext("Play right word audio")}
@@ -853,23 +834,6 @@ defmodule LanguageAppWeb.ToneGuessLive do
                         >
                           {format_definitions(@current.right.definitions, 2)}
                         </p>
-                        <div
-                          id="tone-guess-chart-right"
-                          phx-hook="ToneGuessChart"
-                          phx-update="ignore"
-                          data-word-side="right"
-                          data-audio-url={@right_audio_url || ""}
-                          data-word-text={@current.right.simplified}
-                          data-pinyin={@current.right.pinyin}
-                          aria-label={
-                            gettext("Pitch graph for %{word}", word: @current.right.simplified)
-                          }
-                          class="min-h-[84px] rounded-xl border border-base-300/60 bg-base-100/60 p-1.5"
-                        >
-                          <p class="px-1 py-2 text-[0.68rem] leading-snug text-base-content/45">
-                            {gettext("Pitch graph appears after your guess.")}
-                          </p>
-                        </div>
                       </div>
                     </div>
                   </div>
@@ -998,8 +962,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
                 e.stopPropagation();
                 this.playAudio(
                   compare.dataset.audioUrl || "",
-                  compare.dataset.audioText || "",
-                  compare.dataset.wordSide || ""
+                  compare.dataset.audioText || ""
                 );
                 return;
               }
@@ -1107,20 +1070,11 @@ defmodule LanguageAppWeb.ToneGuessLive do
             });
           },
 
-          playAudio(url = null, text = null, side = null) {
+          playAudio(url = null, text = null) {
             this.stopSpeech();
             const audioUrl = url !== null ? url : (this.el.dataset.audioUrl || "");
             const audioText = text !== null ? text : (this.el.dataset.audioText || "");
-            const wordSide = side !== null ? side : (this.el.dataset.targetSide || "");
             this.currentText = audioText;
-
-            if (wordSide) {
-              window.dispatchEvent(
-                new CustomEvent("tone-guess:word-play", {
-                  detail: {side: wordSide, url: audioUrl, text: audioText}
-                })
-              );
-            }
 
             if (this.audio && audioUrl) {
               if (this.currentUrl !== audioUrl) {

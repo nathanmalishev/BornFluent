@@ -146,19 +146,9 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert has_element?(view, "#tone-guess-compare-left-definition")
       assert has_element?(view, "#tone-guess-compare-right-definition")
 
-      assert has_element?(view, "#tone-guess-chart-left[phx-hook='ToneGuessChart']")
-      assert has_element?(view, "#tone-guess-chart-right[phx-hook='ToneGuessChart']")
-
-      chart_left_html = view |> element("#tone-guess-chart-left") |> render()
-      chart_right_html = view |> element("#tone-guess-chart-right") |> render()
-      assert chart_left_html =~ "data-audio-url"
-      assert chart_right_html =~ "data-audio-url"
-      assert chart_left_html =~ "words/pool"
-      assert chart_right_html =~ "words/pool"
-      assert chart_left_html =~ "data-word-text="
-      assert chart_right_html =~ "data-word-text="
-      assert chart_left_html =~ "data-pinyin="
-      assert chart_right_html =~ "data-pinyin="
+      refute has_element?(view, "#tone-guess-chart-left")
+      refute has_element?(view, "#tone-guess-chart-right")
+      refute compare_html =~ "Pitch graph"
 
       # A duplicate/late answer after the question is answered does not change the score.
       render_hook(view, "answer", %{"side" => wrong_side, "question-id" => question_id})
@@ -205,8 +195,8 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert has_element?(view, "#tone-guess-compare-right")
       assert has_element?(view, "#tone-guess-compare-left-definition")
       assert has_element?(view, "#tone-guess-compare-right-definition")
-      assert has_element?(view, "#tone-guess-chart-left[phx-hook='ToneGuessChart']")
-      assert has_element?(view, "#tone-guess-chart-right[phx-hook='ToneGuessChart']")
+      refute has_element?(view, "#tone-guess-chart-left")
+      refute has_element?(view, "#tone-guess-chart-right")
     end
 
     test "falls back to speech text when the target has no stored word audio", %{
@@ -235,12 +225,8 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert compare_left_html =~ ~s(data-audio-text=")
       assert compare_right_html =~ ~s(data-audio-text=")
 
-      chart_left_html = view |> element("#tone-guess-chart-left") |> render()
-      chart_right_html = view |> element("#tone-guess-chart-right") |> render()
-      assert chart_left_html =~ ~s(data-audio-url="")
-      assert chart_right_html =~ ~s(data-audio-url="")
-      assert chart_left_html =~ ~s(data-word-text=")
-      assert chart_right_html =~ ~s(data-word-text=")
+      refute has_element?(view, "#tone-guess-chart-left")
+      refute has_element?(view, "#tone-guess-chart-right")
     end
 
     test "filters rounds by the selected difficulty pool", %{conn: conn, user: user} do
@@ -415,8 +401,8 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       assert has_element?(answered_view, "#tone-guess-compare-right")
       assert has_element?(answered_view, "#tone-guess-compare-left-definition")
       assert has_element?(answered_view, "#tone-guess-compare-right-definition")
-      assert has_element?(answered_view, "#tone-guess-chart-left")
-      assert has_element?(answered_view, "#tone-guess-chart-right")
+      refute has_element?(answered_view, "#tone-guess-chart-left")
+      refute has_element?(answered_view, "#tone-guess-chart-right")
 
       answered_view |> element("#tone-guess-next") |> render_click()
       summary_path = assert_patch(answered_view)

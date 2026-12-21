@@ -195,6 +195,7 @@ defmodule LanguageApp.Content.Pipeline do
         preferred_words: Keyword.get(opts, :preferred_words) || [],
         custom_title: Keyword.get(opts, :custom_title),
         story_prompt: Keyword.get(opts, :story_prompt),
+        authored_source: Keyword.get(opts, :authored_source),
         story_format: Keyword.get(opts, :story_format),
         chapter_count: Keyword.get(opts, :chapter_count),
         min_sentences_per_chapter: Keyword.get(opts, :min_sentences_per_chapter),
@@ -207,6 +208,7 @@ defmodule LanguageApp.Content.Pipeline do
       deepseek_opts ++
         [
           target_words: Keyword.get(opts, :target_words) || [],
+          authored: Keyword.get(opts, :authored, false),
           verifier_min_score: Keyword.get(opts, :verifier_min_score, 70)
         ] ++
         Keyword.take(opts, [
@@ -225,7 +227,12 @@ defmodule LanguageApp.Content.Pipeline do
         :min_sentences_per_chapter,
         :max_sentences_per_chapter,
         :max_out_of_level_tokens,
-        :max_level_delta
+        :max_level_delta,
+        :authored_source,
+        :allow_unknown_words,
+        :allow_custom_characters,
+        :max_characters,
+        :min_tokens_per_sentence
       ])
 
     attempt_loop(
@@ -1473,7 +1480,11 @@ defmodule LanguageApp.Content.Pipeline do
       },
       "generation" => %{
         "model" => DeepSeek.model(deepseek_opts(opts)),
-        "prompt_version" => Prompts.story_prompt_version(),
+        "prompt_version" =>
+          if(Keyword.get(opts, :authored_source),
+            do: Prompts.authored_prompt_version(),
+            else: Prompts.story_prompt_version()
+          ),
         "attempts" => text_result.attempts,
         "history" => text_result.history,
         "stats" => validation.stats

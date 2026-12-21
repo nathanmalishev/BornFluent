@@ -58,6 +58,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:selected_category, nil)
       |> assign(:category_label, nil)
       |> assign(:category_options, [])
+      |> assign(:category_form, to_form(%{"value" => "all"}, as: :category))
       |> assign(:has_category_picker?, false)
       |> assign(:queue, [])
       |> assign(:total, 0)
@@ -125,6 +126,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:category_label, category_label)
       |> assign(:has_category_picker?, categories != [])
       |> assign(:category_options, category_options(categories, counts, has_uncategorized?))
+      |> assign(:category_form, to_form(%{"value" => category}, as: :category))
       |> assign(:queue, queue)
       |> assign(:total, total)
       |> assign(:completed, completed)
@@ -176,44 +178,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   def handle_event("set_mode", _params, socket), do: {:noreply, socket}
 
+  def handle_event("set_category", %{"category" => %{"value" => category}}, socket)
+      when is_binary(category) do
+    set_category(category, socket)
+  end
+
   def handle_event("set_category", %{"category" => category}, socket)
       when is_binary(category) do
-    user = socket.assigns.current_user
-
-    canonical =
-      normalize_category(
-        category,
-        socket.assigns.categories,
-        Vocabulary.has_uncategorized_words?(user.id)
-      )
-
-    if canonical == socket.assigns.category do
-      {:noreply, socket}
-    else
-      scope = category_scope(canonical)
-      now = DateTime.utc_now()
-      due = Vocabulary.due_words(user.id, limit: @session_limit, category: scope, now: now)
-
-      card_id =
-        case due do
-          [first | _] -> first.dictionary_entry_id
-          [] -> nil
-        end
-
-      params =
-        build_review_params(
-          socket.assigns.mode,
-          canonical,
-          card_id,
-          false,
-          0,
-          length(due),
-          empty_ratings(),
-          []
-        )
-
-      {:noreply, push_patch(socket, to: review_path(params))}
-    end
+    set_category(category, socket)
   end
 
   def handle_event("set_category", _params, socket), do: {:noreply, socket}
@@ -289,6 +261,45 @@ defmodule LanguageAppWeb.FlashcardsLive do
   end
 
   def handle_event("rate", _params, socket), do: {:noreply, socket}
+
+  defp set_category(category, socket) do
+    user = socket.assigns.current_user
+
+    canonical =
+      normalize_category(
+        category,
+        socket.assigns.categories,
+        Vocabulary.has_uncategorized_words?(user.id)
+      )
+
+    if canonical == socket.assigns.category do
+      {:noreply, socket}
+    else
+      scope = category_scope(canonical)
+      now = DateTime.utc_now()
+      due = Vocabulary.due_words(user.id, limit: @session_limit, category: scope, now: now)
+
+      card_id =
+        case due do
+          [first | _] -> first.dictionary_entry_id
+          [] -> nil
+        end
+
+      params =
+        build_review_params(
+          socket.assigns.mode,
+          canonical,
+          card_id,
+          false,
+          0,
+          length(due),
+          empty_ratings(),
+          []
+        )
+
+      {:noreply, push_patch(socket, to: review_path(params))}
+    end
+  end
 
   defp entry_matches?(value, entry_id) when is_integer(entry_id) do
     value == entry_id or value == Integer.to_string(entry_id)
@@ -415,6 +426,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
       end)
 
     all ++ uncategorized ++ categories
+  end
+
+  defp category_select_options(options) do
+    Enum.map(options, fn option -> {"#{option.label} (#{option.count})", option.id} end)
   end
 
   defp parse_card_param("done"), do: :done
@@ -700,35 +715,22 @@ defmodule LanguageAppWeb.FlashcardsLive do
           </.link>
         </header>
 
-        <div
+        <.form
           :if={@has_category_picker?}
+          for={@category_form}
           id="flashcard-category-picker"
-          role="group"
-          aria-label={gettext("Review category")}
-          class="flex flex-wrap gap-1.5"
+          phx-change="set_category"
+          class="max-w-xs"
         >
-          <button
-            :for={option <- @category_options}
-            id={"flashcard-category-#{option.id}"}
-            type="button"
-            phx-click="set_category"
-            phx-value-category={option.id}
-            aria-pressed={to_string(@category == option.id)}
-            class={[
-              "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-              if(@category == option.id,
-                do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
-                else:
-                  "border-base-300/70 bg-base-200/40 text-base-content/65 hover:border-primary/30 hover:bg-base-200/80 hover:text-base-content"
-              )
-            ]}
-          >
-            <span>{option.label}</span>
-            <span class="rounded-full bg-base-300/60 px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums">
-              {option.count}
-            </span>
-          </button>
-        </div>
+          <.input
+            field={@category_form[:value]}
+            type="select"
+            id="flashcard-category-select"
+            options={category_select_options(@category_options)}
+            aria-label={gettext("Review category")}
+            class="min-h-11 w-full rounded-xl border border-base-300/70 bg-base-200/40 px-3 py-2 text-sm font-semibold text-base-content focus:border-primary focus:outline-none"
+          />
+        </.form>
 
         <%= cond do %>
           <% @finished? -> %>

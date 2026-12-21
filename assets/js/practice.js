@@ -693,11 +693,16 @@ export const PitchRecorder = {
     const csrfMeta = document.querySelector("meta[name='csrf-token']")
     const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : ""
 
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null
+    const timeoutMs = 45_000
+    const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
+
     try {
       const response = await fetch(cfg.url, {
         method: "POST",
         headers: {"x-csrf-token": csrfToken, "accept": "application/json"},
         body: form,
+        signal: controller ? controller.signal : undefined,
       })
 
       let data = null
@@ -738,11 +743,17 @@ export const PitchRecorder = {
         this.revokeBlobUrl()
         this.syncDisabled()
       }
-    } catch (_error) {
+    } catch (error) {
       this.setBusy(false)
-      this.showError("Could not reach practice scoring — check your connection and try again.")
+      const message =
+        error && error.name === "AbortError"
+          ? "Scoring timed out — please try again."
+          : "Could not reach practice scoring — check your connection and try again."
+      this.showError(message)
       this.revokeBlobUrl()
       this.syncDisabled()
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
     }
   },
 
