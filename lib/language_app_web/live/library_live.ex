@@ -7,12 +7,16 @@ defmodule LanguageAppWeb.LibraryLive do
     * Continue reading hero for signed-in learners with in-progress stories
     * Lightweight category rail (library, community, personal stories)
     * Curated horizontal shelves (new at your level, community picks)
-    * URL-driven browse catalogue with search, HSK level, category, and
-      progressive "load more" pagination
+    * URL-driven browse catalogue with content search across English, pinyin,
+      and Chinese characters (ranked by word frequency), HSK level, category,
+      and progressive "load more" pagination
 
   All interactive browse state lives in query params (`q`, `level`, `category`,
   `page`) and round-trips through `handle_params/3`; the catalogue uses a
-  LiveView stream reset on every filter change.
+  LiveView stream reset on every filter change. Search queries are matched
+  against story titles/descriptions and story content via
+  `LanguageApp.Library.search_story_matches/2`, ordered by how often the word
+  appears in each story.
   """
   use LanguageAppWeb, :live_view
 
@@ -326,7 +330,10 @@ defmodule LanguageAppWeb.LibraryLive do
         published_at: story.published_at,
         author_username: Map.get(extra, :author_username),
         upvotes_count: Map.get(extra, :upvotes_count, 0),
-        is_mine?: Map.get(extra, :is_mine?, false)
+        is_mine?: Map.get(extra, :is_mine?, false),
+        match_count: 0,
+        match_snippet: nil,
+        title_match?: false
       }
     end)
   end
@@ -425,26 +432,60 @@ defmodule LanguageAppWeb.LibraryLive do
   end
 
   defp filter_cards(cards, category, level, query) do
-    needle = String.downcase(query || "")
+    filtered =
+      cards
+      |> Enum.filter(fn card ->
+        cond do
+          category == "official" -> card.source == :official
+          category == "community" -> card.source == :community
+          category == "mine" -> card.is_mine?
+          true -> true
+        end
+      end)
+      |> Enum.filter(fn card -> is_nil(level) or card.hsk_level == level end)
 
-    cards
-    |> Enum.filter(fn card ->
-      cond do
-        category == "official" -> card.source == :official
-        category == "community" -> card.source == :community
-        category == "mine" -> card.is_mine?
-        true -> true
-      end
+    case String.trim(query || "") do
+      "" ->
+        filtered
+        |> Enum.map(fn card ->
+          Map.merge(card, %{match_count: 0, match_snippet: nil, title_match?: false})
+        end)
+        |> sort_cards()
+
+      trimmed ->
+        story_ids = Enum.map(filtered, & &1.id)
+        matches = Library.search_story_matches(trimmed, story_ids: story_ids)
+
+        filtered
+        |> Enum.flat_map(fn card ->
+          case Map.get(matches, card.id) do
+            nil ->
+              []
+
+            match ->
+              [
+                Map.merge(card, %{
+                  match_count: match.count,
+                  match_snippet: match.snippet,
+                  title_match?: match.title_match?
+                })
+              ]
+          end
+        end)
+        |> sort_search_results()
+    end
+  end
+
+  defp sort_search_results(cards) do
+    Enum.sort_by(cards, fn card ->
+      {
+        -card.match_count,
+        if(card.title_match?, do: 0, else: 1),
+        card.hsk_level || 99,
+        -timestamp_ms(card.published_at),
+        -card.id
+      }
     end)
-    |> Enum.filter(fn card -> is_nil(level) or card.hsk_level == level end)
-    |> Enum.filter(fn card ->
-      needle == "" or
-        String.contains?(
-          String.downcase("#{card.title_en} #{card.title_zh} #{card.description}"),
-          needle
-        )
-    end)
-    |> sort_cards()
   end
 
   ## URL helpers
@@ -524,6 +565,10 @@ defmodule LanguageAppWeb.LibraryLive do
   defp count_label(0), do: gettext("No stories")
   defp count_label(1), do: gettext("1 story")
   defp count_label(count), do: gettext("%{count} stories", count: count)
+
+  defp search_rank_label(0), do: gettext("No matches")
+  defp search_rank_label(1), do: gettext("1 story contains this word")
+  defp search_rank_label(count), do: gettext("%{count} stories contain this word", count: count)
 
   defp library_action_class do
     "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/50 px-3.5 py-2 text-xs font-semibold text-base-content/75 transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-base-200 hover:text-base-content active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -967,10 +1012,10 @@ defmodule LanguageAppWeb.LibraryLive do
               name="q"
               value={@query}
               phx-debounce="250"
-              placeholder={gettext("Search stories, titles, or topics…")}
+              placeholder={gettext("Search English, pinyin, or Chinese characters…")}
               autocomplete="off"
-              aria-label={gettext("Search stories")}
-              class="input min-h-12 w-full rounded-2xl border-base-300/70 bg-base-100/70 pl-10 pr-10 text-sm shadow-sm"
+              aria-label={gettext("Search stories by word")}
+              class="input min-h-12 w-full rounded-2xl border-base-300/70 bg-base-100/70 pl-10 pr-10 text-sm shadow-sm transition-shadow focus:border-primary focus:shadow-md"
             />
             <button
               :if={@query != ""}
@@ -983,6 +1028,37 @@ defmodule LanguageAppWeb.LibraryLive do
               <.icon name="hero-x-mark" class="size-4" />
             </button>
           </form>
+
+          <p
+            :if={@query == ""}
+            id="library-search-hint"
+            class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-0.5 text-[0.7rem] leading-relaxed text-base-content/45"
+          >
+            <.icon name="hero-sparkles" class="size-3.5 shrink-0 text-primary/60" />
+            <span>
+              {gettext(
+                "Find stories by meaning, pinyin, or characters — ranked by how often the word appears."
+              )}
+            </span>
+          </p>
+
+          <div
+            :if={@query != ""}
+            id="library-search-summary"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/20 bg-primary/8 px-3.5 py-2.5"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <.icon name="hero-sparkles" class="size-4 shrink-0 text-primary" />
+              <p class="min-w-0 text-xs leading-relaxed text-base-content/75 sm:text-sm">
+                {gettext("Showing stories containing")}
+                <span class="font-semibold text-base-content">“{@query}”</span>
+                <span class="text-base-content/50">· {gettext("most frequent first")}</span>
+              </p>
+            </div>
+            <p class="shrink-0 text-[0.7rem] font-medium tabular-nums text-primary/80">
+              {search_rank_label(@total_count)}
+            </p>
+          </div>
 
           <nav
             id="library-category-filters"

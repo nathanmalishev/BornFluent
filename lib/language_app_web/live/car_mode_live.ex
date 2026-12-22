@@ -2400,6 +2400,10 @@ defmodule LanguageAppWeb.CarModeLive do
             this.shadowPauseEndsAt = 0;
             this.shadowResumeTimer = null;
             this.shadowCountdownTimer = null;
+            this.resumeRetryTimer = null;
+            this.resumeAttempts = 0;
+            this.blockedPushed = false;
+            this.ignorePauseUntil = 0;
             this.shadowStage = null;
             this.shadowStageSentenceId = null;
             this.englishTimer = null;
@@ -2427,6 +2431,9 @@ defmodule LanguageAppWeb.CarModeLive do
               this.updateMediaPositionState();
             };
             this.onPlay = () => {
+              this.clearResumeRetry();
+              this.resumeAttempts = 0;
+              this.blockedPushed = false;
               this.lastMs = this.currentTimeMs();
               this.scheduleFrame();
               this.updatePlaybackUI();
@@ -2440,6 +2447,7 @@ defmodule LanguageAppWeb.CarModeLive do
               this.stopFrame();
               this.updatePlaybackUI();
               this.maybePushPosition(true);
+              this.handleUnexpectedPause();
               this.updateMediaPlaybackState();
               this.updateMediaPositionState();
             };
@@ -2499,6 +2507,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.destroyedHook = true;
             this.stopFrame();
             this.clearBoundaryTimer();
+            this.clearResumeRetry();
             this.cancelEnglishTranslation();
             this.cancelShadowPause(false);
             this.clearMediaSession();
@@ -2540,6 +2549,8 @@ defmodule LanguageAppWeb.CarModeLive do
 
           pausePlaybackLocally() {
             this.localPaused = true;
+            this.clearResumeRetry();
+            this.resumeAttempts = 0;
             this.cancelShadowPause(false);
             this.cancelEnglishTranslation();
             this.resetShadowStage();
@@ -2565,18 +2576,34 @@ defmodule LanguageAppWeb.CarModeLive do
             };
 
             setHandler("play", () => {
-              if (this.el.dataset.playing === "true") {
-                // Shadow pause / English stage already owns playback; keep it intact.
-                if (this.localPaused) {
-                  this.localPaused = false;
-                  if (!this.shadowPaused && this.shadowStage !== "english") {
-                    this.tryPlay();
+              const expectedPlaying = this.el.dataset.playing === "true";
+              this.localPaused = false;
+              this.clearResumeRetry();
+              this.resumeAttempts = 0;
+              this.blockedPushed = false;
+
+              if (expectedPlaying) {
+                if (this.shadowPaused) {
+                  this.syncShadowPause();
+                } else if (this.shadowStage === "english") {
+                  if (
+                    this.englishAudio &&
+                    this.englishAudio.src &&
+                    this.englishAudio.paused
+                  ) {
+                    try {
+                      const promise = this.englishAudio.play();
+                      if (promise && promise.catch) promise.catch(() => {});
+                    } catch (_e) {}
                   }
+                } else if (this.shadowStage === null && this.audio && this.audio.paused) {
+                  this.tryPlay();
                 }
               } else {
-                this.localPaused = false;
                 this.cancelShadowPause(false);
               }
+
+              this.updateMediaPlaybackState();
               this.pushEvent("car_media_play", {});
             });
             setHandler("pause", () => {
@@ -2679,13 +2706,31 @@ defmodule LanguageAppWeb.CarModeLive do
             return this.audio;
           },
 
+          mediaShouldBePlaying() {
+            if (!this.el || this.el.dataset.playing !== "true") return false;
+            if (this.localPaused) return false;
+            // Keep the media session in "playing" state through short
+            // intentional gaps (shadow/repeat pauses, English clips and TTS,
+            // and Chinese replay handoff). Otherwise Android Auto/media
+            // controls can treat playback as ended and stop the session.
+            if (this.shadowPaused) return true;
+            if (
+              this.shadowStage === "english" ||
+              this.shadowStage === "pause" ||
+              this.shadowStage === "replay"
+            ) return true;
+            if (this.englishActive) return true;
+            if (this.englishAudio && !this.englishAudio.paused) return true;
+            return !!(this.audio && !this.audio.paused);
+          },
+
           updateMediaPlaybackState() {
             if (!this.mediaSession) return;
 
             try {
-              const active = this.activeMediaElement();
-              const playing = active && !active.paused;
-              this.mediaSession.playbackState = playing ? "playing" : "paused";
+              this.mediaSession.playbackState = this.mediaShouldBePlaying()
+                ? "playing"
+                : "paused";
             } catch (_e) {}
           },
 
@@ -2878,6 +2923,9 @@ defmodule LanguageAppWeb.CarModeLive do
               data.audioUrl &&
               this.audio.paused
             ) {
+              this.clearResumeRetry();
+              this.resumeAttempts = 0;
+              this.blockedPushed = false;
               this.tryPlay();
             }
 
@@ -2904,6 +2952,10 @@ defmodule LanguageAppWeb.CarModeLive do
             this.updateMediaMetadata();
 
             if (urlChanged) {
+              this.ignorePauseUntil = Date.now() + 1500;
+              this.clearResumeRetry();
+              this.resumeAttempts = 0;
+              this.blockedPushed = false;
               this.currentUrl = url;
               this.currentChapterId = chapterId;
               this.reconciledCheckpointSavedAt = null;
@@ -2997,6 +3049,8 @@ defmodule LanguageAppWeb.CarModeLive do
                 this.scheduleBoundaryCheck();
               }
             } else {
+              this.clearResumeRetry();
+              this.resumeAttempts = 0;
               this.cancelShadowPause(false);
               if (this.shadowStage === "english") {
                 this.cancelEnglishTranslation();
@@ -3146,14 +3200,75 @@ defmodule LanguageAppWeb.CarModeLive do
 
           tryPlay() {
             if (!this.audio) return;
-            const promise = this.audio.play();
-            if (promise && promise.catch) {
-              promise.catch(() => {
-                if (this.el && this.el.dataset.playing === "true") {
-                  this.pushEvent("car_playback_blocked", {});
-                }
-              });
+            try {
+              const promise = this.audio.play();
+              if (promise && promise.catch) {
+                promise.catch(() => this.handlePlayRejected());
+              }
+            } catch (_e) {
+              this.handlePlayRejected();
             }
+          },
+
+          handlePlayRejected() {
+            if (this.destroyedHook) return;
+            if (!this.el || !this.el.isConnected) return;
+            if (this.el.dataset.playing !== "true") return;
+            if (this.localPaused || this.shadowPaused || this.shadowStage !== null) return;
+
+            const attempt = this.resumeAttempts || 0;
+            if (attempt < 8) {
+              this.scheduleResumeAttempt(Math.min(5000, 400 * Math.pow(2, attempt)));
+            } else if (!this.blockedPushed) {
+              this.blockedPushed = true;
+              this.pushEvent("car_playback_blocked", {});
+            }
+          },
+
+          clearResumeRetry() {
+            if (this.resumeRetryTimer) {
+              window.clearTimeout(this.resumeRetryTimer);
+              this.resumeRetryTimer = null;
+            }
+          },
+
+          handleUnexpectedPause() {
+            if (this.destroyedHook) return;
+            if (!this.el || !this.el.isConnected) return;
+            if (this.el.dataset.playing !== "true") return;
+            if (this.localPaused || this.shadowPaused || this.shadowStage !== null) return;
+            if (this.audio && this.audio.ended) return;
+            if (Date.now() < (this.ignorePauseUntil || 0)) return;
+
+            // Android Auto / Bluetooth / OS audio-focus changes can pause the
+            // element without our control. Recover instead of leaving the
+            // session silently stopped while the UI still expects playback.
+            this.scheduleResumeAttempt(300);
+          },
+
+          scheduleResumeAttempt(delay) {
+            if (this.resumeRetryTimer) return;
+            if (this.destroyedHook) return;
+            if ((this.resumeAttempts || 0) >= 8) return;
+
+            this.resumeRetryTimer = window.setTimeout(() => {
+              this.resumeRetryTimer = null;
+              if (this.destroyedHook) return;
+              if (!this.el || !this.el.isConnected) return;
+              if (this.el.dataset.playing !== "true" || this.localPaused) return;
+              if (this.shadowPaused || this.shadowStage !== null) return;
+              if (!this.audio || !this.audio.paused) return;
+
+              this.resumeAttempts = (this.resumeAttempts || 0) + 1;
+              try {
+                const promise = this.audio.play();
+                if (promise && promise.catch) {
+                  promise.catch(() => this.handlePlayRejected());
+                }
+              } catch (_e) {
+                this.handlePlayRejected();
+              }
+            }, Math.max(0, delay));
           },
 
           updatePlaybackUI(force) {
@@ -3309,6 +3424,7 @@ defmodule LanguageAppWeb.CarModeLive do
             }
             this.englishActive = false;
             if (this.shadowStage === "english") this.shadowStage = null;
+            this.updateMediaPlaybackState();
           },
 
           startEnglishTranslation(sentence) {
@@ -3383,6 +3499,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.shadowStageSentenceId = sentence.id;
             const startMs = Math.max(0, sentence.startMs);
             this.audio.pause();
+            this.updateMediaPlaybackState();
             try { this.audio.currentTime = startMs / 1000; } catch (_e) {}
             this.lastMs = startMs;
             this.activeSentenceId = sentence.id;
@@ -3777,6 +3894,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
             const endMs = Math.max(sentence.startMs || 0, pausePoint.endMs - 1);
             this.audio.pause();
+            this.updateMediaPlaybackState();
             try { this.audio.currentTime = endMs / 1000; } catch (_e) {}
 
             const seconds =
@@ -3843,6 +3961,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.shadowPausedPoint = null;
             this.shadowPauseReason = null;
             this.resetShadowStage();
+            this.updateMediaPlaybackState();
 
             if (!this.audio) return;
             if (this.el.dataset.playing === "true" && !this.localPaused && boundary) {
@@ -3882,6 +4001,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.shadowPausedPoint = null;
             this.shadowPauseReason = null;
             this.resetShadowStage();
+            this.updateMediaPlaybackState();
 
             if (resume && this.audio && this.el.dataset.playing === "true") {
               this.lastMs = this.currentTimeMs();
@@ -4042,6 +4162,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.endedPushed = true;
             this.stopFrame();
             this.clearBoundaryTimer();
+            this.clearResumeRetry();
             this.cancelEnglishTranslation();
             this.cancelShadowPause(false);
             this.pushEvent("car_chapter_ended", {

@@ -50,6 +50,24 @@ defmodule LanguageAppWeb.HookLifecycleTest do
     refute english_block =~ "currentTime"
   end
 
+  test "CarAudio keeps the media session playing through pauses and recovers external pauses" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "mediaShouldBePlaying()"
+    assert script =~ "if (this.shadowPaused) return true;"
+    assert script =~ "this.mediaSession.playbackState = this.mediaShouldBePlaying()"
+    assert script =~ "handleUnexpectedPause()"
+    assert script =~ "scheduleResumeAttempt(300)"
+    assert script =~ "ignorePauseUntil"
+    assert script =~ "this.shadowStage === null && this.audio && this.audio.paused"
+  end
+
   test "CarAudio wires Shadow mode and repeat pause timers" do
     content = File.read!("lib/language_app_web/live/car_mode_live.ex")
 

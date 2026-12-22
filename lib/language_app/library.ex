@@ -93,6 +93,63 @@ defmodule LanguageApp.Library do
   end
 
   @doc """
+  Searches published stories by title, description, or story content across
+  English, pinyin, and Chinese characters.
+
+  Token matches are counted per occurrence in each story so results can be
+  ranked by how often the searched word appears. Matching is case-insensitive
+  and pinyin is tone-insensitive (`"ping guo"` matches `"píng guǒ"`), with
+  traditional characters matched through linked dictionary entries. Sentence
+  text (`zh_text`, `pinyin`, `en_text`) acts as a fallback when tokens are not
+  linked to a matching dictionary entry.
+
+  Returns a map keyed by story id:
+
+      %{
+        story_id => %{
+          count: non_neg_integer(),
+          snippet: String.t() | nil,
+          title_match?: boolean()
+        }
+      }
+
+  Options: `:story_ids` restricts the search to the given story ids. Drafts
+  are always excluded. Blank queries return an empty map.
+  """
+  @spec search_story_matches(String.t() | nil, keyword()) :: %{
+          integer() => %{
+            count: non_neg_integer(),
+            snippet: String.t() | nil,
+            title_match?: boolean()
+          }
+        }
+  def search_story_matches(query, opts \\ []) do
+    case normalize_search_query(query) do
+      {"", ""} ->
+        %{}
+
+      {needle, compact} ->
+        story_ids = Keyword.get(opts, :story_ids)
+
+        title_matches =
+          published_story_search_rows(story_ids)
+          |> Enum.filter(fn row ->
+            text_matches?([row.title_en, row.title_zh, row.description], needle, compact)
+          end)
+          |> Map.new(fn row ->
+            {row.id, %{count: 0, snippet: nil, title_match?: true}}
+          end)
+
+        token_matches = token_match_stats(needle, compact, story_ids)
+        sentence_matches = sentence_match_stats(needle, compact, story_ids)
+
+        title_matches
+        |> merge_content_stats(token_matches)
+        |> merge_sentence_fallbacks(sentence_matches)
+    end
+  end
+
+  @doc """
   Returns published story metadata (id, updated_at, published_at) for the
   sitemap, ordered by id. Avoids preloading chapters or content.
   """
@@ -657,5 +714,271 @@ defmodule LanguageApp.Library do
       {parsed, ""} -> where(query, [s], s.hsk_level == ^parsed)
       _ -> where(query, false)
     end
+  end
+
+  ## Search helpers
+
+  defp normalize_search_query(query) when is_binary(query) do
+    needle = normalize_search_text(query)
+    {needle, compact_search_text(needle)}
+  end
+
+  defp normalize_search_query(_), do: {"", ""}
+
+  defp normalize_search_text(value) do
+    value
+    |> String.normalize(:nfd)
+    |> String.replace(~r/\p{Mn}/u, "")
+    |> String.downcase()
+    |> String.replace(~r/\s+/u, " ")
+    |> String.trim()
+  end
+
+  defp compact_search_text(value), do: String.replace(value, ~r/\s+/u, "")
+
+  defp text_matches?(fields, needle, compact) do
+    needle != "" and
+      Enum.any?(fields, fn
+        field when is_binary(field) ->
+          normalized = normalize_search_text(field)
+
+          String.contains?(normalized, needle) or
+            String.contains?(compact_search_text(normalized), compact)
+
+        _ ->
+          false
+      end)
+  end
+
+  defp published_story_search_rows(nil) do
+    Repo.all(
+      from s in Story,
+        where: s.status == "published",
+        select: %{
+          id: s.id,
+          title_en: s.title_en,
+          title_zh: s.title_zh,
+          description: s.description
+        }
+    )
+  end
+
+  defp published_story_search_rows([]), do: []
+
+  defp published_story_search_rows(story_ids) when is_list(story_ids) do
+    Repo.all(
+      from s in Story,
+        where: s.status == "published" and s.id in ^story_ids,
+        select: %{
+          id: s.id,
+          title_en: s.title_en,
+          title_zh: s.title_zh,
+          description: s.description
+        }
+    )
+  end
+
+  defp token_match_stats(needle, compact, story_ids) do
+    story_ids
+    |> published_search_tokens()
+    |> Enum.reduce(%{}, fn row, acc ->
+      if token_matches?(row, needle, compact) do
+        snippet = row.sentence_zh || row.sentence_en || row.sentence_pinyin
+
+        Map.update(
+          acc,
+          row.story_id,
+          %{count: 1, snippet: snippet},
+          fn stats -> %{stats | count: stats.count + 1, snippet: stats.snippet || snippet} end
+        )
+      else
+        acc
+      end
+    end)
+  end
+
+  defp published_search_tokens(nil) do
+    Repo.all(
+      from t in Token,
+        join: s in Sentence,
+        on: s.id == t.sentence_id,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: st in Story,
+        on: st.id == c.story_id,
+        left_join: d in DictionaryEntry,
+        on: d.id == t.dictionary_entry_id,
+        where: st.status == "published",
+        order_by: [asc: st.id, asc: s.id, asc: t.position, asc: t.id],
+        select: %{
+          story_id: st.id,
+          surface: t.surface,
+          token_pinyin: t.pinyin,
+          simplified: d.simplified,
+          traditional: d.traditional,
+          dict_pinyin: d.pinyin,
+          definitions: d.definitions,
+          sentence_zh: s.zh_text,
+          sentence_pinyin: s.pinyin,
+          sentence_en: s.en_text
+        }
+    )
+  end
+
+  defp published_search_tokens([]), do: []
+
+  defp published_search_tokens(story_ids) when is_list(story_ids) do
+    Repo.all(
+      from t in Token,
+        join: s in Sentence,
+        on: s.id == t.sentence_id,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: st in Story,
+        on: st.id == c.story_id,
+        left_join: d in DictionaryEntry,
+        on: d.id == t.dictionary_entry_id,
+        where: st.status == "published" and st.id in ^story_ids,
+        order_by: [asc: st.id, asc: s.id, asc: t.position, asc: t.id],
+        select: %{
+          story_id: st.id,
+          surface: t.surface,
+          token_pinyin: t.pinyin,
+          simplified: d.simplified,
+          traditional: d.traditional,
+          dict_pinyin: d.pinyin,
+          definitions: d.definitions,
+          sentence_zh: s.zh_text,
+          sentence_pinyin: s.pinyin,
+          sentence_en: s.en_text
+        }
+    )
+  end
+
+  defp token_matches?(row, needle, compact) do
+    text_matches?(
+      [
+        row.surface,
+        row.token_pinyin,
+        row.simplified,
+        row.traditional,
+        row.dict_pinyin,
+        definitions_text(row.definitions)
+      ],
+      needle,
+      compact
+    )
+  end
+
+  defp definitions_text(nil), do: ""
+  defp definitions_text(value) when is_binary(value), do: value
+
+  defp definitions_text(value) when is_list(value) do
+    Enum.map_join(value, " ", &definitions_text/1)
+  end
+
+  defp definitions_text(value) when is_map(value) do
+    value |> Map.values() |> Enum.map_join(" ", &definitions_text/1)
+  end
+
+  defp definitions_text(value), do: to_string(value)
+
+  defp sentence_match_stats(needle, compact, story_ids) do
+    story_ids
+    |> published_search_sentences()
+    |> Enum.reduce(%{}, fn row, acc ->
+      count =
+        [row.zh_text, row.pinyin, row.en_text]
+        |> Enum.map(&count_text_matches(&1, needle, compact))
+        |> Enum.max(fn -> 0 end)
+
+      if count > 0 do
+        snippet = row.zh_text || row.en_text || row.pinyin
+
+        Map.update(
+          acc,
+          row.story_id,
+          %{count: count, snippet: snippet},
+          fn stats ->
+            %{stats | count: stats.count + count, snippet: stats.snippet || snippet}
+          end
+        )
+      else
+        acc
+      end
+    end)
+  end
+
+  defp published_search_sentences(nil) do
+    Repo.all(
+      from s in Sentence,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: st in Story,
+        on: st.id == c.story_id,
+        where: st.status == "published",
+        order_by: [asc: st.id, asc: s.id],
+        select: %{story_id: st.id, zh_text: s.zh_text, pinyin: s.pinyin, en_text: s.en_text}
+    )
+  end
+
+  defp published_search_sentences([]), do: []
+
+  defp published_search_sentences(story_ids) when is_list(story_ids) do
+    Repo.all(
+      from s in Sentence,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: st in Story,
+        on: st.id == c.story_id,
+        where: st.status == "published" and st.id in ^story_ids,
+        order_by: [asc: st.id, asc: s.id],
+        select: %{story_id: st.id, zh_text: s.zh_text, pinyin: s.pinyin, en_text: s.en_text}
+    )
+  end
+
+  defp count_text_matches(nil, _needle, _compact), do: 0
+
+  defp count_text_matches(text, needle, compact) when is_binary(text) do
+    normalized = normalize_search_text(text)
+
+    max(
+      count_needle(normalized, needle),
+      count_needle(compact_search_text(normalized), compact)
+    )
+  end
+
+  defp count_needle(_text, needle) when needle in [nil, ""], do: 0
+
+  defp count_needle(text, needle) do
+    text |> String.split(needle) |> length() |> Kernel.-(1)
+  end
+
+  defp merge_content_stats(acc, token_matches) do
+    Enum.reduce(token_matches, acc, fn {story_id, stats}, acc ->
+      existing = Map.get(acc, story_id, %{count: 0, snippet: nil, title_match?: false})
+
+      Map.put(acc, story_id, %{
+        existing
+        | count: max(existing.count, stats.count),
+          snippet: existing.snippet || stats.snippet
+      })
+    end)
+  end
+
+  defp merge_sentence_fallbacks(acc, sentence_matches) do
+    Enum.reduce(sentence_matches, acc, fn {story_id, stats}, acc ->
+      existing = Map.get(acc, story_id, %{count: 0, snippet: nil, title_match?: false})
+
+      if existing.count == 0 do
+        Map.put(acc, story_id, %{
+          existing
+          | count: stats.count,
+            snippet: existing.snippet || stats.snippet
+        })
+      else
+        acc
+      end
+    end)
   end
 end

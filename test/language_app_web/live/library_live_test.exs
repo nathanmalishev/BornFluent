@@ -609,5 +609,115 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert has_element?(restored, "#story-card-#{oldest.id}")
       refute has_element?(restored, "#library-load-more")
     end
+
+    test "searches story content across characters, pinyin, and English by frequency", %{
+      conn: conn
+    } do
+      apple =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          traditional: "蘋果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1
+        })
+
+      high = story_fixture(%{title_en: "High Frequency", hsk_level: 1, status: "published"})
+      high_chapter = chapter_fixture(high)
+
+      high_sentence =
+        sentence_fixture(high_chapter, %{
+          zh_text: "我吃苹果。",
+          pinyin: "wǒ chī píng guǒ.",
+          en_text: "I eat an apple."
+        })
+
+      for _ <- 1..3 do
+        token_fixture(high_sentence, %{
+          surface: "苹果",
+          pinyin: "píng guǒ",
+          dictionary_entry_id: apple.id
+        })
+      end
+
+      low = story_fixture(%{title_en: "Low Frequency", hsk_level: 1, status: "published"})
+      low_chapter = chapter_fixture(low)
+
+      low_sentence =
+        sentence_fixture(low_chapter, %{
+          zh_text: "一个苹果。",
+          pinyin: "yí gè píng guǒ.",
+          en_text: "One apple."
+        })
+
+      token_fixture(low_sentence, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: apple.id
+      })
+
+      other = story_fixture(%{title_en: "Other Story", hsk_level: 1, status: "published"})
+      other_chapter = chapter_fixture(other)
+
+      other_sentence =
+        sentence_fixture(other_chapter, %{zh_text: "你好。", pinyin: "nǐ hǎo.", en_text: "Hello."})
+
+      token_fixture(other_sentence)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#library-search-hint")
+      refute has_element?(view, "#library-search-summary")
+
+      view |> form("#library-search-form", q: "苹果") |> render_change()
+      search_path = assert_patch(view)
+
+      assert search_path =~ "q="
+      assert has_element?(view, "#library-search-summary")
+      assert view |> element("#library-search-summary") |> render() =~ "苹果"
+      refute has_element?(view, "#library-search-hint")
+
+      assert has_element?(view, "#story-card-#{high.id}")
+      assert has_element?(view, "#story-card-#{low.id}")
+      refute has_element?(view, "#story-card-#{other.id}")
+      assert has_element?(view, "#story-match-count-#{high.id}", "3 matches")
+      assert has_element?(view, "#story-match-count-#{low.id}", "1 match")
+      assert view |> element("#story-match-snippet-#{high.id}") |> render() =~ "我吃苹果"
+
+      html = render(view)
+      high_position = :binary.match(html, "story-card-#{high.id}") |> elem(0)
+      low_position = :binary.match(html, "story-card-#{low.id}") |> elem(0)
+      assert high_position < low_position
+
+      {:ok, restored, _html} = live(conn, search_path)
+      assert has_element?(restored, "#library-search-input[value='苹果']")
+      assert has_element?(restored, "#story-card-#{high.id}")
+      assert has_element?(restored, "#story-match-count-#{high.id}", "3 matches")
+
+      restored |> form("#library-search-form", q: "ping guo") |> render_change()
+      pinyin_path = assert_patch(restored)
+      assert pinyin_path =~ "q=ping"
+      assert has_element?(restored, "#story-card-#{high.id}")
+      assert has_element?(restored, "#story-card-#{low.id}")
+      assert has_element?(restored, "#story-match-count-#{high.id}", "3 matches")
+
+      restored |> form("#library-search-form", q: "apple") |> render_change()
+      assert_patch(restored)
+      assert has_element?(restored, "#story-card-#{high.id}")
+      assert has_element?(restored, "#story-match-count-#{low.id}", "1 match")
+      refute has_element?(restored, "#story-card-#{other.id}")
+
+      restored |> form("#library-search-form", q: "zzz-no-match") |> render_change()
+      assert_patch(restored)
+      assert has_element?(restored, "#library-empty")
+      refute has_element?(restored, "#story-card-#{high.id}")
+
+      restored |> element("#library-search-clear") |> render_click()
+      assert_patch(restored)
+      assert has_element?(restored, "#library-search-hint")
+      assert has_element?(restored, "#story-card-#{high.id}")
+      assert has_element?(restored, "#story-card-#{low.id}")
+      assert has_element?(restored, "#story-card-#{other.id}")
+    end
   end
 end
