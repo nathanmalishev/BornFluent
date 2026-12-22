@@ -1181,6 +1181,189 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert next_hanzi != first_hanzi
       assert next_hanzi != other_category_entry.simplified
     end
+
+    test "filters the review deck by HSK level and combines with category filters", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+
+      food_h1 = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", hsk_level: 1})
+      food_h2 = dictionary_entry_fixture(%{simplified: "学习", pinyin: "xué xí", hsk_level: 2})
+      uncat_h1 = dictionary_entry_fixture(%{simplified: "知道", pinyin: "zhī dào", hsk_level: 1})
+      uncat_h2 = dictionary_entry_fixture(%{simplified: "朋友", pinyin: "péng you", hsk_level: 2})
+
+      for entry <- [food_h1, food_h2, uncat_h1, uncat_h2] do
+        {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+      end
+
+      assign_category(user, food_h1, food)
+      assign_category(user, food_h2, food)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(view, "#flashcard-filters")
+      assert has_element?(view, "#flashcard-level-filters")
+      assert has_element?(view, "#flashcard-level-all[aria-pressed='true']")
+      assert view |> element("#flashcard-level-all") |> render() =~ "4"
+      assert view |> element("#flashcard-level-1") |> render() =~ "HSK 1"
+      assert view |> element("#flashcard-level-2") |> render() =~ "HSK 2"
+      refute has_element?(view, "#flashcard-filter-reset")
+
+      view |> element("#flashcard-level-2") |> render_click()
+      level_path = assert_patch(view)
+      level_query = URI.parse(level_path).query |> URI.decode_query()
+
+      assert level_query["level"] == "2"
+      refute Map.has_key?(level_query, "category")
+      assert has_element?(view, "#flashcard-level-2[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-level-all[aria-pressed='false']")
+      assert has_element?(view, "#flashcard-level-label", "HSK 2")
+      assert has_element?(view, "#flashcard-filter-reset")
+      assert has_element?(view, "#flashcard-progress", "0 of 2")
+      assert view |> element("#flashcard-remaining") |> render() =~ "2 remaining"
+
+      card_hanzi = current_hanzi(view)
+      assert card_hanzi in ["学习", "朋友"]
+
+      select_html = view |> element("#flashcard-category-select") |> render()
+      assert select_html =~ "All categories (2)"
+      assert select_html =~ "Food (1)"
+      assert select_html =~ "Uncategorized (1)"
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(level_path)
+      assert current_hanzi(reloaded) == card_hanzi
+      assert has_element?(reloaded, "#flashcard-level-label", "HSK 2")
+      assert has_element?(reloaded, "#flashcard-progress", "0 of 2")
+
+      reloaded
+      |> form("#flashcard-category-picker", %{
+        "category" => %{"value" => to_string(food.id)}
+      })
+      |> render_change()
+
+      combined_path = assert_patch(reloaded)
+      combined_query = URI.parse(combined_path).query |> URI.decode_query()
+
+      assert combined_query["category"] == to_string(food.id)
+      assert combined_query["level"] == "2"
+      assert has_element?(reloaded, "#flashcard-category-label", "Food")
+      assert has_element?(reloaded, "#flashcard-level-label", "HSK 2")
+      assert reloaded |> element("#flashcard") |> render() =~ "学习"
+      assert has_element?(reloaded, "#flashcard-progress", "0 of 1")
+
+      reloaded |> element("#flashcard-filter-reset") |> render_click()
+      reset_path = assert_patch(reloaded)
+      reset_query = URI.parse(reset_path).query |> URI.decode_query()
+
+      refute Map.has_key?(reset_query, "category")
+      refute Map.has_key?(reset_query, "level")
+      refute has_element?(reloaded, "#flashcard-level-label")
+      refute has_element?(reloaded, "#flashcard-category-label")
+      assert has_element?(reloaded, "#flashcard-level-all[aria-pressed='true']")
+      assert has_element?(reloaded, "#flashcard-progress", "0 of 4")
+    end
+
+    test "mobile deck settings modal houses filters and study mode", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+
+      hsk_one = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", hsk_level: 1})
+      hsk_two = dictionary_entry_fixture(%{simplified: "学习", pinyin: "xué xí", hsk_level: 2})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, hsk_one.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, hsk_two.id, "needs_practice")
+      assign_category(user, hsk_two, food)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+
+      assert has_element?(view, "#flashcard-mobile-settings-button")
+      refute has_element?(view, "#flashcard-settings-modal")
+
+      view |> element("#flashcard-mobile-settings-button") |> render_click()
+      assert has_element?(view, "#flashcard-settings-modal")
+      assert has_element?(view, "#flashcard-settings-title", "Deck settings")
+      assert has_element?(view, "#flashcard-mobile-level-filters")
+      assert has_element?(view, "#flashcard-mobile-mode-listen")
+      assert has_element?(view, "#flashcard-settings-done")
+
+      view |> element("#flashcard-mobile-mode-listen") |> render_click()
+      mode_path = assert_patch(view)
+      assert URI.parse(mode_path).query |> URI.decode_query() |> Map.get("mode") == "listen"
+      assert has_element?(view, "#flashcard-mobile-mode-listen[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-mode-listen[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-settings-modal")
+
+      view |> element("#flashcard-mobile-level-2") |> render_click()
+      level_path = assert_patch(view)
+      assert URI.parse(level_path).query |> URI.decode_query() |> Map.get("level") == "2"
+      assert has_element?(view, "#flashcard-mobile-level-2[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-settings-modal")
+      assert has_element?(view, "#flashcard-progress", "0 of 1")
+
+      assert has_element?(view, "#flashcard-mobile-category-picker")
+      refute has_element?(view, "#flashcard-mobile-category-select")
+      refute has_element?(view, "#flashcard-mobile-category-menu")
+
+      view |> element("#flashcard-mobile-category-button") |> render_click()
+      assert has_element?(view, "#flashcard-mobile-category-menu.absolute")
+      assert has_element?(view, "#flashcard-mobile-category-option-all")
+      assert has_element?(view, "#flashcard-mobile-category-option-#{food.id}")
+
+      view |> element("#flashcard-mobile-category-option-#{food.id}") |> render_click()
+      refute has_element?(view, "#flashcard-mobile-category-menu")
+
+      combined_path = assert_patch(view)
+      combined_query = URI.parse(combined_path).query |> URI.decode_query()
+      assert combined_query["category"] == to_string(food.id)
+      assert combined_query["level"] == "2"
+      assert has_element?(view, "#flashcard-mobile-filter-reset")
+      assert has_element?(view, "#flashcard-settings-modal")
+
+      view |> element("#flashcard-settings-done") |> render_click()
+      refute has_element?(view, "#flashcard-settings-modal")
+
+      view |> element("#flashcard-mobile-settings-button") |> render_click()
+      assert has_element?(view, "#flashcard-mobile-level-2[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-mobile-mode-listen[aria-pressed='true']")
+      view |> element("#flashcard-mobile-filter-reset") |> render_click()
+      assert_patch(view)
+      refute has_element?(view, "#flashcard-mobile-filter-reset")
+      assert has_element?(view, "#flashcard-settings-modal")
+      view |> element("#flashcard-settings-backdrop") |> render_click()
+      refute has_element?(view, "#flashcard-settings-modal")
+    end
+
+    test "shows an HSK-aware empty state and canonicalizes invalid level params", %{
+      conn: conn,
+      user: user
+    } do
+      entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", hsk_level: 1})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+
+      {:ok, level_view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?level=2")
+
+      assert has_element?(level_view, "#flashcard-empty")
+      assert level_view |> element("#flashcard-empty") |> render() =~ "No HSK 2 words due"
+      assert has_element?(level_view, "#flashcard-level-2[aria-pressed='true']")
+      assert has_element?(level_view, "#flashcard-level-label", "HSK 2")
+
+      for bad <- ["0", "10", "bogus", "all"] do
+        {:ok, view, _html} =
+          conn |> log_in_user(user) |> live(~p"/vocab/review?level=#{bad}")
+
+        view |> element("#show-answer-button") |> render_click()
+        patched = assert_patch(view)
+        query = URI.parse(patched).query |> URI.decode_query()
+        refute Map.has_key?(query, "level")
+        refute has_element?(view, "#flashcard-level-label")
+        assert has_element?(view, "#flashcard-level-all[aria-pressed='true']")
+        assert has_element?(view, "#flashcard-progress", "0 of 1")
+      end
+    end
   end
 
   defp current_hanzi(view) do

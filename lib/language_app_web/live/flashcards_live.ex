@@ -12,13 +12,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
   the review only finishes once every card is rated `good` or `easy`.
 
   The session can be scoped to one vocabulary category via the `category`
-  query param (`all`/omitted, `uncategorized`, or a user-owned category id).
-  Invalid or foreign category values canonicalize back to `all`, and changing
-  category starts a fresh session.
+  query param (`all`/omitted, `uncategorized`, or a user-owned category id)
+  and optionally narrowed to one HSK level via the `level` query param (1..9).
+  Invalid or foreign filter values canonicalize back to unfiltered, and
+  changing either filter starts a fresh session.
 
   The review UI is URL/query-param driven so reloading or reconnecting restores
-  the exact place in the session: `mode`, `category`, `seed` (shuffle seed for
-  the session), `card` (current dictionary entry id or `"done"`), `revealed`,
+  the exact place in the session: `mode`, `category`, `level`, `seed` (shuffle
+  seed for the session), `card` (current dictionary entry id or `"done"`), `revealed`,
   `completed`, `total`, rating counts (`again`, `hard`, `good`, `easy`),
   `requeue` (ids of pending retry cards), and `order` (the exact remaining queue
   order while retries are pending). State changes patch the URL
@@ -50,7 +51,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   @again_requeue_gap 2
   @hard_requeue_gap 4
   @modes ~w(read listen both)
-  @url_param_keys ~w(mode category seed card revealed completed total again hard good easy requeue order)
+  @url_param_keys ~w(mode category level seed card revealed completed total again hard good easy requeue order)
 
   def mount(_params, _session, socket) do
     socket =
@@ -61,6 +62,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:mode_options, mode_options())
       |> assign(:mode, "read")
       |> assign(:category, "all")
+      |> assign(:selected_level, nil)
+      |> assign(:levels, [])
+      |> assign(:level_counts, %{all: 0, levels: %{}})
       |> assign(:seed, nil)
       |> assign(:categories, [])
       |> assign(:selected_category, nil)
@@ -68,6 +72,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:category_options, [])
       |> assign(:category_form, to_form(%{"value" => "all"}, as: :category))
       |> assign(:has_category_picker?, false)
+      |> assign(:show_settings?, false)
+      |> assign(:mobile_category_open?, false)
       |> assign(:queue, [])
       |> assign(:total, 0)
       |> assign(:completed, 0)
@@ -92,8 +98,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
     category_scope = category_scope(category)
     selected_category = Enum.find(categories, &(to_string(&1.id) == category))
     category_label = category_label(category, selected_category)
+    selected_level = normalize_level(params["level"])
     now = DateTime.utc_now()
-    counts = Vocabulary.due_category_counts(user.id, now: now)
+    counts = Vocabulary.due_category_counts(user.id, now: now, hsk_level: selected_level)
+    level_counts = Vocabulary.due_level_counts(user.id, now: now, category: category_scope)
+    levels = level_options(level_counts, selected_level)
 
     ratings = parse_rating_counts(params)
 
@@ -108,8 +117,17 @@ defmodule LanguageAppWeb.FlashcardsLive do
     card_param = parse_card_param(params["card"])
     requeued_ids = parse_id_list(params["requeue"])
     order_ids = parse_id_list(params["order"])
-    due = Vocabulary.due_words(user.id, limit: @session_limit, category: category_scope, now: now)
-    requeued_entries = load_entries(user.id, requeued_ids, category_scope)
+
+    due =
+      Vocabulary.due_words(
+        user.id,
+        limit: @session_limit,
+        category: category_scope,
+        hsk_level: selected_level,
+        now: now
+      )
+
+    requeued_entries = load_entries(user.id, requeued_ids, category_scope, selected_level)
     effective_requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
 
     queue_entries =
@@ -121,7 +139,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         order_ids,
         completed,
         user.id,
-        category_scope
+        category_scope,
+        selected_level
       )
 
     {queue, card_matched?, finished?} =
@@ -143,6 +162,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
       socket
       |> assign(:mode, mode)
       |> assign(:category, category)
+      |> assign(:selected_level, selected_level)
+      |> assign(:levels, levels)
+      |> assign(:level_counts, level_counts)
       |> assign(:seed, seed)
       |> assign(:categories, categories)
       |> assign(:selected_category, selected_category)
@@ -164,6 +186,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       build_review_params(
         mode,
         category,
+        selected_level,
         card_param_value(current, finished?),
         revealed?,
         completed,
@@ -215,6 +238,44 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   def handle_event("set_category", _params, socket), do: {:noreply, socket}
 
+  def handle_event("set_level", %{"level" => level}, socket) when is_binary(level) do
+    level = normalize_level(level)
+
+    if level == socket.assigns.selected_level do
+      {:noreply, socket}
+    else
+      start_fresh_session(socket, socket.assigns.category, level)
+    end
+  end
+
+  def handle_event("clear_flashcard_filters", _params, socket) do
+    socket = assign(socket, :mobile_category_open?, false)
+
+    if socket.assigns.category == "all" and socket.assigns.selected_level == nil do
+      {:noreply, socket}
+    else
+      start_fresh_session(socket, "all", nil)
+    end
+  end
+
+  def handle_event("open_settings", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:show_settings?, true)
+     |> assign(:mobile_category_open?, false)}
+  end
+
+  def handle_event("close_settings", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:show_settings?, false)
+     |> assign(:mobile_category_open?, false)}
+  end
+
+  def handle_event("toggle_category_dropdown", _params, socket) do
+    {:noreply, assign(socket, :mobile_category_open?, not socket.assigns.mobile_category_open?)}
+  end
+
   def handle_event("rate", %{"rating" => rating} = params, socket)
       when rating in @rating_keys do
     current = socket.assigns.current
@@ -265,6 +326,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
             build_review_params(
               socket.assigns.mode,
               socket.assigns.category,
+              socket.assigns.selected_level,
               card_value,
               false,
               completed,
@@ -299,6 +361,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   def handle_event("rate", _params, socket), do: {:noreply, socket}
 
   defp set_category(category, socket) do
+    socket = assign(socket, :mobile_category_open?, false)
     user = socket.assigns.current_user
 
     canonical =
@@ -311,32 +374,49 @@ defmodule LanguageAppWeb.FlashcardsLive do
     if canonical == socket.assigns.category do
       {:noreply, socket}
     else
-      scope = category_scope(canonical)
-      now = DateTime.utc_now()
-      due = Vocabulary.due_words(user.id, limit: @session_limit, category: scope, now: now)
-
-      card_id =
-        case due do
-          [first | _] -> first.dictionary_entry_id
-          [] -> nil
-        end
-
-      params =
-        build_review_params(
-          socket.assigns.mode,
-          canonical,
-          card_id,
-          false,
-          0,
-          length(due),
-          empty_ratings(),
-          [],
-          [],
-          random_seed()
-        )
-
-      {:noreply, push_patch(socket, to: review_path(params))}
+      start_fresh_session(socket, canonical, socket.assigns.selected_level)
     end
+  end
+
+  defp start_fresh_session(socket, category, level) do
+    user = socket.assigns.current_user
+    scope = category_scope(category)
+    now = DateTime.utc_now()
+    seed = random_seed()
+
+    due =
+      Vocabulary.due_words(
+        user.id,
+        limit: @session_limit,
+        category: scope,
+        hsk_level: level,
+        now: now
+      )
+
+    shuffled = shuffle_entries(due, seed)
+
+    card_id =
+      case shuffled do
+        [first | _] -> first.dictionary_entry_id
+        [] -> nil
+      end
+
+    params =
+      build_review_params(
+        socket.assigns.mode,
+        category,
+        level,
+        card_id,
+        false,
+        0,
+        length(shuffled),
+        empty_ratings(),
+        [],
+        [],
+        seed
+      )
+
+    {:noreply, push_patch(socket, to: review_path(params))}
   end
 
   defp entry_matches?(value, entry_id) when is_integer(entry_id) do
@@ -353,10 +433,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
          order_ids,
          completed,
          user_id,
-         scope
+         scope,
+         level
        ) do
     if effective_requeued_ids != [] and order_ids != [] do
-      ordered_entries = load_entries(user_id, order_ids, scope)
+      ordered_entries = load_entries(user_id, order_ids, scope, level)
       ordered_ids = Enum.map(ordered_entries, & &1.dictionary_entry_id)
 
       if ordered_entries != [] and
@@ -416,13 +497,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp requeue_gap("again"), do: @again_requeue_gap
   defp requeue_gap("hard"), do: @hard_requeue_gap
 
-  defp load_entries(_user_id, [], _scope), do: []
+  defp load_entries(_user_id, [], _scope, _level), do: []
 
-  defp load_entries(user_id, entry_ids, scope) do
+  defp load_entries(user_id, entry_ids, scope, level) do
     entry_ids
     |> Enum.map(&Vocabulary.get_user_progress(user_id, &1))
     |> Enum.reject(&is_nil/1)
     |> Enum.filter(&in_category_scope?(&1, scope))
+    |> Enum.filter(&in_hsk_scope?(&1, level))
   end
 
   defp in_category_scope?(_progress, :all), do: true
@@ -434,6 +516,15 @@ defmodule LanguageAppWeb.FlashcardsLive do
   end
 
   defp in_category_scope?(_progress, _scope), do: false
+
+  defp in_hsk_scope?(_progress, nil), do: true
+
+  defp in_hsk_scope?(%{dictionary_entry: %{hsk_level: hsk_level}}, level)
+       when is_integer(level) do
+    hsk_level == level
+  end
+
+  defp in_hsk_scope?(_progress, _level), do: false
 
   defp parse_id_list(value) when is_binary(value) do
     value
@@ -490,6 +581,27 @@ defmodule LanguageAppWeb.FlashcardsLive do
     end
   end
 
+  defp normalize_level(value) when is_integer(value) and value >= 1 and value <= 9, do: value
+
+  defp normalize_level(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {level, ""} when level >= 1 and level <= 9 -> level
+      _ -> nil
+    end
+  end
+
+  defp normalize_level(_value), do: nil
+
+  defp level_options(level_counts, selected_level) do
+    levels =
+      level_counts.levels
+      |> Map.keys()
+      |> Enum.filter(&(is_integer(&1) and &1 >= 1 and &1 <= 9))
+
+    levels = if selected_level, do: Enum.uniq(levels ++ [selected_level]), else: levels
+    Enum.sort(levels)
+  end
+
   defp category_scope("all"), do: :all
   defp category_scope("uncategorized"), do: :uncategorized
 
@@ -504,6 +616,66 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp category_label("uncategorized", _category), do: gettext("Uncategorized")
   defp category_label(_category, %{name: name}), do: name
   defp category_label(_category, _selected), do: nil
+
+  defp empty_state_title(category, category_label, level) do
+    cond do
+      is_integer(level) and category != "all" and is_binary(category_label) ->
+        gettext("No HSK %{level} words due in %{category}",
+          level: level,
+          category: category_label
+        )
+
+      is_integer(level) ->
+        gettext("No HSK %{level} words due", level: level)
+
+      category != "all" and is_binary(category_label) ->
+        gettext("No words due in %{category}", category: category_label)
+
+      true ->
+        gettext("No words due")
+    end
+  end
+
+  defp level_dot_class(1), do: "bg-sky-400"
+  defp level_dot_class(2), do: "bg-emerald-400"
+  defp level_dot_class(3), do: "bg-amber-400"
+  defp level_dot_class(4), do: "bg-rose-400"
+  defp level_dot_class(5), do: "bg-violet-400"
+  defp level_dot_class(6), do: "bg-fuchsia-400"
+  defp level_dot_class(7), do: "bg-teal-400"
+  defp level_dot_class(8), do: "bg-indigo-400"
+  defp level_dot_class(9), do: "bg-red-400"
+  defp level_dot_class(_), do: "bg-primary"
+
+  defp category_option_label(options, category) do
+    case Enum.find(options, &(&1.id == category)) do
+      %{label: label} -> label
+      nil -> gettext("All categories")
+    end
+  end
+
+  defp category_option_count(options, category) do
+    case Enum.find(options, &(&1.id == category)) do
+      %{count: count} -> count
+      nil -> 0
+    end
+  end
+
+  defp category_dropdown_option_class(true) do
+    "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-primary/10 px-2.5 py-2 text-left text-xs font-semibold text-primary"
+  end
+
+  defp category_dropdown_option_class(false) do
+    "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content"
+  end
+
+  defp level_pill_class(true) do
+    "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[0.68rem] font-semibold text-primary-content shadow-sm transition-all duration-200 sm:min-h-9 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
+  end
+
+  defp level_pill_class(false) do
+    "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-base-300/70 bg-base-100/60 px-2.5 py-1 text-[0.68rem] font-medium text-base-content/70 transition-all duration-200 hover:border-primary/30 hover:bg-base-200/70 hover:text-base-content active:scale-95 sm:min-h-9 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
+  end
 
   defp category_options(categories, counts, has_uncategorized?) do
     all = [%{id: "all", label: gettext("All categories"), count: counts.all}]
@@ -576,6 +748,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     ratings = Keyword.get(overrides, :ratings, assigns.ratings)
     requeued_ids = Keyword.get(overrides, :requeued_ids, assigns.requeued_ids)
     category = Keyword.get(overrides, :category, assigns.category)
+    level = Keyword.get(overrides, :level, assigns.selected_level)
     seed = Keyword.get(overrides, :seed, assigns.seed)
     queue_ids = Enum.map(assigns.queue, & &1.dictionary_entry_id)
     ordered_queue_ids = if requeued_ids != [], do: queue_ids, else: []
@@ -590,6 +763,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     build_review_params(
       mode,
       category,
+      level,
       card_value,
       revealed?,
       completed,
@@ -604,6 +778,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp build_review_params(
          mode,
          category,
+         level,
          card_value,
          revealed?,
          completed,
@@ -620,6 +795,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
         "total" => Integer.to_string(total)
       }
       |> maybe_put("category", if(category not in ["all", nil], do: category))
+      |> maybe_put("level", if(is_integer(level), do: Integer.to_string(level)))
       |> maybe_put("seed", seed && Integer.to_string(seed))
       |> maybe_put("card", card_value && to_string(card_value))
       |> maybe_put("revealed", if(revealed?, do: "true"))
@@ -792,6 +968,183 @@ defmodule LanguageAppWeb.FlashcardsLive do
     ]
   end
 
+  attr :category_form, :any, required: true
+  attr :category_options, :list, required: true
+  attr :category, :string, required: true
+  attr :has_category_picker?, :boolean, required: true
+  attr :levels, :list, required: true
+  attr :selected_level, :any, required: true
+  attr :level_counts, :map, required: true
+  attr :id_prefix, :string, default: "flashcard-"
+  attr :stacked?, :boolean, default: false
+  attr :category_open?, :boolean, default: false
+
+  defp flashcard_filter_fields(assigns) do
+    ~H"""
+    <div class={[
+      "flex gap-2 sm:items-end sm:gap-3",
+      if(@stacked?, do: "flex-col", else: "items-center")
+    ]}>
+      <%= if @has_category_picker? do %>
+        <%= if @stacked? do %>
+          <div id={"#{@id_prefix}category-picker"} class="relative w-full space-y-1.5">
+            <p class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45">
+              {gettext("Category")}
+            </p>
+            <button
+              type="button"
+              id={"#{@id_prefix}category-button"}
+              phx-click="toggle_category_dropdown"
+              aria-haspopup="listbox"
+              aria-expanded={to_string(@category_open?)}
+              class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-base-300/70 bg-base-100 px-3 py-2 text-left text-sm font-semibold text-base-content transition-colors hover:border-primary/35 focus:border-primary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span class="truncate">{category_option_label(@category_options, @category)}</span>
+              <span class="flex shrink-0 items-center gap-1.5 text-base-content/45">
+                <span class="text-xs font-medium tabular-nums">
+                  {category_option_count(@category_options, @category)}
+                </span>
+                <.icon
+                  name="hero-chevron-down"
+                  class={["size-4 transition-transform", @category_open? && "rotate-180"]}
+                />
+              </span>
+            </button>
+            <div
+              :if={@category_open?}
+              id={"#{@id_prefix}category-menu"}
+              role="listbox"
+              aria-label={gettext("Review category")}
+              class="absolute inset-x-0 top-full z-30 mt-1 max-h-[min(18rem,45vh)] overflow-y-auto rounded-xl border border-base-300/70 bg-base-100 p-1 shadow-2xl"
+            >
+              <button
+                :for={option <- @category_options}
+                type="button"
+                id={"#{@id_prefix}category-option-#{option.id}"}
+                role="option"
+                phx-click="set_category"
+                phx-value-category={option.id}
+                aria-selected={to_string(@category == option.id)}
+                class={category_dropdown_option_class(@category == option.id)}
+              >
+                <span class="flex min-w-0 items-center gap-2">
+                  <.icon
+                    :if={@category == option.id}
+                    name="hero-check"
+                    class="size-4 shrink-0 text-primary"
+                  />
+                  <span class="truncate">{option.label}</span>
+                </span>
+                <span class="shrink-0 text-xs font-medium tabular-nums text-base-content/45">
+                  {option.count}
+                </span>
+              </button>
+            </div>
+          </div>
+        <% else %>
+          <.form
+            for={@category_form}
+            id={"#{@id_prefix}category-picker"}
+            phx-change="set_category"
+            class="w-[38%] max-w-[9rem] shrink-0 [&_.fieldset]:mb-0 sm:w-auto sm:max-w-xs"
+          >
+            <.input
+              field={@category_form[:value]}
+              type="select"
+              id={"#{@id_prefix}category-select"}
+              options={category_select_options(@category_options)}
+              aria-label={gettext("Review category")}
+              class="min-h-9 w-full rounded-xl border border-base-300/70 bg-base-200/40 px-2.5 py-1.5 text-xs font-semibold text-base-content focus:border-primary focus:outline-none sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm"
+            />
+          </.form>
+        <% end %>
+      <% end %>
+
+      <div
+        :if={@levels != []}
+        class={[
+          "min-w-0 flex-1",
+          if(@stacked?, do: "w-full space-y-1.5", else: "sm:space-y-1.5")
+        ]}
+      >
+        <p class={[
+          "text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45",
+          if(@stacked?, do: "", else: "sr-only sm:not-sr-only sm:block")
+        ]}>
+          {gettext("HSK level")}
+        </p>
+        <nav
+          id={"#{@id_prefix}level-filters"}
+          aria-label={gettext("Filter by HSK level")}
+          class={[
+            "flex gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1.5 sm:pb-0.5",
+            @stacked? && "flex-wrap overflow-visible"
+          ]}
+        >
+          <button
+            type="button"
+            id={"#{@id_prefix}level-all"}
+            phx-click="set_level"
+            phx-value-level="all"
+            aria-pressed={to_string(@selected_level == nil)}
+            class={level_pill_class(@selected_level == nil)}
+          >
+            {gettext("All")}
+            <span class="tabular-nums opacity-70">{@level_counts.all}</span>
+          </button>
+          <button
+            :for={level <- @levels}
+            type="button"
+            id={"#{@id_prefix}level-#{level}"}
+            phx-click="set_level"
+            phx-value-level={level}
+            aria-pressed={to_string(@selected_level == level)}
+            class={level_pill_class(@selected_level == level)}
+          >
+            <span class={["size-1.5 rounded-full", level_dot_class(level)]}></span>
+            HSK {level}
+            <span class="tabular-nums opacity-70">
+              {Map.get(@level_counts.levels, level, 0)}
+            </span>
+          </button>
+        </nav>
+      </div>
+    </div>
+    """
+  end
+
+  attr :mode, :string, required: true
+  attr :mode_options, :list, required: true
+  attr :id_prefix, :string, default: "flashcard-"
+
+  defp flashcard_mode_selector(assigns) do
+    ~H"""
+    <div
+      id={"#{@id_prefix}mode"}
+      role="group"
+      aria-label={gettext("Card mode")}
+      class="grid grid-cols-3 gap-1 rounded-2xl border border-base-300/60 bg-base-200/40 p-1"
+    >
+      <button
+        :for={option <- @mode_options}
+        id={"#{@id_prefix}mode-#{option.key}"}
+        type="button"
+        phx-click="set_mode"
+        phx-value-mode={option.key}
+        aria-pressed={to_string(@mode == option.key)}
+        title={option.description}
+        class={[
+          "flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+          mode_button_class(@mode == option.key)
+        ]}
+      >
+        <.icon name={option.icon} class="size-4" />
+        {option.label}
+      </button>
+    </div>
+    """
+  end
+
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:vocab}>
@@ -811,37 +1164,88 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <.icon name="hero-folder" class="size-3.5" />
                 {@category_label}
               </span>
+              <span
+                :if={@selected_level}
+                id="flashcard-level-label"
+                class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300"
+              >
+                <.icon name="hero-academic-cap" class="size-3.5" /> HSK {@selected_level}
+              </span>
             </div>
-            <p class="text-sm text-base-content/70">
-              {gettext("Recall the meaning before revealing the answer.")}
-            </p>
           </div>
-          <.link
-            id="flashcards-back-link"
-            navigate={~p"/vocab"}
-            aria-label={gettext("Back to vocabulary")}
-            class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <.icon name="hero-arrow-left" class="size-5" />
-          </.link>
+          <div class="flex shrink-0 items-center gap-2">
+            <button
+              :if={
+                @has_category_picker? or @levels != [] or
+                  (@current != nil and not @finished?)
+              }
+              type="button"
+              id="flashcard-mobile-settings-button"
+              phx-click="open_settings"
+              aria-label={gettext("Deck settings")}
+              class="relative flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:hidden"
+            >
+              <.icon name="hero-cog-6-tooth" class="size-5" />
+              <span
+                :if={@category != "all" or @selected_level != nil}
+                class="absolute right-2 top-2 size-2 rounded-full bg-primary ring-2 ring-base-100"
+              ></span>
+            </button>
+            <.link
+              id="flashcards-back-link"
+              navigate={~p"/vocab"}
+              aria-label={gettext("Back to vocabulary")}
+              class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <.icon name="hero-arrow-left" class="size-5" />
+            </.link>
+          </div>
         </header>
 
-        <.form
-          :if={@has_category_picker?}
-          for={@category_form}
-          id="flashcard-category-picker"
-          phx-change="set_category"
-          class="max-w-xs"
+        <section
+          :if={@has_category_picker? or @levels != []}
+          id="flashcard-filters"
+          class="hidden space-y-3 rounded-3xl border border-base-300/60 bg-base-100/50 p-4 shadow-sm sm:block"
         >
-          <.input
-            field={@category_form[:value]}
-            type="select"
-            id="flashcard-category-select"
-            options={category_select_options(@category_options)}
-            aria-label={gettext("Review category")}
-            class="min-h-11 w-full rounded-xl border border-base-300/70 bg-base-200/40 px-3 py-2 text-sm font-semibold text-base-content focus:border-primary focus:outline-none"
-          />
-        </.form>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="flex size-7 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:size-9 sm:rounded-2xl">
+                <.icon name="hero-adjustments-horizontal" class="size-3.5 sm:size-4" />
+              </span>
+              <div class="min-w-0">
+                <p class="text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-base-content/45 sm:text-[0.65rem] sm:tracking-[0.18em]">
+                  {gettext("Deck filters")}
+                </p>
+                <p class="hidden truncate text-xs text-base-content/60 sm:block">
+                  {gettext("Focus your review by category and HSK level")}
+                </p>
+              </div>
+            </div>
+            <button
+              :if={@category != "all" or @selected_level != nil}
+              type="button"
+              id="flashcard-filter-reset"
+              phx-click="clear_flashcard_filters"
+              class="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-base-300/70 bg-base-200/50 px-2.5 py-1 text-[0.68rem] font-semibold text-base-content/65 transition-colors hover:bg-base-200 hover:text-base-content sm:min-h-9 sm:px-3 sm:py-1.5 sm:text-xs"
+            >
+              <.icon name="hero-x-mark" class="size-3" />
+              {gettext("Reset")}
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 sm:items-end sm:gap-3">
+            <.flashcard_filter_fields
+              category_form={@category_form}
+              category_options={@category_options}
+              category={@category}
+              has_category_picker?={@has_category_picker?}
+              levels={@levels}
+              selected_level={@selected_level}
+              level_counts={@level_counts}
+              id_prefix="flashcard-"
+            />
+          </div>
+        </section>
 
         <%= cond do %>
           <% @finished? -> %>
@@ -904,9 +1308,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <.icon name="hero-check-circle" class="size-7" />
               </div>
               <h2 class="mt-4 text-lg font-semibold">
-                {if @category != "all" and @category_label,
-                  do: gettext("No words due in %{category}", category: @category_label),
-                  else: gettext("No words due")}
+                {empty_state_title(@category, @category_label, @selected_level)}
               </h2>
               <p class="mt-1 text-sm text-base-content/65">
                 {gettext("You're all caught up. Save new words while reading or come back later.")}
@@ -939,28 +1341,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
               </div>
             </div>
           <% true -> %>
-            <div
-              id="flashcard-mode"
-              role="group"
-              aria-label={gettext("Card mode")}
-              class="grid grid-cols-3 gap-1 rounded-2xl border border-base-300/60 bg-base-200/40 p-1"
-            >
-              <button
-                :for={option <- @mode_options}
-                id={"flashcard-mode-#{option.key}"}
-                type="button"
-                phx-click="set_mode"
-                phx-value-mode={option.key}
-                aria-pressed={to_string(@mode == option.key)}
-                title={option.description}
-                class={[
-                  "flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                  mode_button_class(@mode == option.key)
-                ]}
-              >
-                <.icon name={option.icon} class="size-4" />
-                {option.label}
-              </button>
+            <div class="hidden sm:block">
+              <.flashcard_mode_selector
+                mode={@mode}
+                mode_options={@mode_options}
+                id_prefix="flashcard-"
+              />
             </div>
 
             <div
@@ -1346,6 +1732,112 @@ defmodule LanguageAppWeb.FlashcardsLive do
               };
             </script>
         <% end %>
+
+        <div
+          :if={@show_settings?}
+          id="flashcard-settings-overlay"
+          phx-window-keydown="close_settings"
+          phx-key="Escape"
+          class="fixed inset-0 z-50 sm:hidden"
+        >
+          <button
+            type="button"
+            id="flashcard-settings-backdrop"
+            phx-click="close_settings"
+            aria-label={gettext("Close deck settings")}
+            class="absolute inset-0 h-full w-full bg-black/55 backdrop-blur-[2px]"
+          ></button>
+          <div
+            id="flashcard-settings-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="flashcard-settings-title"
+            class="absolute inset-x-0 bottom-0 max-h-[86vh] overflow-y-auto rounded-t-3xl border-t border-base-300 bg-base-100 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+          >
+            <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-base-300"></div>
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                  <.icon name="hero-cog-6-tooth" class="size-5" />
+                </span>
+                <h2
+                  id="flashcard-settings-title"
+                  class="truncate text-base font-semibold tracking-tight"
+                >
+                  {gettext("Deck settings")}
+                </h2>
+              </div>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <button
+                  :if={@category != "all" or @selected_level != nil}
+                  type="button"
+                  id="flashcard-mobile-filter-reset"
+                  phx-click="clear_flashcard_filters"
+                  class="inline-flex min-h-9 items-center gap-1 rounded-full border border-base-300/70 bg-base-200/50 px-3 py-1.5 text-xs font-semibold text-base-content/65 transition-colors hover:bg-base-200 hover:text-base-content"
+                >
+                  <.icon name="hero-arrow-path" class="size-3.5" />
+                  {gettext("Reset")}
+                </button>
+                <button
+                  type="button"
+                  id="flashcard-settings-close"
+                  phx-click="close_settings"
+                  aria-label={gettext("Close deck settings")}
+                  class="flex size-9 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/65 transition-colors hover:bg-base-200 hover:text-base-content"
+                >
+                  <.icon name="hero-x-mark" class="size-4" />
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-4 space-y-4">
+              <section
+                :if={@has_category_picker? or @levels != []}
+                class="space-y-2 rounded-2xl border border-base-300/60 bg-base-200/30 p-3"
+              >
+                <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+                  {gettext("Focus")}
+                </p>
+                <.flashcard_filter_fields
+                  category_form={@category_form}
+                  category_options={@category_options}
+                  category={@category}
+                  has_category_picker?={@has_category_picker?}
+                  levels={@levels}
+                  selected_level={@selected_level}
+                  level_counts={@level_counts}
+                  id_prefix="flashcard-mobile-"
+                  stacked?={true}
+                  category_open?={@mobile_category_open?}
+                />
+              </section>
+
+              <section
+                :if={@current != nil and not @finished?}
+                class="space-y-2 rounded-2xl border border-base-300/60 bg-base-200/30 p-3"
+              >
+                <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+                  {gettext("Card mode")}
+                </p>
+                <.flashcard_mode_selector
+                  mode={@mode}
+                  mode_options={@mode_options}
+                  id_prefix="flashcard-mobile-"
+                />
+              </section>
+
+              <button
+                type="button"
+                id="flashcard-settings-done"
+                phx-click="close_settings"
+                class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-105 active:scale-[0.99]"
+              >
+                <.icon name="hero-check" class="size-4" />
+                {gettext("Done")}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </Layouts.app>
     """

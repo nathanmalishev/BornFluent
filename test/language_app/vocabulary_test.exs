@@ -597,6 +597,96 @@ defmodule LanguageApp.VocabularyTest do
              }
     end
 
+    test "filters due words, counts, and breakdowns by HSK level", %{
+      user: user,
+      now: now
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+
+      food_h1 =
+        dictionary_entry_fixture(%{hsk_level: 1})
+
+      food_h2 =
+        dictionary_entry_fixture(%{hsk_level: 2})
+
+      uncategorized_h1 =
+        dictionary_entry_fixture(%{hsk_level: 1})
+
+      future_h2 =
+        dictionary_entry_fixture(%{hsk_level: 2})
+
+      insert_progress(user, food_h1,
+        status: "learning",
+        due_at: DateTime.add(now, -1800, :second),
+        category_id: food.id
+      )
+
+      insert_progress(user, food_h2,
+        status: "needs_practice",
+        due_at: DateTime.add(now, -1200, :second),
+        category_id: food.id
+      )
+
+      insert_progress(user, uncategorized_h1,
+        status: "learning",
+        due_at: DateTime.add(now, -600, :second)
+      )
+
+      insert_progress(user, future_h2,
+        status: "learning",
+        due_at: DateTime.add(now, 3600, :second),
+        category_id: food.id
+      )
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, hsk_level: 1),
+               & &1.dictionary_entry_id
+             ) ==
+               [food_h1.id, uncategorized_h1.id]
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, hsk_level: 2),
+               & &1.dictionary_entry_id
+             ) ==
+               [food_h2.id]
+
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, hsk_level: 2, category: food.id),
+               & &1.dictionary_entry_id
+             ) == [food_h2.id]
+
+      assert Vocabulary.count_due_words(user.id, now: now, hsk_level: 1) == 2
+      assert Vocabulary.count_due_words(user.id, now: now, hsk_level: 2) == 1
+      assert Vocabulary.count_due_words(user.id, now: now, hsk_level: 3) == 0
+
+      assert Vocabulary.due_category_counts(user.id, now: now, hsk_level: 1) == %{
+               all: 2,
+               uncategorized: 1,
+               categories: %{food.id => 1}
+             }
+
+      assert Vocabulary.due_category_counts(user.id, now: now, hsk_level: 2) == %{
+               all: 1,
+               uncategorized: 0,
+               categories: %{food.id => 1}
+             }
+
+      assert Vocabulary.due_level_counts(user.id, now: now) == %{
+               all: 3,
+               levels: %{1 => 2, 2 => 1}
+             }
+
+      assert Vocabulary.due_level_counts(user.id, now: now, category: food.id) == %{
+               all: 2,
+               levels: %{1 => 1, 2 => 1}
+             }
+
+      assert Vocabulary.due_level_counts(user.id, now: now, category: :uncategorized) == %{
+               all: 1,
+               levels: %{1 => 1}
+             }
+    end
+
     test "reports uncategorized word presence", %{user: user} do
       refute Vocabulary.has_uncategorized_words?(user.id)
 

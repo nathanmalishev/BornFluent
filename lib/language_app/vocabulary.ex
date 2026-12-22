@@ -445,7 +445,8 @@ defmodule LanguageApp.Vocabulary do
 
   Only rows with status `"learning"` or `"needs_practice"` are included.
   Options: `:now`, `:limit`, `:category` (`:all`/omitted, `:uncategorized`, or a
-  category id — the `:limit` applies after the category filter).
+  category id — the `:limit` applies after the category filter), and
+  `:hsk_level` (integer 1..9 to filter by the word's HSK level).
   """
   @spec due_words(integer(), keyword()) :: [UserWordProgress.t()]
   def due_words(user_id, opts \\ []) when is_integer(user_id) do
@@ -458,6 +459,7 @@ defmodule LanguageApp.Vocabulary do
         not is_nil(p.due_at) and p.due_at <= ^now
     )
     |> filter_due_category(opts[:category])
+    |> filter_due_hsk_level(opts[:hsk_level])
     |> order_by([p], asc: p.due_at, asc: p.id)
     |> maybe_limit(opts[:limit])
     |> preload([:dictionary_entry, :reference_sentence])
@@ -476,6 +478,7 @@ defmodule LanguageApp.Vocabulary do
         not is_nil(p.due_at) and p.due_at <= ^now
     )
     |> filter_due_category(opts[:category])
+    |> filter_due_hsk_level(opts[:hsk_level])
     |> select([p], count(p.id))
     |> Repo.one()
   end
@@ -484,7 +487,8 @@ defmodule LanguageApp.Vocabulary do
   Returns due-word counts grouped for the review category picker.
 
   Returns `%{all: total, uncategorized: n, categories: %{category_id => n}}`
-  using the same due predicate as `due_words/2`. Accepts `:now`.
+  using the same due predicate as `due_words/2`. Accepts `:now` and
+  `:hsk_level` (to count only words at that HSK level).
   """
   @spec due_category_counts(integer(), keyword()) :: %{
           all: non_neg_integer(),
@@ -495,14 +499,16 @@ defmodule LanguageApp.Vocabulary do
     now = Keyword.get(opts, :now, DateTime.utc_now())
 
     rows =
-      Repo.all(
-        from p in UserWordProgress,
-          where:
-            p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
-              not is_nil(p.due_at) and p.due_at <= ^now,
-          group_by: p.category_id,
-          select: {p.category_id, count(p.id)}
+      UserWordProgress
+      |> where(
+        [p],
+        p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
+          not is_nil(p.due_at) and p.due_at <= ^now
       )
+      |> filter_due_hsk_level(opts[:hsk_level])
+      |> group_by([p], p.category_id)
+      |> select([p], {p.category_id, count(p.id)})
+      |> Repo.all()
 
     categories =
       for {category_id, count} <- rows, is_integer(category_id), into: %{} do
@@ -513,6 +519,43 @@ defmodule LanguageApp.Vocabulary do
     all = rows |> Enum.map(&elem(&1, 1)) |> Enum.sum()
 
     %{all: all, uncategorized: uncategorized, categories: categories}
+  end
+
+  @doc """
+  Returns due-word counts grouped by the word's dictionary HSK level within an
+  optional category scope.
+
+  Returns `%{all: total, levels: %{hsk_level => count}}` using the same due
+  predicate as `due_words/2`. Accepts `:now` and `:category`.
+  """
+  @spec due_level_counts(integer(), keyword()) :: %{
+          all: non_neg_integer(),
+          levels: %{integer() => non_neg_integer()}
+        }
+  def due_level_counts(user_id, opts \\ []) when is_integer(user_id) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+
+    rows =
+      UserWordProgress
+      |> where(
+        [p],
+        p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
+          not is_nil(p.due_at) and p.due_at <= ^now
+      )
+      |> filter_due_category(opts[:category])
+      |> join(:inner, [p], d in assoc(p, :dictionary_entry))
+      |> group_by([p, d], d.hsk_level)
+      |> select([p, d], {d.hsk_level, count(p.id)})
+      |> Repo.all()
+
+    levels =
+      for {level, count} <- rows, is_integer(level), into: %{} do
+        {level, count}
+      end
+
+    all = rows |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+
+    %{all: all, levels: levels}
   end
 
   @doc "Returns true when the user has any word-progress row without a category."
@@ -784,6 +827,16 @@ defmodule LanguageApp.Vocabulary do
   end
 
   defp filter_due_category(query, _category), do: where(query, false)
+
+  defp filter_due_hsk_level(query, nil), do: query
+
+  defp filter_due_hsk_level(query, level) when is_integer(level) do
+    query
+    |> join(:inner, [p], d in assoc(p, :dictionary_entry))
+    |> where([p, d], d.hsk_level == ^level)
+  end
+
+  defp filter_due_hsk_level(query, _level), do: where(query, false)
 
   defp filter_status(query, nil), do: where(query, [p], p.status != "new")
   defp filter_status(query, :all), do: query
