@@ -756,6 +756,294 @@ defmodule LanguageApp.LibraryTest do
     end
   end
 
+  describe "search_story_matches/2" do
+    setup do
+      apple =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          traditional: "蘋果",
+          pinyin: "píng guǒ",
+          definitions: ["apple", "fruit"],
+          hsk_level: 1
+        })
+
+      banana =
+        dictionary_entry_fixture(%{
+          simplified: "香蕉",
+          pinyin: "xiāng jiāo",
+          definitions: ["banana"],
+          hsk_level: 1
+        })
+
+      high = story_fixture(%{title_zh: "高频故事", title_en: "High Frequency", status: "published"})
+      high_chapter = chapter_fixture(high)
+
+      high_sentence_one =
+        sentence_fixture(high_chapter, %{
+          zh_text: "我吃苹果。",
+          pinyin: "wǒ chī píng guǒ.",
+          en_text: "I eat an apple."
+        })
+
+      token_fixture(high_sentence_one, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: apple.id
+      })
+
+      token_fixture(high_sentence_one, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: apple.id
+      })
+
+      high_sentence_two =
+        sentence_fixture(high_chapter, %{
+          zh_text: "苹果很甜。",
+          pinyin: "píng guǒ hěn tián.",
+          en_text: "The apple is sweet."
+        })
+
+      token_fixture(high_sentence_two, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: apple.id
+      })
+
+      low = story_fixture(%{title_zh: "低频故事", title_en: "Low Frequency", status: "published"})
+      low_chapter = chapter_fixture(low)
+
+      low_sentence =
+        sentence_fixture(low_chapter, %{
+          zh_text: "一个苹果。",
+          pinyin: "yí gè píng guǒ.",
+          en_text: "One apple."
+        })
+
+      token_fixture(low_sentence, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: apple.id
+      })
+
+      other = story_fixture(%{title_zh: "其他故事", title_en: "Other Story", status: "published"})
+      other_chapter = chapter_fixture(other)
+
+      other_sentence =
+        sentence_fixture(other_chapter, %{
+          zh_text: "我吃香蕉。",
+          pinyin: "wǒ chī xiāng jiāo.",
+          en_text: "I eat a banana."
+        })
+
+      token_fixture(other_sentence, %{
+        surface: "香蕉",
+        pinyin: "xiāng jiāo",
+        dictionary_entry_id: banana.id
+      })
+
+      draft = story_fixture(%{title_zh: "草稿", title_en: "Draft", status: "draft"})
+      draft_chapter = chapter_fixture(draft)
+      draft_sentence = sentence_fixture(draft_chapter)
+
+      token_fixture(draft_sentence, %{
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: apple.id
+      })
+
+      title_only =
+        story_fixture(%{
+          title_zh: "果园",
+          title_en: "Apple Orchard",
+          status: "published"
+        })
+
+      sentence_only =
+        story_fixture(%{title_zh: "火龙果故事", title_en: "Tropical", status: "published"})
+
+      sentence_only_chapter = chapter_fixture(sentence_only)
+
+      sentence_only_sentence =
+        sentence_fixture(sentence_only_chapter, %{
+          zh_text: "我们看见火龙果。",
+          pinyin: "wǒ men kàn jiàn huǒ lóng guǒ.",
+          en_text: "We saw a dragonfruit."
+        })
+
+      token_fixture(sentence_only_sentence, %{
+        surface: "我们",
+        pinyin: "wǒ men",
+        dictionary_entry_id:
+          dictionary_entry_fixture(%{simplified: "我们", pinyin: "wǒ men", definitions: ["we"]}).id
+      })
+
+      %{
+        high: high,
+        low: low,
+        other: other,
+        draft: draft,
+        title_only: title_only,
+        sentence_only: sentence_only,
+        apple: apple
+      }
+    end
+
+    test "preserves ü when removing pinyin tone accents", %{high: high} do
+      nv_entry =
+        dictionary_entry_fixture(%{
+          simplified: "女",
+          pinyin: "nǚ",
+          definitions: ["woman"],
+          hsk_level: 1
+        })
+
+      nu_entry =
+        dictionary_entry_fixture(%{
+          simplified: "奴",
+          pinyin: "nú",
+          definitions: ["slave"],
+          hsk_level: 1
+        })
+
+      nv_story = story_fixture(%{title_zh: "女字故事", title_en: "Woman", status: "published"})
+      nv_chapter = chapter_fixture(nv_story)
+
+      nv_sentence =
+        sentence_fixture(nv_chapter, %{
+          zh_text: "一个女人。",
+          pinyin: "yí gè nǚ rén.",
+          en_text: "One woman."
+        })
+
+      token_fixture(nv_sentence, %{
+        surface: "女",
+        pinyin: "nǚ",
+        dictionary_entry_id: nv_entry.id
+      })
+
+      nu_story = story_fixture(%{title_zh: "奴字故事", title_en: "Slave", status: "published"})
+      nu_chapter = chapter_fixture(nu_story)
+
+      nu_sentence =
+        sentence_fixture(nu_chapter, %{
+          zh_text: "一个奴隶。",
+          pinyin: "yí gè nú lì.",
+          en_text: "One slave."
+        })
+
+      token_fixture(nu_sentence, %{
+        surface: "奴",
+        pinyin: "nú",
+        dictionary_entry_id: nu_entry.id
+      })
+
+      story_ids = [nv_story.id, nu_story.id]
+
+      nv_matches = Library.search_story_matches("nǚ", story_ids: story_ids)
+      assert nv_matches[nv_story.id].count == 1
+      refute Map.has_key?(nv_matches, nu_story.id)
+
+      umlaut_matches = Library.search_story_matches("nü", story_ids: story_ids)
+      assert umlaut_matches[nv_story.id].count == 1
+      refute Map.has_key?(umlaut_matches, nu_story.id)
+
+      nu_matches = Library.search_story_matches("nú", story_ids: story_ids)
+      assert nu_matches[nu_story.id].count == 1
+      refute Map.has_key?(nu_matches, nv_story.id)
+
+      plain_nu_matches = Library.search_story_matches("nu", story_ids: story_ids)
+      assert plain_nu_matches[nu_story.id].count == 1
+      refute Map.has_key?(plain_nu_matches, nv_story.id)
+
+      # Existing toneless pinyin matching still works.
+      assert Library.search_story_matches("ping guo")[high.id].count == 3
+    end
+
+    test "applies sentence-text fallback per sentence rather than per story", %{apple: apple} do
+      story = story_fixture(%{title_zh: "混合故事", title_en: "Mixed", status: "published"})
+      chapter = chapter_fixture(story)
+
+      token_sentence =
+        sentence_fixture(chapter, %{
+          position: 0,
+          zh_text: "我吃苹果。",
+          pinyin: "wǒ chī píng guǒ.",
+          en_text: "I eat an apple."
+        })
+
+      token_fixture(token_sentence, %{
+        position: 0,
+        surface: "苹果",
+        pinyin: "píng guǒ",
+        dictionary_entry_id: apple.id
+      })
+
+      sentence_fixture(chapter, %{
+        position: 1,
+        zh_text: "苹果很甜。",
+        pinyin: "píng guǒ hěn tián.",
+        en_text: "The apple is sweet."
+      })
+
+      sentence_fixture(chapter, %{
+        position: 2,
+        zh_text: "一个苹果。",
+        pinyin: "yí gè píng guǒ.",
+        en_text: "One apple."
+      })
+
+      matches = Library.search_story_matches("苹果", story_ids: [story.id])
+      assert matches[story.id].count == 3
+      assert matches[story.id].snippet == "我吃苹果。"
+    end
+
+    test "matches characters, toneless pinyin, English definitions, and traditional characters",
+         %{high: high, low: low, other: other, draft: draft} do
+      for query <- ["苹果", "蘋果", "píng guǒ", "ping guo", "PING", "apple", "APPLE"] do
+        matches = Library.search_story_matches(query)
+
+        assert matches[high.id].count == 3, "expected 3 matches for #{inspect(query)}"
+        assert matches[low.id].count == 1, "expected 1 match for #{inspect(query)}"
+        refute Map.has_key?(matches, other.id)
+        refute Map.has_key?(matches, draft.id)
+      end
+
+      snippet = Library.search_story_matches("苹果")[high.id].snippet
+      assert snippet == "我吃苹果。"
+    end
+
+    test "matches title/description and falls back to sentence text", %{
+      high: high,
+      title_only: title_only,
+      sentence_only: sentence_only
+    } do
+      title_matches = Library.search_story_matches("orchard")
+      assert title_matches[title_only.id].title_match?
+      assert title_matches[title_only.id].count == 0
+      assert title_matches[title_only.id].snippet == nil
+
+      sentence_matches = Library.search_story_matches("dragonfruit")
+      assert sentence_matches[sentence_only.id].count == 1
+      assert sentence_matches[sentence_only.id].snippet == "我们看见火龙果。"
+      refute Map.has_key?(sentence_matches, high.id)
+    end
+
+    test "blank queries return no matches and story_ids restricts results", %{
+      high: high,
+      low: low
+    } do
+      assert Library.search_story_matches("") == %{}
+      assert Library.search_story_matches(nil) == %{}
+      assert Library.search_story_matches("   ") == %{}
+
+      restricted = Library.search_story_matches("苹果", story_ids: [low.id])
+      assert Map.keys(restricted) == [low.id]
+      refute Map.has_key?(restricted, high.id)
+      assert Library.search_story_matches("苹果", story_ids: []) == %{}
+    end
+  end
+
   defp restore_env(key, nil), do: Application.delete_env(:language_app, key)
   defp restore_env(key, value), do: Application.put_env(:language_app, key, value)
 end

@@ -50,6 +50,24 @@ defmodule LanguageAppWeb.HookLifecycleTest do
     refute english_block =~ "currentTime"
   end
 
+  test "CarAudio keeps the media session playing through pauses and recovers external pauses" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "mediaShouldBePlaying()"
+    assert script =~ "if (this.shadowPaused) return true;"
+    assert script =~ "this.mediaSession.playbackState = this.mediaShouldBePlaying()"
+    assert script =~ "handleUnexpectedPause()"
+    assert script =~ "scheduleResumeAttempt(300)"
+    assert script =~ "ignorePauseUntil"
+    assert script =~ "this.shadowStage === null && this.audio && this.audio.paused"
+  end
+
   test "CarAudio wires Shadow mode and repeat pause timers" do
     content = File.read!("lib/language_app_web/live/car_mode_live.ex")
 
@@ -79,6 +97,56 @@ defmodule LanguageAppWeb.HookLifecycleTest do
     assert script =~ ~s|shadowPausedAction === "repeat"|
   end
 
+  test "CarAudio applies the Shadow mode pause after the Chinese replay in English mode" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    replay_block =
+      case Regex.run(
+             ~r/if \(stage === "replay"\) \{(.*?)if \(this\.handledPointIds\.has/s,
+             script
+           ) do
+        [_, block] -> block
+        _ -> flunk("expected CarAudio replay completion block")
+      end
+
+    assert replay_block =~ "shadowMode"
+    assert replay_block =~ ~s|startShadowPause(sentence, pausePoint, "shadow_next")|
+  end
+
+  test "CarAudio Repeat sentence adds an extra Chinese replay in English mode" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    replay_block =
+      case Regex.run(
+             ~r/if \(stage === "replay"\) \{(.*?)if \(this\.handledPointIds\.has/s,
+             script
+           ) do
+        [_, block] -> block
+        _ -> flunk("expected CarAudio replay completion block")
+      end
+
+    assert replay_block =~ "repeatSentence && !this.repeatedIds.has(sentence.id)"
+    assert replay_block =~ "this.startRepeatReplay(sentence)"
+    assert replay_block =~ ~s|startShadowPause(sentence, pausePoint, "repeat_replay")|
+
+    assert script =~ "startRepeatReplay(sentence) {"
+    assert script =~ ~s|this.shadowStage = "repeat";|
+    assert script =~ ~s|if (stage === "repeat") {|
+    assert script =~ ~s|if (reason === "repeat_replay") {|
+  end
+
   test "CarAudio English mode does not repeat the English clip when repeat sentence is enabled" do
     content = File.read!("lib/language_app_web/live/car_mode_live.ex")
 
@@ -101,5 +169,88 @@ defmodule LanguageAppWeb.HookLifecycleTest do
 
     refute english_done =~ "repeatSentence"
     refute english_done =~ "startEnglishTranslation"
+  end
+
+  test "CarAudio resumes englishAudio only when it owns the active English clip" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "englishClipOwnsPlayback(sentenceId) {"
+    assert script =~ ~s|this.englishPlaybackType === "clip"|
+    assert script =~ "this.englishPlaybackSentenceId === sentenceId"
+    assert script =~ "this.englishClipOwnsPlayback(this.shadowStageSentenceId)"
+    assert script =~ ~s|this.englishPlaybackType = "clip";|
+    assert script =~ ~s|this.englishPlaybackType = "speech";|
+  end
+
+  test "CarAudio keeps the media session playing during the repeat stage" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert [_full, playback_block] =
+             Regex.run(~r/mediaShouldBePlaying\(\) \{(.*?)mediaShouldBePlaying\(\)/s, script)
+
+    assert playback_block =~ ~s|this.shadowStage === "repeat"|
+  end
+
+  test "CarAudio recovers rejected playback during replay and repeat stages" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "isRecoverablePlaybackStage() {"
+    assert script =~ ~s|this.shadowStage === "replay"|
+    assert script =~ ~s|this.shadowStage === "repeat"|
+
+    assert [_full, rejected_block] =
+             Regex.run(~r/handlePlayRejected\(\) \{(.*?)const attempt/s, script)
+
+    assert rejected_block =~ "!this.isRecoverablePlaybackStage()"
+    assert script =~ "if (this.shadowPaused || !this.isRecoverablePlaybackStage()) return;"
+  end
+
+  test "CarAudio starts the extra repeat replay when Shadow mode is turned off mid-pause" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "const resumeRepeatReplay ="
+    assert script =~ ~s|reason === "repeat_replay" &&|
+    assert script =~ "if (resumeRepeatReplay && boundary) this.startRepeatReplay(boundary);"
+  end
+
+  test "CarAudio applies the repeat pause when an active repeat replay reaches ended early" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert [_full, pending_block] =
+             Regex.run(~r/pendingTerminalBoundary\(\) \{(.*?)endChapter\(\)/s, script)
+
+    assert pending_block =~ ~s|if (this.shadowStage === "repeat") {|
+    assert pending_block =~ "activeRepeat"
+    assert pending_block =~ "this.shadowStageSentenceId"
   end
 end

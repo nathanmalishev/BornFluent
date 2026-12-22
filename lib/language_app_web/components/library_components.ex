@@ -64,6 +64,15 @@ defmodule LanguageAppWeb.LibraryComponents do
             HSK {@card.hsk_level}
           </span>
 
+          <span
+            :if={@card.match_count > 0}
+            id={"#{@prefix}-match-count-#{@card.id}"}
+            class="absolute right-2 top-9 inline-flex items-center gap-1 rounded-full bg-primary/95 px-2 py-0.75 text-[0.62rem] font-semibold text-primary-content shadow-sm backdrop-blur-sm"
+          >
+            <.icon name="hero-sparkles" class="size-3" />
+            {match_count_label(@card.match_count)}
+          </span>
+
           <div
             :if={@card.continue?}
             class="absolute inset-x-0 bottom-0 bg-black/25 p-1.5 backdrop-blur-[1px]"
@@ -98,6 +107,13 @@ defmodule LanguageAppWeb.LibraryComponents do
             class="truncate font-cjk text-xs text-base-content/55"
           >
             {@card.title_zh}
+          </p>
+          <p
+            :if={@card.match_snippet not in [nil, ""]}
+            id={"#{@prefix}-match-snippet-#{@card.id}"}
+            class="line-clamp-2 pt-1 font-cjk text-[0.68rem] leading-snug text-base-content/45"
+          >
+            {@card.match_snippet}
           </p>
           <div class="flex items-center justify-between gap-2 pt-0.5">
             <p id={"#{@prefix}-meta-#{@card.id}"} class="truncate text-xs text-base-content/55">
@@ -139,6 +155,9 @@ defmodule LanguageAppWeb.LibraryComponents do
     </div>
     """
   end
+
+  defp match_count_label(1), do: gettext("1 match")
+  defp match_count_label(count), do: gettext("%{count} matches", count: count)
 
   defp level_gradient(1), do: "from-sky-500/80 to-emerald-500/70"
   defp level_gradient(2), do: "from-emerald-500/80 to-teal-500/70"
