@@ -22,4 +22,84 @@ defmodule LanguageAppWeb.HookLifecycleTest do
            "Hook instance flags must not use LiveView lifecycle method names " <>
              "(use e.g. this.isDestroyed instead): #{Enum.join(offenders, ", ")}"
   end
+
+  test "CarAudio stays in its own playback session and does not seek Chinese audio during English" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "this.lastWrittenCheckpointSavedAt = checkpoint.saved_at;"
+    assert script =~ "if (savedAt === this.lastWrittenCheckpointSavedAt) return;"
+    assert script =~ "if (this.audio && !this.audio.paused) return;"
+    assert script =~ "if (this.shadowPaused || this.shadowStage !== null) return;"
+    assert script =~ "if (this.audio.paused) this.tryPlay();"
+
+    english_block =
+      case Regex.run(
+             ~r/startEnglishTranslation\(sentence\) \{(.*?)const done = \(ok\) => \{/s,
+             script
+           ) do
+        [_, block] -> block
+        _ -> flunk("expected CarAudio startEnglishTranslation block")
+      end
+
+    refute english_block =~ "currentTime"
+  end
+
+  test "CarAudio wires Shadow mode and repeat pause timers" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "repeatPauseSeconds()"
+    assert script =~ ~s|startShadowPause(sentence, pausePoint, "shadow_next")|
+    assert script =~ "repeat_next"
+    assert script =~ "this.shadowPauseReason = reason;"
+  end
+
+  test "ReaderAudio pauses for the configured repeat delay before replaying" do
+    content = File.read!("lib/language_app_web/components/reader_components.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.ReaderAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "repeatPauseSeconds()"
+    assert script =~ ~s|startShadowPause(point, "repeat")|
+    assert script =~ ~s|shadowPausedAction === "repeat"|
+  end
+
+  test "CarAudio English mode does not repeat the English clip when repeat sentence is enabled" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    refute script =~ "this.startEnglishTranslation(sentence, true)"
+
+    english_done =
+      case Regex.run(
+             ~r/const done = \(ok\) => \{(.*?)this\.startChineseReplay\(sentence\);/s,
+             script
+           ) do
+        [_, block] -> block
+        _ -> flunk("expected CarAudio English completion handler")
+      end
+
+    refute english_done =~ "repeatSentence"
+    refute english_done =~ "startEnglishTranslation"
+  end
 end

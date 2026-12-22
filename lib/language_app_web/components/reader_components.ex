@@ -205,6 +205,14 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-speaker={@sentence.speaker || "narrator"}
       data-start-ms={@sentence.start_ms}
       data-end-ms={@sentence.end_ms}
+      data-pause-points={Enum.join(Map.get(@sentence, :pause_points, []), ",")}
+      data-pause-segments={
+        Enum.map_join(
+          Map.get(@sentence, :pause_segments, []),
+          ",",
+          fn segment -> "#{segment.start_ms}:#{segment.end_ms}" end
+        )
+      }
       data-current={to_string(@current?)}
       class={[
         "-mx-3 cursor-pointer rounded-2xl px-3 py-3 transition-colors duration-200",
@@ -661,6 +669,7 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :settings, :map, required: true
   attr :signed_in?, :boolean, default: false
   attr :shadow_pause_custom?, :boolean, default: false
+  attr :repeat_pause_custom?, :boolean, default: false
 
   def settings_sheet(assigns) do
     ~H"""
@@ -957,6 +966,104 @@ defmodule LanguageAppWeb.ReaderComponents do
           <section class="space-y-3">
             <div class="flex items-center justify-between gap-4">
               <div>
+                <h3 class="text-sm font-medium">{gettext("Repeat sentence")}</h3>
+                <p class="text-xs text-base-content/50">
+                  {gettext("Play each sentence twice before moving on")}
+                </p>
+              </div>
+              <button
+                type="button"
+                id="repeat-sentence-toggle"
+                role="switch"
+                aria-checked={to_string(@settings.repeat_sentence)}
+                aria-label={gettext("Repeat sentence")}
+                phx-click={
+                  toggle_setting_js(
+                    "repeat-sentence-toggle",
+                    "data-repeat-sentence",
+                    "#audio-player"
+                  )
+                }
+                phx-value-field="repeat_sentence"
+                phx-value-setting="toggle"
+                class={toggle_class(@settings.repeat_sentence)}
+              >
+                <span class={toggle_knob_class(@settings.repeat_sentence)}></span>
+              </button>
+            </div>
+
+            <div :if={@settings.repeat_sentence} id="repeat-pause-controls" class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="repeat-pause-seconds" class="text-xs font-medium text-base-content/65">
+                  {gettext("Pause before repeat")}
+                </label>
+                <span id="settings-repeat-pause-label" class="text-xs font-semibold text-primary">
+                  {ReaderHelpers.format_pause_seconds(@settings.repeat_pause_seconds)}
+                </span>
+              </div>
+              <div
+                class="flex flex-wrap gap-1.5"
+                role="group"
+                aria-label={gettext("Pause before repeating each sentence")}
+              >
+                <button
+                  :for={seconds <- ReaderHelpers.shadow_pause_presets()}
+                  type="button"
+                  id={"repeat-pause-option-#{pause_id(seconds)}"}
+                  phx-click={repeat_pause_option_js("repeat-pause-option-#{pause_id(seconds)}")}
+                  phx-value-preset="true"
+                  phx-value-seconds={seconds}
+                  aria-pressed={
+                    to_string(
+                      not @repeat_pause_custom? and
+                        speed_close?(@settings.repeat_pause_seconds, seconds)
+                    )
+                  }
+                  class={
+                    pill_class(
+                      not @repeat_pause_custom? and
+                        speed_close?(@settings.repeat_pause_seconds, seconds)
+                    )
+                  }
+                >
+                  {ReaderHelpers.format_speed(seconds)}s
+                </button>
+                <button
+                  type="button"
+                  id="repeat-pause-option-custom"
+                  phx-click={repeat_pause_option_js("repeat-pause-option-custom")}
+                  phx-value-custom="true"
+                  aria-pressed={to_string(@repeat_pause_custom?)}
+                  class={pill_class(@repeat_pause_custom?)}
+                >
+                  {gettext("Custom")}
+                </button>
+              </div>
+              <form
+                :if={@repeat_pause_custom?}
+                id="repeat-pause-form"
+                phx-change="set_repeat_pause"
+                phx-submit="set_repeat_pause"
+              >
+                <input
+                  type="number"
+                  id="repeat-pause-seconds"
+                  name="seconds"
+                  value={ReaderHelpers.format_speed(@settings.repeat_pause_seconds)}
+                  min="1"
+                  max="30"
+                  step="any"
+                  inputmode="decimal"
+                  aria-label={gettext("Custom pause before repeat in seconds")}
+                  class="w-full input min-h-11 bg-base-100/60 font-medium tabular-nums"
+                />
+              </form>
+            </div>
+          </section>
+
+          <section class="space-y-3">
+            <div class="flex items-center justify-between gap-4">
+              <div>
                 <h3 class="text-sm font-medium">{gettext("Shadow reading")}</h3>
                 <p class="text-xs text-base-content/50">
                   {gettext("Pause after each sentence so you can say it aloud")}
@@ -1108,6 +1215,8 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-can-step-next={to_string(@can_step_next?)}
       data-shadow-reading={to_string(@settings.shadow_reading)}
       data-shadow-pause-seconds={@settings.shadow_pause_seconds}
+      data-repeat-sentence={to_string(@settings.repeat_sentence)}
+      data-repeat-pause-seconds={@settings.repeat_pause_seconds}
       data-duration-ms={@duration_ms}
       class="fixed inset-x-0 bottom-[max(0.4rem,env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-2xl px-2.5 sm:px-5"
     >
@@ -1311,6 +1420,9 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.lastShadowMs = null;
           this.shadowPaused = false;
           this.shadowPausedPointId = null;
+          this.shadowPausedAction = null;
+          this.shadowPausedPoint = null;
+          this.repeatedPointIds = new Set();
           this.shadowDurationMs = 0;
           this.shadowPauseEndsAt = 0;
           this.shadowResumeTimer = null;
@@ -1484,6 +1596,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           const seekRequest = parseInt(data.seekRequest || "0", 10) || 0;
           const seekMs = parseInt(data.seekMs || "0", 10) || 0;
           const shadowEnabled = data.shadowReading === "true";
+          const repeatEnabled = data.repeatSentence === "true";
           const urlChanged = this.currentUrl !== url || this.currentChapterId !== chapterId;
 
           if (urlChanged) {
@@ -1497,6 +1610,7 @@ defmodule LanguageAppWeb.ReaderComponents do
             this.cancelSentencePush();
             this.resetShadowPause();
             this.shadowPausedPointId = null;
+            this.repeatedPointIds.clear();
             this.lastSeekRequest = seekRequest;
 
             if (url) {
@@ -1542,8 +1656,13 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.audio.playbackRate = speed;
           this.audio.defaultPlaybackRate = speed;
 
-          if (this.shadowPaused && (!shadowEnabled || !playing)) {
-            this.cancelShadowPause(false);
+          if (this.shadowPaused) {
+            const action = this.shadowPausedAction || "resume";
+            const shouldCancel =
+              action === "repeat"
+                ? !repeatEnabled || !playing
+                : !shadowEnabled || !playing;
+            if (shouldCancel) this.cancelShadowPause(false);
           }
 
           const wasPlaying = this.lastPlaying === true;
@@ -1564,6 +1683,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 try { this.audio.currentTime = 0; } catch (_e) {}
                 this.resetShadowPause();
                 this.shadowPausedPointId = null;
+                this.repeatedPointIds.clear();
               }
             }
             if (this.shadowPaused) {
@@ -1586,6 +1706,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.endedPushed = false;
           this.resetShadowPause();
           this.shadowPausedPointId = null;
+          this.repeatedPointIds.clear();
           this.seekToken = (this.seekToken || 0) + 1;
           try { this.audio.currentTime = Math.max(0, ms) / 1000; } catch (_e) {}
         },
@@ -1748,41 +1869,56 @@ defmodule LanguageAppWeb.ReaderComponents do
               "";
             if (this.currentChapterId && chapterId && chapterId !== this.currentChapterId) return;
 
-            // Shadow pauses must land where the UI breaks the Chinese into
-            // visual lines, so group the rendered token buttons by row.
-            const rows = [];
-            sentenceEl.querySelectorAll("[data-token-id]").forEach((tokenEl) => {
-              const start = parseInt(tokenEl.dataset.startMs || "", 10);
-              const end = parseInt(tokenEl.dataset.endMs || "", 10);
-              if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return;
+            const start = parseInt(sentenceEl.dataset.startMs || "0", 10) || 0;
+            const end = parseInt(sentenceEl.dataset.endMs || "", 10);
+            const rawSegments = sentenceEl.dataset.pauseSegments || "";
+            const segments = rawSegments
+              .split(",")
+              .map((value) => {
+                const parts = value.trim().split(":");
+                if (parts.length !== 2) return null;
+                const segmentStart = parseInt(parts[0], 10);
+                const segmentEnd = parseInt(parts[1], 10);
+                if (
+                  !Number.isFinite(segmentStart) ||
+                  !Number.isFinite(segmentEnd) ||
+                  segmentEnd <= segmentStart
+                ) {
+                  return null;
+                }
+                return {startMs: segmentStart, endMs: segmentEnd};
+              })
+              .filter((segment) => segment !== null && segment.endMs > start);
 
-              const rect = tokenEl.getBoundingClientRect();
-              const lastRow = rows[rows.length - 1];
-              let row = lastRow;
-
-              if (!row || Math.abs(rect.top - row.top) > 6) {
-                row = {top: rect.top, endMs: end};
-                rows.push(row);
-              }
-
-              if (end > row.endMs) row.endMs = end;
-            });
-
-            if (rows.length > 0) {
-              rows.forEach((row) => {
+            if (segments.length > 0) {
+              segments.forEach((segment) => {
                 points.push({
-                  id: `${sentenceId}:${row.endMs}`,
-                  startMs: parseInt(sentenceEl.dataset.startMs || "0", 10) || 0,
-                  endMs: row.endMs
+                  id: `${sentenceId}:${segment.endMs}`,
+                  startMs: segment.startMs,
+                  endMs: segment.endMs
                 });
               });
               return;
             }
 
-            const start = parseInt(sentenceEl.dataset.startMs || "", 10);
-            const end = parseInt(sentenceEl.dataset.endMs || "", 10);
-            if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+            const rawPoints = sentenceEl.dataset.pausePoints || "";
+            const timings = rawPoints
+              .split(",")
+              .map((value) => parseInt(value.trim(), 10))
+              .filter((value) => Number.isFinite(value) && value > start);
 
+            if (timings.length > 0) {
+              timings.forEach((endMs) => {
+                points.push({
+                  id: `${sentenceId}:${endMs}`,
+                  startMs: start,
+                  endMs: endMs
+                });
+              });
+              return;
+            }
+
+            if (!Number.isFinite(end) || end <= start) return;
             points.push({id: `${sentenceId}:${end}`, startMs: start, endMs: end});
           });
 
@@ -1857,9 +1993,16 @@ defmodule LanguageAppWeb.ReaderComponents do
           return Number.isFinite(seconds) && seconds > 0 ? seconds : 3;
         },
 
+        repeatPauseSeconds() {
+          const seconds = parseFloat(this.el.dataset.repeatPauseSeconds || "3");
+          return Number.isFinite(seconds) && seconds > 0 ? seconds : 3;
+        },
+
         maybeShadowPause(ms) {
           if (!this.audio || this.audio.paused) return false;
-          if (this.el.dataset.shadowReading !== "true") {
+          const shadowEnabled = this.el.dataset.shadowReading === "true";
+          const repeatEnabled = this.el.dataset.repeatSentence === "true";
+          if (!shadowEnabled && !repeatEnabled) {
             this.lastShadowMs = ms;
             return false;
           }
@@ -1876,8 +2019,14 @@ defmodule LanguageAppWeb.ReaderComponents do
 
           for (const point of this.pausePoints) {
             if (point.endMs > previous && point.endMs <= ms) {
+              if (repeatEnabled && !this.repeatedPointIds.has(point.id)) {
+                this.repeatedPointIds.add(point.id);
+                this.startShadowPause(point, "repeat");
+                return true;
+              }
+              if (!shadowEnabled) continue;
               if (this.shadowPausedPointId === point.id) continue;
-              this.startShadowPause(point);
+              this.startShadowPause(point, "resume");
               return true;
             }
           }
@@ -1885,10 +2034,22 @@ defmodule LanguageAppWeb.ReaderComponents do
           return false;
         },
 
-        startShadowPause(point) {
+        repeatSentenceAt(point) {
+          if (!this.audio) return;
+          const targetMs = Math.max(0, point.startMs || 0);
+          this.lastShadowMs = targetMs;
+          this.stopFrame();
+          try { this.audio.currentTime = targetMs / 1000; } catch (_e) {}
+          const promise = this.audio.play();
+          if (promise && promise.catch) promise.catch(() => {});
+        },
+
+        startShadowPause(point, action = "resume") {
           if (!this.audio) return;
           this.shadowPaused = true;
-          this.shadowPausedPointId = point.id;
+          this.shadowPausedAction = action;
+          this.shadowPausedPoint = point;
+          this.shadowPausedPointId = action === "resume" ? point.id : null;
           this.lastShadowMs = null;
           this.stopFrame();
 
@@ -1896,7 +2057,9 @@ defmodule LanguageAppWeb.ReaderComponents do
           this.audio.pause();
           try { this.audio.currentTime = pauseAtMs / 1000; } catch (_e) {}
 
-          const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
+          const seconds =
+            action === "repeat" ? this.repeatPauseSeconds() : this.shadowPauseSeconds();
+          const durationMs = Math.max(500, Math.round(seconds * 1000));
           this.shadowDurationMs = durationMs;
           this.shadowPauseEndsAt = Date.now() + durationMs;
           if (this.shadowResumeTimer) window.clearTimeout(this.shadowResumeTimer);
@@ -1920,9 +2083,21 @@ defmodule LanguageAppWeb.ReaderComponents do
           }
           this.hideShadowStatus();
           this.shadowPaused = false;
+          const action = this.shadowPausedAction || "resume";
+          const point = this.shadowPausedPoint;
+          this.shadowPausedAction = null;
+          this.shadowPausedPoint = null;
 
           if (!this.audio) return;
-          if (this.el.dataset.playing === "true" && this.el.dataset.shadowReading === "true") {
+          if (this.el.dataset.playing !== "true") return;
+
+          if (action === "repeat" && point) {
+            this.shadowPausedPointId = null;
+            this.repeatSentenceAt(point);
+            return;
+          }
+
+          if (this.el.dataset.shadowReading === "true") {
             this.lastShadowMs = this.currentTimeMs();
             const promise = this.audio.play();
             if (promise && promise.catch) promise.catch(() => {});
@@ -1940,6 +2115,8 @@ defmodule LanguageAppWeb.ReaderComponents do
           }
           this.hideShadowStatus();
           this.shadowPaused = false;
+          this.shadowPausedAction = null;
+          this.shadowPausedPoint = null;
 
           if (resume && this.audio && this.el.dataset.playing === "true") {
             this.lastShadowMs = this.currentTimeMs();
@@ -1951,6 +2128,8 @@ defmodule LanguageAppWeb.ReaderComponents do
         resetShadowPause() {
           this.cancelShadowPause(false);
           this.shadowPausedPointId = null;
+          this.shadowPausedAction = null;
+          this.shadowPausedPoint = null;
           this.lastShadowMs = null;
           this.shadowDurationMs = 0;
           this.shadowPauseEndsAt = 0;
@@ -1958,7 +2137,11 @@ defmodule LanguageAppWeb.ReaderComponents do
 
         rescheduleShadowPause() {
           if (!this.shadowPaused) return;
-          const durationMs = Math.max(500, Math.round(this.shadowPauseSeconds() * 1000));
+          const seconds =
+            this.shadowPausedAction === "repeat"
+              ? this.repeatPauseSeconds()
+              : this.shadowPauseSeconds();
+          const durationMs = Math.max(500, Math.round(seconds * 1000));
           if (durationMs === this.shadowDurationMs) return;
 
           const now = Date.now();
@@ -2313,6 +2496,17 @@ defmodule LanguageAppWeb.ReaderComponents do
     ids
     |> select_option_js(active_id, @pill_active_classes, @pill_inactive_classes)
     |> JS.push("set_shadow_pause")
+  end
+
+  defp repeat_pause_option_js(active_id) do
+    ids =
+      ReaderHelpers.shadow_pause_presets()
+      |> Enum.map(&"repeat-pause-option-#{pause_id(&1)}")
+      |> Kernel.++(["repeat-pause-option-custom"])
+
+    ids
+    |> select_option_js(active_id, @pill_active_classes, @pill_inactive_classes)
+    |> JS.push("set_repeat_pause")
   end
 
   defp audio_translate_toggle_js do

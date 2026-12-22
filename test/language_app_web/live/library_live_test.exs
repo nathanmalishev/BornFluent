@@ -326,4 +326,288 @@ defmodule LanguageAppWeb.LibraryLiveTest do
                "50% known"
     end
   end
+
+  describe "home discovery experience" do
+    test "guests see lightweight categories, curated shelves, and no personal sections", %{
+      conn: conn
+    } do
+      official =
+        story_fixture(%{
+          title_en: "Official New",
+          title_zh: "官方新故事",
+          hsk_level: 1,
+          status: "published"
+        })
+
+      chapter_fixture(official)
+
+      author = user_fixture(%{username: "story_author"})
+
+      community =
+        story_fixture(%{
+          title_en: "Learner Tale",
+          title_zh: "学习者的故事",
+          hsk_level: 2,
+          status: "published",
+          source: "custom",
+          author_id: author.id
+        })
+
+      chapter_fixture(community)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#library-categories")
+      assert has_element?(view, "#library-category-library")
+      assert has_element?(view, "#library-category-community")
+      refute has_element?(view, "#library-category-mine")
+      refute has_element?(view, "#library-continue-section")
+      refute has_element?(view, "#filter-category-mine")
+
+      assert has_element?(view, "#library-new-shelf")
+      assert has_element?(view, "#new-shelf-card-#{official.id}")
+      assert has_element?(view, "#library-community-shelf")
+      assert has_element?(view, "#community-shelf-card-#{community.id}")
+
+      # Community cards carry lightweight source metadata in the main grid.
+      assert has_element?(view, "#story-card-#{community.id}")
+      assert view |> element("#story-source-#{community.id}") |> render() =~ "Community"
+      assert view |> element("#story-source-#{community.id}") |> render() =~ "@story_author"
+
+      # Default browse remains all published stories with the legacy count.
+      assert view |> element("#library-count") |> render() =~ "2 stories"
+    end
+
+    test "signed-in learners get a Continue hero and personal/category shortcuts", %{
+      conn: conn
+    } do
+      user = user_fixture(%{username: "hero_reader"})
+
+      story =
+        story_fixture(%{
+          title_en: "Continue Me",
+          title_zh: "继续读我",
+          hsk_level: 2,
+          status: "published"
+        })
+
+      _chapter_one = chapter_fixture(story)
+      chapter_two = chapter_fixture(story)
+      sentence = sentence_fixture(chapter_two)
+
+      {:ok, _} =
+        Library.update_user_story_progress(user.id, story.id, %{
+          chapter_id: chapter_two.id,
+          sentence_id: sentence.id,
+          percent_complete: 62.0
+        })
+
+      my_story =
+        story_fixture(%{
+          title_en: "My Custom Tale",
+          title_zh: "我的故事",
+          hsk_level: 1,
+          status: "published",
+          source: "custom",
+          author_id: user.id
+        })
+
+      chapter_fixture(my_story)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/")
+
+      assert has_element?(view, "#library-continue-section")
+      assert has_element?(view, "#continue-hero")
+      assert has_element?(view, "#continue-hero-link-#{story.id}[href='/stories/#{story.id}']")
+      assert has_element?(view, "#continue-hero-progress-#{story.id}[aria-valuenow='62']")
+
+      assert view |> element("#continue-hero-meta-#{story.id}") |> render() =~
+               "Chapter 2 of 2"
+
+      assert has_element?(view, "#continue-hero-resume-#{story.id}[href='/stories/#{story.id}']")
+      assert has_element?(view, "#library-category-mine")
+      assert has_element?(view, "#filter-category-mine")
+
+      refute has_element?(view, "#library-category-mine[aria-pressed='true']")
+      assert view |> element("#library-category-mine") |> render() =~ "1 story"
+    end
+
+    test "search, category, and HSK filters round-trip through the URL", %{conn: conn} do
+      user = user_fixture(%{username: "filter_user"})
+
+      busy =
+        story_fixture(%{
+          title_en: "A Busy Morning",
+          title_zh: "忙碌的早上",
+          hsk_level: 1,
+          status: "published"
+        })
+
+      other =
+        story_fixture(%{
+          title_en: "Quiet Night",
+          title_zh: "安静的夜晚",
+          hsk_level: 2,
+          status: "published"
+        })
+
+      community =
+        story_fixture(%{
+          title_en: "Community Morning",
+          title_zh: "社区早上",
+          hsk_level: 1,
+          status: "published",
+          source: "custom",
+          author_id: user_fixture().id
+        })
+
+      my_story =
+        story_fixture(%{
+          title_en: "My Morning",
+          title_zh: "我的早上",
+          hsk_level: 2,
+          status: "published",
+          source: "custom",
+          author_id: user.id
+        })
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/")
+      assert view |> element("#library-count") |> render() =~ "4 stories"
+
+      # Search updates the URL and survives reload.
+      view |> form("#library-search-form", q: "busy") |> render_change()
+      search_path = assert_patch(view)
+      assert search_path =~ "q=busy"
+      assert has_element?(view, "#library-search-input[value='busy']")
+      assert has_element?(view, "#story-card-#{busy.id}")
+      refute has_element?(view, "#story-card-#{other.id}")
+      refute has_element?(view, "#story-card-#{community.id}")
+
+      {:ok, restored_search, _html} = live(conn, search_path)
+      assert has_element?(restored_search, "#library-search-input[value='busy']")
+      assert has_element?(restored_search, "#story-card-#{busy.id}")
+      assert restored_search |> element("#library-count") |> render() =~ "1 story"
+
+      # Clearing search keeps no stale query in the URL.
+      restored_search |> element("#library-search-clear") |> render_click()
+      cleared_path = assert_patch(restored_search)
+      refute cleared_path =~ "q="
+      assert restored_search |> element("#library-count") |> render() =~ "4 stories"
+
+      # Category filter updates URL and results.
+      restored_search |> element("#filter-category-community") |> render_click()
+      community_path = assert_patch(restored_search)
+      assert community_path =~ "category=community"
+      assert has_element?(restored_search, "#filter-category-community[aria-pressed='true']")
+      assert has_element?(restored_search, "#story-card-#{community.id}")
+      refute has_element?(restored_search, "#story-card-#{busy.id}")
+
+      # HSK filter combines with category and survives reload.
+      restored_search |> element("#filter-hsk-1") |> render_click()
+      level_path = assert_patch(restored_search)
+      assert level_path =~ "category=community"
+      assert level_path =~ "level=1"
+      assert has_element?(restored_search, "#filter-hsk-1[aria-pressed='true']")
+
+      {:ok, restored_level, _html} =
+        conn |> log_in_user(user) |> live(level_path)
+
+      assert has_element?(restored_level, "#filter-category-community[aria-pressed='true']")
+      assert has_element?(restored_level, "#filter-hsk-1[aria-pressed='true']")
+      assert has_element?(restored_level, "#story-card-#{community.id}")
+      refute has_element?(restored_level, "#story-card-#{my_story.id}")
+
+      # Mine category only includes the signed-in user's custom stories.
+      restored_level |> element("#filter-hsk-all") |> render_click()
+      assert_patch(restored_level)
+      restored_level |> element("#filter-category-mine") |> render_click()
+      mine_path = assert_patch(restored_level)
+      assert mine_path =~ "category=mine"
+      assert has_element?(restored_level, "#story-card-#{my_story.id}")
+      refute has_element?(restored_level, "#story-card-#{community.id}")
+    end
+
+    test "New stories See all filters the library shelf and scrolls to results", %{
+      conn: conn
+    } do
+      hsk_one =
+        story_fixture(%{title_en: "Fresh HSK One", status: "published", hsk_level: 1})
+
+      hsk_two =
+        story_fixture(%{title_en: "Fresh HSK Two", status: "published", hsk_level: 2})
+
+      chapter_fixture(hsk_one)
+      chapter_fixture(hsk_two)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert has_element?(view, "#library-new-shelf-see-all")
+
+      view |> element("#library-new-shelf-see-all") |> render_click()
+      path = assert_patch(view)
+      assert path =~ "category=official"
+      refute path =~ "level="
+      assert_push_event(view, "scroll-to-browse", %{})
+      assert has_element?(view, "#story-card-#{hsk_one.id}")
+      assert has_element?(view, "#story-card-#{hsk_two.id}")
+    end
+
+    test "top category tiles filter the browse grid and request a scroll to results", %{
+      conn: conn
+    } do
+      official =
+        story_fixture(%{title_en: "Official Tile", status: "published", hsk_level: 1})
+
+      chapter_fixture(official)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert has_element?(view, "#library-page[phx-hook$='LibraryHome']")
+
+      view |> element("#library-category-library") |> render_click()
+      path = assert_patch(view)
+      assert path =~ "category=official"
+      assert_push_event(view, "scroll-to-browse", %{})
+      assert has_element?(view, "#library-category-library[aria-pressed='true']")
+      assert has_element?(view, "#story-card-#{official.id}")
+    end
+
+    test "invalid URL params canonicalize back to the default home URL", %{conn: conn} do
+      assert {:error, {:live_redirect, %{to: "/"}}} =
+               live(conn, "/?level=99&category=bogus&page=0")
+    end
+
+    test "browse pagination loads more stories progressively and restores page from URL", %{
+      conn: conn
+    } do
+      stories =
+        for index <- 1..13 do
+          story =
+            story_fixture(%{
+              title_en: "Paged Story #{index}",
+              title_zh: "分页故事#{index}",
+              hsk_level: 1,
+              status: "published"
+            })
+
+          chapter_fixture(story)
+          story
+        end
+
+      oldest = hd(stories)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert view |> element("#library-count") |> render() =~ "13 stories"
+      assert has_element?(view, "#library-load-more")
+      refute has_element?(view, "#story-card-#{oldest.id}")
+
+      view |> element("#library-load-more") |> render_click()
+      second_page_path = assert_patch(view)
+      assert second_page_path =~ "page=2"
+      assert has_element?(view, "#story-card-#{oldest.id}")
+      refute has_element?(view, "#library-load-more")
+
+      {:ok, restored, _html} = live(conn, second_page_path)
+      assert has_element?(restored, "#story-card-#{oldest.id}")
+      refute has_element?(restored, "#library-load-more")
+    end
+  end
 end

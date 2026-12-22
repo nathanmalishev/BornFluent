@@ -372,7 +372,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0'][data-repeat-sentence='false']"
              )
 
       assert has_element?(view, "#audio-player[data-auto-scroll='true']")
@@ -493,6 +493,40 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(view, "#reader-page[data-shadow-pause-seconds='7.5']")
       assert Settings.get_user_settings(user.id).shadow_pause_seconds == 7.5
+
+      # Repeat sentence reveals its pause length controls and persists changes.
+      refute has_element?(view, "#repeat-pause-controls")
+      view |> element("#repeat-sentence-toggle") |> render_click()
+      assert has_element?(view, "#repeat-sentence-toggle[aria-checked='true']")
+      assert has_element?(view, "#repeat-pause-controls")
+      assert has_element?(view, "#audio-player[data-repeat-sentence='true']")
+      assert Settings.get_user_settings(user.id).repeat_sentence == true
+
+      view |> element("#repeat-pause-option-5") |> render_click()
+      assert has_element?(view, "#reader-page[data-repeat-pause-seconds='5.0']")
+      assert has_element?(view, "#audio-player[data-repeat-pause-seconds='5.0']")
+      assert has_element?(view, "#repeat-pause-option-5[aria-pressed='true']")
+      assert view |> element("#settings-repeat-pause-label") |> render() =~ "5s"
+      assert Settings.get_user_settings(user.id).repeat_pause_seconds == 5.0
+
+      view |> element("#repeat-pause-option-custom") |> render_click()
+      assert has_element?(view, "#repeat-pause-option-custom[aria-pressed='true']")
+      assert has_element?(view, "#repeat-pause-seconds[value='5']")
+
+      view
+      |> element("#repeat-pause-form")
+      |> render_change(%{"seconds" => "6.5"})
+
+      assert has_element?(view, "#audio-player[data-repeat-pause-seconds='6.5']")
+      assert view |> element("#settings-repeat-pause-label") |> render() =~ "6.5s"
+      assert Settings.get_user_settings(user.id).repeat_pause_seconds == 6.5
+
+      view
+      |> element("#repeat-pause-form")
+      |> render_change(%{"seconds" => "99"})
+
+      assert has_element?(view, "#audio-player[data-repeat-pause-seconds='6.5']")
+      assert Settings.get_user_settings(user.id).repeat_pause_seconds == 6.5
 
       # Theme update pushes set-theme to the layout hook and persists.
       view |> element("#theme-warm") |> render_click()
@@ -995,6 +1029,87 @@ defmodule LanguageAppWeb.ReaderLiveTest do
         token_one: token_one,
         token_two: token_two
       }
+    end
+
+    test "exposes a shadow pause at every full stop across multi-sentence blocks", %{
+      conn: conn
+    } do
+      user = user_fixture()
+      story = published_story(%{title_en: "Full Stop Story", title_zh: "句号故事"})
+
+      chapter =
+        chapter_fixture(story, %{
+          title_zh: "第一章",
+          title_en: "Chapter One",
+          audio_url: "audio/full-stop.mp3",
+          audio_duration_ms: 4000
+        })
+
+      sentence =
+        sentence_fixture(chapter, %{
+          zh_text: "第一句。第二句！",
+          en_text: "First sentence. Second sentence!",
+          audio_url: "audio/full-stop.mp3",
+          audio_start_ms: 1000,
+          audio_end_ms: 3000
+        })
+
+      token_fixture(sentence, %{
+        position: 0,
+        surface: "第一句",
+        char_start: 0,
+        char_end: 3,
+        start_ms: 0,
+        end_ms: 400
+      })
+
+      token_fixture(sentence, %{
+        position: 1,
+        surface: "第二句",
+        char_start: 4,
+        char_end: 7,
+        start_ms: 1000,
+        end_ms: 1400
+      })
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(
+               view,
+               "#sentence-#{sentence.id}[data-pause-points='1520,2520'][data-pause-segments='1000:1520,2000:2520']"
+             )
+
+      refute has_element?(view, "#audio-player[data-repeat-sentence='true']")
+
+      view |> element("#reader-settings-button") |> render_click()
+      view |> element("#shadow-reading-toggle") |> render_click()
+      view |> element("#repeat-sentence-toggle") |> render_click()
+      view |> element("#repeat-pause-option-custom") |> render_click()
+      view |> element("#repeat-pause-form") |> render_change(%{"seconds" => "4.5"})
+      view |> element("#reader-settings-close") |> render_click()
+
+      assert has_element?(view, "#audio-player[data-shadow-reading='true']")
+      assert has_element?(view, "#audio-player[data-repeat-sentence='true']")
+      assert has_element?(view, "#audio-player[data-repeat-pause-seconds='4.5']")
+      assert has_element?(view, "#reader-page[data-repeat-sentence='true']")
+      assert Settings.get_user_settings(user.id).repeat_sentence == true
+
+      assert has_element?(
+               view,
+               "#sentence-#{sentence.id}[data-pause-points='1520,2520'][data-pause-segments='1000:1520,2000:2520']"
+             )
+
+      # Reloading restores the persisted shadow/repeat settings and pause timings.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(reloaded, "#audio-player[data-shadow-reading='true']")
+      assert has_element?(reloaded, "#audio-player[data-repeat-sentence='true']")
+      assert has_element?(reloaded, "#audio-player[data-repeat-pause-seconds='4.5']")
+
+      assert has_element?(
+               reloaded,
+               "#sentence-#{sentence.id}[data-pause-points='1520,2520'][data-pause-segments='1000:1520,2000:2520']"
+             )
     end
 
     test "exposes chapter audio, absolute timings, word timeline, and play/sentence seeking", %{

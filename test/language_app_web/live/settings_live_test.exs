@@ -35,11 +35,17 @@ defmodule LanguageAppWeb.SettingsLiveTest do
            auto-scroll-input
            continuous-reading-input
            shadow-reading-input
+           repeat-sentence-input
            shadow-pause-preset-2-0
            shadow-pause-preset-3-0
            shadow-pause-preset-5-0
            shadow-pause-preset-8-0
            shadow-pause-preset-custom
+           repeat-pause-preset-2-0
+           repeat-pause-preset-3-0
+           repeat-pause-preset-5-0
+           repeat-pause-preset-8-0
+           repeat-pause-preset-custom
            theme-dark
            theme-warm
            theme-light
@@ -65,9 +71,13 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       refute has_element?(view, "#show-english-input[checked]")
       assert has_element?(view, "#continuous-reading-input[checked]")
       refute has_element?(view, "#shadow-reading-input[checked]")
+      refute has_element?(view, "#repeat-sentence-input[checked]")
       assert has_element?(view, "#shadow-pause-preset-3-0[aria-pressed='true']")
       refute has_element?(view, "#shadow-pause-preset-custom[aria-pressed='true']")
       refute has_element?(view, "#shadow-pause-seconds")
+      assert has_element?(view, "#repeat-pause-preset-3-0[aria-pressed='true']")
+      refute has_element?(view, "#repeat-pause-preset-custom[aria-pressed='true']")
+      refute has_element?(view, "#repeat-pause-seconds")
 
       # Avoid `phx-value-value`: LiveView's JS extractMeta overwrites it with
       # the button's native (empty) `value` property before pushing the event.
@@ -101,6 +111,10 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(view, "#shadow-pause-preset-5-0[aria-pressed='true']")
       refute has_element?(view, "#shadow-pause-seconds")
 
+      view |> element("#repeat-pause-preset-5-0") |> render_click()
+      assert has_element?(view, "#repeat-pause-preset-5-0[aria-pressed='true']")
+      refute has_element?(view, "#repeat-pause-seconds")
+
       view |> form("#settings-form") |> render_submit()
 
       assert has_element?(view, "#flash-info")
@@ -112,6 +126,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert settings.pinyin_mode == "full"
       assert settings.playback_speed == 1.5
       assert settings.shadow_pause_seconds == 5.0
+      assert settings.repeat_pause_seconds == 5.0
     end
 
     test "saving toggles and playback speed persists them", %{conn: conn, user: user} do
@@ -131,7 +146,8 @@ defmodule LanguageAppWeb.SettingsLiveTest do
           "auto_scroll" => "false",
           "continuous_reading" => "true",
           "shadow_reading" => "true",
-          "shadow_pause_seconds" => "7.5"
+          "shadow_pause_seconds" => "7.5",
+          "repeat_sentence" => "true"
         }
       )
       |> render_submit()
@@ -150,6 +166,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert settings.continuous_reading == true
       assert settings.shadow_reading == true
       assert settings.shadow_pause_seconds == 7.5
+      assert settings.repeat_sentence == true
 
       # Reloading the page renders the persisted values as active.
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/settings")
@@ -159,6 +176,7 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(reloaded, "#playback-speed[value='1.25']")
       assert has_element?(reloaded, "#continuous-reading-input[checked]")
       assert has_element?(reloaded, "#shadow-reading-input[checked]")
+      assert has_element?(reloaded, "#repeat-sentence-input[checked]")
       assert has_element?(reloaded, "#shadow-pause-preset-custom[aria-pressed='true']")
       assert has_element?(reloaded, "#shadow-pause-seconds[value='7.5']")
     end
@@ -194,6 +212,32 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       reloaded |> element("#shadow-pause-preset-5-0") |> render_click()
       assert has_element?(reloaded, "#shadow-pause-preset-5-0[aria-pressed='true']")
       refute has_element?(reloaded, "#shadow-pause-seconds")
+    end
+
+    test "repeat pause presets and custom values persist", %{conn: conn, user: user} do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      refute has_element?(view, "#repeat-pause-seconds")
+      view |> element("#repeat-pause-preset-custom") |> render_click()
+      assert has_element?(view, "#repeat-pause-preset-custom[aria-pressed='true']")
+      assert has_element?(view, "#repeat-pause-seconds[value='3.0']")
+
+      view
+      |> form("#settings-form", user_settings: %{"repeat_pause_seconds" => "6.5"})
+      |> render_change()
+
+      assert has_element?(view, "#repeat-pause-seconds[value='6.5']")
+      view |> form("#settings-form") |> render_submit()
+      assert has_element?(view, "#flash-info")
+      assert Settings.get_user_settings(user.id).repeat_pause_seconds == 6.5
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+      assert has_element?(reloaded, "#repeat-pause-preset-custom[aria-pressed='true']")
+      assert has_element?(reloaded, "#repeat-pause-seconds[value='6.5']")
+
+      reloaded |> element("#repeat-pause-preset-5-0") |> render_click()
+      assert has_element?(reloaded, "#repeat-pause-preset-5-0[aria-pressed='true']")
+      refute has_element?(reloaded, "#repeat-pause-seconds")
     end
 
     test "toggling checkboxes updates the form state before saving", %{

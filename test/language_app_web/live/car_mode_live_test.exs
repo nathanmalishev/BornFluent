@@ -800,6 +800,126 @@ defmodule LanguageAppWeb.CarModeLiveTest do
              )
     end
 
+    test "configures Shadow mode and Repeat pause timers and restores them", %{conn: conn} do
+      story = story_fixture(%{title_en: "Timer Story", status: "published", hsk_level: 1})
+      {_chapter, [sentence]} = add_chapter(story, ["第一句。"])
+      token_fixture(sentence, %{start_ms: 50, end_ms: 900})
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+
+      refute has_element?(view, "#car-shadow-pause-controls")
+      view |> element("#car-shadow-mode-toggle") |> render_click()
+      shadow_path = assert_patch(view)
+      assert shadow_path =~ "shadow_mode=1"
+      assert has_element?(view, "#car-shadow-mode-toggle[aria-checked='true']")
+      assert has_element?(view, "#car-shadow-pause-controls")
+      assert view |> element("#car-shadow-pause-label") |> render() =~ "3s"
+
+      view |> element("#car-shadow-pause-option-5") |> render_click()
+      assert_patch(view)
+      assert has_element?(view, "#car-shadow-pause-option-5[aria-pressed='true']")
+      assert view |> element("#car-shadow-pause-label") |> render() =~ "5s"
+
+      refute has_element?(view, "#car-repeat-pause-controls")
+      view |> element("#car-repeat-sentence-toggle") |> render_click()
+      assert_patch(view)
+      assert has_element?(view, "#car-repeat-sentence-toggle[aria-checked='true']")
+      assert has_element?(view, "#car-repeat-pause-controls")
+      assert view |> element("#car-repeat-pause-label") |> render() =~ "3s"
+
+      view |> element("#car-repeat-pause-option-5") |> render_click()
+      repeat_path = assert_patch(view)
+      assert repeat_path =~ "repeat_pause=5"
+      assert has_element?(view, "#car-repeat-pause-option-5[aria-pressed='true']")
+
+      view |> element("#car-repeat-pause-option-custom") |> render_click()
+      assert_patch(view)
+      assert has_element?(view, "#car-repeat-pause-seconds")
+
+      view
+      |> element("#car-repeat-pause-form")
+      |> render_change(%{"seconds" => "6.5"})
+
+      custom_path = assert_patch(view)
+      assert custom_path =~ "repeat_pause=6.5"
+      assert view |> element("#car-repeat-pause-label") |> render() =~ "6.5s"
+
+      render_hook(view, "set_car_repeat_pause", %{"seconds" => "99"})
+      assert view |> element("#car-repeat-pause-label") |> render() =~ "6.5s"
+
+      view |> element("#car-start-button") |> render_click()
+      play_path = assert_patch(view)
+      assert play_path =~ "shadow_mode=1"
+      assert play_path =~ "repeat_pause=6.5"
+
+      assert has_element?(
+               view,
+               "#car-player[data-shadow-mode='true'][data-shadow-pause-seconds='5.0'][data-repeat-sentence='true'][data-repeat-pause-seconds='6.5']"
+             )
+
+      {:ok, restored, _html} = live(conn, play_path)
+
+      assert has_element?(
+               restored,
+               "#car-player[data-shadow-mode='true'][data-shadow-pause-seconds='5.0'][data-repeat-sentence='true'][data-repeat-pause-seconds='6.5']"
+             )
+    end
+
+    test "pauses at every full stop inside a stored sentence block and keeps it on reload", %{
+      conn: conn
+    } do
+      story = story_fixture(%{title_en: "Full Stop Car", status: "published", hsk_level: 1})
+      {_chapter, [sentence]} = add_chapter(story, ["第一句。第二句！"])
+
+      token_fixture(sentence, %{
+        position: 0,
+        surface: "第一句",
+        char_start: 0,
+        char_end: 3,
+        start_ms: 50,
+        end_ms: 400
+      })
+
+      token_fixture(sentence, %{
+        position: 1,
+        surface: "第二句",
+        char_start: 4,
+        char_end: 7,
+        start_ms: 1000,
+        end_ms: 1400
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#car-continue-button") |> render_click()
+      assert_patch(view)
+      view |> element("#car-english-mode-toggle") |> render_click()
+      assert_patch(view)
+      view |> element("#car-start-button") |> render_click()
+      play_path = assert_patch(view)
+      assert play_path =~ "step=play"
+      assert play_path =~ "shadow=1"
+
+      assert has_element?(
+               view,
+               "#car-sentence-data [data-car-sentence-id='#{sentence.id}'][data-boundary-ms='1520'][data-pause-points='520,1520']"
+             )
+
+      {:ok, reloaded, _html} = live(conn, play_path)
+
+      assert has_element?(reloaded, "#car-player[data-shadow-enabled='true']")
+
+      assert has_element?(
+               reloaded,
+               "#car-sentence-data [data-car-sentence-id='#{sentence.id}'][data-boundary-ms='1520'][data-pause-points='520,1520']"
+             )
+    end
+
     test "auto-advances chapters, repeats stories, then moves to the next story", %{conn: conn} do
       story_one =
         story_fixture(%{

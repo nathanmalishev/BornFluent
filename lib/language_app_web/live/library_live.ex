@@ -1,29 +1,85 @@
 defmodule LanguageAppWeb.LibraryLive do
   @moduledoc """
-  Library home (`/`).
+  Home / Library (`/`).
 
-  Public page listing published stories in a responsive grid (single column on
-  narrow phones, two columns from small screens up) with cover images that
-  preserve their natural 16:10 aspect ratio without cropping.
-  Supports discrete HSK level filter pills (no bands), signed URL cover images
-  via `LanguageApp.Storage.signed_get_url/1`, and "Continue" progress for
-  signed-in users from `LanguageApp.Library.list_user_story_progress/1`.
+  A calm discovery hub for published stories:
 
-  Stories are rendered with a LiveView stream (`:stories`) and re-streamed with
-  `reset: true` when the HSK filter changes.
+    * Continue reading hero for signed-in learners with in-progress stories
+    * Lightweight category rail (library, community, personal stories)
+    * Curated horizontal shelves (new at your level, community picks)
+    * URL-driven browse catalogue with search, HSK level, category, and
+      progressive "load more" pagination
+
+  All interactive browse state lives in query params (`q`, `level`, `category`,
+  `page`) and round-trips through `handle_params/3`; the catalogue uses a
+  LiveView stream reset on every filter change.
   """
   use LanguageAppWeb, :live_view
 
-  alias LanguageApp.{Library, Storage}
+  import LanguageAppWeb.LibraryComponents
+
+  alias LanguageApp.{CustomStories, Library, Storage}
+
+  @per_page 12
+  @param_keys ~w(q level category page)
 
   @impl true
   def mount(_params, _session, socket) do
-    user = socket.assigns.current_user
-    levels = Library.list_hsk_levels()
-    progress_by_story = load_progress(user)
-    stories = Library.list_published_stories(nil)
-    known_word_stats = load_known_word_stats(user, stories)
-    cards = build_cards(stories, progress_by_story, known_word_stats)
+    user = socket.assigns[:current_user]
+    viewer_id = user && user.id
+    official_stories = Library.list_published_stories(nil)
+    community_entries = CustomStories.list_community_stories(nil, viewer_id: viewer_id)
+    progress_records = load_progress_records(user)
+    progress_by_story = Map.new(progress_records, &{&1.story_id, &1})
+    all_stories = official_stories ++ Enum.map(community_entries, & &1.story)
+    known_word_stats = load_known_word_stats(user, all_stories)
+
+    official_cards =
+      build_cards(official_stories, progress_by_story, known_word_stats, :official, %{})
+
+    community_cards =
+      Enum.map(community_entries, fn entry ->
+        build_cards(
+          [entry.story],
+          progress_by_story,
+          known_word_stats,
+          :community,
+          %{
+            author_username: entry.author_username,
+            upvotes_count: entry.upvotes_count,
+            is_mine?: not is_nil(viewer_id) and entry.story.author_id == viewer_id
+          }
+        )
+        |> List.first()
+      end)
+
+    all_cards = sort_cards(official_cards ++ community_cards)
+    cards_by_id = Map.new(all_cards, &{&1.id, &1})
+
+    continue_cards =
+      progress_records
+      |> Enum.filter(&is_nil(&1.completed_at))
+      |> Enum.map(&Map.get(cards_by_id, &1.story_id))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq_by(& &1.id)
+      |> Enum.take(3)
+
+    target_level = target_level(progress_records)
+    new_shelf_level = new_shelf_level(target_level, official_cards)
+    new_shelf_title = new_shelf_title(target_level, official_cards)
+    new_shelf_cards = new_shelf_cards(official_cards, target_level, new_shelf_title)
+
+    community_shelf_cards =
+      community_cards
+      |> Enum.sort_by(fn card ->
+        {-card.upvotes_count, -timestamp_ms(card.published_at), -card.id}
+      end)
+      |> Enum.take(6)
+
+    levels =
+      (Library.list_hsk_levels() ++ CustomStories.list_community_hsk_levels())
+      |> Enum.uniq()
+      |> Enum.sort()
 
     socket =
       socket
@@ -34,65 +90,196 @@ defmodule LanguageAppWeb.LibraryLive do
       )
       |> assign(:canonical_url, url(~p"/"))
       |> assign(:levels, levels)
+      |> assign(:official_count, length(official_cards))
+      |> assign(:community_count, length(community_cards))
+      |> assign(
+        :mine_count,
+        Enum.count(community_cards, & &1.is_mine?)
+      )
+      |> assign(:all_cards, all_cards)
+      |> assign(:official_cards, official_cards)
+      |> assign(:community_cards, community_cards)
+      |> assign(:continue_hero, List.first(continue_cards))
+      |> assign(:continue_rest, Enum.drop(continue_cards, 1))
+      |> assign(:new_shelf_title, new_shelf_title)
+      |> assign(:new_shelf_level, new_shelf_level)
+      |> assign(:new_shelf_cards, new_shelf_cards)
+      |> assign(:community_shelf_cards, community_shelf_cards)
+      |> assign(:query, "")
       |> assign(:selected_level, nil)
-      |> assign(:progress_by_story, progress_by_story)
-      |> assign(:known_word_stats, known_word_stats)
-      |> assign(:story_count, length(cards))
-      |> assign(:empty?, cards == [])
+      |> assign(:selected_category, "all")
+      |> assign(:page, 1)
+      |> assign(:page_count, 1)
+      |> assign(:total_count, 0)
+      |> assign(:has_more?, false)
+      |> assign(:empty?, true)
+      |> assign(:filtering?, false)
+      |> assign(:signed_in?, not is_nil(user))
       |> stream_configure(:stories, dom_id: &"story-card-#{&1.id}")
-      |> stream(:stories, cards, reset: true)
+      |> stream(:stories, [], reset: true)
 
     {:ok, socket}
   end
 
   @impl true
-  def handle_event("filter_hsk", %{"level" => level}, socket) do
-    selected_level = parse_level(level)
-    stories = Library.list_published_stories(selected_level)
+  def handle_params(params, _uri, socket) do
+    signed_in? = socket.assigns.signed_in?
+    query = normalize_query(params["q"])
+    level = parse_level(params["level"])
+    category = parse_category(params["category"], signed_in?)
+    requested_page = parse_page(params["page"])
 
-    cards =
-      build_cards(
-        stories,
-        socket.assigns.progress_by_story,
-        socket.assigns.known_word_stats
-      )
+    cards = socket.assigns.all_cards
+    filtered = filter_cards(cards, category, level, query)
+    total_count = length(filtered)
+    page_count = max(1, ceil(total_count / @per_page))
+    page = requested_page |> max(1) |> min(page_count)
+    visible_cards = Enum.take(filtered, page * @per_page)
+    filtering? = query != "" or level != nil or category != "all"
 
     socket =
       socket
-      |> assign(:selected_level, selected_level)
-      |> assign(:story_count, length(cards))
-      |> assign(:empty?, cards == [])
-      |> stream(:stories, cards, reset: true)
+      |> assign(:query, query)
+      |> assign(:selected_level, level)
+      |> assign(:selected_category, category)
+      |> assign(:page, page)
+      |> assign(:page_count, page_count)
+      |> assign(:total_count, total_count)
+      |> assign(:has_more?, page < page_count)
+      |> assign(:empty?, total_count == 0)
+      |> assign(:filtering?, filtering?)
+      |> stream(:stories, visible_cards, reset: true)
+
+    canonical_params = canonical_params_map(query, level, category, page)
+    incoming_params = incoming_params_map(params)
+    unknown_params? = Enum.any?(Map.keys(params), &(&1 not in @param_keys))
+
+    if canonical_params != incoming_params or unknown_params? or requested_page != page do
+      {:noreply, push_patch(socket, to: path_from_params(canonical_params), replace: true)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  ## Filter events (URL-driven)
+
+  @impl true
+  def handle_event("filter_hsk", %{"level" => level}, socket) do
+    level = parse_level(level)
+
+    {:noreply,
+     push_patch(
+       socket,
+       to:
+         browse_path(
+           socket.assigns.query,
+           level,
+           socket.assigns.selected_category,
+           1
+         )
+     )}
+  end
+
+  def handle_event("filter_category", %{"category" => category}, socket) do
+    category = parse_category(category, socket.assigns.signed_in?)
+
+    {:noreply,
+     push_patch(
+       socket,
+       to:
+         browse_path(
+           socket.assigns.query,
+           socket.assigns.selected_level,
+           category,
+           1
+         )
+     )}
+  end
+
+  def handle_event("select_category", %{"category" => category}, socket) do
+    category = parse_category(category, socket.assigns.signed_in?)
+
+    socket =
+      socket
+      |> push_patch(
+        to:
+          browse_path(
+            socket.assigns.query,
+            socket.assigns.selected_level,
+            category,
+            1
+          )
+      )
+      |> push_event("scroll-to-browse", %{})
 
     {:noreply, socket}
   end
 
-  def handle_event("filter_hsk", _params, socket) do
-    stories = Library.list_published_stories(nil)
+  def handle_event("select_new_shelf", %{"level" => level}, socket) do
+    level = parse_level(level)
 
-    cards =
-      build_cards(
-        stories,
-        socket.assigns.progress_by_story,
-        socket.assigns.known_word_stats
-      )
+    socket =
+      socket
+      |> push_patch(to: browse_path("", level, "official", 1))
+      |> push_event("scroll-to-browse", %{})
 
-    {:noreply,
-     socket
-     |> assign(:selected_level, nil)
-     |> assign(:story_count, length(cards))
-     |> assign(:empty?, cards == [])
-     |> stream(:stories, cards, reset: true)}
+    {:noreply, socket}
   end
 
-  ## Helpers
+  def handle_event("search_changed", params, socket) when is_map(params) do
+    query = normalize_query(params["q"])
 
-  defp load_progress(nil), do: %{}
+    {:noreply,
+     push_patch(
+       socket,
+       to:
+         browse_path(
+           query,
+           socket.assigns.selected_level,
+           socket.assigns.selected_category,
+           1
+         )
+     )}
+  end
 
-  defp load_progress(%{id: user_id}) do
-    user_id
-    |> Library.list_user_story_progress()
-    |> Map.new(fn progress -> {progress.story_id, progress} end)
+  def handle_event("search_submitted", params, socket) when is_map(params) do
+    handle_event("search_changed", params, socket)
+  end
+
+  def handle_event("clear_search", _params, socket) do
+    {:noreply,
+     push_patch(
+       socket,
+       to:
+         browse_path(
+           "",
+           socket.assigns.selected_level,
+           socket.assigns.selected_category,
+           1
+         )
+     )}
+  end
+
+  def handle_event("clear_filters", _params, socket) do
+    {:noreply, push_patch(socket, to: "/")}
+  end
+
+  def handle_event("filter_hsk", _params, socket) do
+    {:noreply,
+     push_patch(
+       socket,
+       to: browse_path(socket.assigns.query, nil, socket.assigns.selected_category, 1)
+     )}
+  end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  ## Data helpers
+
+  defp load_progress_records(nil), do: []
+
+  defp load_progress_records(%{id: user_id}) do
+    Library.list_user_story_progress(user_id)
   end
 
   defp load_known_word_stats(nil, _stories), do: %{}
@@ -102,17 +289,32 @@ defmodule LanguageAppWeb.LibraryLive do
     Library.story_known_word_stats(user_id, story_ids)
   end
 
-  defp build_cards(stories, progress_by_story, known_word_stats) do
+  defp build_cards(stories, progress_by_story, known_word_stats, source, extra) do
     Enum.map(stories, fn story ->
       chapters = story.chapters || []
       chapter_count = length(chapters)
       progress = Map.get(progress_by_story, story.id)
       known_stats = Map.get(known_word_stats, story.id)
 
+      source_label =
+        cond do
+          source == :community and Map.get(extra, :is_mine?) ->
+            gettext("Your story")
+
+          source == :community ->
+            gettext("Community")
+
+          true ->
+            nil
+        end
+
       %{
         id: story.id,
+        source: source,
+        source_label: source_label,
         title_zh: story.title_zh,
         title_en: story.title_en,
+        description: story.description,
         hsk_level: story.hsk_level,
         chapter_count: chapter_count,
         cover_url: resolve_cover_url(story.cover_image_url),
@@ -120,7 +322,11 @@ defmodule LanguageAppWeb.LibraryLive do
         progress_percent: progress_percent(progress),
         progress_label: progress_label(progress, chapters, chapter_count),
         known_word_percent: known_text_percent(known_stats),
-        known_word_stats: known_stats
+        known_word_stats: known_stats,
+        published_at: story.published_at,
+        author_username: Map.get(extra, :author_username),
+        upvotes_count: Map.get(extra, :upvotes_count, 0),
+        is_mine?: Map.get(extra, :is_mine?, false)
       }
     end)
   end
@@ -172,6 +378,89 @@ defmodule LanguageAppWeb.LibraryLive do
 
   defp resolve_cover_url(_key), do: nil
 
+  defp target_level([]), do: nil
+
+  defp target_level(progress_records) do
+    case Enum.find(progress_records, fn progress -> is_nil(progress.completed_at) end) ||
+           List.first(progress_records) do
+      %{story: %{hsk_level: level}} when is_integer(level) -> level
+      _ -> nil
+    end
+  end
+
+  defp new_shelf_level(level, official_cards) do
+    if is_integer(level) and Enum.any?(official_cards, &(&1.hsk_level == level)), do: level
+  end
+
+  defp new_shelf_title(level, official_cards) do
+    cond do
+      is_integer(level) and Enum.any?(official_cards, &(&1.hsk_level == level)) ->
+        gettext("New at HSK %{level}", level: level)
+
+      true ->
+        gettext("New stories")
+    end
+  end
+
+  defp new_shelf_cards(official_cards, level, _title) do
+    matching =
+      if is_integer(level), do: Enum.filter(official_cards, &(&1.hsk_level == level)), else: []
+
+    candidates = if matching == [], do: official_cards, else: matching
+
+    candidates
+    |> Enum.sort_by(fn card ->
+      {-timestamp_ms(card.published_at), -card.id}
+    end)
+    |> Enum.take(6)
+  end
+
+  defp timestamp_ms(%DateTime{} = value), do: DateTime.to_unix(value, :millisecond)
+  defp timestamp_ms(_), do: 0
+
+  defp sort_cards(cards) do
+    Enum.sort_by(cards, fn card ->
+      {card.hsk_level || 99, -timestamp_ms(card.published_at), -card.id}
+    end)
+  end
+
+  defp filter_cards(cards, category, level, query) do
+    needle = String.downcase(query || "")
+
+    cards
+    |> Enum.filter(fn card ->
+      cond do
+        category == "official" -> card.source == :official
+        category == "community" -> card.source == :community
+        category == "mine" -> card.is_mine?
+        true -> true
+      end
+    end)
+    |> Enum.filter(fn card -> is_nil(level) or card.hsk_level == level end)
+    |> Enum.filter(fn card ->
+      needle == "" or
+        String.contains?(
+          String.downcase("#{card.title_en} #{card.title_zh} #{card.description}"),
+          needle
+        )
+    end)
+    |> sort_cards()
+  end
+
+  ## URL helpers
+
+  defp normalize_query(value) when is_binary(value) do
+    value |> String.trim() |> String.slice(0, 120)
+  end
+
+  defp normalize_query(_), do: ""
+
+  defp parse_category("official", _signed_in?), do: "official"
+  defp parse_category("community", _signed_in?), do: "community"
+  defp parse_category("mine", true), do: "mine"
+  defp parse_category("mine", false), do: "all"
+  defp parse_category(_, _), do: "all"
+
   defp parse_level("all"), do: nil
 
   defp parse_level(level) when is_integer(level) and level >= 1 and level <= 9, do: level
@@ -185,9 +474,56 @@ defmodule LanguageAppWeb.LibraryLive do
 
   defp parse_level(_level), do: nil
 
-  defp count_label(0), do: "No stories"
-  defp count_label(1), do: "1 story"
-  defp count_label(count), do: "#{count} stories"
+  defp parse_page(value) when is_integer(value) and value > 0, do: value
+
+  defp parse_page(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {integer, ""} when integer > 0 -> integer
+      _ -> 1
+    end
+  end
+
+  defp parse_page(_), do: 1
+
+  defp canonical_params_map(query, level, category, page) do
+    params = %{}
+    params = if query != "", do: Map.put(params, "q", query), else: params
+    params = if is_integer(level), do: Map.put(params, "level", to_string(level)), else: params
+    params = if category != "all", do: Map.put(params, "category", category), else: params
+    if page > 1, do: Map.put(params, "page", to_string(page)), else: params
+  end
+
+  defp incoming_params_map(params) do
+    params
+    |> Map.take(@param_keys)
+    |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
+    |> Map.new(fn {key, value} -> {key, to_string(value)} end)
+  end
+
+  defp canonical_query(params) do
+    params
+    |> Enum.sort()
+    |> URI.encode_query()
+  end
+
+  defp path_from_params(params) do
+    case canonical_query(params) do
+      "" -> "/"
+      query -> "/?" <> query
+    end
+  end
+
+  defp browse_path(query, level, category, page) do
+    query
+    |> canonical_params_map(level, category, page)
+    |> path_from_params()
+  end
+
+  ## Presentation helpers
+
+  defp count_label(0), do: gettext("No stories")
+  defp count_label(1), do: gettext("1 story")
+  defp count_label(count), do: gettext("%{count} stories", count: count)
 
   defp library_action_class do
     "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/50 px-3.5 py-2 text-xs font-semibold text-base-content/75 transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-base-200 hover:text-base-content active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -199,6 +535,22 @@ defmodule LanguageAppWeb.LibraryLive do
 
   defp filter_pill_class(false) do
     "flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-base-300/70 bg-base-200/50 px-4 py-2 text-sm font-medium text-base-content/70 transition-all duration-200 hover:border-base-300 hover:bg-base-200 hover:text-base-content active:scale-95"
+  end
+
+  defp category_tile_class(true) do
+    "group flex min-w-[10.5rem] shrink-0 snap-start flex-col gap-3 rounded-2xl border border-primary/45 bg-primary/10 p-4 text-left shadow-sm transition-all duration-200 sm:min-w-0"
+  end
+
+  defp category_tile_class(false) do
+    "group flex min-w-[10.5rem] shrink-0 snap-start flex-col gap-3 rounded-2xl border border-base-300/70 bg-base-100/60 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-base-200/60 hover:shadow-sm sm:min-w-0"
+  end
+
+  defp category_pill_class(true) do
+    "flex min-h-10 shrink-0 items-center rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-primary-content shadow-sm transition-all duration-200"
+  end
+
+  defp category_pill_class(false) do
+    "flex min-h-10 shrink-0 items-center rounded-full border border-base-300/70 bg-base-200/50 px-3.5 py-2 text-xs font-medium text-base-content/70 transition-all duration-200 hover:border-base-300 hover:bg-base-200 hover:text-base-content active:scale-95"
   end
 
   defp level_dot_class(1), do: "bg-sky-400"
@@ -228,52 +580,267 @@ defmodule LanguageAppWeb.LibraryLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:library}>
-      <div id="library-page" class="space-y-5 py-1">
-        <header id="library-header" class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      active_nav={:library}
+      main_class="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 sm:px-6"
+    >
+      <div id="library-page" phx-hook=".LibraryHome" class="space-y-8 py-1">
+        <header id="library-header" class="space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2">
               <Layouts.brand id="library-brand" size={:sm} />
               <span class="h-3.5 w-px shrink-0 bg-base-content/20"></span>
               <p class="truncate text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
                 {gettext("读故事")}
               </p>
             </div>
-            <h1 class="mt-1 truncate text-2xl font-semibold tracking-tight">
+
+            <%= if @current_user do %>
+              <.link
+                id="library-account-link"
+                navigate={~p"/account"}
+                aria-label={gettext("Account")}
+                class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-primary transition-colors hover:bg-base-300"
+              >
+                <.icon name="hero-user-circle" class="size-6" />
+              </.link>
+            <% else %>
+              <.link
+                id="library-sign-in"
+                navigate={~p"/users/log-in"}
+                class="flex min-h-11 shrink-0 items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
+              >
+                {gettext("Sign in")}
+              </.link>
+            <% end %>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <h1 class="truncate text-2xl font-semibold tracking-tight sm:text-3xl">
               <%= if @current_user do %>
                 <span id="library-greeting">{gettext("你好")}，{@current_user.username}</span>
               <% else %>
                 <span id="library-greeting">{gettext("你好")}，reader</span>
               <% end %>
             </h1>
+            <p class="text-sm text-base-content/60">
+              {gettext("Pick up where you left off, or find your next Mandarin story.")}
+            </p>
           </div>
-
-          <%= if @current_user do %>
-            <.link
-              id="library-account-link"
-              navigate={~p"/account"}
-              aria-label={gettext("Account")}
-              class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-primary transition-colors hover:bg-base-300"
-            >
-              <.icon name="hero-user-circle" class="size-6" />
-            </.link>
-          <% else %>
-            <.link
-              id="library-sign-in"
-              navigate={~p"/users/log-in"}
-              class="flex min-h-11 shrink-0 items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
-            >
-              {gettext("Sign in")}
-            </.link>
-          <% end %>
         </header>
 
-        <div id="library-actions" class="flex flex-wrap gap-2">
-          <.link
-            id="library-community-link"
-            navigate={~p"/community"}
-            class={library_action_class()}
+        <section :if={@continue_hero} id="library-continue-section" class="space-y-3">
+          <div class="flex items-end justify-between gap-3">
+            <div>
+              <p class="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
+                {gettext("Continue reading")}
+              </p>
+              <h2 class="mt-0.5 text-base font-semibold tracking-tight">
+                {gettext("Your story is waiting")}
+              </h2>
+            </div>
+            <p class="text-xs font-medium text-base-content/45">
+              {@continue_hero.progress_percent}%
+            </p>
+          </div>
+
+          <div
+            id="continue-hero"
+            class="overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/15 via-base-200/65 to-base-200/30 p-4 shadow-sm sm:p-5"
           >
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <.link
+                navigate={~p"/stories/#{@continue_hero.id}"}
+                id={"continue-hero-link-#{@continue_hero.id}"}
+                class="block w-full shrink-0 overflow-hidden rounded-2xl border border-base-300/50 bg-base-200 shadow-sm sm:w-56"
+              >
+                <%= if @continue_hero.cover_url do %>
+                  <img
+                    id={"continue-hero-cover-#{@continue_hero.id}"}
+                    src={@continue_hero.cover_url}
+                    alt=""
+                    class="aspect-[16/10] h-full w-full object-contain"
+                  />
+                <% else %>
+                  <div
+                    id={"continue-hero-cover-placeholder-#{@continue_hero.id}"}
+                    class={[
+                      "flex aspect-[16/10] h-full w-full items-center justify-center bg-linear-to-br",
+                      level_gradient(@continue_hero.hsk_level)
+                    ]}
+                  >
+                    <.icon name="hero-book-open" class="size-9 text-white/75" />
+                  </div>
+                <% end %>
+              </.link>
+
+              <div class="min-w-0 flex-1 space-y-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-full bg-base-100/75 px-2 py-0.5 text-[0.65rem] font-semibold text-base-content/65">
+                    HSK {@continue_hero.hsk_level}
+                  </span>
+                  <span
+                    :if={@continue_hero.source != :official}
+                    class="rounded-full bg-primary/15 px-2 py-0.5 text-[0.65rem] font-semibold text-primary"
+                  >
+                    {@continue_hero.source_label}
+                  </span>
+                </div>
+
+                <div class="min-w-0">
+                  <h3
+                    id={"continue-hero-title-en-#{@continue_hero.id}"}
+                    class="line-clamp-2 text-lg font-semibold leading-snug tracking-tight"
+                  >
+                    {@continue_hero.title_en || @continue_hero.title_zh}
+                  </h3>
+                  <p
+                    :if={@continue_hero.title_en not in [nil, ""]}
+                    class="truncate font-cjk text-sm text-base-content/55"
+                  >
+                    {@continue_hero.title_zh}
+                  </p>
+                </div>
+
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <span
+                      id={"continue-hero-meta-#{@continue_hero.id}"}
+                      class="font-medium text-base-content/65"
+                    >
+                      {@continue_hero.progress_label}
+                    </span>
+                    <span class="font-semibold tabular-nums text-primary">
+                      {@continue_hero.progress_percent}%
+                    </span>
+                  </div>
+                  <div
+                    id={"continue-hero-progress-#{@continue_hero.id}"}
+                    role="progressbar"
+                    aria-valuenow={@continue_hero.progress_percent}
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    class="h-2 overflow-hidden rounded-full bg-base-300/60"
+                  >
+                    <div
+                      class="h-full rounded-full bg-primary transition-all duration-300"
+                      style={"width: #{@continue_hero.progress_percent}%"}
+                    >
+                    </div>
+                  </div>
+                </div>
+
+                <.link
+                  navigate={~p"/stories/#{@continue_hero.id}"}
+                  id={"continue-hero-resume-#{@continue_hero.id}"}
+                  class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95 sm:w-auto"
+                >
+                  <.icon name="hero-play" class="size-4" />
+                  {gettext("Resume")}
+                </.link>
+              </div>
+            </div>
+          </div>
+
+          <div
+            :if={@continue_rest != []}
+            class="flex snap-x gap-3 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <.story_card
+              :for={card <- @continue_rest}
+              card={card}
+              dom_id={"continue-story-card-#{card.id}"}
+              prefix="continue-story"
+              variant="shelf"
+            />
+          </div>
+        </section>
+
+        <section id="library-categories" class="space-y-2.5">
+          <div class="flex items-center justify-between gap-3 px-0.5">
+            <h2 class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/55">
+              {gettext("Browse by category")}
+            </h2>
+            <span class="text-xs text-base-content/45">{gettext("All in one place")}</span>
+          </div>
+
+          <div class={[
+            "flex snap-x gap-3 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:overflow-visible sm:pb-0",
+            if(@current_user, do: "sm:grid-cols-3", else: "sm:grid-cols-2")
+          ]}>
+            <button
+              type="button"
+              id="library-category-library"
+              phx-click="select_category"
+              phx-value-category="official"
+              aria-pressed={to_string(@selected_category == "official")}
+              class={category_tile_class(@selected_category == "official")}
+            >
+              <span class="flex size-10 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-700 dark:text-sky-300">
+                <.icon name="hero-book-open" class="size-5" />
+              </span>
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold">{gettext("Library")}</span>
+                <span class="mt-0.5 block text-xs text-base-content/55">
+                  {gettext("HSK 1–9 graded stories")}
+                </span>
+              </span>
+              <span class="mt-auto block text-xs font-semibold tabular-nums text-base-content/65">
+                {count_label(@official_count)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              id="library-category-community"
+              phx-click="select_category"
+              phx-value-category="community"
+              aria-pressed={to_string(@selected_category == "community")}
+              class={category_tile_class(@selected_category == "community")}
+            >
+              <span class="flex size-10 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-700 dark:text-violet-300">
+                <.icon name="hero-users" class="size-5" />
+              </span>
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold">{gettext("Community")}</span>
+                <span class="mt-0.5 block text-xs text-base-content/55">
+                  {gettext("Stories by learners")}
+                </span>
+              </span>
+              <span class="mt-auto block text-xs font-semibold tabular-nums text-base-content/65">
+                {count_label(@community_count)}
+              </span>
+            </button>
+
+            <button
+              :if={@current_user}
+              type="button"
+              id="library-category-mine"
+              phx-click="select_category"
+              phx-value-category="mine"
+              aria-pressed={to_string(@selected_category == "mine")}
+              class={category_tile_class(@selected_category == "mine")}
+            >
+              <span class="flex size-10 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+                <.icon name="hero-sparkles" class="size-5" />
+              </span>
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold">{gettext("My stories")}</span>
+                <span class="mt-0.5 block text-xs text-base-content/55">
+                  {gettext("Your custom creations")}
+                </span>
+              </span>
+              <span class="mt-auto block text-xs font-semibold tabular-nums text-base-content/65">
+                {count_label(@mine_count)}
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <div id="library-actions" class="flex flex-wrap gap-2">
+          <.link id="library-community-link" navigate={~p"/community"} class={library_action_class()}>
             <.icon name="hero-users" class="size-4 shrink-0 text-primary" />
             {gettext("Community")}
           </.link>
@@ -286,11 +853,7 @@ defmodule LanguageAppWeb.LibraryLive do
             <.icon name="hero-sparkles" class="size-4 shrink-0 text-primary" />
             {gettext("Create story")}
           </.link>
-          <.link
-            id="library-car-mode-link"
-            navigate={~p"/car-mode"}
-            class={library_action_class()}
-          >
+          <.link id="library-car-mode-link" navigate={~p"/car-mode"} class={library_action_class()}>
             <.icon name="hero-truck" class="size-4 shrink-0 text-primary" />
             {gettext("Car mode")}
           </.link>
@@ -305,177 +868,287 @@ defmodule LanguageAppWeb.LibraryLive do
           </.link>
         </div>
 
-        <nav
-          id="hsk-filters"
-          aria-label={gettext("Filter by HSK level")}
-          class="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          <button
-            type="button"
-            id="filter-hsk-all"
-            phx-click="filter_hsk"
-            phx-value-level="all"
-            aria-pressed={to_string(@selected_level == nil)}
-            class={filter_pill_class(@selected_level == nil)}
-          >
-            {gettext("All")}
-          </button>
-          <button
-            :for={level <- @levels}
-            type="button"
-            id={"filter-hsk-#{level}"}
-            phx-click="filter_hsk"
-            phx-value-level={level}
-            aria-pressed={to_string(@selected_level == level)}
-            class={filter_pill_class(@selected_level == level)}
-          >
-            <span class={["size-2 rounded-full", level_dot_class(level)]}></span> HSK {level}
-          </button>
-        </nav>
-
-        <div class="flex items-end justify-between gap-3 px-0.5">
-          <h2 class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/55">
-            {gettext("Library")}
-          </h2>
-          <p id="library-count" class="text-xs font-medium tabular-nums text-base-content/45">
-            {count_label(@story_count)}
-          </p>
-        </div>
-
-        <div
-          id="story-grid"
-          phx-update="stream"
-          class="grid grid-cols-1 gap-x-3 gap-y-5 min-[480px]:grid-cols-2 sm:gap-x-4 sm:gap-y-6"
-        >
-          <div :for={{dom_id, card} <- @streams.stories} id={dom_id} class="group min-w-0">
-            <.link
-              navigate={~p"/stories/#{card.id}"}
-              id={"story-link-#{card.id}"}
-              class="block rounded-2xl outline-none transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.98]"
+        <section :if={@new_shelf_cards != []} id="library-new-shelf" class="space-y-2.5">
+          <div class="flex items-end justify-between gap-3 px-0.5">
+            <div>
+              <h2 class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/55">
+                {@new_shelf_title}
+              </h2>
+              <p class="mt-0.5 text-xs text-base-content/45">
+                {gettext("Fresh stories picked for your reading level")}
+              </p>
+            </div>
+            <button
+              type="button"
+              id="library-new-shelf-see-all"
+              phx-click="select_new_shelf"
+              phx-value-level={@new_shelf_level || "all"}
+              class="shrink-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
             >
-              <div class="relative aspect-[16/10] overflow-hidden rounded-2xl border border-base-300/40 bg-base-200 shadow-sm transition-shadow duration-300 group-hover:shadow-lg">
-                <%= if card.cover_url do %>
-                  <img
-                    id={"story-cover-#{card.id}"}
-                    src={card.cover_url}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    class="absolute inset-0 h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.04]"
-                  />
-                <% else %>
-                  <div
-                    id={"story-cover-placeholder-#{card.id}"}
-                    class={[
-                      "absolute inset-0 flex h-full w-full items-center justify-center bg-linear-to-br",
-                      level_gradient(card.hsk_level)
-                    ]}
-                  >
-                    <.icon name="hero-book-open" class="size-9 text-white/75" />
-                  </div>
-                <% end %>
+              {gettext("See all")} →
+            </button>
+          </div>
 
-                <span
-                  :if={card.continue?}
-                  id={"story-continue-#{card.id}"}
-                  class="absolute left-2 top-2 rounded-full bg-base-100/90 px-2.5 py-1 text-[0.68rem] font-semibold text-base-content shadow-sm backdrop-blur-sm"
-                >
-                  {gettext("Continue")}
-                </span>
+          <div class="flex snap-x gap-3 overflow-x-auto px-0.5 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <.story_card
+              :for={card <- @new_shelf_cards}
+              card={card}
+              dom_id={"new-shelf-card-#{card.id}"}
+              prefix="new-shelf-story"
+              variant="shelf"
+            />
+          </div>
+        </section>
 
-                <span class="absolute right-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[0.65rem] font-semibold text-white backdrop-blur-sm">
-                  HSK {card.hsk_level}
-                </span>
-
-                <div
-                  :if={card.continue?}
-                  class="absolute inset-x-0 bottom-0 bg-black/25 p-1.5 backdrop-blur-[1px]"
-                >
-                  <div
-                    id={"story-progress-#{card.id}"}
-                    role="progressbar"
-                    aria-valuenow={card.progress_percent}
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    class="h-1.5 overflow-hidden rounded-full bg-white/25"
-                  >
-                    <div
-                      class="h-full rounded-full bg-primary transition-all duration-300"
-                      style={"width: #{card.progress_percent}%"}
-                    >
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="mt-2.5 space-y-0.5 px-0.5">
-                <h3
-                  id={"story-title-en-#{card.id}"}
-                  class="line-clamp-2 text-[0.95rem] font-semibold leading-snug text-base-content transition-colors duration-200 group-hover:text-primary"
-                >
-                  {card.title_en || card.title_zh}
-                </h3>
-                <p
-                  :if={card.title_en not in [nil, ""] && card.title_zh not in [nil, ""]}
-                  id={"story-title-zh-#{card.id}"}
-                  class="font-cjk truncate text-xs text-base-content/55"
-                >
-                  {card.title_zh}
-                </p>
-                <div class="flex items-center justify-between gap-2 pt-0.5">
-                  <p
-                    id={"story-meta-#{card.id}"}
-                    class="truncate text-xs text-base-content/55"
-                  >
-                    {card.progress_label}
-                  </p>
-                  <div class="flex shrink-0 items-center gap-1.5">
-                    <span
-                      :if={not is_nil(card.known_word_percent)}
-                      id={"story-known-percent-#{card.id}"}
-                      class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-primary"
-                      title={gettext("Percentage of this story's words you have marked as known")}
-                    >
-                      {card.known_word_percent}% {gettext("known")}
-                    </span>
-                    <span
-                      :if={card.continue?}
-                      id={"story-progress-label-#{card.id}"}
-                      class="shrink-0 text-[0.7rem] font-semibold tabular-nums text-primary"
-                    >
-                      {card.progress_percent}%
-                    </span>
-                  </div>
-                </div>
-              </div>
+        <section
+          :if={@community_shelf_cards != []}
+          id="library-community-shelf"
+          class="space-y-2.5"
+        >
+          <div class="flex items-end justify-between gap-3 px-0.5">
+            <div>
+              <h2 class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/55">
+                {gettext("Community picks")}
+              </h2>
+              <p class="mt-0.5 text-xs text-base-content/45">
+                {gettext("Original stories from other learners")}
+              </p>
+            </div>
+            <.link
+              id="library-community-shelf-see-all"
+              navigate={~p"/community"}
+              class="shrink-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+            >
+              {gettext("Explore")} →
             </.link>
           </div>
-        </div>
 
-        <div
-          :if={@empty?}
-          id="library-empty"
-          class="rounded-3xl border border-dashed border-base-300 bg-base-200/40 px-5 py-10 text-center"
-        >
-          <.icon name="hero-book-open" class="mx-auto size-8 text-base-content/35" />
-          <p class="mt-3 text-sm font-medium text-base-content/75">
-            {gettext("No stories yet")}
-          </p>
-          <p class="mt-1 text-xs leading-relaxed text-base-content/50">
-            {gettext("Published stories graded by HSK level will appear here.")}
-          </p>
-          <button
-            :if={@selected_level}
-            type="button"
-            id="library-clear-filter"
-            phx-click="filter_hsk"
-            phx-value-level="all"
-            class="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content"
+          <div class="flex snap-x gap-3 overflow-x-auto px-0.5 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <.story_card
+              :for={card <- @community_shelf_cards}
+              card={card}
+              dom_id={"community-shelf-card-#{card.id}"}
+              prefix="community-shelf-story"
+              variant="shelf"
+            />
+          </div>
+        </section>
+
+        <section id="browse-stories" class="space-y-4 scroll-mt-4">
+          <div class="flex items-end justify-between gap-3 px-0.5">
+            <div>
+              <h2 class="text-xs font-semibold uppercase tracking-[0.22em] text-base-content/55">
+                {gettext("Browse stories")}
+              </h2>
+              <p class="mt-0.5 text-sm text-base-content/50">
+                {gettext("Search, filter, and find your next read")}
+              </p>
+            </div>
+            <p
+              id="library-count"
+              class="shrink-0 text-xs font-medium tabular-nums text-base-content/45"
+            >
+              {count_label(@total_count)}
+            </p>
+          </div>
+
+          <form
+            id="library-search-form"
+            phx-change="search_changed"
+            phx-submit="search_submitted"
+            class="relative"
           >
-            {gettext("Show all levels")}
-          </button>
-        </div>
+            <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-base-content/40">
+              <.icon name="hero-magnifying-glass" class="size-4" />
+            </span>
+            <input
+              type="search"
+              id="library-search-input"
+              name="q"
+              value={@query}
+              phx-debounce="250"
+              placeholder={gettext("Search stories, titles, or topics…")}
+              autocomplete="off"
+              aria-label={gettext("Search stories")}
+              class="input min-h-12 w-full rounded-2xl border-base-300/70 bg-base-100/70 pl-10 pr-10 text-sm shadow-sm"
+            />
+            <button
+              :if={@query != ""}
+              type="button"
+              id="library-search-clear"
+              phx-click="clear_search"
+              aria-label={gettext("Clear search")}
+              class="absolute inset-y-0 right-2.5 flex items-center justify-center text-base-content/45 transition-colors hover:text-base-content"
+            >
+              <.icon name="hero-x-mark" class="size-4" />
+            </button>
+          </form>
+
+          <nav
+            id="library-category-filters"
+            aria-label={gettext("Filter by story category")}
+            class="flex gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <button
+              type="button"
+              id="filter-category-all"
+              phx-click="filter_category"
+              phx-value-category="all"
+              aria-pressed={to_string(@selected_category == "all")}
+              class={category_pill_class(@selected_category == "all")}
+            >
+              {gettext("All")}
+            </button>
+            <button
+              type="button"
+              id="filter-category-official"
+              phx-click="filter_category"
+              phx-value-category="official"
+              aria-pressed={to_string(@selected_category == "official")}
+              class={category_pill_class(@selected_category == "official")}
+            >
+              {gettext("Library")}
+              <span class="tabular-nums opacity-65">{@official_count}</span>
+            </button>
+            <button
+              type="button"
+              id="filter-category-community"
+              phx-click="filter_category"
+              phx-value-category="community"
+              aria-pressed={to_string(@selected_category == "community")}
+              class={category_pill_class(@selected_category == "community")}
+            >
+              {gettext("Community")}
+              <span class="tabular-nums opacity-65">{@community_count}</span>
+            </button>
+            <button
+              :if={@current_user}
+              type="button"
+              id="filter-category-mine"
+              phx-click="filter_category"
+              phx-value-category="mine"
+              aria-pressed={to_string(@selected_category == "mine")}
+              class={category_pill_class(@selected_category == "mine")}
+            >
+              {gettext("Mine")}
+              <span class="tabular-nums opacity-65">{@mine_count}</span>
+            </button>
+          </nav>
+
+          <nav
+            id="hsk-filters"
+            aria-label={gettext("Filter by HSK level")}
+            class="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <button
+              type="button"
+              id="filter-hsk-all"
+              phx-click="filter_hsk"
+              phx-value-level="all"
+              aria-pressed={to_string(@selected_level == nil)}
+              class={filter_pill_class(@selected_level == nil)}
+            >
+              {gettext("All levels")}
+            </button>
+            <button
+              :for={level <- @levels}
+              type="button"
+              id={"filter-hsk-#{level}"}
+              phx-click="filter_hsk"
+              phx-value-level={level}
+              aria-pressed={to_string(@selected_level == level)}
+              class={filter_pill_class(@selected_level == level)}
+            >
+              <span class={["size-2 rounded-full", level_dot_class(level)]}></span> HSK {level}
+            </button>
+          </nav>
+
+          <div
+            id="story-grid"
+            phx-update="stream"
+            class="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-6 md:grid-cols-3 lg:grid-cols-4"
+          >
+            <.story_card
+              :for={{dom_id, card} <- @streams.stories}
+              dom_id={dom_id}
+              card={card}
+              prefix="story"
+              variant="grid"
+            />
+          </div>
+
+          <div :if={@has_more?} class="flex justify-center pt-1">
+            <.link
+              id="library-load-more"
+              patch={
+                browse_path(
+                  @query,
+                  @selected_level,
+                  @selected_category,
+                  @page + 1
+                )
+              }
+              class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-base-300/70 bg-base-200/60 px-5 py-2.5 text-sm font-semibold text-base-content/75 transition-all duration-150 hover:border-primary/35 hover:bg-base-200 hover:text-base-content active:scale-95"
+            >
+              {gettext("Load more stories")}
+              <.icon name="hero-chevron-down" class="size-4" />
+            </.link>
+          </div>
+
+          <div
+            :if={@empty?}
+            id="library-empty"
+            class="rounded-3xl border border-dashed border-base-300 bg-base-200/40 px-5 py-10 text-center"
+          >
+            <.icon name="hero-book-open" class="mx-auto size-8 text-base-content/35" />
+            <p class="mt-3 text-sm font-medium text-base-content/75">
+              <%= if @filtering? do %>
+                {gettext("No stories match these filters")}
+              <% else %>
+                {gettext("No stories yet")}
+              <% end %>
+            </p>
+            <p class="mt-1 text-xs leading-relaxed text-base-content/50">
+              <%= if @filtering? do %>
+                {gettext("Try another HSK level, category, or search term.")}
+              <% else %>
+                {gettext("Published stories graded by HSK level will appear here.")}
+              <% end %>
+            </p>
+            <button
+              :if={@filtering?}
+              type="button"
+              id="library-clear-filter"
+              phx-click="clear_filters"
+              class="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content"
+            >
+              {gettext("Clear filters")}
+            </button>
+          </div>
+        </section>
       </div>
+
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".LibraryHome">
+        export default {
+          mounted() {
+            this.handleEvent("scroll-to-browse", () => {
+              window.requestAnimationFrame(() => {
+                window.requestAnimationFrame(() => {
+                  const target = document.getElementById("browse-stories");
+                  if (!target) return;
+                  const reduced =
+                    window.matchMedia &&
+                    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  target.scrollIntoView({
+                    behavior: reduced ? "auto" : "smooth",
+                    block: "start"
+                  });
+                });
+              });
+            });
+          }
+        };
+      </script>
     </Layouts.app>
     """
   end

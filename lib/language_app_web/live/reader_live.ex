@@ -35,7 +35,8 @@ defmodule LanguageAppWeb.ReaderLive do
     "show_english" => :show_english,
     "auto_scroll" => :auto_scroll,
     "continuous_reading" => :continuous_reading,
-    "shadow_reading" => :shadow_reading
+    "shadow_reading" => :shadow_reading,
+    "repeat_sentence" => :repeat_sentence
   }
 
   ## Mount
@@ -167,6 +168,10 @@ defmodule LanguageAppWeb.ReaderLive do
         :shadow_pause_custom?,
         not ReaderHelpers.pause_preset?(settings.shadow_pause_seconds)
       )
+      |> assign(
+        :repeat_pause_custom?,
+        not ReaderHelpers.pause_preset?(settings.repeat_pause_seconds)
+      )
       |> assign(:settings_open?, false)
       |> assign(:word_sheet, nil)
       |> assign(:word_statuses, word_statuses)
@@ -282,6 +287,10 @@ defmodule LanguageAppWeb.ReaderLive do
     {:noreply, assign(socket, :shadow_pause_custom?, true)}
   end
 
+  def handle_event("set_repeat_pause", %{"custom" => "true"}, socket) do
+    {:noreply, assign(socket, :repeat_pause_custom?, true)}
+  end
+
   def handle_event("set_shadow_pause", params, socket) when is_map(params) do
     value =
       ReaderHelpers.first_present_param(params, ["value", "seconds", "shadow_pause_seconds"])
@@ -302,6 +311,31 @@ defmodule LanguageAppWeb.ReaderLive do
           socket
           |> assign(:shadow_pause_custom?, custom?)
           |> apply_setting({:shadow_pause_seconds, seconds})
+
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("set_repeat_pause", params, socket) when is_map(params) do
+    value =
+      ReaderHelpers.first_present_param(params, ["value", "seconds", "repeat_pause_seconds"])
+
+    case ReaderHelpers.parse_pause_seconds(value) do
+      nil ->
+        {:noreply, socket}
+
+      seconds ->
+        custom? =
+          if params["preset"] == "true" do
+            false
+          else
+            socket.assigns.repeat_pause_custom?
+          end
+
+        socket =
+          socket
+          |> assign(:repeat_pause_custom?, custom?)
+          |> apply_setting({:repeat_pause_seconds, seconds})
 
         {:noreply, socket}
     end
@@ -564,6 +598,14 @@ defmodule LanguageAppWeb.ReaderLive do
     end
   end
 
+  defp coerce_setting("repeat_sentence", value) do
+    case ReaderHelpers.parse_boolean(value) do
+      true -> {:ok, {:repeat_sentence, true}}
+      false -> {:ok, {:repeat_sentence, false}}
+      nil -> :error
+    end
+  end
+
   defp coerce_setting("playback_speed", value) do
     case ReaderHelpers.parse_speed(value) do
       nil -> :error
@@ -575,6 +617,13 @@ defmodule LanguageAppWeb.ReaderLive do
     case ReaderHelpers.parse_pause_seconds(value) do
       nil -> :error
       seconds -> {:ok, {:shadow_pause_seconds, seconds}}
+    end
+  end
+
+  defp coerce_setting("repeat_pause_seconds", value) do
+    case ReaderHelpers.parse_pause_seconds(value) do
+      nil -> :error
+      seconds -> {:ok, {:repeat_pause_seconds, seconds}}
     end
   end
 
@@ -1027,6 +1076,17 @@ defmodule LanguageAppWeb.ReaderLive do
     sentence_start_ms = sentence.audio_start_ms || 0
     max_token_end_ms = raw_tokens |> Enum.map(&(&1.end_ms || 0)) |> Enum.max(fn -> 0 end)
     sentence_end_ms = sentence.audio_end_ms || sentence_start_ms + max_token_end_ms
+
+    pause_segments =
+      ReaderHelpers.sentence_pause_segments(
+        sentence.zh_text,
+        raw_tokens,
+        sentence_start_ms,
+        sentence_end_ms
+      )
+
+    pause_points = Enum.map(pause_segments, & &1.end_ms)
+
     token_views = Enum.map(raw_tokens, &token_view(&1, sentence, sentence_start_ms))
 
     %{
@@ -1042,7 +1102,9 @@ defmodule LanguageAppWeb.ReaderLive do
       segments: [],
       has_tokens?: token_views != [],
       start_ms: sentence_start_ms,
-      end_ms: sentence_end_ms
+      end_ms: sentence_end_ms,
+      pause_points: pause_points,
+      pause_segments: pause_segments
     }
   end
 
@@ -1201,6 +1263,8 @@ defmodule LanguageAppWeb.ReaderLive do
         data-continuous-reading={to_string(@settings.continuous_reading)}
         data-shadow-reading={to_string(@settings.shadow_reading)}
         data-shadow-pause-seconds={@settings.shadow_pause_seconds}
+        data-repeat-sentence={to_string(@settings.repeat_sentence)}
+        data-repeat-pause-seconds={@settings.repeat_pause_seconds}
         data-chapter-id={@chapter && @chapter.id}
         data-sentence-id={@current_sentence && @current_sentence.id}
       >
@@ -1510,6 +1574,7 @@ defmodule LanguageAppWeb.ReaderLive do
         settings={@settings}
         signed_in?={@signed_in?}
         shadow_pause_custom?={@shadow_pause_custom?}
+        repeat_pause_custom?={@repeat_pause_custom?}
       />
 
       <script :type={Phoenix.LiveView.ColocatedHook} name=".ChapterSwipe">

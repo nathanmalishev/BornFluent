@@ -17,7 +17,9 @@ defmodule LanguageApp.SettingsTest do
                continuous_reading: true,
                flashcard_mode: "read",
                shadow_reading: false,
-               shadow_pause_seconds: 3.0
+               shadow_pause_seconds: 3.0,
+               repeat_sentence: false,
+               repeat_pause_seconds: 3.0
              }
     end
 
@@ -38,6 +40,8 @@ defmodule LanguageApp.SettingsTest do
       assert settings.flashcard_mode == "read"
       assert settings.shadow_reading == false
       assert settings.shadow_pause_seconds == 3.0
+      assert settings.repeat_sentence == false
+      assert settings.repeat_pause_seconds == 3.0
       assert is_nil(settings.id)
       assert Repo.aggregate(UserSettings, :count, :id) == 0
     end
@@ -92,7 +96,9 @@ defmodule LanguageApp.SettingsTest do
                  continuous_reading: true,
                  flashcard_mode: "both",
                  shadow_reading: true,
-                 shadow_pause_seconds: 5.5
+                 shadow_pause_seconds: 5.5,
+                 repeat_sentence: true,
+                 repeat_pause_seconds: 6.5
                })
 
       assert settings.user_id == user.id
@@ -107,6 +113,8 @@ defmodule LanguageApp.SettingsTest do
       assert settings.flashcard_mode == "both"
       assert settings.shadow_reading == true
       assert settings.shadow_pause_seconds == 5.5
+      assert settings.repeat_sentence == true
+      assert settings.repeat_pause_seconds == 6.5
     end
 
     test "updates the existing row without duplicating", %{user: user} do
@@ -172,6 +180,23 @@ defmodule LanguageApp.SettingsTest do
                Settings.update_user_settings(user.id, %{shadow_pause_seconds: 7.5})
 
       assert settings.shadow_pause_seconds == 7.5
+    end
+
+    test "validates repeat_pause_seconds bounds", %{user: user} do
+      assert {:error, changeset} =
+               Settings.update_user_settings(user.id, %{repeat_pause_seconds: 0.5})
+
+      assert Map.has_key?(errors_on(changeset), :repeat_pause_seconds)
+
+      assert {:error, changeset} =
+               Settings.update_user_settings(user.id, %{repeat_pause_seconds: 31.0})
+
+      assert Map.has_key?(errors_on(changeset), :repeat_pause_seconds)
+
+      assert {:ok, settings} =
+               Settings.update_user_settings(user.id, %{repeat_pause_seconds: 7.5})
+
+      assert settings.repeat_pause_seconds == 7.5
     end
 
     test "returns a changeset error for an unknown user" do
