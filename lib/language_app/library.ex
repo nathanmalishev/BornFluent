@@ -145,7 +145,7 @@ defmodule LanguageApp.Library do
 
         title_matches
         |> merge_content_stats(token_matches)
-        |> merge_sentence_fallbacks(sentence_matches)
+        |> merge_sentence_fallbacks(sentence_matches, token_matches)
     end
   end
 
@@ -728,8 +728,9 @@ defmodule LanguageApp.Library do
   defp normalize_search_text(value) do
     value
     |> String.normalize(:nfd)
-    |> String.replace(~r/\p{Mn}/u, "")
+    |> String.replace(~r/(?!\x{0308})\p{Mn}/u, "")
     |> String.downcase()
+    |> String.normalize(:nfc)
     |> String.replace(~r/\s+/u, " ")
     |> String.trim()
   end
@@ -788,8 +789,15 @@ defmodule LanguageApp.Library do
         Map.update(
           acc,
           row.story_id,
-          %{count: 1, snippet: snippet},
-          fn stats -> %{stats | count: stats.count + 1, snippet: stats.snippet || snippet} end
+          %{count: 1, snippet: snippet, sentence_counts: %{row.sentence_id => 1}},
+          fn stats ->
+            %{
+              stats
+              | count: stats.count + 1,
+                snippet: stats.snippet || snippet,
+                sentence_counts: Map.update(stats.sentence_counts, row.sentence_id, 1, &(&1 + 1))
+            }
+          end
         )
       else
         acc
@@ -812,6 +820,7 @@ defmodule LanguageApp.Library do
         order_by: [asc: st.id, asc: s.id, asc: t.position, asc: t.id],
         select: %{
           story_id: st.id,
+          sentence_id: s.id,
           surface: t.surface,
           token_pinyin: t.pinyin,
           simplified: d.simplified,
@@ -842,6 +851,7 @@ defmodule LanguageApp.Library do
         order_by: [asc: st.id, asc: s.id, asc: t.position, asc: t.id],
         select: %{
           story_id: st.id,
+          sentence_id: s.id,
           surface: t.surface,
           token_pinyin: t.pinyin,
           simplified: d.simplified,
@@ -898,9 +908,14 @@ defmodule LanguageApp.Library do
         Map.update(
           acc,
           row.story_id,
-          %{count: count, snippet: snippet},
+          %{count: count, snippet: snippet, sentence_counts: %{row.sentence_id => count}},
           fn stats ->
-            %{stats | count: stats.count + count, snippet: stats.snippet || snippet}
+            %{
+              stats
+              | count: stats.count + count,
+                snippet: stats.snippet || snippet,
+                sentence_counts: Map.put(stats.sentence_counts, row.sentence_id, count)
+            }
           end
         )
       else
@@ -918,7 +933,13 @@ defmodule LanguageApp.Library do
         on: st.id == c.story_id,
         where: st.status == "published",
         order_by: [asc: st.id, asc: s.id],
-        select: %{story_id: st.id, zh_text: s.zh_text, pinyin: s.pinyin, en_text: s.en_text}
+        select: %{
+          story_id: st.id,
+          sentence_id: s.id,
+          zh_text: s.zh_text,
+          pinyin: s.pinyin,
+          en_text: s.en_text
+        }
     )
   end
 
@@ -933,7 +954,13 @@ defmodule LanguageApp.Library do
         on: st.id == c.story_id,
         where: st.status == "published" and st.id in ^story_ids,
         order_by: [asc: st.id, asc: s.id],
-        select: %{story_id: st.id, zh_text: s.zh_text, pinyin: s.pinyin, en_text: s.en_text}
+        select: %{
+          story_id: st.id,
+          sentence_id: s.id,
+          zh_text: s.zh_text,
+          pinyin: s.pinyin,
+          en_text: s.en_text
+        }
     )
   end
 
@@ -966,14 +993,27 @@ defmodule LanguageApp.Library do
     end)
   end
 
-  defp merge_sentence_fallbacks(acc, sentence_matches) do
+  defp merge_sentence_fallbacks(acc, sentence_matches, token_matches) do
     Enum.reduce(sentence_matches, acc, fn {story_id, stats}, acc ->
+      token_sentence_counts =
+        case Map.get(token_matches, story_id) do
+          %{sentence_counts: counts} -> counts
+          _ -> %{}
+        end
+
+      fallback_count =
+        stats.sentence_counts
+        |> Enum.reject(fn {sentence_id, _count} ->
+          Map.has_key?(token_sentence_counts, sentence_id)
+        end)
+        |> Enum.reduce(0, fn {_sentence_id, count}, total -> total + count end)
+
       existing = Map.get(acc, story_id, %{count: 0, snippet: nil, title_match?: false})
 
-      if existing.count == 0 do
+      if fallback_count > 0 do
         Map.put(acc, story_id, %{
           existing
-          | count: stats.count,
+          | count: existing.count + fallback_count,
             snippet: existing.snippet || stats.snippet
         })
       else

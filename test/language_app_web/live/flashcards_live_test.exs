@@ -871,6 +871,40 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert next_hanzi != first_hanzi
     end
 
+    test "limits a restored URL order to the session capacity", %{
+      conn: conn,
+      user: user
+    } do
+      entries =
+        for _ <- 1..51 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+          entry
+        end
+
+      requeued = hd(entries)
+      order = Enum.map_join(entries, ",", & &1.id)
+
+      path =
+        ~p"/vocab/review?requeue=#{requeued.id}&order=#{order}&completed=0&total=50&seed=12345"
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(path)
+
+      # The oversized restored order is rejected and rebuilt within the
+      # 50-card session capacity.
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 50"
+      assert has_element?(view, "#flashcard-remaining", "50 remaining")
+
+      view |> element("#show-answer-button") |> render_click()
+      patched = assert_patch(view)
+      query = URI.parse(patched).query |> URI.decode_query()
+
+      restored_order = String.split(query["order"], ",")
+      assert length(restored_order) == 50
+      assert query["requeue"] == to_string(requeued.id)
+      assert query["total"] == "50"
+    end
+
     test "renders safely when URL progress counts are huge integers", %{
       conn: conn,
       user: user

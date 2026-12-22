@@ -441,6 +441,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       ordered_ids = Enum.map(ordered_entries, & &1.dictionary_entry_id)
 
       if ordered_entries != [] and
+           length(ordered_entries) <= session_capacity(completed, requeued_entries) and
            Enum.all?(effective_requeued_ids, &(&1 in ordered_ids)) do
         ordered_entries
       else
@@ -451,12 +452,16 @@ defmodule LanguageAppWeb.FlashcardsLive do
     end
   end
 
+  defp session_capacity(completed, requeued_entries) do
+    max(@session_limit - min(completed, @session_limit), length(requeued_entries))
+  end
+
   defp build_session_queue(due, seed, requeued_entries, completed) do
     requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
     due = Enum.reject(due, &(&1.dictionary_entry_id in requeued_ids))
 
     remaining_capacity =
-      max(@session_limit - min(completed, @session_limit) - length(requeued_entries), 0)
+      max(session_capacity(completed, requeued_entries) - length(requeued_entries), 0)
 
     queue =
       due

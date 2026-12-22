@@ -2409,6 +2409,8 @@ defmodule LanguageAppWeb.CarModeLive do
             this.englishTimer = null;
             this.englishToken = 0;
             this.englishActive = false;
+            this.englishPlaybackType = null;
+            this.englishPlaybackSentenceId = null;
             this.speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
             this.mediaSession =
               typeof navigator !== "undefined" && "mediaSession" in navigator
@@ -2586,11 +2588,7 @@ defmodule LanguageAppWeb.CarModeLive do
                 if (this.shadowPaused) {
                   this.syncShadowPause();
                 } else if (this.shadowStage === "english") {
-                  if (
-                    this.englishAudio &&
-                    this.englishAudio.src &&
-                    this.englishAudio.paused
-                  ) {
+                  if (this.englishClipOwnsPlayback(this.shadowStageSentenceId)) {
                     try {
                       const promise = this.englishAudio.play();
                       if (promise && promise.catch) promise.catch(() => {});
@@ -2706,6 +2704,17 @@ defmodule LanguageAppWeb.CarModeLive do
             return this.audio;
           },
 
+          englishClipOwnsPlayback(sentenceId) {
+            return (
+              this.englishActive === true &&
+              this.englishPlaybackType === "clip" &&
+              this.englishPlaybackSentenceId === sentenceId &&
+              this.englishAudio &&
+              this.englishAudio.src &&
+              this.englishAudio.paused
+            );
+          },
+
           mediaShouldBePlaying() {
             if (!this.el || this.el.dataset.playing !== "true") return false;
             if (this.localPaused) return false;
@@ -2717,7 +2726,8 @@ defmodule LanguageAppWeb.CarModeLive do
             if (
               this.shadowStage === "english" ||
               this.shadowStage === "pause" ||
-              this.shadowStage === "replay"
+              this.shadowStage === "replay" ||
+              this.shadowStage === "repeat"
             ) return true;
             if (this.englishActive) return true;
             if (this.englishAudio && !this.englishAudio.paused) return true;
@@ -2906,10 +2916,7 @@ defmodule LanguageAppWeb.CarModeLive do
               this.syncShadowPause();
             } else if (this.shadowStage === "english") {
               if (
-                this.englishActive &&
-                this.englishAudio &&
-                this.englishAudio.src &&
-                this.englishAudio.paused &&
+                this.englishClipOwnsPlayback(this.shadowStageSentenceId) &&
                 data.playing === "true"
               ) {
                 try {
@@ -3006,7 +3013,17 @@ defmodule LanguageAppWeb.CarModeLive do
               if (reason === "repeat_replay") {
                 shouldCancel = shouldCancel || !repeatEnabled || !shadowMode;
               }
-              if (shouldCancel) this.cancelShadowPause(false);
+              if (shouldCancel) {
+                const resumeRepeatReplay =
+                  reason === "repeat_replay" &&
+                  repeatEnabled &&
+                  !shadowMode &&
+                  effectivePlaying;
+                const boundary =
+                  this.sentences.find((s) => s.id === this.shadowPausedBoundaryId);
+                this.cancelShadowPause(false);
+                if (resumeRepeatReplay && boundary) this.startRepeatReplay(boundary);
+              }
             }
 
             if (!shadowEnabled || !effectivePlaying) {
@@ -3213,11 +3230,23 @@ defmodule LanguageAppWeb.CarModeLive do
             }
           },
 
+          isRecoverablePlaybackStage() {
+            return (
+              this.shadowStage === null ||
+              this.shadowStage === "replay" ||
+              this.shadowStage === "repeat"
+            );
+          },
+
           handlePlayRejected() {
             if (this.destroyedHook) return;
             if (!this.el || !this.el.isConnected) return;
             if (this.el.dataset.playing !== "true") return;
-            if (this.localPaused || this.shadowPaused || this.shadowStage !== null) return;
+            if (
+              this.localPaused ||
+              this.shadowPaused ||
+              !this.isRecoverablePlaybackStage()
+            ) return;
 
             const attempt = this.resumeAttempts || 0;
             if (attempt < 8) {
@@ -3239,7 +3268,11 @@ defmodule LanguageAppWeb.CarModeLive do
             if (this.destroyedHook) return;
             if (!this.el || !this.el.isConnected) return;
             if (this.el.dataset.playing !== "true") return;
-            if (this.localPaused || this.shadowPaused || this.shadowStage !== null) return;
+            if (
+              this.localPaused ||
+              this.shadowPaused ||
+              !this.isRecoverablePlaybackStage()
+            ) return;
             if (this.audio && this.audio.ended) return;
             if (Date.now() < (this.ignorePauseUntil || 0)) return;
 
@@ -3259,7 +3292,7 @@ defmodule LanguageAppWeb.CarModeLive do
               if (this.destroyedHook) return;
               if (!this.el || !this.el.isConnected) return;
               if (this.el.dataset.playing !== "true" || this.localPaused) return;
-              if (this.shadowPaused || this.shadowStage !== null) return;
+              if (this.shadowPaused || !this.isRecoverablePlaybackStage()) return;
               if (!this.audio || !this.audio.paused) return;
 
               this.resumeAttempts = (this.resumeAttempts || 0) + 1;
@@ -3449,6 +3482,8 @@ defmodule LanguageAppWeb.CarModeLive do
               try { window.speechSynthesis.cancel(); } catch (_e) {}
             }
             this.englishActive = false;
+            this.englishPlaybackType = null;
+            this.englishPlaybackSentenceId = null;
             if (this.shadowStage === "english") this.shadowStage = null;
             this.updateMediaPlaybackState();
           },
@@ -3459,6 +3494,7 @@ defmodule LanguageAppWeb.CarModeLive do
             this.cancelEnglishTranslation();
             this.shadowStage = "english";
             this.shadowStageSentenceId = sentence.id;
+            this.englishPlaybackSentenceId = sentence.id;
             this.stopFrame();
 
             // Keep the Chinese track parked where the sentence ended; seeking it
@@ -3501,6 +3537,8 @@ defmodule LanguageAppWeb.CarModeLive do
                 this.speechSupported
               ) {
                 speechFallbackTried = true;
+                this.englishPlaybackType = "speech";
+                this.englishPlaybackSentenceId = sentence.id;
                 this.showShadowStatusText("English");
                 this.speakEnglish(englishText, done);
                 return;
@@ -3510,8 +3548,10 @@ defmodule LanguageAppWeb.CarModeLive do
             };
 
             if (clipUrl !== "" && this.englishAudio) {
+              this.englishPlaybackType = "clip";
               this.playEnglishClip(clipUrl, sentence, done);
             } else {
+              this.englishPlaybackType = "speech";
               this.speakEnglish(englishText, done);
             }
           },
@@ -3573,6 +3613,8 @@ defmodule LanguageAppWeb.CarModeLive do
                 this.englishTimer = null;
               }
               this.clearEnglishClipListeners();
+              this.englishPlaybackType = null;
+              this.englishPlaybackSentenceId = null;
               if (this.englishAudio) {
                 try { this.englishAudio.pause(); } catch (_e) {}
               }
@@ -3587,6 +3629,8 @@ defmodule LanguageAppWeb.CarModeLive do
               }
               stopAttempt();
               this.englishActive = false;
+              this.englishPlaybackType = null;
+              this.englishPlaybackSentenceId = null;
               done(ok);
             };
 
@@ -3687,6 +3731,9 @@ defmodule LanguageAppWeb.CarModeLive do
 
                 this.englishTimer = window.setTimeout(() => fail(), 20000);
                 this.englishActive = true;
+                this.englishPlaybackType = "clip";
+                this.englishPlaybackSentenceId =
+                  sentence && sentence.id ? sentence.id : null;
                 const promise = this.englishAudio.play();
                 if (promise && promise.catch) {
                   promise.catch(() => fail());
@@ -3793,6 +3840,8 @@ defmodule LanguageAppWeb.CarModeLive do
                 utterance.onerror = null;
                 try { window.speechSynthesis.cancel(); } catch (_e) {}
                 this.englishActive = false;
+                this.englishPlaybackType = null;
+                this.englishPlaybackSentenceId = null;
                 if (this.englishToken === token) this.englishToken += 1;
                 done(false);
               }, timeoutMs);
@@ -4175,6 +4224,13 @@ defmodule LanguageAppWeb.CarModeLive do
             const repeatSentence = this.el.dataset.repeatSentence === "true";
             const englishMode = this.el.dataset.shadowEnabled === "true";
             if (!repeatSentence && !englishMode) return null;
+
+            if (this.shadowStage === "repeat") {
+              const activeRepeat = this.sentences.find(
+                (sentence) => sentence.id === this.shadowStageSentenceId
+              );
+              if (activeRepeat) return activeRepeat;
+            }
 
             for (const sentence of this.sentences) {
               if (englishMode) {
