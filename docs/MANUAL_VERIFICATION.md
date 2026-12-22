@@ -76,8 +76,9 @@ For local/manual testing, run `mix dev.seed` (new workmux worktrees do this auto
 Open `/`. As a guest (use a private window or log out first):
 
 - [ ] `#library-page`, `#library-header`, `#hsk-filters` render inside the app shell with `#bottom-nav` (`#nav-library`, `#nav-vocab`, `#nav-settings`, `#nav-account[href='/users/log-in']` when signed out).
-- [ ] `#hsk-filters` has exactly `#filter-hsk-all` plus discrete pills `#filter-hsk-1` through `#filter-hsk-9` (no HSK 0, no grouped bands).
-- [ ] `#library-count` says **18 stories**. `#story-grid` shows 18 cards `#story-card-<id>` in a responsive grid (1 column on narrow phones, 2 columns from 480px up).
+- [ ] The home page shows lightweight category tiles (`#library-category-library`, `#library-category-community`, and `#library-category-mine` when signed in), curated shelves (`#library-new-shelf`, `#library-community-shelf` when present), and the browse section (`#browse-stories`).
+- [ ] `#hsk-filters` has exactly `#filter-hsk-all` plus discrete pills `#filter-hsk-1` through `#filter-hsk-9` (no HSK 0, no grouped bands). Category pills `#filter-category-all/official/community/mine` filter the browse grid and update the URL.
+- [ ] `#library-count` says **120 stories** on a fresh seed. `#story-grid` shows the first 12 cards `#story-card-<id>` in a responsive 2-column phone / 3–4 column desktop grid, with `#library-load-more` loading the rest (URL `page=2`). Search (`#library-search-input`) and filters round-trip through URL query params (`q`, `level`, `category`, `page`) on reload/back-forward.
 - [ ] Every card shows a cover image `#story-cover-<id>` whose `src` is a signed URL for `/uploads/seed/covers/hskN-M.svg` (with `expires` and `signature` query params), the HSK badge text `HSK N`, `#story-title-en-<id>`, `#story-title-zh-<id>`, and `#story-meta-<id>` = `3 chapters`.
 - [ ] Guest header shows `#library-sign-in[href='/users/log-in']`; no Continue badges/progress bars are shown.
 
@@ -97,9 +98,9 @@ Expected seeded titles (two per level; some English titles repeat across levels,
 
 Filter checks:
 
-- [ ] Click `#filter-hsk-1`. It gets `aria-pressed="true"`, `#filter-hsk-all` becomes `false`, `#library-count` says **2 stories**, and only HSK 1 cards remain.
-- [ ] Repeat for HSK 2–9; every level shows exactly 2 stories and matching HSK cards.
-- [ ] Click `#filter-hsk-all`; all 18 stories return and count says **18 stories**.
+- [ ] Click `#filter-hsk-1`. It gets `aria-pressed="true"`, `#filter-hsk-all` becomes `false`, `#library-count` says **31 stories**, and only HSK 1 cards remain.
+- [ ] Repeat for HSK 2–9; every level shows its matching published count (37, 31, 5, 4, 2, 3, 3, 4) and matching HSK cards.
+- [ ] Click `#filter-hsk-all`; all 120 stories return and count says **120 stories**.
 
 Continue/progress checks (signed in):
 
@@ -138,6 +139,7 @@ Tap `#reader-settings-button` to open `#reader-settings-sheet` (close with `#rea
 - [ ] **Theme** (`#theme-light`, `#theme-warm`, `#theme-dark`): `#reader-page[data-theme]` updates and the page surface changes immediately.
 - [ ] **Playback speed** (`#speed-option-0-5`, `#speed-option-0-75`, `#speed-option-1-0`, `#speed-option-1-25`, `#speed-option-1-5`, `#speed-option-2-0`): `#reader-page[data-playback-speed]`, `#audio-player[data-speed]`, `#audio-speed-button` label, and `#settings-speed-label` update (e.g. `1.25×`).
 - [ ] **Shadow reading** (`#shadow-reading-toggle`): `#reader-page[data-shadow-reading]` and `#audio-player[data-shadow-reading]` update; enabling reveals `#shadow-pause-controls` with presets `#shadow-pause-option-2/3/5/8`, custom `#shadow-pause-seconds` (1–30s), and `#settings-shadow-pause-label`. Changes persist for signed-in users.
+- [ ] **Repeat sentence** (`#repeat-sentence-toggle`): `#reader-page[data-repeat-sentence]` and `#audio-player[data-repeat-sentence]` update; enabling reveals `#repeat-pause-controls` with presets `#repeat-pause-option-2/3/5/8`, custom `#repeat-pause-seconds` (1–30s), and `#settings-repeat-pause-label`. The configured delay updates `data-repeat-pause-seconds` and persists for signed-in users.
 - [ ] **Signed-in persistence**: after changing settings in the sheet, reload the page (or open `/settings`): the saved values are still selected. Reader settings save immediately; there is no Save button in the reader sheet.
 - [ ] **Guest behavior**: signed-out visitors get the same live controls plus `#reader-settings-guest-note` ("Sign in to save these reading preferences."). Changes apply for the current page session but are not written to the database; on reload pinyin/English/font/speed reset to defaults (the layout theme may remain in browser `localStorage`).
 
@@ -165,6 +167,7 @@ The sticky player `#audio-player` appears above the bottom nav (`#bottom-nav`) w
 - [ ] As playback crosses into a different sentence, the current sentence highlight/progress updates via a throttled `sentence_changed` event without reloading the audio source.
 - [ ] Tap `#audio-speed-button`: it toggles `#audio-speed-menu` via JS (without a server roundtrip) and sets `aria-expanded`; the menu shows `#audio-speed-option-0-5`, `#audio-speed-option-0-75`, `#audio-speed-option-1-0`, `#audio-speed-option-1-25`, `#audio-speed-option-1-5`, and `#audio-speed-option-2-0`. Picking an option closes the menu and updates the button label, `#audio-player[data-speed]`, `#reader-page[data-playback-speed]`, and audible playback rate. Signed-in changes persist after reload.
 - [ ] With **Shadow reading** enabled, playback pauses at the end of each sentence for the configured pause length, shows the `#audio-shadow-status` countdown, then resumes automatically at the next sentence. Changing `#shadow-pause-seconds` during a pause updates the remaining wait.
+- [ ] With **Repeat sentence** enabled, playback pauses at the end of each sentence for the configured repeat delay, then replays that sentence once from its start before continuing. Changing `#repeat-pause-seconds` during the pause updates the remaining wait.
 - [ ] Click/tap `#audio-progress`: playback snaps to the word at that position (word-based seeking, not arbitrary seconds) and `#audio-progress-fill`, `#audio-word-current`, and `#audio-current-word` update.
 - [ ] If a chapter has no audio (not the case for seeded stories; e.g. after generating incomplete content), `#audio-player[data-has-audio="false"]`, `#audio-missing` appears with "Audio isn't available for this chapter.", and play/prev/next/progress are disabled. If a chapter has no timed words, the word total is `0` and word controls are disabled/no-op.
 
@@ -265,8 +268,10 @@ Manual check on a real Android Chrome device (and an installed PWA if available)
 - [ ] Background Chrome or the installed PWA (home/other app), wait 30s+, and confirm audio keeps playing. Confirm the URL `/car-mode?...` keeps `step=play`, `playing=1`, and a current `t` timestamp (`t` updates every few seconds and on screen hide).
 - [ ] Reload the page or toggle network to force a LiveView socket disconnect/reconnect; confirm it restores the same story/chapter/sentence and `t` position from URL params, then resumes playback at that spot (tap play if Android blocks autoplay).
 - [ ] Enable English mode (`#car-english-mode-toggle`) with a story that has English narration clips (`english_audio_url` / `#car-english-audio`, `data-en-audio-url`). Confirm each sentence cycles Chinese → pause countdown → English → Chinese replay, then continues to the next sentence. Lock/background the screen during the cycle and confirm it does not stall on the English stage.
+- [ ] Enable Shadow mode (`#car-shadow-mode-toggle`): controls `#car-shadow-pause-controls` appear (`#car-shadow-pause-option-2/3/5/8`, custom `#car-shadow-pause-seconds`, `#car-shadow-pause-label`). With English mode off, playback pauses for that duration after each sentence before moving on; with English mode on, the same pause sits between Chinese and English.
+- [ ] Enable Repeat sentence (`#car-repeat-sentence-toggle`): controls `#car-repeat-pause-controls` appear (`#car-repeat-pause-option-2/3/5/8`, custom `#car-repeat-pause-seconds`, `#car-repeat-pause-label`). With English mode on, the repeat pause runs after the final Chinese replay before the next sentence; with English mode off, it runs after the repeated Chinese sentence before moving on.
 - [ ] With English mode off, confirm the queue just plays straight through the selected stories using the rest of the playback settings (speed, repeat sentence, repeat story) with no per-sentence English cycle.
-- [ ] With English mode and Repeat sentence enabled, confirm the English segment repeats once using the configured playback speed and pause settings before the Chinese replay.
+- [ ] With English mode and Repeat sentence enabled, confirm each sentence plays Chinese → pause → English → Chinese replay, with the English segment not repeated again.
 - [ ] Story without English clips (legacy story before `mix content.backfill_english_audio`): English mode still works; English uses browser speech synthesis only while foreground/visible and is skipped in background rather than stalling (the Chinese replay still runs).
 - [ ] During a shadow pause, lock/unlock: the countdown reflects elapsed wall-clock time and resumes when expected.
 - [ ] Start a second Car Mode run after configuring a different English mode pause length on the options screen (pause length is only editable before playback): confirm the countdown and remaining time reflect the newly configured pause length during the pause.

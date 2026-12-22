@@ -17,7 +17,7 @@ defmodule LanguageAppWeb.SettingsLive do
   alias LanguageAppWeb.ReaderHelpers
 
   @themes ~w(dark light warm)
-  @preference_fields ~w(pinyin_mode theme font_size playback_speed shadow_pause_seconds)
+  @preference_fields ~w(pinyin_mode theme font_size playback_speed shadow_pause_seconds repeat_pause_seconds)
 
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user
@@ -38,7 +38,12 @@ defmodule LanguageAppWeb.SettingsLive do
        :shadow_pause_custom?,
        not ReaderHelpers.pause_preset?(settings.shadow_pause_seconds)
      )
-     |> assign(:shadow_pause_presets, shadow_pause_presets())}
+     |> assign(
+       :repeat_pause_custom?,
+       not ReaderHelpers.pause_preset?(settings.repeat_pause_seconds)
+     )
+     |> assign(:shadow_pause_presets, shadow_pause_presets())
+     |> assign(:repeat_pause_presets, repeat_pause_presets())}
   end
 
   def handle_event("validate", %{"user_settings" => params}, socket) do
@@ -50,10 +55,17 @@ defmodule LanguageAppWeb.SettingsLive do
         value -> socket.assigns.shadow_pause_custom? or not ReaderHelpers.pause_preset?(value)
       end
 
+    repeat_pause_custom? =
+      case params["repeat_pause_seconds"] do
+        nil -> socket.assigns.repeat_pause_custom?
+        value -> socket.assigns.repeat_pause_custom? or not ReaderHelpers.pause_preset?(value)
+      end
+
     socket =
       socket
       |> assign(:pending, params)
       |> assign(:shadow_pause_custom?, shadow_pause_custom?)
+      |> assign(:repeat_pause_custom?, repeat_pause_custom?)
       |> assign(
         :form,
         to_form(
@@ -83,6 +95,14 @@ defmodule LanguageAppWeb.SettingsLive do
     {:noreply, assign(socket, :shadow_pause_custom?, true)}
   end
 
+  def handle_event(
+        "set_preference",
+        %{"field" => "repeat_pause_seconds", "setting" => "custom"},
+        socket
+      ) do
+    {:noreply, assign(socket, :repeat_pause_custom?, true)}
+  end
+
   def handle_event("set_preference", %{"field" => field, "setting" => value}, socket)
       when field in @preference_fields do
     pending = Map.put(socket.assigns.pending, field, value)
@@ -92,10 +112,16 @@ defmodule LanguageAppWeb.SettingsLive do
         do: false,
         else: socket.assigns.shadow_pause_custom?
 
+    repeat_pause_custom? =
+      if field == "repeat_pause_seconds",
+        do: false,
+        else: socket.assigns.repeat_pause_custom?
+
     socket =
       socket
       |> assign(:pending, pending)
       |> assign(:shadow_pause_custom?, shadow_pause_custom?)
+      |> assign(:repeat_pause_custom?, repeat_pause_custom?)
       |> assign(
         :form,
         to_form(
@@ -130,6 +156,10 @@ defmodule LanguageAppWeb.SettingsLive do
             :shadow_pause_custom?,
             not ReaderHelpers.pause_preset?(settings.shadow_pause_seconds)
           )
+          |> assign(
+            :repeat_pause_custom?,
+            not ReaderHelpers.pause_preset?(settings.repeat_pause_seconds)
+          )
           |> assign(:form, to_form(Settings.change_user_settings(settings)))
           |> push_event("set-theme", %{theme: settings.theme})
           |> put_flash(:info, gettext("Settings saved."))
@@ -143,10 +173,17 @@ defmodule LanguageAppWeb.SettingsLive do
             value -> socket.assigns.shadow_pause_custom? or not ReaderHelpers.pause_preset?(value)
           end
 
+        repeat_pause_custom? =
+          case params["repeat_pause_seconds"] do
+            nil -> socket.assigns.repeat_pause_custom?
+            value -> socket.assigns.repeat_pause_custom? or not ReaderHelpers.pause_preset?(value)
+          end
+
         socket =
           socket
           |> assign(:pending, params)
           |> assign(:shadow_pause_custom?, shadow_pause_custom?)
+          |> assign(:repeat_pause_custom?, repeat_pause_custom?)
           |> assign(:form, to_form(changeset))
 
         {:noreply, socket}
@@ -166,7 +203,9 @@ defmodule LanguageAppWeb.SettingsLive do
       "auto_scroll" => settings.auto_scroll,
       "continuous_reading" => settings.continuous_reading,
       "shadow_reading" => settings.shadow_reading,
-      "shadow_pause_seconds" => settings.shadow_pause_seconds
+      "shadow_pause_seconds" => settings.shadow_pause_seconds,
+      "repeat_sentence" => settings.repeat_sentence,
+      "repeat_pause_seconds" => settings.repeat_pause_seconds
     }
   end
 
@@ -241,6 +280,16 @@ defmodule LanguageAppWeb.SettingsLive do
         value: value,
         label: pause_label(value),
         id: "shadow-pause-preset-" <> String.replace(value, ".", "-")
+      }
+    end
+  end
+
+  defp repeat_pause_presets do
+    for value <- ["2.0", "3.0", "5.0", "8.0"] do
+      %{
+        value: value,
+        label: pause_label(value),
+        id: "repeat-pause-preset-" <> String.replace(value, ".", "-")
       }
     end
   end
@@ -522,6 +571,75 @@ defmodule LanguageAppWeb.SettingsLive do
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext("Pause after each sentence so you can read it aloud.")}
                   </p>
+                </div>
+
+                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
+                  <.input
+                    field={@form[:repeat_sentence]}
+                    type="checkbox"
+                    id="repeat-sentence-input"
+                    label={gettext("Repeat sentence")}
+                    class="toggle toggle-primary"
+                  />
+                  <p class="text-xs leading-relaxed text-base-content/55">
+                    {gettext("Play each sentence twice before moving on.")}
+                  </p>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <p class="text-sm font-medium">{gettext("Pause before repeating")}</p>
+                      <p class="text-xs text-base-content/55">
+                        {gettext("How long the player waits before replaying the sentence.")}
+                      </p>
+                    </div>
+                    <span class="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
+                      {pause_label(@form[:repeat_pause_seconds].value)}
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    <.option_chip
+                      :for={preset <- @repeat_pause_presets}
+                      id={preset.id}
+                      field="repeat_pause_seconds"
+                      value={preset.value}
+                      label={preset.label}
+                      active={
+                        not @repeat_pause_custom? and
+                          pause_active?(@form[:repeat_pause_seconds].value, preset.value)
+                      }
+                    />
+                    <.option_chip
+                      id="repeat-pause-preset-custom"
+                      field="repeat_pause_seconds"
+                      value="custom"
+                      label={gettext("Custom")}
+                      active={@repeat_pause_custom?}
+                    />
+                  </div>
+
+                  <input
+                    :if={not @repeat_pause_custom?}
+                    type="hidden"
+                    id="repeat-pause-hidden"
+                    name="user_settings[repeat_pause_seconds]"
+                    value={@form[:repeat_pause_seconds].value}
+                  />
+
+                  <.input
+                    :if={@repeat_pause_custom?}
+                    field={@form[:repeat_pause_seconds]}
+                    type="number"
+                    id="repeat-pause-seconds"
+                    label={gettext("Custom pause (1–30 seconds)")}
+                    min="1"
+                    max="30"
+                    step="any"
+                    inputmode="decimal"
+                    class="w-full input bg-base-100/60 font-medium tabular-nums"
+                  />
                 </div>
 
                 <div class="space-y-2">

@@ -16,6 +16,8 @@ defmodule LanguageApp.Settings.UserSettings do
     * `flashcard_mode`: `"read"` (allowed: `"read"`, `"listen"`, `"both"`)
     * `shadow_reading`: `false` (pauses after each sentence for practice)
     * `shadow_pause_seconds`: `3.0` (float, 1.0 <= seconds <= 30.0)
+    * `repeat_sentence`: `false` (replays each sentence once while playing)
+    * `repeat_pause_seconds`: `3.0` (float, 1.0 <= seconds <= 30.0; pause before replaying)
 
   There is one row per user (`user_id` is unique).
   """
@@ -37,7 +39,9 @@ defmodule LanguageApp.Settings.UserSettings do
     continuous_reading: true,
     flashcard_mode: "read",
     shadow_reading: false,
-    shadow_pause_seconds: 3.0
+    shadow_pause_seconds: 3.0,
+    repeat_sentence: false,
+    repeat_pause_seconds: 3.0
   }
 
   @type t :: %__MODULE__{}
@@ -56,6 +60,8 @@ defmodule LanguageApp.Settings.UserSettings do
     field :flashcard_mode, :string, default: "read"
     field :shadow_reading, :boolean, default: false
     field :shadow_pause_seconds, :float, default: 3.0
+    field :repeat_sentence, :boolean, default: false
+    field :repeat_pause_seconds, :float, default: 3.0
 
     timestamps(type: :utc_datetime)
   end
@@ -95,7 +101,9 @@ defmodule LanguageApp.Settings.UserSettings do
       :continuous_reading,
       :flashcard_mode,
       :shadow_reading,
-      :shadow_pause_seconds
+      :shadow_pause_seconds,
+      :repeat_sentence,
+      :repeat_pause_seconds
     ])
     |> validate_required([
       :pinyin_mode,
@@ -108,7 +116,9 @@ defmodule LanguageApp.Settings.UserSettings do
       :continuous_reading,
       :flashcard_mode,
       :shadow_reading,
-      :shadow_pause_seconds
+      :shadow_pause_seconds,
+      :repeat_sentence,
+      :repeat_pause_seconds
     ])
     |> validate_inclusion(:pinyin_mode, @pinyin_modes)
     |> validate_inclusion(:theme, @themes)
@@ -116,6 +126,10 @@ defmodule LanguageApp.Settings.UserSettings do
     |> validate_inclusion(:flashcard_mode, @flashcard_modes)
     |> validate_number(:playback_speed, greater_than: 0.25, less_than_or_equal_to: 3.0)
     |> validate_number(:shadow_pause_seconds,
+      greater_than_or_equal_to: 1.0,
+      less_than_or_equal_to: 30.0
+    )
+    |> validate_number(:repeat_pause_seconds,
       greater_than_or_equal_to: 1.0,
       less_than_or_equal_to: 30.0
     )

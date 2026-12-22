@@ -95,14 +95,14 @@ defmodule LanguageAppWeb.Layouts do
         <div class="flex min-h-dvh flex-col bg-base-100 text-base-content">
           <main
             id="main-content"
-            class={[
-              "mx-auto w-full max-w-2xl flex-1",
+            class={
               @main_class ||
                 [
+                  "mx-auto w-full max-w-2xl flex-1",
                   "px-4 pt-5 sm:px-6",
                   if(@hide_nav, do: "pb-10", else: "pb-28")
                 ]
-            ]}
+            }
           >
             {render_slot(@inner_block)}
 

@@ -23,7 +23,7 @@ defmodule LanguageApp.Settings do
   `%{pinyin_mode: "smart", show_english: false, tone_colors: true,
   theme: "dark", font_size: "medium", playback_speed: 1.0, auto_scroll: true,
   continuous_reading: true, flashcard_mode: "read", shadow_reading: false,
-  shadow_pause_seconds: 3.0}`.
+  shadow_pause_seconds: 3.0, repeat_sentence: false, repeat_pause_seconds: 3.0}`.
   """
   @spec defaults() :: map()
   def defaults, do: UserSettings.defaults()
@@ -57,7 +57,8 @@ defmodule LanguageApp.Settings do
 
   Accepts any subset of the preference fields: `pinyin_mode`, `show_english`,
   `tone_colors`, `theme`, `font_size`, `playback_speed`, `auto_scroll`,
-  `continuous_reading`, `flashcard_mode`, `shadow_reading`, `shadow_pause_seconds`.
+  `continuous_reading`, `flashcard_mode`, `shadow_reading`, `shadow_pause_seconds`,
+  `repeat_sentence`, `repeat_pause_seconds`.
 
   Returns `{:ok, %UserSettings{}}` or `{:error, changeset}`.
   """
