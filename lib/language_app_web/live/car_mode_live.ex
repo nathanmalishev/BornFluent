@@ -1768,7 +1768,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   <h2 class="text-sm font-semibold">{gettext("English mode")}</h2>
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Play each sentence in Chinese, play English, then play Chinese again. Shadow mode controls the pause before English."
+                      "Play each sentence in Chinese, play English, then play Chinese again. Shadow mode controls the pauses around the English segment."
                     )}
                   </p>
                 </div>
@@ -1874,7 +1874,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   <h2 class="text-sm font-semibold">{gettext("Shadow mode")}</h2>
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Pause after each sentence before moving on. In English mode this is the pause between Chinese and English."
+                      "Pause after each sentence before moving on. In English mode this pauses before English and again after the Chinese replay."
                     )}
                   </p>
                 </div>
@@ -1977,7 +1977,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   <h2 class="text-sm font-semibold">{gettext("Repeat sentence")}</h2>
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Replay the previous Chinese sentence once. English mode already replays Chinese after English."
+                      "Always add one extra replay of each Chinese sentence. In English mode this plays once more after the Chinese replay."
                     )}
                   </p>
                 </div>
@@ -3003,6 +3003,9 @@ defmodule LanguageAppWeb.CarModeLive do
               if (reason === "english") shouldCancel = shouldCancel || !shadowEnabled;
               if (reason === "repeat_next") shouldCancel = shouldCancel || !repeatEnabled;
               if (reason === "shadow_next") shouldCancel = shouldCancel || !shadowMode;
+              if (reason === "repeat_replay") {
+                shouldCancel = shouldCancel || !repeatEnabled || !shadowMode;
+              }
               if (shouldCancel) this.cancelShadowPause(false);
             }
 
@@ -3318,6 +3321,7 @@ defmodule LanguageAppWeb.CarModeLive do
             const pausePoint = point || this.pausePointsFor(sentence).slice(-1)[0];
             const repeatSentence = this.el.dataset.repeatSentence === "true";
             const englishMode = this.el.dataset.shadowEnabled === "true";
+            const shadowMode = this.el.dataset.shadowMode === "true";
             this.clearBoundaryTimer();
 
             if (!englishMode) {
@@ -3347,7 +3351,7 @@ defmodule LanguageAppWeb.CarModeLive do
                 return true;
               }
 
-              if (this.el.dataset.shadowMode === "true") {
+              if (shadowMode) {
                 this.startShadowPause(sentence, pausePoint, "shadow_next");
                 return true;
               }
@@ -3360,6 +3364,19 @@ defmodule LanguageAppWeb.CarModeLive do
 
             if (stage === "english" || stage === "pause") return true;
 
+            if (stage === "repeat") {
+              if (!pausePoint.isFinal) return false;
+              this.resetShadowStage();
+              this.lastMs = this.currentTimeMs();
+              this.startShadowPause(
+                sentence,
+                pausePoint,
+                "repeat_next",
+                this.repeatPauseSeconds()
+              );
+              return true;
+            }
+
             if (stage === "replay") {
               if (!pausePoint.isFinal) return false;
               this.shadowCompletedIds.add(sentence.id);
@@ -3367,13 +3384,22 @@ defmodule LanguageAppWeb.CarModeLive do
               this.resetShadowStage();
               this.lastMs = this.currentTimeMs();
 
-              if (repeatSentence) {
-                this.startShadowPause(
-                  sentence,
-                  pausePoint,
-                  "repeat_next",
-                  this.repeatPauseSeconds()
-                );
+              if (repeatSentence && !this.repeatedIds.has(sentence.id)) {
+                this.repeatedIds.add(sentence.id);
+                // Repeat sentence always adds one extra Chinese replay. With
+                // Shadow mode on, keep the Shadow pause before that replay.
+                if (shadowMode) {
+                  this.startShadowPause(sentence, pausePoint, "repeat_replay");
+                  return true;
+                }
+                this.startRepeatReplay(sentence);
+                return true;
+              }
+
+              // Shadow mode owns the post-replay pause too: after the Chinese
+              // replay, pause before moving on to the next sentence.
+              if (shadowMode) {
+                this.startShadowPause(sentence, pausePoint, "shadow_next");
                 return true;
               }
 
@@ -3496,6 +3522,25 @@ defmodule LanguageAppWeb.CarModeLive do
             this.clearBoundaryTimer();
             this.cancelEnglishTranslation();
             this.shadowStage = "replay";
+            this.shadowStageSentenceId = sentence.id;
+            const startMs = Math.max(0, sentence.startMs);
+            this.audio.pause();
+            this.updateMediaPlaybackState();
+            try { this.audio.currentTime = startMs / 1000; } catch (_e) {}
+            this.lastMs = startMs;
+            this.activeSentenceId = sentence.id;
+            this.pushSentence(sentence.id);
+            this.tryPlay();
+            this.scheduleBoundaryCheck();
+          },
+
+          startRepeatReplay(sentence) {
+            if (!this.audio || !sentence) return;
+            this.hideShadowStatus();
+            this.clearBoundaryTimer();
+            this.cancelEnglishTranslation();
+            this.resetShadowStage();
+            this.shadowStage = "repeat";
             this.shadowStageSentenceId = sentence.id;
             const startMs = Math.max(0, sentence.startMs);
             this.audio.pause();
@@ -3781,6 +3826,9 @@ defmodule LanguageAppWeb.CarModeLive do
             const shadowMode = this.el.dataset.shadowMode === "true";
 
             if (englishMode) {
+              if (this.shadowStage === "repeat" && this.shadowStageSentenceId === sentence.id) {
+                return true;
+              }
               return !this.shadowCompletedIds.has(sentence.id);
             }
             if (repeatSentence && !this.repeatedIds.has(sentence.id)) return true;
@@ -3801,7 +3849,7 @@ defmodule LanguageAppWeb.CarModeLive do
                 if (!englishMode && this.handledPointIds.has(point.id)) continue;
 
                 if (englishMode) {
-                  if (stage === "replay") {
+                  if (stage === "replay" || stage === "repeat") {
                     if (!point.isFinal) continue;
                   } else if (stage !== null) {
                     continue;
@@ -3965,6 +4013,10 @@ defmodule LanguageAppWeb.CarModeLive do
 
             if (!this.audio) return;
             if (this.el.dataset.playing === "true" && !this.localPaused && boundary) {
+              if (reason === "repeat_replay") {
+                this.startRepeatReplay(boundary);
+                return;
+              }
               if (reason === "shadow_next" || reason === "repeat_next") {
                 this.lastMs = this.currentTimeMs();
                 this.tryPlay();

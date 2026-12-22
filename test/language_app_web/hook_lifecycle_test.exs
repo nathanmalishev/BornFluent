@@ -97,6 +97,56 @@ defmodule LanguageAppWeb.HookLifecycleTest do
     assert script =~ ~s|shadowPausedAction === "repeat"|
   end
 
+  test "CarAudio applies the Shadow mode pause after the Chinese replay in English mode" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    replay_block =
+      case Regex.run(
+             ~r/if \(stage === "replay"\) \{(.*?)if \(this\.handledPointIds\.has/s,
+             script
+           ) do
+        [_, block] -> block
+        _ -> flunk("expected CarAudio replay completion block")
+      end
+
+    assert replay_block =~ "shadowMode"
+    assert replay_block =~ ~s|startShadowPause(sentence, pausePoint, "shadow_next")|
+  end
+
+  test "CarAudio Repeat sentence adds an extra Chinese replay in English mode" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    replay_block =
+      case Regex.run(
+             ~r/if \(stage === "replay"\) \{(.*?)if \(this\.handledPointIds\.has/s,
+             script
+           ) do
+        [_, block] -> block
+        _ -> flunk("expected CarAudio replay completion block")
+      end
+
+    assert replay_block =~ "repeatSentence && !this.repeatedIds.has(sentence.id)"
+    assert replay_block =~ "this.startRepeatReplay(sentence)"
+    assert replay_block =~ ~s|startShadowPause(sentence, pausePoint, "repeat_replay")|
+
+    assert script =~ "startRepeatReplay(sentence) {"
+    assert script =~ ~s|this.shadowStage = "repeat";|
+    assert script =~ ~s|if (stage === "repeat") {|
+    assert script =~ ~s|if (reason === "repeat_replay") {|
+  end
+
   test "CarAudio English mode does not repeat the English clip when repeat sentence is enabled" do
     content = File.read!("lib/language_app_web/live/car_mode_live.ex")
 
