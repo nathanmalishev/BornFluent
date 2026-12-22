@@ -55,10 +55,13 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
+      current = displayed_entry(view, [first, second])
+      other = if current.id == first.id, do: second, else: first
+
       assert has_element?(view, "#flashcards-page")
       assert has_element?(view, "#flashcard")
-      assert view |> element("#flashcard") |> render() =~ "苹果"
-      assert view |> element("#flashcard") |> render() =~ "HSK 1"
+      assert view |> element("#flashcard") |> render() =~ current.simplified
+      assert view |> element("#flashcard") |> render() =~ "HSK #{current.hsk_level}"
       assert has_element?(view, "#show-answer-button")
       refute has_element?(view, "#rate-good")
       refute has_element?(view, "#rate-again")
@@ -67,8 +70,8 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       view |> element("#show-answer-button") |> render_click()
 
       card_html = view |> element("#flashcard") |> render()
-      assert card_html =~ "píng guǒ"
-      assert card_html =~ "apple"
+      assert card_html =~ current.pinyin
+      assert card_html =~ hd(current.definitions)
       assert has_element?(view, "#rate-again")
       assert has_element?(view, "#rate-hard")
       assert has_element?(view, "#rate-good")
@@ -77,7 +80,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       view |> element("#rate-good") |> render_click()
 
-      progress = Vocabulary.get_user_progress(user.id, first.id)
+      progress = Vocabulary.get_user_progress(user.id, current.id)
       assert progress.status == "learning"
       assert progress.reps == 1
       assert progress.interval_days == 1.0
@@ -85,7 +88,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert DateTime.compare(progress.due_at, DateTime.utc_now()) == :gt
 
       # Advanced to the second card, answer hidden again.
-      assert view |> element("#flashcard") |> render() =~ "书"
+      assert view |> element("#flashcard") |> render() =~ other.simplified
       assert has_element?(view, "#show-answer-button")
       refute has_element?(view, "#rate-good")
       assert view |> element("#flashcard-progress") |> render() =~ "1 of 2"
@@ -93,7 +96,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       view |> element("#show-answer-button") |> render_click()
       view |> element("#rate-again") |> render_click()
 
-      progress2 = Vocabulary.get_user_progress(user.id, second.id)
+      progress2 = Vocabulary.get_user_progress(user.id, other.id)
       assert progress2.status == "needs_practice"
       assert progress2.lapses == 1
       assert progress2.reps == 0
@@ -103,7 +106,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       # Rating Again re-inserts the card instead of finishing the session.
       refute has_element?(view, "#flashcard-summary")
       assert has_element?(view, "#flashcard")
-      assert view |> element("#flashcard") |> render() =~ "书"
+      assert view |> element("#flashcard") |> render() =~ other.simplified
       assert has_element?(view, "#show-answer-button")
       assert view |> element("#flashcard-progress") |> render() =~ "1 of 2"
       assert view |> element("#flashcard-remaining") |> render() =~ "1 remaining"
@@ -111,15 +114,22 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       view |> element("#show-answer-button") |> render_click()
       view |> element("#rate-hard") |> render_click()
 
+      # Hard also feeds the card back into the session instead of finishing it.
+      refute has_element?(view, "#flashcard-summary")
+      assert view |> element("#flashcard") |> render() =~ other.simplified
+      assert view |> element("#flashcard-progress") |> render() =~ "1 of 2"
+      view |> element("#show-answer-button") |> render_click()
+      view |> element("#rate-good") |> render_click()
+
       assert has_element?(view, "#flashcard-summary")
       assert has_element?(view, "#flashcards-summary-back-link[href='/vocab']")
       refute has_element?(view, "#flashcard")
-      assert has_element?(view, "#summary-good-count", "1")
+      assert has_element?(view, "#summary-good-count", "2")
       assert has_element?(view, "#summary-again-count", "1")
       assert has_element?(view, "#summary-hard-count", "1")
     end
 
-    test "again-rated cards return to the end of the deck and persist across reload",
+    test "again-rated cards are requeued and persist across reload",
          %{conn: conn, user: user} do
       first = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       second = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
@@ -129,49 +139,138 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
+      current = displayed_entry(view, [first, second])
+      other = if current.id == first.id, do: second, else: first
+
       view |> element("#show-answer-button") |> render_click()
       assert_patch(view)
       view |> element("#rate-again") |> render_click()
 
-      assert view |> element("#flashcard") |> render() =~ "书"
+      assert view |> element("#flashcard") |> render() =~ other.simplified
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 2"
       assert view |> element("#flashcard-remaining") |> render() =~ "2 remaining"
       assert has_element?(view, "#show-answer-button")
 
       requeued_path = assert_patch(view)
       requeue_query = URI.parse(requeued_path).query |> URI.decode_query()
-      assert requeue_query["card"] == to_string(second.id)
-      assert requeue_query["requeue"] == to_string(first.id)
+      assert requeue_query["card"] == to_string(other.id)
+      assert requeue_query["requeue"] == to_string(current.id)
+      assert requeue_query["order"] == "#{other.id},#{current.id}"
       assert requeue_query["completed"] == "0"
 
       view |> element("#show-answer-button") |> render_click()
       assert_patch(view)
       view |> element("#rate-good") |> render_click()
 
-      assert view |> element("#flashcard") |> render() =~ "苹果"
+      assert view |> element("#flashcard") |> render() =~ current.simplified
       assert view |> element("#flashcard-progress") |> render() =~ "1 of 2"
       assert view |> element("#flashcard-remaining") |> render() =~ "1 remaining"
 
       after_second_path = assert_patch(view)
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(after_second_path)
-      assert reloaded |> element("#flashcard") |> render() =~ "苹果"
+      assert reloaded |> element("#flashcard") |> render() =~ current.simplified
       assert has_element?(reloaded, "#show-answer-button")
 
       reloaded |> element("#show-answer-button") |> render_click()
       reloaded |> element("#rate-again") |> render_click()
 
       refute has_element?(reloaded, "#flashcard-summary")
-      assert reloaded |> element("#flashcard") |> render() =~ "苹果"
+      assert reloaded |> element("#flashcard") |> render() =~ current.simplified
       assert reloaded |> element("#flashcard-progress") |> render() =~ "1 of 2"
       assert reloaded |> element("#flashcard-remaining") |> render() =~ "1 remaining"
 
       reloaded |> element("#show-answer-button") |> render_click()
-      reloaded |> element("#rate-hard") |> render_click()
+      reloaded |> element("#rate-good") |> render_click()
 
       assert has_element?(reloaded, "#flashcard-summary")
-      assert has_element?(reloaded, "#summary-good-count", "1")
-      assert has_element?(reloaded, "#summary-hard-count", "1")
+      assert has_element?(reloaded, "#summary-good-count", "2")
+      assert has_element?(reloaded, "#summary-hard-count", "0")
       assert has_element?(reloaded, "#summary-again-count", "2")
+    end
+
+    test "feeds requeued cards back into the queue instead of the end", %{
+      conn: conn,
+      user: user
+    } do
+      entries =
+        for _ <- 1..6 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+          entry
+        end
+
+      entries_by_id = Map.new(entries, &{to_string(&1.id), &1})
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+      current = displayed_entry(view, entries)
+
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-again") |> render_click()
+
+      again_path = assert_patch(view)
+      again_query = URI.parse(again_path).query |> URI.decode_query()
+      again_order = String.split(again_query["order"], ",")
+
+      assert length(again_order) == 6
+      assert again_query["requeue"] == to_string(current.id)
+      assert Enum.find_index(again_order, &(&1 == to_string(current.id))) == 2
+      assert hd(again_order) != to_string(current.id)
+
+      next_entry = entries_by_id[hd(again_order)]
+      assert view |> element("#flashcard") |> render() =~ next_entry.simplified
+
+      # The Again card comes back after two more cards, not at the very end.
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-good") |> render_click()
+      assert_patch(view)
+
+      second_entry = entries_by_id[Enum.at(again_order, 1)]
+      assert view |> element("#flashcard") |> render() =~ second_entry.simplified
+
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-good") |> render_click()
+      assert_patch(view)
+
+      assert view |> element("#flashcard") |> render() =~ current.simplified
+
+      # Hard requeues too, a few cards later but still before the end.
+      view |> element("#show-answer-button") |> render_click()
+      assert_patch(view)
+      view |> element("#rate-hard") |> render_click()
+
+      hard_path = assert_patch(view)
+      hard_query = URI.parse(hard_path).query |> URI.decode_query()
+      hard_order = String.split(hard_query["order"], ",")
+      hard_index = Enum.find_index(hard_order, &(&1 == to_string(current.id)))
+
+      assert length(hard_order) == 4
+      assert hard_query["requeue"] == to_string(current.id)
+      assert hard_index == 2
+      refute List.last(hard_order) == to_string(current.id)
+
+      hard_next = entries_by_id[hd(hard_order)]
+      assert view |> element("#flashcard") |> render() =~ hard_next.simplified
+
+      # Reloading restores the exact interleaved queue order.
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(hard_path)
+      assert restored |> element("#flashcard") |> render() =~ hard_next.simplified
+
+      restored |> element("#show-answer-button") |> render_click()
+      restored |> element("#rate-good") |> render_click()
+      second_hard_entry = entries_by_id[Enum.at(hard_order, 1)]
+      assert restored |> element("#flashcard") |> render() =~ second_hard_entry.simplified
+
+      restored |> element("#show-answer-button") |> render_click()
+      restored |> element("#rate-good") |> render_click()
+      assert restored |> element("#flashcard") |> render() =~ current.simplified
+
+      restored |> element("#show-answer-button") |> render_click()
+      restored |> element("#rate-good") |> render_click()
+      last_entry = entries_by_id[List.last(hard_order)]
+      assert restored |> element("#flashcard") |> render() =~ last_entry.simplified
     end
 
     test "only the show-answer button reveals the card", %{conn: conn, user: user} do
@@ -240,15 +339,18 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
+      current = displayed_entry(view, [first, second])
+      other = if current.id == first.id, do: second, else: first
+
       # Rating an unrevealed card is ignored even with a matching entry id.
       render_hook(view, "rate", %{
         "rating" => "good",
-        "entry-id" => to_string(first.id)
+        "entry-id" => to_string(current.id)
       })
 
-      first_progress = Vocabulary.get_user_progress(user.id, first.id)
-      assert first_progress.status == "needs_practice"
-      assert first_progress.reps == 0
+      current_progress = Vocabulary.get_user_progress(user.id, current.id)
+      assert current_progress.status == "needs_practice"
+      assert current_progress.reps == 0
       assert has_element?(view, "#show-answer-button")
 
       view |> element("#show-answer-button") |> render_click()
@@ -258,17 +360,17 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       # queue advanced to the next (unrevealed) card.
       render_hook(view, "rate", %{
         "rating" => "good",
-        "entry-id" => to_string(first.id)
+        "entry-id" => to_string(current.id)
       })
 
-      second_progress = Vocabulary.get_user_progress(user.id, second.id)
-      assert second_progress.status == "needs_practice"
-      assert second_progress.reps == 0
-      assert second_progress.lapses == 0
-      assert DateTime.compare(second_progress.due_at, DateTime.utc_now()) != :gt
+      other_progress = Vocabulary.get_user_progress(user.id, other.id)
+      assert other_progress.status == "needs_practice"
+      assert other_progress.reps == 0
+      assert other_progress.lapses == 0
+      assert DateTime.compare(other_progress.due_at, DateTime.utc_now()) != :gt
 
       # Still showing the unrevealed second card; progress was not advanced.
-      assert view |> element("#flashcard") |> render() =~ "书"
+      assert view |> element("#flashcard") |> render() =~ other.simplified
       assert has_element?(view, "#show-answer-button")
       refute has_element?(view, "#rate-good")
       assert view |> element("#flashcard-progress") |> render() =~ "1 of 2"
@@ -278,12 +380,12 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       render_hook(view, "rate", %{
         "rating" => "easy",
-        "entry-id" => to_string(first.id)
+        "entry-id" => to_string(current.id)
       })
 
-      second_still = Vocabulary.get_user_progress(user.id, second.id)
-      assert second_still.status == "needs_practice"
-      assert second_still.reps == 0
+      other_still = Vocabulary.get_user_progress(user.id, other.id)
+      assert other_still.status == "needs_practice"
+      assert other_still.reps == 0
       assert has_element?(view, "#rate-easy")
     end
 
@@ -524,6 +626,8 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       {:ok, _} = Vocabulary.mark_word(user.id, second.id, "needs_practice")
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+      current = displayed_entry(view, [first, second])
+      other = if current.id == first.id, do: second, else: first
 
       view |> element("#show-answer-button") |> render_click()
       assert_patch(view)
@@ -535,17 +639,18 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       revealed_path = assert_patch(view)
       query = URI.parse(revealed_path).query |> URI.decode_query()
 
-      assert query["card"] == to_string(second.id)
+      assert query["card"] == to_string(other.id)
       assert query["revealed"] == "true"
-      assert query["requeue"] == to_string(first.id)
+      assert query["requeue"] == to_string(current.id)
+      assert query["order"] == "#{other.id},#{current.id}"
       assert query["again"] == "1"
       assert query["completed"] == "0"
       assert query["total"] == "2"
 
       {:ok, restored, _html} = conn |> log_in_user(user) |> live(revealed_path)
 
-      assert restored |> element("#flashcard") |> render() =~ "书"
-      assert has_element?(restored, "#flashcard-pinyin", "shū")
+      assert restored |> element("#flashcard") |> render() =~ other.simplified
+      assert has_element?(restored, "#flashcard-pinyin", other.pinyin)
       assert has_element?(restored, "#rate-good")
       assert restored |> element("#flashcard-progress") |> render() =~ "0 of 2"
       assert restored |> element("#flashcard-remaining") |> render() =~ "2 remaining"
@@ -553,7 +658,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       restored |> element("#rate-good") |> render_click()
       assert_patch(restored)
-      assert restored |> element("#flashcard") |> render() =~ "苹果"
+      assert restored |> element("#flashcard") |> render() =~ current.simplified
       assert restored |> element("#flashcard-progress") |> render() =~ "1 of 2"
       assert restored |> element("#flashcard-remaining") |> render() =~ "1 remaining"
     end
@@ -568,29 +673,43 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       {:ok, _} = Vocabulary.mark_word(user.id, second.id, "needs_practice")
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+      current = displayed_entry(view, [first, second])
+      other = if current.id == first.id, do: second, else: first
 
       view |> element("#show-answer-button") |> render_click()
-      assert view |> element("#flashcard") |> render() =~ "chá"
+      assert view |> element("#flashcard") |> render() =~ current.simplified
       view |> element("#rate-hard") |> render_click()
 
-      hard = Vocabulary.get_user_progress(user.id, first.id)
+      hard = Vocabulary.get_user_progress(user.id, current.id)
       assert hard.status == "learning"
       assert hard.reps == 1
       assert hard.interval_days == 0.5
       assert hard.ease_factor == 2.35
 
+      # Hard requeues the card within this session.
+      refute has_element?(view, "#flashcard-summary")
+      assert view |> element("#flashcard") |> render() =~ other.simplified
+
       view |> element("#show-answer-button") |> render_click()
       view |> element("#rate-easy") |> render_click()
 
-      easy = Vocabulary.get_user_progress(user.id, second.id)
+      easy = Vocabulary.get_user_progress(user.id, other.id)
       assert easy.status == "learning"
       assert easy.reps == 1
       assert easy.interval_days == 4.0
       assert easy.ease_factor == 2.65
 
+      # The Hard card returns before the session can finish.
+      refute has_element?(view, "#flashcard-summary")
+      assert view |> element("#flashcard") |> render() =~ current.simplified
+
+      view |> element("#show-answer-button") |> render_click()
+      view |> element("#rate-good") |> render_click()
+
       assert has_element?(view, "#flashcard-summary")
       assert has_element?(view, "#summary-hard-count", "1")
       assert has_element?(view, "#summary-easy-count", "1")
+      assert has_element?(view, "#summary-good-count", "1")
     end
 
     test "encodes review position and controls in URL params and restores them on reload", %{
@@ -617,20 +736,22 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       {:ok, _} = Vocabulary.mark_word(user.id, second.id, "needs_practice")
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+      current = displayed_entry(view, [first, second])
+      other = if current.id == first.id, do: second, else: first
 
       # Revealing updates the URL.
       view |> element("#show-answer-button") |> render_click()
       reveal_path = assert_patch(view)
       reveal_query = URI.parse(reveal_path).query |> URI.decode_query()
 
-      assert reveal_query["card"] == to_string(first.id)
+      assert reveal_query["card"] == to_string(current.id)
       assert reveal_query["revealed"] == "true"
       assert reveal_query["completed"] == "0"
       assert reveal_query["total"] == "2"
 
       # Reloading the URL restores the revealed card.
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(reveal_path)
-      assert has_element?(reloaded, "#flashcard-pinyin", "píng guǒ")
+      assert has_element?(reloaded, "#flashcard-pinyin", current.pinyin)
       assert has_element?(reloaded, "#rate-good")
 
       # Rating advances the card and encodes progress/ratings in the URL.
@@ -638,14 +759,14 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       next_path = assert_patch(reloaded)
       next_query = URI.parse(next_path).query |> URI.decode_query()
 
-      assert next_query["card"] == to_string(second.id)
+      assert next_query["card"] == to_string(other.id)
       assert next_query["completed"] == "1"
       assert next_query["total"] == "2"
       assert next_query["good"] == "1"
       refute Map.has_key?(next_query, "revealed")
 
       {:ok, resumed, _html} = conn |> log_in_user(user) |> live(next_path)
-      assert resumed |> element("#flashcard") |> render() =~ "书"
+      assert resumed |> element("#flashcard") |> render() =~ other.simplified
       assert resumed |> element("#flashcard-progress") |> render() =~ "1 of 2"
       refute has_element?(resumed, "#flashcard-pinyin")
 
@@ -654,7 +775,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       mode_path = assert_patch(resumed)
       mode_query = URI.parse(mode_path).query |> URI.decode_query()
       assert mode_query["mode"] == "listen"
-      assert mode_query["card"] == to_string(second.id)
+      assert mode_query["card"] == to_string(other.id)
       assert mode_query["completed"] == "1"
       assert mode_query["good"] == "1"
 
@@ -683,6 +804,41 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(summary, "#summary-easy-count", "1")
     end
 
+    test "shuffles due words per session seed and restores the same order on reload", %{
+      conn: conn,
+      user: user
+    } do
+      entries =
+        for _ <- 1..6 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+          entry
+        end
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+      first_hanzi = current_hanzi(view)
+
+      view |> element("#show-answer-button") |> render_click()
+      path = assert_patch(view)
+      query = URI.parse(path).query |> URI.decode_query()
+
+      assert is_binary(query["seed"])
+      assert query["seed"] =~ ~r/^\d+$/
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(path)
+      assert current_hanzi(reloaded) == first_hanzi
+
+      # A fresh session gets a new seed rather than replaying the saved order.
+      {:ok, fresh, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
+      fresh |> element("#show-answer-button") |> render_click()
+      fresh_path = assert_patch(fresh)
+      fresh_query = URI.parse(fresh_path).query |> URI.decode_query()
+
+      assert fresh_query["seed"] =~ ~r/^\d+$/
+      assert fresh_query["seed"] != query["seed"]
+      assert current_hanzi(fresh) in Enum.map(entries, & &1.simplified)
+    end
+
     test "keeps the 50-word session limit when overdue words are rebuilt after ratings", %{
       conn: conn,
       user: user
@@ -696,6 +852,10 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
+      excluded = List.last(entries).simplified
+      first_hanzi = current_hanzi(view)
+
+      assert first_hanzi != excluded
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 50"
 
       view |> element("#show-answer-button") |> render_click()
@@ -706,8 +866,9 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       # The card still in the original session is present; the 51st is not
       # pulled in to refill the slot.
-      next_entry = Enum.at(entries, 1)
-      assert view |> element("#flashcard") |> render() =~ next_entry.simplified
+      next_hanzi = current_hanzi(view)
+      assert next_hanzi != excluded
+      assert next_hanzi != first_hanzi
     end
 
     test "renders safely when URL progress counts are huge integers", %{
@@ -1006,14 +1167,34 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       {:ok, view, _html} =
         conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
 
+      excluded = List.last(entries).simplified
+      first_hanzi = current_hanzi(view)
+      assert first_hanzi != excluded
+      assert first_hanzi != other_category_entry.simplified
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 50"
       view |> element("#show-answer-button") |> render_click()
       view |> element("#rate-good") |> render_click()
       assert view |> element("#flashcard-progress") |> render() =~ "1 of 50"
       assert has_element?(view, "#flashcard-remaining", "49 remaining")
-      next_entry = Enum.at(entries, 1)
-      assert view |> element("#flashcard") |> render() =~ next_entry.simplified
+      next_hanzi = current_hanzi(view)
+      assert next_hanzi != excluded
+      assert next_hanzi != first_hanzi
+      assert next_hanzi != other_category_entry.simplified
     end
+  end
+
+  defp current_hanzi(view) do
+    view
+    |> element("#flashcard-hanzi")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.trim()
+  end
+
+  defp displayed_entry(view, entries) do
+    hanzi = current_hanzi(view)
+    Enum.find(entries, &(&1.simplified == hanzi)) || flunk("unexpected card #{inspect(hanzi)}")
   end
 
   defp assign_category(user, entry, category) do

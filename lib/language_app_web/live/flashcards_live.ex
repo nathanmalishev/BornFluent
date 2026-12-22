@@ -3,11 +3,13 @@ defmodule LanguageAppWeb.FlashcardsLive do
   Flashcard review (`/vocab/review`), requires authentication.
 
   Builds a session queue from `LanguageApp.Vocabulary.due_words/2` (up to 50
-  due `learning`/`needs_practice` words). Cards reveal pinyin and definitions
+  due `learning`/`needs_practice` words), deterministically shuffled per session
+  seed. Cards reveal pinyin and definitions
   and rating buttons call `LanguageApp.Vocabulary.review_word/4`, advancing to
-  the next card until the queue is complete. Rating `again` re-inserts the card
-  at the end of the session deck instead of completing it, so a review only
-  finishes once every card is rated `hard`, `good`, or `easy`.
+  the next card until the queue is complete. Rating `again` or `hard` feeds the
+  card back into the remaining session queue at a spaced position (sooner for
+  `again`, a few cards later for `hard`) instead of dumping it at the end, and
+  the review only finishes once every card is rated `good` or `easy`.
 
   The session can be scoped to one vocabulary category via the `category`
   query param (`all`/omitted, `uncategorized`, or a user-owned category id).
@@ -15,9 +17,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
   category starts a fresh session.
 
   The review UI is URL/query-param driven so reloading or reconnecting restores
-  the exact place in the session: `mode`, `category`, `card` (current dictionary
-  entry id or `"done"`), `revealed`, `completed`, `total`, and rating counts
-  (`again`, `hard`, `good`, `easy`). State changes patch the URL
+  the exact place in the session: `mode`, `category`, `seed` (shuffle seed for
+  the session), `card` (current dictionary entry id or `"done"`), `revealed`,
+  `completed`, `total`, rating counts (`again`, `hard`, `good`, `easy`),
+  `requeue` (ids of pending retry cards), and `order` (the exact remaining queue
+  order while retries are pending). State changes patch the URL
   (`push_patch/2`) and `handle_params/3` rebuilds assigns from the URL plus the
   due queue.
 
@@ -41,9 +45,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   @session_limit 50
   @rating_keys ~w(again hard good easy)
-  @passing_rating_keys ~w(hard good easy)
+  @passing_rating_keys ~w(good easy)
+  @requeue_rating_keys ~w(again hard)
+  @again_requeue_gap 2
+  @hard_requeue_gap 4
   @modes ~w(read listen both)
-  @url_param_keys ~w(mode category card revealed completed total again hard good easy requeue)
+  @url_param_keys ~w(mode category seed card revealed completed total again hard good easy requeue order)
 
   def mount(_params, _session, socket) do
     socket =
@@ -54,6 +61,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:mode_options, mode_options())
       |> assign(:mode, "read")
       |> assign(:category, "all")
+      |> assign(:seed, nil)
       |> assign(:categories, [])
       |> assign(:selected_category, nil)
       |> assign(:category_label, nil)
@@ -96,18 +104,32 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
     completed = max(parse_non_negative_int(params["completed"]) || 0, passing_total)
 
+    seed = parse_seed(params["seed"]) || random_seed()
     card_param = parse_card_param(params["card"])
-    requeued_ids = parse_requeue_ids(params["requeue"])
+    requeued_ids = parse_id_list(params["requeue"])
+    order_ids = parse_id_list(params["order"])
     due = Vocabulary.due_words(user.id, limit: @session_limit, category: category_scope, now: now)
-    requeued_entries = load_requeued_entries(user.id, requeued_ids, category_scope)
+    requeued_entries = load_entries(user.id, requeued_ids, category_scope)
     effective_requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
 
-    {queue, card_matched?, finished?} =
-      resolve_queue(
-        build_session_queue(due, requeued_entries, completed),
-        card_param,
-        completed
+    queue_entries =
+      resolve_session_queue(
+        due,
+        seed,
+        requeued_entries,
+        effective_requeued_ids,
+        order_ids,
+        completed,
+        user.id,
+        category_scope
       )
+
+    {queue, card_matched?, finished?} =
+      resolve_queue(queue_entries, card_param, completed)
+
+    queue_ids = Enum.map(queue, & &1.dictionary_entry_id)
+    effective_requeued_ids = Enum.filter(effective_requeued_ids, &(&1 in queue_ids))
+    ordered_queue_ids = if effective_requeued_ids != [], do: queue_ids, else: []
 
     current = List.first(queue)
     remaining = if finished?, do: 0, else: length(queue)
@@ -121,6 +143,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       socket
       |> assign(:mode, mode)
       |> assign(:category, category)
+      |> assign(:seed, seed)
       |> assign(:categories, categories)
       |> assign(:selected_category, selected_category)
       |> assign(:category_label, category_label)
@@ -146,7 +169,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
         completed,
         total,
         ratings,
-        effective_requeued_ids
+        effective_requeued_ids,
+        ordered_queue_ids,
+        seed
       )
 
     if canonical_params_match?(params, expected) or not connected?(socket) do
@@ -211,15 +236,24 @@ defmodule LanguageAppWeb.FlashcardsLive do
             Map.update!(socket.assigns.ratings, rating, &(&1 + 1))
 
           {queue, completed, requeued_ids} =
-            if rating == "again" do
-              next_requeued = (socket.assigns.requeued_ids -- [entry_id]) ++ [entry_id]
-              {rest ++ [current], socket.assigns.completed, next_requeued}
+            if rating in @requeue_rating_keys do
+              next_requeued =
+                if entry_id in socket.assigns.requeued_ids do
+                  socket.assigns.requeued_ids
+                else
+                  socket.assigns.requeued_ids ++ [entry_id]
+                end
+
+              queue = insert_requeued(rest, current, requeue_gap(rating))
+              {queue, socket.assigns.completed, next_requeued}
             else
               next_requeued = List.delete(socket.assigns.requeued_ids, entry_id)
               {rest, socket.assigns.completed + 1, next_requeued}
             end
 
           total = max(socket.assigns.total, completed + length(queue))
+          queue_ids = Enum.map(queue, & &1.dictionary_entry_id)
+          ordered_queue_ids = if requeued_ids != [], do: queue_ids, else: []
 
           {card_value, finished?} =
             case queue do
@@ -236,7 +270,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
               completed,
               total,
               ratings,
-              requeued_ids
+              requeued_ids,
+              ordered_queue_ids,
+              socket.assigns.seed
             )
 
           {:noreply,
@@ -294,7 +330,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
           0,
           length(due),
           empty_ratings(),
-          []
+          [],
+          [],
+          random_seed()
         )
 
       {:noreply, push_patch(socket, to: review_path(params))}
@@ -307,19 +345,80 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp entry_matches?(_value, _entry_id), do: false
 
-  defp build_session_queue(due, requeued_entries, completed) do
+  defp resolve_session_queue(
+         due,
+         seed,
+         requeued_entries,
+         effective_requeued_ids,
+         order_ids,
+         completed,
+         user_id,
+         scope
+       ) do
+    if effective_requeued_ids != [] and order_ids != [] do
+      ordered_entries = load_entries(user_id, order_ids, scope)
+      ordered_ids = Enum.map(ordered_entries, & &1.dictionary_entry_id)
+
+      if ordered_entries != [] and
+           Enum.all?(effective_requeued_ids, &(&1 in ordered_ids)) do
+        ordered_entries
+      else
+        build_session_queue(due, seed, requeued_entries, completed)
+      end
+    else
+      build_session_queue(due, seed, requeued_entries, completed)
+    end
+  end
+
+  defp build_session_queue(due, seed, requeued_entries, completed) do
     requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
     due = Enum.reject(due, &(&1.dictionary_entry_id in requeued_ids))
 
     remaining_capacity =
       max(@session_limit - min(completed, @session_limit) - length(requeued_entries), 0)
 
-    Enum.take(due, remaining_capacity) ++ requeued_entries
+    queue =
+      due
+      |> Enum.take(remaining_capacity)
+      |> shuffle_entries(seed)
+
+    Enum.reduce(requeued_entries, queue, fn entry, acc ->
+      insert_requeued(acc, entry, @again_requeue_gap)
+    end)
   end
 
-  defp load_requeued_entries(_user_id, [], _scope), do: []
+  defp shuffle_entries(entries, seed) do
+    Enum.sort_by(entries, fn entry ->
+      {:erlang.phash2({seed, entry.dictionary_entry_id}), entry.dictionary_entry_id}
+    end)
+  end
 
-  defp load_requeued_entries(user_id, entry_ids, scope) do
+  defp parse_seed(value) do
+    case parse_non_negative_int(value) do
+      seed when is_integer(seed) and seed > 0 -> seed
+      _ -> nil
+    end
+  end
+
+  defp random_seed, do: :rand.uniform(2_147_483_647)
+
+  defp insert_requeued(rest, card, gap) do
+    position =
+      case length(rest) do
+        0 -> 0
+        1 -> 1
+        count -> min(gap, count - 1)
+      end
+
+    List.insert_at(rest, position, card)
+  end
+
+  defp requeue_gap("again"), do: @again_requeue_gap
+  defp requeue_gap("hard"), do: @hard_requeue_gap
+
+  defp load_entries(_user_id, [], _scope), do: []
+
+  defp load_entries(user_id, entry_ids, scope) do
     entry_ids
     |> Enum.map(&Vocabulary.get_user_progress(user_id, &1))
     |> Enum.reject(&is_nil/1)
@@ -336,7 +435,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp in_category_scope?(_progress, _scope), do: false
 
-  defp parse_requeue_ids(value) when is_binary(value) do
+  defp parse_id_list(value) when is_binary(value) do
     value
     |> String.split(",", trim: true)
     |> Enum.map(&parse_non_negative_int/1)
@@ -344,14 +443,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
     |> Enum.uniq()
   end
 
-  defp parse_requeue_ids(value) when is_list(value) do
+  defp parse_id_list(value) when is_list(value) do
     value
     |> Enum.map(&parse_non_negative_int/1)
     |> Enum.filter(&(is_integer(&1) and &1 > 0))
     |> Enum.uniq()
   end
 
-  defp parse_requeue_ids(_value), do: []
+  defp parse_id_list(_value), do: []
 
   defp resolve_queue(_due, :done, _completed), do: {[], false, true}
 
@@ -477,6 +576,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
     ratings = Keyword.get(overrides, :ratings, assigns.ratings)
     requeued_ids = Keyword.get(overrides, :requeued_ids, assigns.requeued_ids)
     category = Keyword.get(overrides, :category, assigns.category)
+    seed = Keyword.get(overrides, :seed, assigns.seed)
+    queue_ids = Enum.map(assigns.queue, & &1.dictionary_entry_id)
+    ordered_queue_ids = if requeued_ids != [], do: queue_ids, else: []
 
     card_value =
       cond do
@@ -493,7 +595,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
       completed,
       total,
       ratings,
-      requeued_ids
+      requeued_ids,
+      ordered_queue_ids,
+      seed
     )
   end
 
@@ -505,7 +609,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
          completed,
          total,
          ratings,
-         requeued_ids
+         requeued_ids,
+         queue_ids,
+         seed
        ) do
     params =
       %{
@@ -514,11 +620,16 @@ defmodule LanguageAppWeb.FlashcardsLive do
         "total" => Integer.to_string(total)
       }
       |> maybe_put("category", if(category not in ["all", nil], do: category))
+      |> maybe_put("seed", seed && Integer.to_string(seed))
       |> maybe_put("card", card_value && to_string(card_value))
       |> maybe_put("revealed", if(revealed?, do: "true"))
       |> maybe_put(
         "requeue",
         if(requeued_ids != [], do: Enum.join(requeued_ids, ","))
+      )
+      |> maybe_put(
+        "order",
+        if(requeued_ids != [] and queue_ids != [], do: Enum.join(queue_ids, ","))
       )
 
     Enum.reduce(@rating_keys, params, fn key, acc ->
