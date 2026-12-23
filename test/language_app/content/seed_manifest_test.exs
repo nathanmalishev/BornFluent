@@ -220,6 +220,55 @@ defmodule LanguageApp.Content.SeedManifestTest do
     assert token.start_ms == 50 and token.end_ms == 950
   end
 
+  test "restore! computes sentence HSK levels from tokens and falls back to story level" do
+    advanced_token = %{
+      "position" => 0,
+      "surface" => "今天",
+      "pinyin" => "jīntiān",
+      "hsk_level" => 5,
+      "char_start" => 0,
+      "char_end" => 2,
+      "start_ms" => 50,
+      "end_ms" => 950,
+      "dictionary_simplified" => "今天",
+      "dictionary_pinyin" => "jīntiān"
+    }
+
+    second_sentence = %{
+      "position" => 1,
+      "zh_text" => "明天。",
+      "pinyin" => "Míngtiān.",
+      "en_text" => "Tomorrow.",
+      "speaker" => "narrator",
+      "tokens" => []
+    }
+
+    record =
+      update_in(sample_record(), ["chapters", Access.at(0), "sentences"], fn [sentence] ->
+        [
+          Map.put(sentence, "tokens", [advanced_token]),
+          second_sentence
+        ]
+      end)
+
+    manifest = SeedManifest.empty(%{"stories" => [record]})
+    SeedManifest.restore!(manifest)
+
+    story = Repo.get_by!(Story, title_zh: "今天的故事")
+
+    sentences =
+      story.id
+      |> Library.get_story_with_content()
+      |> Map.get(:chapters)
+      |> hd()
+      |> Map.get(:sentences)
+
+    sentences = Enum.sort_by(sentences, & &1.position)
+
+    assert Enum.at(sentences, 0).hsk_level == 5
+    assert Enum.at(sentences, 1).hsk_level == 1
+  end
+
   test "restore! and restore_missing! apply manifest word audio to dictionary entries" do
     record =
       sample_record()

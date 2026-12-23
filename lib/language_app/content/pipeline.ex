@@ -381,10 +381,17 @@ defmodule LanguageApp.Content.Pipeline do
           |> Enum.each(fn {sentence, sentence_idx} ->
             tokens = Enum.at(chapter_tokens, sentence_idx) || []
 
+            sentence_hsk_level =
+              Library.sentence_hsk_level_from_levels(
+                Enum.map(tokens, & &1.hsk_level),
+                story.hsk_level
+              )
+
             sentence_struct =
               insert_or_rollback(
                 Library.create_sentence(chapter_struct.id, %{
                   position: sentence_idx,
+                  hsk_level: sentence_hsk_level,
                   zh_text: sentence["zh_text"],
                   pinyin: sentence["pinyin"],
                   en_text: sentence["en_text"],

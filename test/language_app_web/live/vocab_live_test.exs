@@ -4,7 +4,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
   alias LanguageApp.Repo
   alias LanguageApp.Content.{DeepSeek, WordLookup}
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
-  alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
+  alias LanguageApp.Content.Workers.{GenerateWordAudioWorker, LookupWordDefinitionsWorker}
   alias LanguageApp.Vocabulary
   alias LanguageApp.Vocabulary.Category
 
@@ -233,6 +233,77 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#saved-count", "1")
       assert render(view) =~ "already in your vocabulary"
       assert has_element?(view, "#vocab-word-#{entry.id}")
+    end
+
+    test "fill category first moves existing words out of their old category", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, old_category} = Vocabulary.create_category(user.id, "Old")
+      {:ok, target_category} = Vocabulary.create_category(user.id, "Target")
+      entry = dictionary_entry_fixture(%{simplified: "苹果"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+      Vocabulary.get_user_progress(user.id, entry.id)
+      |> Ecto.Changeset.change(category_id: old_category.id)
+      |> Repo.update!()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+      assert has_element?(view, "#vocab-import-fill-category")
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{
+          "words" => "苹果",
+          "category_id" => to_string(target_category.id),
+          "new_category" => "",
+          "fill_category_first" => "true"
+        }
+      })
+      |> render_submit()
+
+      progress = Vocabulary.get_user_progress(user.id, entry.id)
+      assert progress.category_id == target_category.id
+      assert has_element?(view, "#saved-count", "1")
+      assert render(view) =~ "Moved 1 word into Target"
+    end
+
+    test "moving existing words does not enqueue shared word audio generation", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, old_category} = Vocabulary.create_category(user.id, "Old audio")
+      {:ok, target_category} = Vocabulary.create_category(user.id, "Target audio")
+      existing = dictionary_entry_fixture(%{simplified: "旧词"})
+      {:ok, _} = Vocabulary.mark_word(user.id, existing.id, "learning")
+
+      Vocabulary.get_user_progress(user.id, existing.id)
+      |> Ecto.Changeset.change(category_id: old_category.id)
+      |> Repo.update!()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{
+          "words" => "旧词, 新词",
+          "category_id" => to_string(target_category.id),
+          "new_category" => "",
+          "fill_category_first" => "true"
+        }
+      })
+      |> render_submit()
+
+      assert Vocabulary.get_user_progress(user.id, existing.id).category_id == target_category.id
+      new_entry = Vocabulary.get_dictionary_entry_by_simplified("新词")
+      assert new_entry
+
+      jobs = all_enqueued(worker: GenerateWordAudioWorker)
+      enqueued_ids = Enum.map(jobs, & &1.args["dictionary_entry_id"])
+      assert new_entry.id in enqueued_ids
+      refute existing.id in enqueued_ids
     end
 
     test "imports words as saved, learning, or known", %{conn: conn, user: user} do

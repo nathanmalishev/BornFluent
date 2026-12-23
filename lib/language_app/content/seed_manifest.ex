@@ -333,9 +333,17 @@ defmodule LanguageApp.Content.SeedManifest do
       |> Enum.with_index()
       |> Enum.each(fn {sentence, sentence_idx} ->
         sentence_position = map_get(sentence, "position", sentence_idx)
+        sentence_tokens = map_get(sentence, "tokens", []) || []
+
+        sentence_hsk_level =
+          Library.sentence_hsk_level_from_levels(
+            Enum.map(sentence_tokens, &map_get(&1, "hsk_level", nil)),
+            attrs.hsk_level
+          )
 
         sentence_attrs = %{
           position: sentence_position,
+          hsk_level: sentence_hsk_level,
           zh_text: map_str(sentence, "zh_text"),
           pinyin: map_str(sentence, "pinyin"),
           en_text: map_str(sentence, "en_text"),

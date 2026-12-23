@@ -84,7 +84,15 @@ defmodule LanguageAppWeb.VocabLive do
     category_id = normalize_optional_id(Map.get(params, "category_id"))
     status = normalize_import_status(Map.get(params, "status"))
 
-    opts = [category_id: category_id, category_name: new_category, status: status]
+    fill_category_first =
+      truthy_import_flag(Map.get(params, "fill_category_first"))
+
+    opts = [
+      category_id: category_id,
+      category_name: new_category,
+      status: status,
+      fill_category_first: fill_category_first
+    ]
 
     case Vocabulary.import_words(user.id, words, opts) do
       {:ok, %{imported: imported} = report} ->
@@ -96,9 +104,11 @@ defmodule LanguageAppWeb.VocabLive do
           |> assign(:import_form, import_form(%{}))
           |> load_vocab(filter: "all", query: "", category_filter: "all")
 
+        moved = Map.get(report, :moved, 0)
+
         socket =
           cond do
-            imported > 0 ->
+            imported > 0 or moved > 0 ->
               put_flash(socket, :info, import_success_message(report))
 
             report.duplicates != [] and report.invalid == [] ->
@@ -214,7 +224,7 @@ defmodule LanguageAppWeb.VocabLive do
     |> stream(:words, words, reset: true, dom_id: &word_dom_id/1)
   end
 
-  defp enqueue_missing_word_audio(%{entry_ids: entry_ids}) do
+  defp enqueue_missing_word_audio(%{imported_entry_ids: entry_ids}) do
     Enum.each(entry_ids, fn entry_id ->
       case Vocabulary.get_dictionary_entry(entry_id) do
         %{audio_url: url} when is_binary(url) and url != "" -> :ok
@@ -231,14 +241,25 @@ defmodule LanguageAppWeb.VocabLive do
       "words" => "",
       "status" => "learning",
       "category_id" => "",
-      "new_category" => ""
+      "new_category" => "",
+      "fill_category_first" => false
     }
 
     values =
-      Map.merge(defaults, Map.take(params, ["words", "status", "category_id", "new_category"]))
+      params
+      |> Map.take(["words", "status", "category_id", "new_category", "fill_category_first"])
+      |> Map.new(fn {key, value} -> {key, value} end)
+
+    values =
+      defaults
+      |> Map.merge(values)
+      |> Map.update!("fill_category_first", &truthy_import_flag/1)
 
     to_form(values, as: :import)
   end
+
+  defp truthy_import_flag(value) when value in [true, "true", "on", "1", 1], do: true
+  defp truthy_import_flag(_value), do: false
 
   defp normalize_import_status(status) when status in [nil, ""], do: "learning"
   defp normalize_import_status(status) when is_binary(status), do: String.trim(status)
@@ -289,17 +310,29 @@ defmodule LanguageAppWeb.VocabLive do
   defp normalize_category_filter(_value), do: "all"
 
   defp import_success_message(report) do
-    word_label = if report.imported == 1, do: "word", else: "words"
+    imported = report.imported
+    moved = Map.get(report, :moved, 0)
+    total = imported + moved
+    word_label = if total == 1, do: "word", else: "words"
 
     message =
-      if report.category do
-        gettext("Imported %{count} %{words} into %{category}",
-          count: report.imported,
-          words: word_label,
-          category: report.category.name
-        )
-      else
-        gettext("Imported %{count} %{words}", count: report.imported, words: word_label)
+      cond do
+        moved > 0 and imported == 0 and report.category ->
+          gettext("Moved %{count} %{words} into %{category}",
+            count: moved,
+            words: if(moved == 1, do: "word", else: "words"),
+            category: report.category.name
+          )
+
+        report.category ->
+          gettext("Imported %{count} %{words} into %{category}",
+            count: total,
+            words: word_label,
+            category: report.category.name
+          )
+
+        true ->
+          gettext("Imported %{count} %{words}", count: total, words: word_label)
       end
 
     message =
@@ -474,6 +507,14 @@ defmodule LanguageAppWeb.VocabLive do
               maxlength="40"
               autocomplete="off"
               class="w-full input bg-base-100/60"
+            />
+
+            <.input
+              field={@import_form[:fill_category_first]}
+              type="checkbox"
+              id="vocab-import-fill-category"
+              label={gettext("Fill Category First")}
+              class="checkbox checkbox-sm"
             />
 
             <button

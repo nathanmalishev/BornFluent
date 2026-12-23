@@ -941,6 +941,53 @@ defmodule LanguageApp.VocabularyTest do
       assert progress.category_id == nil
     end
 
+    test "fill_category_first moves existing words into the target category" do
+      user = user_fixture()
+      {:ok, old_category} = Vocabulary.create_category(user.id, "Old")
+      {:ok, target_category} = Vocabulary.create_category(user.id, "Target")
+      entry = dictionary_entry_fixture(%{simplified: "知道"})
+
+      insert_progress(user, entry,
+        status: "known",
+        category_id: old_category.id,
+        reps: 3,
+        interval_days: 12.0
+      )
+
+      assert {:ok, report} =
+               Vocabulary.import_words(user.id, "知道, 书",
+                 category_id: target_category.id,
+                 fill_category_first: true
+               )
+
+      assert report.imported == 1
+      assert report.moved == 1
+      assert report.duplicates == []
+      assert report.imported_entry_ids == [Vocabulary.get_dictionary_entry_by_simplified("书").id]
+      assert entry.id in report.entry_ids
+      assert entry.id not in report.imported_entry_ids
+
+      progress = Vocabulary.get_user_progress(user.id, entry.id)
+      assert progress.category_id == target_category.id
+      assert progress.status == "known"
+      assert progress.reps == 3
+      assert progress.interval_days == 12.0
+
+      saved = Vocabulary.list_saved_words(user.id, status: :all)
+      assert Enum.count(saved, &(&1.dictionary_entry_id == entry.id)) == 1
+
+      # A word already in the target category is still a duplicate.
+      assert {:ok, already_there} =
+               Vocabulary.import_words(user.id, "知道",
+                 category_id: target_category.id,
+                 fill_category_first: true
+               )
+
+      assert already_there.imported == 0
+      assert already_there.moved == 0
+      assert already_there.duplicates == ["知道"]
+    end
+
     test "deduplicates words already saved for the user across imports" do
       user = user_fixture()
 

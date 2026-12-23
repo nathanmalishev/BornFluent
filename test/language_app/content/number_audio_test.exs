@@ -1,0 +1,121 @@
+defmodule LanguageApp.Content.NumberAudioTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Content.{NumberAudio, Speech}
+  alias LanguageApp.Content.Speech.Fake, as: SpeechFake
+  alias LanguageApp.Storage
+
+  setup do
+    start_supervised!(SpeechFake)
+    SpeechFake.reset()
+
+    old_speech = Application.get_env(:language_app, Speech)
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+
+    tmp_root =
+      Path.join(System.tmp_dir!(), "language_app_numbers_#{System.unique_integer([:positive])}")
+
+    Application.put_env(:language_app, Speech, adapter: SpeechFake)
+
+    Application.put_env(:language_app, LanguageApp.Storage,
+      adapter: LanguageApp.Storage.Local,
+      local: [root: tmp_root]
+    )
+
+    on_exit(fn ->
+      File.rm_rf(tmp_root)
+
+      if is_nil(old_speech) do
+        Application.delete_env(:language_app, Speech)
+      else
+        Application.put_env(:language_app, Speech, old_speech)
+      end
+
+      if old_storage do
+        Application.put_env(:language_app, LanguageApp.Storage, old_storage)
+      else
+        Application.delete_env(:language_app, LanguageApp.Storage)
+      end
+    end)
+
+    :ok
+  end
+
+  test "ensure_url only returns pre-generated clips and never synthesizes" do
+    assert {:error, :missing_number_audio} = NumberAudio.ensure_url("一百零五")
+    assert SpeechFake.calls() == []
+
+    assert {:ok, generated} = NumberAudio.generate_clip("一百零五")
+    assert generated.synthesized == true
+    assert generated.key == NumberAudio.key("一百零五")
+    assert String.starts_with?(generated.key, "seed/audio/numbers/")
+
+    assert Storage.exists?(generated.key) ||
+             File.exists?(Path.join(Storage.Local.root(), generated.key))
+
+    assert [%{text: "一百零五", opts: opts}] = SpeechFake.calls()
+    assert opts[:voice] == Speech.default_voice()
+
+    assert {:ok, url_info} = NumberAudio.ensure_url("一百零五")
+    assert url_info.cached? == true
+    assert url_info.key == generated.key
+    assert url_info.url =~ generated.key
+    assert length(SpeechFake.calls()) == 1
+  end
+
+  test "generate_clip skips existing clips unless forced" do
+    assert {:ok, %{synthesized: true}} = NumberAudio.generate_clip("七")
+    assert {:ok, %{synthesized: false}} = NumberAudio.generate_clip("七")
+    assert length(SpeechFake.calls()) == 1
+
+    assert {:ok, %{synthesized: true}} = NumberAudio.generate_clip("七", force: true)
+    assert length(SpeechFake.calls()) == 2
+  end
+
+  test "checks remote existence for cache population but allows gameplay HEAD skip" do
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+    key = NumberAudio.key("四十二")
+    Application.put_env(:language_app, LanguageApp.Storage, adapter: LanguageApp.StorageStub)
+    Application.put_env(:language_app, :storage_stub_missing, [key])
+
+    on_exit(fn ->
+      Application.delete_env(:language_app, :storage_stub_missing)
+      if old_storage, do: Application.put_env(:language_app, LanguageApp.Storage, old_storage)
+    end)
+
+    assert {:error, :missing_number_audio} = NumberAudio.ensure_url("四十二")
+    assert {:ok, %{cached?: true}} = NumberAudio.ensure_url("四十二", assume_remote_exists: true)
+
+    assert {:ok, %{synthesized: true}} =
+             NumberAudio.generate_clip("四十二", assume_remote_exists: true)
+
+    assert Enum.any?(SpeechFake.calls(), &(&1.text == "四十二"))
+  end
+
+  test "rejects blank text" do
+    assert {:error, :invalid_text} = NumberAudio.ensure_url("  ")
+    assert {:error, :invalid_text} = NumberAudio.generate_clip("  ")
+  end
+
+  test "generator helper generates requested texts with fake adapter" do
+    summary =
+      Mix.Tasks.Content.GenerateNumberAudio.generate(["七", "四十二"],
+        speech_opts: [adapter: SpeechFake],
+        concurrency: 1
+      )
+
+    assert summary.generated == 2
+    assert summary.skipped == 0
+    assert summary.failed == []
+    assert Enum.map(SpeechFake.calls(), & &1.text) |> Enum.sort() == ["七", "四十二"]
+
+    second =
+      Mix.Tasks.Content.GenerateNumberAudio.generate(["七", "四十二"],
+        speech_opts: [adapter: SpeechFake],
+        concurrency: 1
+      )
+
+    assert second.generated == 0
+    assert second.skipped == 2
+  end
+end

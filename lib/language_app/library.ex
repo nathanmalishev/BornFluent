@@ -344,6 +344,112 @@ defmodule LanguageApp.Library do
   def get_sentence(id) when is_integer(id), do: Repo.get(Sentence, id)
   def get_sentence(_), do: nil
 
+  @doc """
+  Computes a sentence's HSK level from its token levels: the maximum non-nil
+  token HSK level, falling back to `fallback_level` when there are none.
+  """
+  @spec sentence_hsk_level_from_levels([integer() | nil], integer() | nil) :: integer() | nil
+  def sentence_hsk_level_from_levels(levels, fallback_level) do
+    levels
+    |> Enum.filter(&(is_integer(&1) and &1 in 1..9))
+    |> Enum.max(fn -> fallback_level end)
+  end
+
+  @doc """
+  Regrades one sentence's `hsk_level` from its tokens (max token HSK level,
+  falling back to the story level). Returns `{:ok, updated_sentence}`.
+  """
+  @spec regrade_sentence_hsk_level(integer()) :: {:ok, Sentence.t()} | {:error, term()}
+  def regrade_sentence_hsk_level(sentence_id) when is_integer(sentence_id) do
+    case Repo.get(Sentence, sentence_id) do
+      nil ->
+        {:error, :not_found}
+
+      %Sentence{} = sentence ->
+        max_token_level =
+          Repo.one(
+            from t in Token,
+              where: t.sentence_id == ^sentence_id,
+              select: max(t.hsk_level)
+          )
+
+        fallback =
+          Repo.one(
+            from s in Sentence,
+              join: c in Chapter,
+              on: c.id == s.chapter_id,
+              join: st in Story,
+              on: st.id == c.story_id,
+              where: s.id == ^sentence_id,
+              select: st.hsk_level
+          )
+
+        level =
+          sentence_hsk_level_from_levels([max_token_level], fallback) ||
+            sentence.hsk_level
+
+        if sentence.hsk_level == level do
+          {:ok, sentence}
+        else
+          sentence
+          |> Ecto.Changeset.change(hsk_level: level)
+          |> Repo.update()
+        end
+    end
+  end
+
+  @doc """
+  Regrades every sentence's `hsk_level` from its token levels (or story level
+  when a sentence has no tokens). Returns `%{updated: count, total: count}`.
+  """
+  @spec regrade_all_sentence_hsk_levels() :: %{
+          updated: non_neg_integer(),
+          total: non_neg_integer()
+        }
+  def regrade_all_sentence_hsk_levels do
+    total = Repo.aggregate(Sentence, :count, :id)
+
+    result =
+      Repo.query!("""
+      UPDATE sentences
+      SET hsk_level = COALESCE(
+        (
+          SELECT MAX(tokens.hsk_level)
+          FROM tokens
+          WHERE tokens.sentence_id = sentences.id
+        ),
+        (
+          SELECT stories.hsk_level
+          FROM chapters
+          JOIN stories ON stories.id = chapters.story_id
+          WHERE chapters.id = sentences.chapter_id
+        )
+      )
+      WHERE hsk_level IS NOT COALESCE(
+        (
+          SELECT MAX(tokens.hsk_level)
+          FROM tokens
+          WHERE tokens.sentence_id = sentences.id
+        ),
+        (
+          SELECT stories.hsk_level
+          FROM chapters
+          JOIN stories ON stories.id = chapters.story_id
+          WHERE chapters.id = sentences.chapter_id
+        )
+      )
+      """)
+
+    updated =
+      case result do
+        %{num_rows: count} when is_integer(count) -> count
+        {count, _} when is_integer(count) -> count
+        _ -> 0
+      end
+
+    %{updated: updated, total: total}
+  end
+
   ## Tokens
 
   @doc "Creates a token for `sentence_id`. Returns `{:ok, token}` or `{:error, changeset}`."

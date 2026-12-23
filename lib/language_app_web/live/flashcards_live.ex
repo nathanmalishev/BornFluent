@@ -6,11 +6,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
   due `learning`/`needs_practice` words), deterministically shuffled per session
   seed. Cards reveal pinyin and definitions
   and rating buttons call `LanguageApp.Vocabulary.review_word/4`, advancing to
-  the next card until the queue is complete. Rating `again` or `hard` feeds the
-  card back into the remaining session queue at a spaced position (again two
-  cards later, hard 4–10 cards later when enough cards remain); `good` and
-  `easy` remove the card and schedule it for its next review via SRS. The
-  review finishes once every card is removed.
+  the next card until the queue is complete. Rating `again` feeds the card back
+  into the remaining session queue 4–10 cards later when enough cards remain;
+  `hard`, `good`, and `easy` remove the card and schedule it for its next review
+  via SRS. The review finishes once every card is removed.
 
   The session can be scoped to one vocabulary category via the `category`
   query param (`all`/omitted, `uncategorized`, or a user-owned category id)
@@ -48,10 +47,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
   @session_limit 50
   @rating_keys ~w(again hard good easy)
   @completed_rating_keys ~w(good easy)
-  @requeue_rating_keys ~w(again hard)
-  @again_requeue_gap 2
-  @hard_requeue_min_gap 4
-  @hard_requeue_max_gap 10
+  @requeue_rating_keys ~w(again)
+  @again_requeue_min_gap 4
+  @again_requeue_max_gap 10
   @modes ~w(read listen both)
   @url_param_keys ~w(mode category level seed card revealed completed total again hard good easy requeue order)
 
@@ -314,7 +312,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 insert_requeued(
                   rest,
                   current,
-                  requeue_gap(rating, socket.assigns.seed, entry_id)
+                  requeue_gap(socket.assigns.seed, entry_id)
                 )
 
               {queue, socket.assigns.completed, next_requeued}
@@ -482,7 +480,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> shuffle_entries(seed)
 
     Enum.reduce(requeued_entries, queue, fn entry, acc ->
-      insert_requeued(acc, entry, @again_requeue_gap)
+      insert_requeued(acc, entry, requeue_gap(seed, entry.dictionary_entry_id))
     end)
   end
 
@@ -505,11 +503,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
     List.insert_at(rest, min(gap, length(rest)), card)
   end
 
-  defp requeue_gap("again", _seed, _entry_id), do: @again_requeue_gap
-
-  defp requeue_gap("hard", seed, entry_id) do
-    span = @hard_requeue_max_gap - @hard_requeue_min_gap + 1
-    @hard_requeue_min_gap + rem(:erlang.phash2({seed, entry_id}), span)
+  defp requeue_gap(seed, entry_id) do
+    span = @again_requeue_max_gap - @again_requeue_min_gap + 1
+    @again_requeue_min_gap + rem(:erlang.phash2({seed, entry_id}), span)
   end
 
   defp load_entries(_user_id, [], _scope, _level), do: []
@@ -1534,7 +1530,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
               </div>
 
               <p class="text-center text-xs text-base-content/45">
-                {gettext("Rate honestly — cards you find hard come back sooner.")}
+                {gettext("Rate honestly — cards you rate Again come back later in this session.")}
               </p>
             </div>
 

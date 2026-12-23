@@ -112,14 +112,6 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert view |> element("#flashcard-remaining") |> render() =~ "1 remaining"
 
       view |> element("#show-answer-button") |> render_click()
-      view |> element("#rate-hard") |> render_click()
-
-      # Hard also feeds the card back into the session instead of finishing it.
-      refute has_element?(view, "#flashcard-summary")
-      assert view |> element("#flashcard") |> render() =~ other.simplified
-      assert view |> element("#flashcard-progress") |> render() =~ "2 of 2"
-
-      view |> element("#show-answer-button") |> render_click()
       view |> element("#rate-good") |> render_click()
 
       assert has_element?(view, "#flashcard-summary")
@@ -127,7 +119,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       refute has_element?(view, "#flashcard")
       assert has_element?(view, "#summary-good-count", "2")
       assert has_element?(view, "#summary-again-count", "1")
-      assert has_element?(view, "#summary-hard-count", "1")
+      assert has_element?(view, "#summary-hard-count", "0")
     end
 
     test "again-rated cards are requeued and persist across reload",
@@ -215,50 +207,35 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
 
       assert length(again_order) == 6
       assert again_query["requeue"] == to_string(current.id)
-      assert Enum.find_index(again_order, &(&1 == to_string(current.id))) == 2
+      again_index = Enum.find_index(again_order, &(&1 == to_string(current.id)))
+      assert again_index >= 4
+      assert again_index <= 5
       assert hd(again_order) != to_string(current.id)
 
       next_entry = entries_by_id[hd(again_order)]
       assert view |> element("#flashcard") |> render() =~ next_entry.simplified
 
-      # The Again card comes back after two more cards, not at the very end.
-      view |> element("#show-answer-button") |> render_click()
-      assert_patch(view)
-      view |> element("#rate-good") |> render_click()
-      assert_patch(view)
+      # Reloading restores the exact interleaved queue order.
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(again_path)
+      assert restored |> element("#flashcard") |> render() =~ next_entry.simplified
 
-      second_entry = entries_by_id[Enum.at(again_order, 1)]
-      assert view |> element("#flashcard") |> render() =~ second_entry.simplified
-
-      view |> element("#show-answer-button") |> render_click()
-      assert_patch(view)
-      view |> element("#rate-good") |> render_click()
-      assert_patch(view)
-
-      assert view |> element("#flashcard") |> render() =~ current.simplified
-
-      # With only three cards left, Hard requeues the card at the end.
-      view |> element("#show-answer-button") |> render_click()
-      assert_patch(view)
-      view |> element("#rate-hard") |> render_click()
-
-      hard_path = assert_patch(view)
+      # Hard removes the card from this session instead of requeuing it.
+      restored |> element("#show-answer-button") |> render_click()
+      assert_patch(restored)
+      restored |> element("#rate-hard") |> render_click()
+      hard_path = assert_patch(restored)
       hard_query = URI.parse(hard_path).query |> URI.decode_query()
       hard_order = String.split(hard_query["order"], ",")
 
-      assert length(hard_order) == 4
+      assert length(hard_order) == 5
       assert hard_query["requeue"] == to_string(current.id)
-      assert List.last(hard_order) == to_string(current.id)
+      refute to_string(next_entry.id) in hard_order
 
-      hard_next = entries_by_id[hd(hard_order)]
-      assert view |> element("#flashcard") |> render() =~ hard_next.simplified
-
-      # Reloading restores the exact interleaved queue order.
-      {:ok, restored, _html} = conn |> log_in_user(user) |> live(hard_path)
-      assert restored |> element("#flashcard") |> render() =~ hard_next.simplified
+      assert restored |> element("#flashcard") |> render() =~
+               entries_by_id[hd(hard_order)].simplified
     end
 
-    test "requeues hard-rated cards 4 to 10 cards away when enough cards remain", %{
+    test "requeues again-rated cards 4 to 10 cards away when enough cards remain", %{
       conn: conn,
       user: user
     } do
@@ -286,34 +263,34 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       view |> element("#show-answer-button") |> render_click()
       assert_patch(view)
 
-      hard_button = view |> element("#rate-hard") |> render()
-      [_, hard_entry_id] = Regex.run(~r/phx-value-entry-id="(\d+)"/, hard_button)
+      again_button = view |> element("#rate-again") |> render()
+      [_, again_entry_id] = Regex.run(~r/phx-value-entry-id="(\d+)"/, again_button)
 
-      view |> element("#rate-hard") |> render_click()
-      hard_path = assert_patch(view)
-      hard_query = URI.parse(hard_path).query |> URI.decode_query()
-      hard_order = String.split(hard_query["order"], ",")
+      view |> element("#rate-again") |> render_click()
+      again_path = assert_patch(view)
+      again_query = URI.parse(again_path).query |> URI.decode_query()
+      again_order = String.split(again_query["order"], ",")
 
-      assert hard_query["requeue"] == hard_entry_id
-      assert length(hard_order) == 40
+      assert again_query["requeue"] == again_entry_id
+      assert length(again_order) == 40
 
-      hard_index = Enum.find_index(hard_order, &(&1 == hard_entry_id))
-      assert hard_index >= 4
-      assert hard_index <= 10
+      again_index = Enum.find_index(again_order, &(&1 == again_entry_id))
+      assert again_index >= 4
+      assert again_index <= 10
 
       # Reloading restores the same spaced placement.
-      {:ok, restored, _html} = conn |> log_in_user(user) |> live(hard_path)
+      {:ok, restored, _html} = conn |> log_in_user(user) |> live(again_path)
       assert has_element?(restored, "#flashcard-progress", "11 of 50")
-      assert current_hanzi(restored) == entries_by_id[hd(hard_order)].simplified
+      assert current_hanzi(restored) == entries_by_id[hd(again_order)].simplified
 
-      for _ <- 1..hard_index do
+      for _ <- 1..again_index do
         restored |> element("#show-answer-button") |> render_click()
         assert_patch(restored)
         restored |> element("#rate-good") |> render_click()
         assert_patch(restored)
       end
 
-      assert current_hanzi(restored) == entries_by_id[hard_entry_id].simplified
+      assert current_hanzi(restored) == entries_by_id[again_entry_id].simplified
     end
 
     test "only the show-answer button reveals the card", %{conn: conn, user: user} do
@@ -729,7 +706,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert hard.interval_days == 0.5
       assert hard.ease_factor == 2.35
 
-      # Hard requeues the card within this session.
+      # Hard removes the card from the session instead of requeuing it.
       refute has_element?(view, "#flashcard-summary")
       assert view |> element("#flashcard") |> render() =~ other.simplified
 
@@ -742,17 +719,10 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert easy.interval_days == 4.0
       assert easy.ease_factor == 2.65
 
-      # The Hard card returns before the session can finish.
-      refute has_element?(view, "#flashcard-summary")
-      assert view |> element("#flashcard") |> render() =~ current.simplified
-
-      view |> element("#show-answer-button") |> render_click()
-      view |> element("#rate-good") |> render_click()
-
       assert has_element?(view, "#flashcard-summary")
       assert has_element?(view, "#summary-hard-count", "1")
       assert has_element?(view, "#summary-easy-count", "1")
-      assert has_element?(view, "#summary-good-count", "1")
+      assert has_element?(view, "#summary-good-count", "0")
     end
 
     test "encodes review position and controls in URL params and restores them on reload", %{
@@ -946,6 +916,36 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert length(restored_order) == 50
       assert query["requeue"] == to_string(requeued.id)
       assert query["total"] == "50"
+    end
+
+    test "restores legacy URLs that counted Hard as pending rather than completed", %{
+      conn: conn,
+      user: user
+    } do
+      entries =
+        for _ <- 1..50 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+          entry
+        end
+
+      requeued = hd(entries)
+      order = Enum.map_join(entries, ",", & &1.id)
+
+      path =
+        ~p"/vocab/review?requeue=#{requeued.id}&order=#{order}&completed=0&total=50&hard=1&seed=12345"
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(path)
+
+      assert view |> element("#flashcard-progress") |> render() =~ "1 of 50"
+      assert has_element?(view, "#flashcard-remaining", "50 remaining")
+      assert has_element?(view, "#flashcard")
+
+      view |> element("#show-answer-button") |> render_click()
+      patched = assert_patch(view)
+      query = URI.parse(patched).query |> URI.decode_query()
+      assert query["completed"] == "0"
+      assert length(String.split(query["order"], ",")) == 50
     end
 
     test "renders safely when URL progress counts are huge integers", %{

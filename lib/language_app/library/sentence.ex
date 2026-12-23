@@ -23,6 +23,7 @@ defmodule LanguageApp.Library.Sentence do
   schema "sentences" do
     belongs_to :chapter, Chapter
     field :position, :integer
+    field :hsk_level, :integer
     field :zh_text, :string
     field :pinyin, :string
     field :en_text, :string
@@ -42,6 +43,7 @@ defmodule LanguageApp.Library.Sentence do
     sentence
     |> cast(attrs, [
       :position,
+      :hsk_level,
       :zh_text,
       :pinyin,
       :en_text,
@@ -54,6 +56,7 @@ defmodule LanguageApp.Library.Sentence do
     |> validate_required([:position])
     |> validate_length(:speaker, max: 50)
     |> validate_number(:position, greater_than_or_equal_to: 0)
+    |> validate_number(:hsk_level, greater_than_or_equal_to: 1, less_than_or_equal_to: 9)
     |> validate_number(:audio_start_ms, greater_than_or_equal_to: 0)
     |> validate_number(:audio_end_ms, greater_than_or_equal_to: 0)
     |> validate_audio_range()
