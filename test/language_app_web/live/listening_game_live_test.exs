@@ -446,6 +446,22 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       assert view |> element("#listen-score") |> render() =~ "90 / 100"
     end
 
+    test "a one-typo pinyin answer is not scored harshly", %{conn: conn, user: user} do
+      create_level_sentences(@level, 10, pinyin: "Wǒ shuō hěn hǎo, wǒ hěn gāoxìng.")
+
+      Fake.set(grade: %{"score" => 70})
+
+      {view, _path} = start_level_one(conn, user)
+      submit_answer(view, "wo shou hen hao, wo hen gaoxing")
+      assert_patch(view)
+      render_async(view)
+      scored_path = assert_patch(view)
+
+      assert query_of(scored_path)["s"] == "85"
+      assert has_element?(view, "#listen-result[data-passed='true']")
+      assert view |> element("#listen-score") |> render() =~ "85 / 100"
+    end
+
     test "rate-limits repeated grading and lets the learner retry after reset", %{
       conn: conn,
       user: user

@@ -991,7 +991,11 @@ defmodule LanguageAppWeb.ListeningGameLive do
                 sentence = socket.assigns.current.sentence
                 answer = socket.assigns.answer
 
-                sentence_payload = %{zh_text: sentence.zh_text, en_text: sentence.en_text}
+                sentence_payload = %{
+                  zh_text: sentence.zh_text,
+                  pinyin: sentence.pinyin,
+                  en_text: sentence.en_text
+                }
 
                 start_async(socket, :grade_answer, fn ->
                   result =
