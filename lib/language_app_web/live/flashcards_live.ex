@@ -6,10 +6,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
   due `learning`/`needs_practice` words), deterministically shuffled per session
   seed. Cards reveal pinyin and definitions
   and rating buttons call `LanguageApp.Vocabulary.review_word/4`, advancing to
-  the next card until the queue is complete. Only rating `again` feeds the card
-  back into the remaining session queue at a spaced position; all other ratings
-  (`hard`, `good`, `easy`) remove the card from the session and schedule it for
-  its next review via SRS.
+  the next card until the queue is complete. Rating `again` or `hard` feeds the
+  card back into the remaining session queue at a spaced position (again two
+  cards later, hard 4–10 cards later when enough cards remain); `good` and
+  `easy` remove the card and schedule it for its next review via SRS. The
+  review finishes once every card is removed.
 
   The session can be scoped to one vocabulary category via the `category`
   query param (`all`/omitted, `uncategorized`, or a user-owned category id)
@@ -46,9 +47,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   @session_limit 50
   @rating_keys ~w(again hard good easy)
-  @completed_rating_keys ~w(hard good easy)
-  @requeue_rating_keys ~w(again)
+  @completed_rating_keys ~w(good easy)
+  @requeue_rating_keys ~w(again hard)
   @again_requeue_gap 2
+  @hard_requeue_min_gap 4
+  @hard_requeue_max_gap 10
   @modes ~w(read listen both)
   @url_param_keys ~w(mode category level seed card revealed completed total again hard good easy requeue order)
 
@@ -307,7 +310,13 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   socket.assigns.requeued_ids ++ [entry_id]
                 end
 
-              queue = insert_requeued(rest, current, @again_requeue_gap)
+              queue =
+                insert_requeued(
+                  rest,
+                  current,
+                  requeue_gap(rating, socket.assigns.seed, entry_id)
+                )
+
               {queue, socket.assigns.completed, next_requeued}
             else
               next_requeued = List.delete(socket.assigns.requeued_ids, entry_id)
@@ -493,14 +502,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp random_seed, do: :rand.uniform(2_147_483_647)
 
   defp insert_requeued(rest, card, gap) do
-    position =
-      case length(rest) do
-        0 -> 0
-        1 -> 1
-        count -> min(gap, count - 1)
-      end
+    List.insert_at(rest, min(gap, length(rest)), card)
+  end
 
-    List.insert_at(rest, position, card)
+  defp requeue_gap("again", _seed, _entry_id), do: @again_requeue_gap
+
+  defp requeue_gap("hard", seed, entry_id) do
+    span = @hard_requeue_max_gap - @hard_requeue_min_gap + 1
+    @hard_requeue_min_gap + rem(:erlang.phash2({seed, entry_id}), span)
   end
 
   defp load_entries(_user_id, [], _scope, _level), do: []
