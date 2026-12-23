@@ -102,7 +102,7 @@ defmodule LanguageApp.Vocabulary.SentenceRounds do
         where: story.status == "published" and story.source != "custom",
         where: not is_nil(s.zh_text) and s.zh_text != "",
         order_by: [
-          asc: story.hsk_level,
+          asc: coalesce(s.hsk_level, story.hsk_level),
           asc: story.id,
           asc: c.position,
           asc: s.position,
@@ -112,7 +112,7 @@ defmodule LanguageApp.Vocabulary.SentenceRounds do
 
     query =
       if is_integer(hsk_level) do
-        where(query, [s, _c, story], story.hsk_level == ^hsk_level)
+        where(query, [s, _c, story], coalesce(s.hsk_level, story.hsk_level) == ^hsk_level)
       else
         query
       end

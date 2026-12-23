@@ -56,7 +56,7 @@ defmodule LanguageApp.Library.ListeningMisses do
         on: story.id == c.story_id,
         where: m.user_id == ^user_id,
         where: story.status == "published" and story.source != "custom",
-        where: story.hsk_level == ^hsk_level,
+        where: coalesce(s.hsk_level, story.hsk_level) == ^hsk_level,
         where: not is_nil(s.zh_text) and s.zh_text != "",
         where: not is_nil(s.en_text) and s.en_text != "",
         order_by: [asc: m.last_missed_at, asc: m.id],
@@ -86,8 +86,8 @@ defmodule LanguageApp.Library.ListeningMisses do
           where: story.status == "published" and story.source != "custom",
           where: not is_nil(s.zh_text) and s.zh_text != "",
           where: not is_nil(s.en_text) and s.en_text != "",
-          group_by: story.hsk_level,
-          select: {story.hsk_level, count(m.id)}
+          group_by: coalesce(s.hsk_level, story.hsk_level),
+          select: {coalesce(s.hsk_level, story.hsk_level), count(m.id)}
       )
       |> Map.new()
 

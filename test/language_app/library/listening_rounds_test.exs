@@ -245,6 +245,66 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
       assert Enum.all?(Enum.drop(ids, 1), fn id -> id not in excluded end)
     end
 
+    test "groups sentences by their individual HSK level rather than the story level" do
+      sentences = create_sentences(1, 12)
+      story = story_fixture(%{status: "published", hsk_level: 1})
+      chapter = chapter_fixture(story)
+
+      advanced =
+        sentence_fixture(chapter, %{
+          zh_text: "我和朋友去郊区的滑雪场滑雪。",
+          pinyin: "Wǒ hé péngyou qù jiāoqū de huáxuěchǎng huáxuě.",
+          en_text: "My friend and I go skiing at a ski resort in the suburbs."
+        })
+
+      token_fixture(advanced, %{
+        position: 0,
+        surface: "滑雪",
+        pinyin: "huáxuě",
+        hsk_level: 7,
+        char_start: 0,
+        char_end: 2
+      })
+
+      assert {:ok, %{hsk_level: 7}} = LanguageApp.Library.regrade_sentence_hsk_level(advanced.id)
+
+      level_one_ids =
+        ListeningRounds.list_rounds(hsk_level: 1, seed: 1, limit: 20)
+        |> Enum.map(& &1.sentence.id)
+
+      assert advanced.id not in level_one_ids
+      assert Enum.sort(level_one_ids) == sentences |> Enum.map(& &1.id) |> Enum.sort()
+
+      level_seven_ids =
+        ListeningRounds.list_rounds(hsk_level: 7, seed: 1, limit: 20)
+        |> Enum.map(& &1.sentence.id)
+
+      assert advanced.id in level_seven_ids
+    end
+
+    test "regrade_all_sentence_hsk_levels recomputes stored sentence levels" do
+      sentences = create_sentences(1, 11)
+      advanced = List.last(sentences)
+
+      token_fixture(advanced, %{
+        position: 0,
+        surface: "滑雪",
+        pinyin: "huáxuě",
+        hsk_level: 7,
+        char_start: 0,
+        char_end: 2
+      })
+
+      sentence = LanguageApp.Library.get_sentence(advanced.id)
+      assert is_nil(sentence.hsk_level)
+
+      summary = LanguageApp.Library.regrade_all_sentence_hsk_levels()
+      assert summary.updated == 11
+      assert summary.total == 11
+      assert LanguageApp.Library.get_sentence(advanced.id).hsk_level == 7
+      refute LanguageApp.Library.get_sentence(hd(sentences).id).hsk_level == 7
+    end
+
     test "accepts string level and seed values" do
       create_sentences(1, 10)
 

@@ -70,7 +70,7 @@ defmodule LanguageApp.Library.ListeningHistory do
     |> join(:inner, [h], s in Sentence, on: s.id == h.sentence_id)
     |> join(:inner, [h, s], c in Chapter, on: c.id == s.chapter_id)
     |> join(:inner, [h, s, c], story in Story, on: story.id == c.story_id)
-    |> where([h, s, c, story], story.hsk_level == ^level)
+    |> where([h, s, c, story], coalesce(s.hsk_level, story.hsk_level) == ^level)
   end
 
   defp filter_hsk_level(query, _level), do: query
