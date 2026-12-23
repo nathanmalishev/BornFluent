@@ -1,6 +1,15 @@
 defmodule LanguageAppWeb.CarModeLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
+  defp preload_urls(view) do
+    view
+    |> element("#car-preload-targets")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("[data-car-preload-audio-url]")
+    |> LazyHTML.attribute("data-car-preload-audio-url")
+  end
+
   defp add_chapter(story, texts, attrs \\ %{}, sentence_attrs \\ %{}) do
     chapter =
       chapter_fixture(
@@ -991,6 +1000,67 @@ defmodule LanguageAppWeb.CarModeLiveTest do
       render_hook(view, "car_chapter_ended", %{"chapter_id" => to_string(chapter_two.id)})
       assert has_element?(view, "#car-finished")
       refute has_element?(view, "#car-player")
+    end
+
+    test "preloads the next chapter and the next story's first audio", %{conn: conn} do
+      story_one = story_fixture(%{title_en: "Preload One", status: "published", hsk_level: 1})
+      {chapter_one, _} = add_chapter(story_one, ["一甲。"])
+      {chapter_two, _} = add_chapter(story_one, ["一乙。"])
+
+      story_two = story_fixture(%{title_en: "Preload Two", status: "published", hsk_level: 1})
+      {chapter_three, _} = add_chapter(story_two, ["二甲。"])
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story_one.id}") |> render_click()
+      view |> element("#car-story-option-#{story_two.id}") |> render_click()
+      view |> element("#car-continue-button") |> render_click()
+      view |> element("#car-start-button") |> render_click()
+
+      current_url = LanguageApp.Storage.signed_get_url(chapter_one.audio_url)
+      next_chapter_url = LanguageApp.Storage.signed_get_url(chapter_two.audio_url)
+      next_story_url = LanguageApp.Storage.signed_get_url(chapter_three.audio_url)
+
+      targets = preload_urls(view)
+      assert next_chapter_url in targets
+      assert next_story_url in targets
+      refute current_url in targets
+
+      # Once on the last chapter, the next story remains the lookahead target.
+      render_hook(view, "car_chapter_ended", %{"chapter_id" => to_string(chapter_one.id)})
+
+      targets = preload_urls(view)
+      refute next_chapter_url in targets
+      assert next_story_url in targets
+    end
+
+    test "preloads the first chapter when a story is about to repeat", %{conn: conn} do
+      story = story_fixture(%{title_en: "Repeat Preload", status: "published", hsk_level: 1})
+      {chapter_one, _} = add_chapter(story, ["一章。"])
+      {chapter_two, _} = add_chapter(story, ["二章。"])
+      {chapter_three, _} = add_chapter(story, ["三章。"])
+
+      {:ok, view, _html} = live(conn, ~p"/car-mode")
+
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      view |> element("#car-continue-button") |> render_click()
+      view |> element("#car-repeat-story-toggle") |> render_click()
+
+      view
+      |> element("#car-repeat-story-form")
+      |> render_change(%{"count" => "2"})
+
+      view |> element("#car-start-button") |> render_click()
+
+      render_hook(view, "car_chapter_ended", %{"chapter_id" => to_string(chapter_one.id)})
+      render_hook(view, "car_chapter_ended", %{"chapter_id" => to_string(chapter_two.id)})
+
+      assert has_element?(view, "#car-player[data-chapter-id='#{chapter_three.id}']")
+
+      first_chapter_url = LanguageApp.Storage.signed_get_url(chapter_one.audio_url)
+      targets = preload_urls(view)
+      assert first_chapter_url in targets
+      refute LanguageApp.Storage.signed_get_url(chapter_three.audio_url) in targets
     end
 
     test "chapter-ended advance keeps English mode and repeat settings across chapters", %{
