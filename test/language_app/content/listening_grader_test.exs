@@ -180,6 +180,36 @@ defmodule LanguageApp.Content.ListeningGraderTest do
                ListeningGrader.grade(sentence, "pengyou shuo ni fang manman lai", adapter: Fake)
     end
 
+    test "does not count an omitted negation as covered" do
+      sentence = %{
+        zh_text: "有时候很忙，周末不忙。",
+        pinyin: "Yǒushíhou hěn máng, zhōumò bù máng.",
+        en_text: "Sometimes I am busy; on weekends I am not busy."
+      }
+
+      Fake.set(grade: %{"score" => 40})
+
+      assert {:ok, %{score: 40, passed: false}} =
+               ListeningGrader.grade(sentence, "youshihouhenmangzhoumomang", adapter: Fake)
+    end
+
+    @tag timeout: 5_000
+    test "memoizes syllable alignment for long near matches" do
+      count = 24
+
+      sentence = %{
+        zh_text: String.duplicate("妈", count) <> "是",
+        pinyin: String.duplicate("mā ", count) <> "shì",
+        en_text: "Memoized alignment probe."
+      }
+
+      answer = String.duplicate("ma", count) <> "shx"
+      Fake.set(grade: %{"score" => 60})
+
+      assert {:ok, %{score: 85, passed: true}} =
+               ListeningGrader.grade(sentence, answer, adapter: Fake)
+    end
+
     test "does not floor mixed answers that omit a whole syllable" do
       sentence = %{
         zh_text: "妈妈在家做晚饭。",

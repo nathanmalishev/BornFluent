@@ -258,7 +258,7 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       assert has_element?(view, "#listening-question")
     end
 
-    test "does not immediately repeat a sentence in the next game", %{
+    test "prioritizes a missed sentence in the next game without repeating other sentences", %{
       conn: conn,
       user: user
     } do
@@ -284,9 +284,10 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       next_query = query_of(next_path)
 
       assert next_query["m"] == to_string(target.id)
-      refute to_string(target.id) in String.split(next_query["o"], ",")
+      round_ids = String.split(next_query["o"], ",")
+      assert hd(round_ids) == to_string(target.id)
 
-      refute has_element?(
+      assert has_element?(
                view,
                "#listening-question[data-audio-text='#{target.zh_text}']"
              )

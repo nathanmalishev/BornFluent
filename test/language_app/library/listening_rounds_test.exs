@@ -65,6 +65,34 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
       assert length(ListeningRounds.list_rounds(hsk_level: 2, seed: 1, limit: 10)) == 10
     end
 
+    test "excludes greetings and trivial short listening answers" do
+      sentences = create_sentences(1, 10)
+      story = story_fixture(%{status: "published", hsk_level: 1})
+      chapter = chapter_fixture(story)
+
+      excluded_texts = [
+        "你好！",
+        "谢谢。",
+        "有。",
+        "没有。",
+        "谢谢妈妈。",
+        "你好，我叫大卫。",
+        "早上好！",
+        "明天见！"
+      ]
+
+      excluded =
+        Enum.map(excluded_texts, fn zh_text ->
+          sentence_fixture(chapter, %{zh_text: zh_text, en_text: "Trivial response."})
+        end)
+
+      rounds = ListeningRounds.list_rounds(hsk_level: 1, seed: 42, limit: 50)
+      round_ids = Enum.map(rounds, & &1.sentence.id)
+
+      assert Enum.sort(round_ids) == sentences |> Enum.map(& &1.id) |> Enum.sort()
+      Enum.each(excluded, fn sentence -> refute sentence.id in round_ids end)
+    end
+
     test "returns fewer rounds when the corpus is sparse and handles invalid options" do
       create_sentences(1, 3)
 
@@ -204,7 +232,7 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
       assert Enum.sort(ids) == Enum.sort(Enum.map(unseen, & &1.id))
     end
 
-    test "a recently practiced focus sentence is not bumped ahead of unseen ones" do
+    test "keeps a recently practiced focus sentence ahead of unseen regular sentences" do
       sentences = create_sentences(1, 12)
       focus = Enum.at(sentences, 0)
       seen_at = ~U[2026-01-05 10:00:00Z]
@@ -219,7 +247,8 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
         )
 
       round_ids = Enum.map(rounds, & &1.sentence.id)
-      refute focus.id in round_ids
+      assert length(round_ids) == 10
+      assert hd(round_ids) == focus.id
     end
 
     test "restores an exact sentence id snapshot order" do
@@ -343,6 +372,13 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
       sentence_fixture(chapter, %{zh_text: " \t\n ", en_text: "Whitespace Chinese."})
       sentence_fixture(chapter, %{zh_text: "空白。", en_text: ""})
       sentence_fixture(chapter, %{zh_text: "空白英文。", en_text: " \n\t "})
+
+      greeting_story = story_fixture(%{status: "published", hsk_level: 1})
+      greeting_chapter = chapter_fixture(greeting_story)
+
+      Enum.each(["你好！", "谢谢。", "有。", "你好，我叫大卫。"], fn zh_text ->
+        sentence_fixture(greeting_chapter, %{zh_text: zh_text, en_text: "Trivial response."})
+      end)
 
       counts = ListeningRounds.available_counts()
 

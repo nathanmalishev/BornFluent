@@ -171,6 +171,10 @@ defmodule LanguageAppWeb.NumberSpotLiveTest do
     view |> element("#spot-start") |> render_click()
     assert_patch(view)
 
+    target_html = view |> element("#spot-target") |> render()
+    round_html = view |> element("#spot-round") |> render()
+    lives_html = view |> element("#spot-lives") |> render()
+
     view |> render_hook("audio_error", %{"clip_index" => 0})
     path = assert_patch(view)
     result_query = query_of(path)
@@ -179,11 +183,42 @@ defmodule LanguageAppWeb.NumberSpotLiveTest do
     assert has_element?(view, "#spot-audio-error")
     assert has_element?(view, "#spot-retry-audio")
 
-    view |> element("#spot-retry-audio") |> render_click()
-    retry_path = assert_patch(view)
+    {:ok, restored, _html} = conn |> log_in_user(user) |> live(path)
+    assert has_element?(restored, "#spot-audio-error")
+    assert restored |> element("#spot-target") |> render() == target_html
+    assert restored |> element("#spot-round") |> render() == round_html
+    assert restored |> element("#spot-lives") |> render() == lives_html
+
+    restored |> element("#spot-retry-audio") |> render_click()
+    retry_path = assert_patch(restored)
     assert query_of(retry_path)["phase"] == "playing"
     assert query_of(retry_path)["lives"] == query["lives"]
-    assert has_element?(view, "#spot-game[data-phase='playing']")
+    assert has_element?(restored, "#spot-game[data-phase='playing']")
+  end
+
+  test "result replay control keeps the graded result unchanged", %{conn: conn, user: user} do
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/listen/numbers/spot")
+    view |> element("#spot-level-easy") |> render_click()
+    path = assert_patch(view)
+    query = query_of(path)
+
+    result_path =
+      "/vocab/listen/numbers/spot?" <>
+        URI.encode_query(%{
+          "level" => "easy",
+          "seed" => query["seed"],
+          "r" => "0",
+          "lives" => "3",
+          "phase" => "result",
+          "result" => "correct"
+        })
+
+    {:ok, result_view, _html} = conn |> log_in_user(user) |> live(result_path)
+    assert has_element?(result_view, "#spot-replay-result[data-spot-replay]")
+
+    result_view |> element("#spot-replay-result") |> render_click()
+    assert has_element?(result_view, "#spot-result[data-result='correct']")
+    refute has_element?(result_view, "#spot-tap")
   end
 
   test "canonicalizes invalid params and supports restart", %{conn: conn, user: user} do

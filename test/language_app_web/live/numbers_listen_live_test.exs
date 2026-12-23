@@ -146,7 +146,10 @@ defmodule LanguageAppWeb.NumbersListenLiveTest do
     refute has_element?(view, "#numbers-unavailable")
   end
 
-  test "shows an audio error with retry when the clip is missing", %{conn: conn, user: user} do
+  test "shows an audio error with retry when the clip is missing and clears it when available", %{
+    conn: conn,
+    user: user
+  } do
     old_storage = Application.get_env(:language_app, LanguageApp.Storage)
 
     tmp_root =
@@ -164,12 +167,63 @@ defmodule LanguageAppWeb.NumbersListenLiveTest do
 
     {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/listen/numbers")
     view |> element("#numbers-level-easy") |> render_click()
-    assert_patch(view)
+    path = assert_patch(view)
+    query = query_of(path)
+    first = query["o"] |> String.split(",") |> hd()
+    current = Numbers.build_round(String.to_integer(first), String.to_integer(query["seed"]), 0)
 
     assert has_element?(view, "#numbers-audio-error")
     assert has_element?(view, "#numbers-audio-retry")
+    refute has_element?(view, "#numbers-answer-form")
+
+    view |> render_hook("submit_answer", %{"answer" => first})
+    refute has_element?(view, "#numbers-result")
+
     view |> element("#numbers-audio-retry") |> render_click()
     assert has_element?(view, "#numbers-audio-error")
+
+    assert {:ok, _clip} = LanguageApp.Content.NumberAudio.generate_clip(current.zh_text)
+
+    view |> element("#numbers-audio-retry") |> render_click()
+    retry_path = assert_patch(view)
+    refute Map.has_key?(query_of(retry_path), "e")
+    refute has_element?(view, "#numbers-audio-error")
+    assert has_element?(view, "#numbers-answer-form")
+    assert has_element?(view, "#numbers-question[data-audio-blocked='false']")
+    refute has_element?(view, "#numbers-question[data-audio-url='']")
+  end
+
+  test "browser playback errors block scoring and restore from the URL", %{
+    conn: conn,
+    user: user
+  } do
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/listen/numbers")
+    view |> element("#numbers-level-easy") |> render_click()
+    path = assert_patch(view)
+    query = query_of(path)
+    first = query["o"] |> String.split(",") |> hd()
+
+    refute has_element?(view, "#numbers-question[data-audio-url='']")
+
+    view |> render_hook("audio_error", %{})
+    error_path = assert_patch(view)
+    assert query_of(error_path)["e"] == "1"
+    assert has_element?(view, "#numbers-audio-error")
+    refute has_element?(view, "#numbers-answer-form")
+
+    view |> render_hook("submit_answer", %{"answer" => first})
+    refute has_element?(view, "#numbers-result")
+
+    {:ok, restored, _html} = conn |> log_in_user(user) |> live(error_path)
+    assert has_element?(restored, "#numbers-audio-error")
+    refute has_element?(restored, "#numbers-answer-form")
+
+    restored |> element("#numbers-audio-retry") |> render_click()
+    retry_path = assert_patch(restored)
+    refute Map.has_key?(query_of(retry_path), "e")
+    assert_push_event(restored, "audio_retry", %{})
+    refute has_element?(restored, "#numbers-audio-error")
+    assert has_element?(restored, "#numbers-answer-form")
   end
 
   test "rejects empty answers and canonicalizes invalid params", %{conn: conn, user: user} do

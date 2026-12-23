@@ -224,7 +224,7 @@ defmodule LanguageAppWeb.VocabLive do
     |> stream(:words, words, reset: true, dom_id: &word_dom_id/1)
   end
 
-  defp enqueue_missing_word_audio(%{entry_ids: entry_ids}) do
+  defp enqueue_missing_word_audio(%{imported_entry_ids: entry_ids}) do
     Enum.each(entry_ids, fn entry_id ->
       case Vocabulary.get_dictionary_entry(entry_id) do
         %{audio_url: url} when is_binary(url) and url != "" -> :ok

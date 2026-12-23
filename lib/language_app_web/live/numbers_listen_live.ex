@@ -17,7 +17,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
   @round_limit 10
   @levels Numbers.levels()
   @path "/vocab/listen/numbers"
-  @url_keys ~w(level seed q a s r o)
+  @url_keys ~w(level seed q a s r o e)
 
   @impl true
   def mount(_params, _session, socket) do
@@ -54,7 +54,8 @@ defmodule LanguageAppWeb.NumbersListenLive do
 
   def handle_event("submit_answer", %{"answer" => raw}, socket)
       when is_binary(raw) and not socket.assigns.unavailable? and not socket.assigns.summary? do
-    if socket.assigns.answer == nil and socket.assigns.current != nil do
+    if socket.assigns.answer == nil and socket.assigns.current != nil and
+         not socket.assigns.audio_blocked? do
       normalized = String.trim(raw)
 
       cond do
@@ -122,8 +123,59 @@ defmodule LanguageAppWeb.NumbersListenLive do
     end
   end
 
+  def handle_event("audio_error", _params, socket) do
+    if socket.assigns.current != nil and socket.assigns.answer == nil and
+         not socket.assigns.unavailable? and not socket.assigns.summary? and
+         not socket.assigns.playback_failed? do
+      params =
+        session_params(
+          socket.assigns.level,
+          socket.assigns.seed,
+          socket.assigns.history,
+          socket.assigns.answer,
+          socket.assigns.score,
+          socket.assigns.round_values,
+          true
+        )
+
+      {:noreply, push_patch(socket, to: numbers_path(params))}
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_event("retry_audio", _params, socket) do
-    {:noreply, assign(socket, :audio_url, audio_url_for(socket.assigns.current))}
+    if socket.assigns.current != nil and not socket.assigns.unavailable? and
+         not socket.assigns.summary? do
+      audio_url = audio_url_for(socket.assigns.current)
+      previous_url = socket.assigns.audio_url
+
+      params =
+        session_params(
+          socket.assigns.level,
+          socket.assigns.seed,
+          socket.assigns.history,
+          socket.assigns.answer,
+          socket.assigns.score,
+          socket.assigns.round_values,
+          false
+        )
+
+      socket =
+        cond do
+          is_nil(audio_url) -> socket
+          audio_url == previous_url -> push_event(socket, "audio_retry", %{})
+          true -> socket
+        end
+
+      if socket.assigns.playback_failed? or audio_url != previous_url do
+        {:noreply, push_patch(socket, to: numbers_path(params))}
+      else
+        {:noreply, assign(socket, :audio_url, audio_url)}
+      end
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_event("change_level", _params, socket) do
@@ -244,6 +296,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
               data-question-id={@current && @current.id}
               data-audio-url={@audio_url || ""}
               data-audio-text={@current && @current.zh_text}
+              data-audio-blocked={to_string(@audio_blocked?)}
               data-answered={to_string(@answer != nil)}
               class="space-y-4"
             >
@@ -280,7 +333,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
                   {gettext("Listen, then type the number.")}
                 </p>
                 <div
-                  :if={is_nil(@audio_url)}
+                  :if={@audio_blocked?}
                   id="numbers-audio-error"
                   class="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-xs text-base-content/80"
                 >
@@ -296,7 +349,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
                 </div>
               </div>
 
-              <%= if @answer == nil do %>
+              <%= if @answer == nil and not @audio_blocked? do %>
                 <.form
                   for={@form}
                   id="numbers-answer-form"
@@ -401,36 +454,80 @@ defmodule LanguageAppWeb.NumbersListenLive do
       <script :type={Phoenix.LiveView.ColocatedHook} name=".NumberListeningAudio">
         export default {
           mounted() {
-            this.audio = this.el.querySelector("#numbers-audio");
+            this.audio = null;
             this.lastQuestionId = null;
             this.currentUrl = "";
+            this.errorSent = false;
             this.onClick = (e) => {
               const replay = e.target && e.target.closest ? e.target.closest("#numbers-replay") : null;
               if (replay) { e.preventDefault(); this.play(); }
             };
+            this.onAudioError = () => this.reportAudioError();
             this.el.addEventListener("click", this.onClick);
             this.sync();
           },
           updated() { this.sync(); },
           destroyed() {
             this.el.removeEventListener("click", this.onClick);
+            if (this.audio) this.audio.removeEventListener("error", this.onAudioError);
             this.stop();
           },
-          sync() {
-            this.audio = this.el.querySelector("#numbers-audio");
-            const id = this.el.dataset.questionId || "";
-            if (id && id !== this.lastQuestionId && this.el.dataset.answered !== "true") {
-              this.lastQuestionId = id;
+          handleEvent(event, _payload) {
+            if (event === "audio_retry") {
+              this.currentUrl = "";
+              this.errorSent = false;
               this.play();
-            } else if (id && id !== this.lastQuestionId) {
+            }
+          },
+          reportAudioError() {
+            if (this.el.dataset.answered === "true") return;
+            if (this.el.dataset.audioBlocked === "true") return;
+            if (this.errorSent) return;
+            this.errorSent = true;
+            this.pushEvent("audio_error", {});
+          },
+          sync() {
+            const audio = this.el.querySelector("#numbers-audio");
+            if (audio !== this.audio) {
+              if (this.audio) this.audio.removeEventListener("error", this.onAudioError);
+              this.audio = audio;
+              if (this.audio) this.audio.addEventListener("error", this.onAudioError);
+            }
+            const id = this.el.dataset.questionId || "";
+            const url = this.el.dataset.audioUrl || "";
+            const answered = this.el.dataset.answered === "true";
+            const blocked = this.el.dataset.audioBlocked === "true";
+            if (!id) return;
+            if (id !== this.lastQuestionId) {
               this.lastQuestionId = id;
+              this.currentUrl = "";
+              this.errorSent = false;
+              this.stop();
+              if (answered || blocked) return;
+              this.play();
+              return;
+            }
+            if (answered || blocked) {
+              this.stop();
+              return;
+            }
+            if (url && url !== this.currentUrl) {
+              this.errorSent = false;
+              this.play();
             }
           },
           play() {
+            if (this.el.dataset.answered === "true") return;
+            if (this.el.dataset.audioBlocked === "true") return;
             const url = this.el.dataset.audioUrl || "";
             if (this.audio && url) {
               if (this.currentUrl !== url) { this.currentUrl = url; this.audio.src = url; }
-              try { this.audio.currentTime = 0; const p = this.audio.play(); if (p && p.catch) p.catch(() => {}); } catch (_e) {}
+              this.errorSent = false;
+              try {
+                this.audio.currentTime = 0;
+                const p = this.audio.play();
+                if (p && p.catch) p.catch(() => { this.reportAudioError(); });
+              } catch (_e) { this.reportAudioError(); }
             }
           },
           stop() {
@@ -459,6 +556,8 @@ defmodule LanguageAppWeb.NumbersListenLive do
     |> assign(:graded?, false)
     |> assign(:answer_error, nil)
     |> assign(:audio_url, nil)
+    |> assign(:audio_blocked?, false)
+    |> assign(:playback_failed?, false)
     |> assign(:form, to_form(%{"answer" => ""}))
   end
 
@@ -537,6 +636,13 @@ defmodule LanguageAppWeb.NumbersListenLive do
     graded? = is_binary(answer) and is_integer(score)
     audio_url = audio_url_for(current)
 
+    playback_failed? =
+      params["e"] == "1" and is_binary(audio_url) and not unavailable? and not summary?
+
+    audio_blocked? =
+      not unavailable? and not summary? and current != nil and
+        (is_nil(audio_url) or playback_failed?)
+
     socket =
       socket
       |> assign(:setup?, false)
@@ -554,9 +660,11 @@ defmodule LanguageAppWeb.NumbersListenLive do
       |> assign(:graded?, graded?)
       |> assign(:answer_error, nil)
       |> assign(:audio_url, audio_url)
+      |> assign(:audio_blocked?, audio_blocked?)
+      |> assign(:playback_failed?, playback_failed?)
       |> assign(:form, to_form(%{"answer" => ""}))
 
-    expected = session_params(level, seed, history, answer, score, expected_o)
+    expected = session_params(level, seed, history, answer, score, expected_o, playback_failed?)
 
     if canonical_params_match?(params, expected) do
       {:noreply, socket}
@@ -574,7 +682,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
     end
   end
 
-  defp session_params(level, seed, history, answer, score, values) do
+  defp session_params(level, seed, history, answer, score, values, playback_failed? \\ false) do
     %{
       "level" => Atom.to_string(level),
       "seed" => Integer.to_string(seed),
@@ -584,6 +692,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
     |> maybe_put("o", encode_values(values))
     |> maybe_put("a", answer)
     |> maybe_put("s", if(is_integer(score), do: Integer.to_string(score)))
+    |> maybe_put("e", if(playback_failed?, do: "1"))
   end
 
   defp numbers_path(params) do

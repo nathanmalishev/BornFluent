@@ -135,8 +135,9 @@ defmodule LanguageApp.Vocabulary do
   Returns `{:ok, report}` where the report contains `:imported` (newly added
   to the user's vocabulary), `:moved` (existing words moved into the target
   category), `:created_entries`, `:invalid` (skipped tokens), `:duplicates`
-  (tokens already in the user's vocabulary), `:category`, and `:entry_ids`
-  (newly matched/created/moved dictionary entry ids).
+  (tokens already in the user's vocabulary), `:category`, `:imported_entry_ids`
+  (newly matched/created dictionary entry ids only), and `:entry_ids` (all
+  matched/created/moved dictionary entry ids).
   """
   @spec import_words(integer(), String.t() | [String.t()], keyword()) ::
           {:ok, map()} | {:error, term()}
@@ -159,6 +160,7 @@ defmodule LanguageApp.Vocabulary do
             invalid: [],
             duplicates: [],
             category: category,
+            imported_entry_ids: [],
             entry_ids: []
           },
           fn token, report ->
@@ -181,6 +183,7 @@ defmodule LanguageApp.Vocabulary do
                   report
                   | imported: report.imported + 1,
                     created_entries: report.created_entries + if(created_entry?, do: 1, else: 0),
+                    imported_entry_ids: report.imported_entry_ids ++ [entry_id],
                     entry_ids: report.entry_ids ++ [entry_id]
                 }
 

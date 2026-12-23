@@ -10,14 +10,17 @@ defmodule LanguageApp.Library.ListeningRounds do
   pool. Rounds are selected deterministically from the session seed and focus
   ids so reloading the same session URL restores the exact same ten sentences.
   Only published, non-custom stories with non-empty Chinese and English
-  sentence text are eligible.
+  sentence text are eligible. Very short utterances and greeting/thanks-only
+  answers (for example 你好, 谢谢, standalone short yes/no replies, and 有
+  alone) are filtered out so the game does not ask trivial listening questions.
 
-  When `:last_seen_by_sentence_id` is supplied, sentence recency takes priority:
-  unseen sentences come first (in seeded focus/shuffled order), then seen
+  When `:last_seen_by_sentence_id` is supplied, focus sentences are still
+  reserved first (so unresolved misses govern the next game), then remaining
+  slots prefer unseen sentences in seeded shuffled order, followed by seen
   sentences from least recently listened to most recently listened. A sentence
-  just practiced therefore drops behind unseen and older sentences instead of
-  repeating immediately. Tie-breaking within the same timestamp stays
-  deterministic for the seed.
+  just practiced therefore drops behind unseen and older regular sentences
+  instead of repeating immediately. Tie-breaking within the same timestamp
+  stays deterministic for the seed.
 
   `:sentence_ids` restores an exact previously chosen session order, keeping an
   in-progress game stable even after grading updates the learner's recency
@@ -50,6 +53,18 @@ defmodule LanguageApp.Library.ListeningRounds do
   @default_limit 10
   @minimum_questions 10
   @pool_limit 200
+  @minimum_listening_han 3
+
+  @excluded_greeting_fragments ~w(
+    你好 您好 大家好 早上好 上午好 中午好 下午好 晚上好 晚安
+    谢谢 多谢 感谢 不客气 不用客气 不用谢 别客气
+    再见 拜拜 对不起 没关系 不好意思 欢迎光临
+  )
+
+  @trivial_utterances ~w(
+    明天见 一会儿见 回头见 待会儿见 不见不散
+    太好了 好主意 真厉害 真的吗 没问题 当然可以 我知道了 原来是这样
+  )
 
   @type round :: %{
           question_key: String.t(),
@@ -117,27 +132,22 @@ defmodule LanguageApp.Library.ListeningRounds do
   @spec available_counts() :: %{(1..9) => non_neg_integer()}
   def available_counts do
     counts =
-      Repo.all(
-        from s in Sentence,
-          join: c in Chapter,
-          on: c.id == s.chapter_id,
-          join: story in Story,
-          on: story.id == c.story_id,
-          where: story.status == "published" and story.source != "custom",
-          where:
-            fragment(
-              "TRIM(COALESCE(?, ''), ' ' || CHAR(9) || CHAR(10) || CHAR(13)) <> ''",
-              s.zh_text
-            ),
-          where:
-            fragment(
-              "TRIM(COALESCE(?, ''), ' ' || CHAR(9) || CHAR(10) || CHAR(13)) <> ''",
-              s.en_text
-            ),
-          group_by: coalesce(s.hsk_level, story.hsk_level),
-          select: {coalesce(s.hsk_level, story.hsk_level), count(s.id)}
+      from(s in Sentence,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: story in Story,
+        on: story.id == c.story_id,
+        where: story.status == "published" and story.source != "custom",
+        select: {coalesce(s.hsk_level, story.hsk_level), s}
       )
-      |> Map.new()
+      |> Repo.all()
+      |> Enum.reduce(%{}, fn {level, sentence}, acc ->
+        if usable_sentence?(sentence) do
+          Map.update(acc, level, 1, &(&1 + 1))
+        else
+          acc
+        end
+      end)
 
     Map.new(1..9, fn level -> {level, Map.get(counts, level, 0)} end)
   end
@@ -156,7 +166,7 @@ defmodule LanguageApp.Library.ListeningRounds do
       select: s
     )
     |> Repo.all()
-    |> Enum.filter(&(usable_text?(&1.zh_text) and usable_text?(&1.en_text)))
+    |> Enum.filter(&usable_sentence?/1)
   end
 
   defp default_sentences(sentences, focus_ids, exclude_ids, seed, limit) do
@@ -183,15 +193,18 @@ defmodule LanguageApp.Library.ListeningRounds do
     {shuffled, rng} = seeded_shuffle(regular, seed_rng(seed))
     {pool, _rng} = seeded_shuffle(shuffled, rng)
 
-    (focus ++ pool)
-    |> Enum.with_index()
-    |> Enum.sort_by(fn {sentence, index} ->
-      case Map.get(last_seen, sentence.id) do
-        nil -> {0, 0, index}
-        seen_at -> {1, seen_at, index}
-      end
-    end)
-    |> Enum.map(fn {sentence, _index} -> sentence end)
+    remaining =
+      pool
+      |> Enum.with_index()
+      |> Enum.sort_by(fn {sentence, index} ->
+        case Map.get(last_seen, sentence.id) do
+          nil -> {0, 0, index}
+          seen_at -> {1, seen_at, index}
+        end
+      end)
+      |> Enum.map(fn {sentence, _index} -> sentence end)
+
+    (focus ++ remaining)
     |> Enum.take(limit)
   end
 
@@ -265,6 +278,20 @@ defmodule LanguageApp.Library.ListeningRounds do
   end
 
   defp normalize_focus_ids(_ids), do: []
+
+  defp usable_sentence?(%{zh_text: zh_text, en_text: en_text}) do
+    usable_text?(zh_text) and usable_text?(en_text) and listening_content?(zh_text)
+  end
+
+  defp usable_sentence?(_sentence), do: false
+
+  defp listening_content?(zh_text) when is_binary(zh_text) do
+    han = String.replace(zh_text, ~r/[^\x{4E00}-\x{9FFF}\x{3400}-\x{4DBF}]/u, "")
+
+    String.length(han) >= @minimum_listening_han and
+      han not in @trivial_utterances and
+      not Enum.any?(@excluded_greeting_fragments, &String.contains?(han, &1))
+  end
 
   defp usable_text?(text) when is_binary(text), do: String.trim(text) != ""
   defp usable_text?(_text), do: false

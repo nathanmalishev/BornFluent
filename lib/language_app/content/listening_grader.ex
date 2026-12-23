@@ -326,23 +326,71 @@ defmodule LanguageApp.Content.ListeningGrader do
     end
   end
 
-  defp all_syllables_covered_in_text?([], _actual), do: true
-  defp all_syllables_covered_in_text?(_expected, ""), do: false
+  defp all_syllables_covered_in_text?(expected, actual) do
+    expected = List.to_tuple(expected)
+    actual = String.graphemes(actual)
+    actual_length = length(actual)
 
-  defp all_syllables_covered_in_text?([expected | rest], actual) do
-    allowed =
-      max(1, min(2, div(max(String.length(expected), String.length(expected)), 2)))
+    {covered?, _cache} =
+      cover_syllables?(0, 0, expected, actual, actual_length, %{})
 
-    max_len = min(String.length(actual), String.length(expected) + 2)
-    min_len = max(1, String.length(expected) - 2)
+    covered?
+  end
 
-    Enum.any?(min_len..max_len, fn length ->
-      chunk = String.slice(actual, 0, length)
-      remaining = String.slice(actual, length..-1//1)
+  defp cover_syllables?(index, _offset, expected, _actual, _actual_length, cache)
+       when index >= tuple_size(expected),
+       do: {true, cache}
 
-      damerau_levenshtein(expected, chunk) <= allowed and
-        all_syllables_covered_in_text?(rest, remaining)
-    end)
+  defp cover_syllables?(index, offset, expected, actual, actual_length, cache) do
+    if offset >= actual_length do
+      {false, cache}
+    else
+      key = {index, offset}
+
+      case Map.fetch(cache, key) do
+        {:ok, result} ->
+          {result, cache}
+
+        :error ->
+          {result, cache} =
+            try_cover_syllable(index, offset, expected, actual, actual_length, cache)
+
+          {result, Map.put(cache, key, result)}
+      end
+    end
+  end
+
+  defp try_cover_syllable(index, offset, expected, actual, actual_length, cache) do
+    expected_syllable = elem(expected, index)
+    expected_length = String.length(expected_syllable)
+    allowed = max(1, min(2, div(expected_length, 2)))
+    min_length = max(1, expected_length - allowed + 1)
+    max_length = min(actual_length - offset, expected_length + allowed)
+
+    if min_length > max_length do
+      {false, cache}
+    else
+      Enum.reduce_while(min_length..max_length, {false, cache}, fn chunk_length,
+                                                                   {_found, acc_cache} ->
+        chunk = actual |> Enum.slice(offset, chunk_length) |> Enum.join()
+
+        if damerau_levenshtein(expected_syllable, chunk) <= allowed do
+          case cover_syllables?(
+                 index + 1,
+                 offset + chunk_length,
+                 expected,
+                 actual,
+                 actual_length,
+                 acc_cache
+               ) do
+            {true, next_cache} -> {:halt, {true, next_cache}}
+            {false, next_cache} -> {:cont, {false, next_cache}}
+          end
+        else
+          {:cont, {false, acc_cache}}
+        end
+      end)
+    end
   end
 
   defp normalize_pinyin_for_compare(text) do

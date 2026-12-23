@@ -474,6 +474,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
             this.currentIndex = -1;
             this.clipStart = null;
             this.startedKey = null;
+            this.lastPhase = null;
             this.generation = 0;
             this.errorSent = false;
             this.onTap = (e) => {
@@ -523,10 +524,14 @@ defmodule LanguageAppWeb.NumberSpotLive do
                 this.startedKey = key;
                 this.playSequence(0);
               }
+            } else if (phase === "result") {
+              if (this.lastPhase !== "result") this.stop();
+              this.startedKey = null;
             } else {
               this.stop();
-              if (phase !== "playing") this.startedKey = null;
+              this.startedKey = null;
             }
+            this.lastPhase = phase;
           },
           playSequence(start) {
             this.generation++;
@@ -581,7 +586,8 @@ defmodule LanguageAppWeb.NumberSpotLive do
           },
           onClipEnd(index, gen) {
             if (gen !== undefined && gen !== this.generation) return;
-            if (this.el.dataset.phase !== "playing") return;
+            const phase = this.el.dataset.phase;
+            if (phase !== "playing" && phase !== "result") return;
             const clips = this.clips();
             const idx = typeof index === "number" ? index : this.currentIndex;
             if (idx < 0 || idx >= clips.length) return;

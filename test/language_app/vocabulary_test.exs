@@ -963,6 +963,9 @@ defmodule LanguageApp.VocabularyTest do
       assert report.imported == 1
       assert report.moved == 1
       assert report.duplicates == []
+      assert report.imported_entry_ids == [Vocabulary.get_dictionary_entry_by_simplified("书").id]
+      assert entry.id in report.entry_ids
+      assert entry.id not in report.imported_entry_ids
 
       progress = Vocabulary.get_user_progress(user.id, entry.id)
       assert progress.category_id == target_category.id
