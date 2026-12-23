@@ -214,6 +214,19 @@ defmodule LanguageApp.Content.ListeningGraderTest do
                ListeningGrader.grade(sentence, "妈妈在家走饭。", adapter: Fake)
     end
 
+    test "does not floor meaning-changing single-character substitutions" do
+      sentence = %{
+        zh_text: "我今天不想去学校。",
+        pinyin: "Wǒ jīntiān bù xiǎng qù xuéxiào.",
+        en_text: "I don't want to go to school today."
+      }
+
+      Fake.set(grade: %{"score" => 40})
+
+      assert {:ok, %{score: 40, passed: false}} =
+               ListeningGrader.grade(sentence, "我今天很想去学校。", adapter: Fake)
+    end
+
     test "floors a 70 for 烦心 vs 放心 in 朋友说：你放心，慢慢来。" do
       sentence = %{
         zh_text: "朋友说：“你放心，慢慢来。”",
@@ -244,6 +257,26 @@ defmodule LanguageApp.Content.ListeningGraderTest do
 
       assert {:ok, %{score: 45, passed: false}} =
                ListeningGrader.grade(sentence, "爸爸在学校zou火车.", adapter: Fake)
+    end
+
+    test "uses reference phonetic text for coverage when sentence pinyin is blank" do
+      sentence = %{
+        zh_text: "妈妈在家做晚饭。",
+        pinyin: "",
+        en_text: "Mom is making dinner at home."
+      }
+
+      Fake.set(grade: %{"score" => 60})
+
+      assert {:ok, %{score: 60, passed: false}} =
+               ListeningGrader.grade(sentence, "妈妈在家zou往", adapter: Fake)
+    end
+
+    test "floors an unsegmentable misspelled syllable within the distance bound" do
+      Fake.set(grade: %{"score" => 60})
+
+      assert {:ok, %{score: 85, passed: true}} =
+               ListeningGrader.grade(@sentence, "wo chi pinggup", adapter: Fake)
     end
 
     test "floors exact tone-less pinyin matches at the non-character cap" do

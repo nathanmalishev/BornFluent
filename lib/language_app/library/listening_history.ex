@@ -27,23 +27,30 @@ defmodule LanguageApp.Library.ListeningHistory do
       |> Keyword.get(:now, DateTime.utc_now())
       |> DateTime.truncate(:second)
 
-    case Repo.get_by(UserListeningHistory, user_id: user_id, sentence_id: sentence_id) do
-      nil ->
-        %UserListeningHistory{user_id: user_id, sentence_id: sentence_id}
-        |> UserListeningHistory.changeset(%{
+    Repo.insert_all(
+      UserListeningHistory,
+      [
+        %{
+          user_id: user_id,
+          sentence_id: sentence_id,
           last_listened_at: now,
-          attempt_count: 1
-        })
-        |> Repo.insert()
+          attempt_count: 0,
+          inserted_at: now,
+          updated_at: now
+        }
+      ],
+      on_conflict: [set: [last_listened_at: now, updated_at: now]],
+      conflict_target: [:user_id, :sentence_id]
+    )
 
-      history ->
-        history
-        |> UserListeningHistory.changeset(%{
-          last_listened_at: now,
-          attempt_count: history.attempt_count + 1
-        })
-        |> Repo.update()
-    end
+    Repo.update_all(
+      from(h in UserListeningHistory,
+        where: h.user_id == ^user_id and h.sentence_id == ^sentence_id
+      ),
+      inc: [attempt_count: 1]
+    )
+
+    {:ok, Repo.get_by!(UserListeningHistory, user_id: user_id, sentence_id: sentence_id)}
   end
 
   @doc """

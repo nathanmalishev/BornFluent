@@ -425,6 +425,23 @@ defmodule LanguageApp.Content.PipelineTest do
       assert Enum.all?(speakers, &(&1 in ["narrator", "妈妈", "老师"]))
     end
 
+    test "persist_draft stores sentence HSK from tokens differing from story level", context do
+      story_fixture =
+        ContentFixtures.valid_story()
+        |> update_in(["chapters", Access.at(0), "sentences", Access.at(0)], fn _sentence ->
+          ContentFixtures.sentence("我去公园。", "Wǒ qù gōngyuán.", "I go to the park.")
+        end)
+
+      DeepSeekFake.set(story: [story_fixture])
+
+      assert {:ok, draft} = Pipeline.generate_draft(1, pipeline_opts(context))
+      assert {:ok, story} = Pipeline.persist_draft(1, draft, pipeline_opts(context))
+
+      full = Library.get_story_with_content(story.id)
+      first_sentence = full.chapters |> hd() |> Map.get(:sentences) |> hd()
+      assert first_sentence.hsk_level == 2
+    end
+
     test "persist_draft rolls back the story tree when after_persist fails", context do
       DeepSeekFake.set(story: [ContentFixtures.valid_story()])
       assert {:ok, draft} = Pipeline.generate_draft(1, pipeline_opts(context))

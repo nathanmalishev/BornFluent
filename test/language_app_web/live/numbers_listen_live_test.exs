@@ -119,6 +119,59 @@ defmodule LanguageAppWeb.NumbersListenLiveTest do
     assert has_element?(view, "#numbers-correct-variants")
   end
 
+  test "recomputes missing score from a restored answer", %{conn: conn, user: user} do
+    first = LanguageApp.Numbers.list_rounds(:easy, 1, 10) |> hd() |> Map.fetch!(:value)
+
+    assert {:error, {:live_redirect, %{to: to}}} =
+             conn
+             |> log_in_user(user)
+             |> live("/vocab/listen/numbers?level=easy&seed=1&a=#{first}")
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(to)
+    assert has_element?(view, "#numbers-result[data-correct='true']")
+    assert has_element?(view, "#numbers-score", "100 / 100")
+  end
+
+  test "rejects unsupported numbers in a saved snapshot without crashing", %{
+    conn: conn,
+    user: user
+  } do
+    assert {:error, {:live_redirect, %{to: to}}} =
+             conn
+             |> log_in_user(user)
+             |> live("/vocab/listen/numbers?level=easy&seed=1&o=100000")
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(to)
+    assert has_element?(view, "#numbers-question")
+    refute has_element?(view, "#numbers-unavailable")
+  end
+
+  test "shows an audio error with retry when the clip is missing", %{conn: conn, user: user} do
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+
+    tmp_root =
+      Path.join(System.tmp_dir!(), "numbers_live_missing_#{System.unique_integer([:positive])}")
+
+    Application.put_env(:language_app, LanguageApp.Storage,
+      adapter: LanguageApp.Storage.Local,
+      local: [root: tmp_root]
+    )
+
+    on_exit(fn ->
+      File.rm_rf(tmp_root)
+      if old_storage, do: Application.put_env(:language_app, LanguageApp.Storage, old_storage)
+    end)
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/listen/numbers")
+    view |> element("#numbers-level-easy") |> render_click()
+    assert_patch(view)
+
+    assert has_element?(view, "#numbers-audio-error")
+    assert has_element?(view, "#numbers-audio-retry")
+    view |> element("#numbers-audio-retry") |> render_click()
+    assert has_element?(view, "#numbers-audio-error")
+  end
+
   test "rejects empty answers and canonicalizes invalid params", %{conn: conn, user: user} do
     {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/listen/numbers")
     view |> element("#numbers-level-easy") |> render_click()

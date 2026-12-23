@@ -925,13 +925,6 @@ defmodule LanguageAppWeb.ListeningGameLive do
         _ -> fresh_sentence_ids(socket, level, seed, focus_ids)
       end
 
-    expected_sentence_ids =
-      if raw_sentence_ids not in [nil, ""] and match?({:ok, [_ | _]}, parsed_sentence_ids) do
-        sentence_ids
-      else
-        []
-      end
-
     rounds =
       ListeningRounds.list_rounds(
         hsk_level: level,
@@ -941,6 +934,22 @@ defmodule LanguageAppWeb.ListeningGameLive do
         last_seen_by_sentence_id: load_last_seen(socket, level),
         sentence_ids: sentence_ids
       )
+
+    pending_legacy? =
+      is_binary(params["a"]) and String.trim(params["a"]) != "" and
+        parse_score(params["s"]) == nil
+
+    expected_sentence_ids =
+      cond do
+        raw_sentence_ids not in [nil, ""] and match?({:ok, [_ | _]}, parsed_sentence_ids) ->
+          sentence_ids
+
+        length(rounds) == @round_limit and not pending_legacy? ->
+          sentence_ids
+
+        true ->
+          []
+      end
 
     unavailable? = length(rounds) < @round_limit
     summary? = q >= @round_limit

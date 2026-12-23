@@ -25,6 +25,9 @@ defmodule LanguageApp.NumbersTest do
       assert "两千" in Numbers.variants(2000)
       assert "一千二" in Numbers.variants(1200)
       assert "一万二" in Numbers.variants(12_000)
+      assert "一千一" in Numbers.variants(1100)
+      assert "一千一百" in Numbers.variants(1100)
+      assert "一万一" in Numbers.variants(11_000)
       assert "一零五" in Numbers.variants(105)
       assert "一二零五零" in Numbers.variants(12_050)
     end
@@ -35,7 +38,9 @@ defmodule LanguageApp.NumbersTest do
       assert Numbers.parse_answer("105") == 105
       assert Numbers.parse_answer(" 1,200 ") == 1200
       assert Numbers.parse_answer("一百零五") == 105
-      assert Numbers.parse_answer("一千二") == 1002
+      assert Numbers.parse_answer("一千二") == 1200
+      assert Numbers.parse_answer("一千零二") == 1002
+      assert Numbers.parse_answer("十猫") == nil
       assert Numbers.parse_answer("二百") == 200
       assert Numbers.parse_answer("一零五") == 105
       assert Numbers.parse_answer("zero") == nil
@@ -47,6 +52,10 @@ defmodule LanguageApp.NumbersTest do
       assert Numbers.matches?(105, "一零五")
       assert Numbers.matches?(105, "yi bai ling wu")
       assert Numbers.matches?(1200, "一千二")
+      assert Numbers.matches?(1100, "一千一")
+      assert Numbers.matches?(1100, "yi qian yi")
+      assert Numbers.matches?(1002, "一千二") == false
+      assert Numbers.matches?(10, "十猫") == false
       assert Numbers.matches?(200, "两百")
       assert Numbers.matches?(105, "一百零六") == false
       assert Numbers.matches?(105, nil) == false

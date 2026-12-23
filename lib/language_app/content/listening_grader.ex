@@ -95,7 +95,7 @@ defmodule LanguageApp.Content.ListeningGrader do
       score =
         score
         |> apply_pinyin_leniency(normalized, pinyin)
-        |> apply_chinese_minor_typo_leniency(normalized, zh_text)
+        |> apply_chinese_minor_typo_leniency(normalized, zh_text, pinyin)
         |> apply_phonetic_leniency(normalized, zh_text, pinyin)
         |> apply_script_score_cap(normalized)
 
@@ -131,14 +131,15 @@ defmodule LanguageApp.Content.ListeningGrader do
 
   defp apply_pinyin_leniency(score, _answer, _pinyin), do: score
 
-  defp apply_chinese_minor_typo_leniency(score, answer, zh_text)
+  defp apply_chinese_minor_typo_leniency(score, answer, zh_text, pinyin)
        when is_binary(zh_text) and zh_text != "" do
     if Regex.match?(~r/\p{Han}/u, answer) do
       expected = han_characters(zh_text)
       actual = han_characters(answer)
 
       if length(expected) > 1 and length(actual) == length(expected) and
-           single_character_diff?(expected, actual) do
+           single_character_diff?(expected, actual) and
+           minor_phonetic_substitution?(expected, actual, zh_text, pinyin) do
         max(score, @minor_character_typo_min_score)
       else
         score
@@ -148,7 +149,7 @@ defmodule LanguageApp.Content.ListeningGrader do
     end
   end
 
-  defp apply_chinese_minor_typo_leniency(score, _answer, _zh_text), do: score
+  defp apply_chinese_minor_typo_leniency(score, _answer, _zh_text, _pinyin), do: score
 
   defp han_characters(text) do
     ~r/\p{Han}/u
@@ -157,9 +158,55 @@ defmodule LanguageApp.Content.ListeningGrader do
   end
 
   defp single_character_diff?(expected, actual) do
-    expected
-    |> Enum.zip(actual)
-    |> Enum.count(fn {left, right} -> left != right end) == 1
+    differences =
+      expected
+      |> Enum.zip(actual)
+      |> Enum.with_index()
+      |> Enum.filter(fn {{left, right}, _index} -> left != right end)
+
+    length(differences) == 1
+  end
+
+  defp minor_phonetic_substitution?(expected_chars, actual_chars, zh_text, pinyin) do
+    changed_index =
+      expected_chars
+      |> Enum.zip(actual_chars)
+      |> Enum.find_index(fn {left, right} -> left != right end)
+
+    expected_syllable = expected_syllable_pinyin(zh_text, pinyin, changed_index, expected_chars)
+    actual_syllable = character_pinyin(Enum.at(actual_chars, changed_index))
+
+    with true <- changed_index != nil,
+         expected when is_binary(expected) and expected != "" <- expected_syllable,
+         actual when is_binary(actual) and actual != "" <- actual_syllable do
+      expected = normalize_pinyin_for_compare(expected)
+      actual = normalize_pinyin_for_compare(actual)
+      allowed = max(1, min(2, div(max(String.length(expected), String.length(actual)), 2)))
+      damerau_levenshtein(expected, actual) <= allowed
+    else
+      _ -> false
+    end
+  end
+
+  defp expected_syllable_pinyin(zh_text, pinyin, index, expected_chars) do
+    if is_binary(pinyin) and normalize_pinyin_for_compare(pinyin) != "" do
+      case Pinyin.syllables_from_text_and_pinyin(zh_text, pinyin) do
+        {:ok, entries} when length(entries) == length(expected_chars) ->
+          entries |> Enum.at(index) |> Map.get(:citation_pinyin)
+
+        _ ->
+          character_pinyin(Enum.at(expected_chars, index))
+      end
+    else
+      character_pinyin(Enum.at(expected_chars, index))
+    end
+  end
+
+  defp character_pinyin(char) do
+    case Tokenizer.tokenize(char, pinyin_index()) do
+      [%{pinyin: pinyin}] when is_binary(pinyin) and pinyin != "" -> pinyin
+      _ -> nil
+    end
   end
 
   defp apply_phonetic_leniency(score, answer, zh_text, pinyin) do
@@ -167,7 +214,7 @@ defmodule LanguageApp.Content.ListeningGrader do
       expected = expected_phonetic_text(zh_text, pinyin)
       actual = phonetic_text(answer)
 
-      expected_source = if normalize_pinyin_for_compare(pinyin) != "", do: pinyin, else: actual
+      expected_source = if normalize_pinyin_for_compare(pinyin) != "", do: pinyin, else: expected
 
       cond do
         expected == "" or actual == "" ->
@@ -270,27 +317,32 @@ defmodule LanguageApp.Content.ListeningGrader do
   end
 
   defp covers_all_syllables?(expected_pinyin, actual_text) do
-    with {:ok, expected_syllables} <- Pinyin.split_syllables(to_string(expected_pinyin)),
-         {:ok, actual_syllables} <- Pinyin.split_syllables(to_string(actual_text)) do
+    with {:ok, expected_syllables} <- Pinyin.split_syllables(to_string(expected_pinyin)) do
       expected = Enum.map(expected_syllables, &normalize_pinyin_for_compare/1)
-      actual = Enum.map(actual_syllables, &normalize_pinyin_for_compare/1)
-      all_syllables_covered?(expected, actual)
+      actual = normalize_pinyin_for_compare(to_string(actual_text))
+      all_syllables_covered_in_text?(expected, actual)
     else
       _ -> false
     end
   end
 
-  defp all_syllables_covered?([], _actual), do: true
-  defp all_syllables_covered?(_expected, []), do: false
+  defp all_syllables_covered_in_text?([], _actual), do: true
+  defp all_syllables_covered_in_text?(_expected, ""), do: false
 
-  defp all_syllables_covered?([expected | expected_rest] = expected_all, [actual | actual_rest]) do
-    allowed_distance = max(1, div(String.length(expected), 3))
+  defp all_syllables_covered_in_text?([expected | rest], actual) do
+    allowed =
+      max(1, min(2, div(max(String.length(expected), String.length(expected)), 2)))
 
-    if damerau_levenshtein(expected, actual) <= allowed_distance do
-      all_syllables_covered?(expected_rest, actual_rest)
-    else
-      all_syllables_covered?(expected_all, actual_rest)
-    end
+    max_len = min(String.length(actual), String.length(expected) + 2)
+    min_len = max(1, String.length(expected) - 2)
+
+    Enum.any?(min_len..max_len, fn length ->
+      chunk = String.slice(actual, 0, length)
+      remaining = String.slice(actual, length..-1//1)
+
+      damerau_levenshtein(expected, chunk) <= allowed and
+        all_syllables_covered_in_text?(rest, remaining)
+    end)
   end
 
   defp normalize_pinyin_for_compare(text) do

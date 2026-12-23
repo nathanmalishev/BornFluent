@@ -62,8 +62,15 @@ defmodule LanguageAppWeb.NumberSpotLive do
   end
 
   def handle_event("start", _params, socket) do
-    if (socket.assigns.level && socket.assigns.phase == "ready") and not socket.assigns.completed? and
-         not socket.assigns.game_over? do
+    if (socket.assigns.level && socket.assigns.phase in ["ready", "audio_error"]) and
+         not socket.assigns.completed? and not socket.assigns.game_over? do
+      socket =
+        if socket.assigns.sequence do
+          assign(socket, :clips_json, build_clips_json(socket.assigns.sequence))
+        else
+          socket
+        end
+
       params =
         session_params(
           socket.assigns.level,
@@ -119,6 +126,24 @@ defmodule LanguageAppWeb.NumberSpotLive do
         _ ->
           {:noreply, socket}
       end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("audio_error", _params, socket) do
+    if socket.assigns.phase == "playing" do
+      params =
+        session_params(
+          socket.assigns.level,
+          socket.assigns.seed,
+          socket.assigns.r,
+          socket.assigns.lives,
+          "audio_error",
+          nil
+        )
+
+      {:noreply, push_patch(socket, to: spot_path(params))}
     else
       {:noreply, socket}
     end
@@ -376,6 +401,26 @@ defmodule LanguageAppWeb.NumberSpotLive do
                       {gettext("Replay sequence")}
                     </button>
                   </div>
+                <% @phase == "audio_error" -> %>
+                  <div
+                    id="spot-audio-error"
+                    class="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-4 text-center shadow-sm"
+                  >
+                    <p class="text-sm font-semibold">
+                      {gettext("We couldn't play the numbers.")}
+                    </p>
+                    <p class="mt-1 text-xs text-base-content/65">
+                      {gettext("No life was lost. Try again.")}
+                    </p>
+                    <button
+                      id="spot-retry-audio"
+                      type="button"
+                      phx-click="start"
+                      class="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm"
+                    >
+                      {gettext("Retry audio")}
+                    </button>
+                  </div>
                 <% true -> %>
                   <div
                     id="spot-result"
@@ -427,8 +472,10 @@ defmodule LanguageAppWeb.NumberSpotLive do
             this.audio = new Audio();
             this.timers = [];
             this.currentIndex = -1;
-            this.clipStart = 0;
+            this.clipStart = null;
             this.startedKey = null;
+            this.generation = 0;
+            this.errorSent = false;
             this.onTap = (e) => {
               const btn = e.target && e.target.closest ? e.target.closest("#spot-tap") : null;
               if (btn) this.tap();
@@ -448,8 +495,14 @@ defmodule LanguageAppWeb.NumberSpotLive do
             this.el.addEventListener("click", this.onTap);
             this.el.addEventListener("click", this.onReplayClick);
             window.addEventListener("keydown", this.onKey);
-            this.audio.addEventListener("ended", () => this.onClipEnd());
-            this.audio.addEventListener("error", () => this.onClipError());
+            this.audio.addEventListener("ended", () => {
+              if (this.currentIndex >= 0) this.onClipEnd(this.currentIndex, this.generation);
+            });
+            this.audio.addEventListener("error", () => {
+              if (this.el.dataset.phase === "playing" && this.currentIndex >= 0) {
+                this.pushAudioError(this.currentIndex, this.generation);
+              }
+            });
             this.sync();
           },
           updated() { this.sync(); },
@@ -476,52 +529,70 @@ defmodule LanguageAppWeb.NumberSpotLive do
             }
           },
           playSequence(start) {
+            this.generation++;
+            const gen = this.generation;
             this.stopTimers();
             this.stopAudio();
             this.currentIndex = -1;
+            this.clipStart = null;
+            this.errorSent = false;
             const clips = this.clips();
             if (!clips.length) { this.pushTimeout(); return; }
-            this.playClip(Math.max(0, Math.min(start, clips.length - 1)));
+            this.playClip(Math.max(0, Math.min(start, clips.length - 1)), gen);
           },
-          playClip(index) {
+          playClip(index, gen) {
+            if (gen !== this.generation) return;
             const clips = this.clips();
             if (index >= clips.length) { this.currentIndex = -1; this.pushTimeout(); return; }
             const clip = clips[index];
             this.currentIndex = index;
-            this.clipStart = Date.now();
-            if (clip.url) {
-              this.audio.src = clip.url;
-              try {
-                this.audio.currentTime = 0;
-                const p = this.audio.play();
-                if (p && p.catch) p.catch(() => this.skipClip(index));
-              } catch (_e) {
-                this.skipClip(index);
+            this.clipStart = null;
+            this.errorSent = false;
+            if (!clip.url) {
+              this.pushAudioError(index, gen);
+              return;
+            }
+            this.audio.src = clip.url;
+            try {
+              this.audio.currentTime = 0;
+              const p = this.audio.play();
+              if (p && p.then) {
+                p.then(() => {
+                  if (gen === this.generation) this.clipStart = Date.now();
+                }).catch(() => {
+                  if (gen === this.generation) this.pushAudioError(index, gen);
+                });
+              } else {
+                this.clipStart = Date.now();
               }
-            } else {
-              this.skipClip(index);
+            } catch (_e) {
+              this.pushAudioError(index, gen);
             }
           },
-          skipClip(index) {
-            // Audio is pre-generated; if a clip is missing, keep the sequence
-            // timing moving without falling back to browser TTS.
-            const clips = this.clips();
-            const clip = clips[index] || {};
-            const duration = Number(clip.duration_ms || 1200);
-            const timer = setTimeout(() => this.onClipEnd(index), duration);
-            this.timers.push(timer);
+          pushAudioError(index, gen) {
+            if (gen !== this.generation || this.errorSent) return;
+            if (this.el.dataset.phase !== "playing") return;
+            this.errorSent = true;
+            this.stopTimers();
+            this.stopAudio();
+            this.currentIndex = -1;
+            this.clipStart = null;
+            this.pushEvent("audio_error", { clip_index: index });
           },
-          onClipError() { /* handled on play rejection */ },
-          onClipEnd(index) {
+          onClipEnd(index, gen) {
+            if (gen !== undefined && gen !== this.generation) return;
+            if (this.el.dataset.phase !== "playing") return;
             const clips = this.clips();
             const idx = typeof index === "number" ? index : this.currentIndex;
             if (idx < 0 || idx >= clips.length) return;
             const gap = Number(clips[idx].gap_ms || 1000);
-            const timer = setTimeout(() => this.playClip(idx + 1), gap);
+            const timer = setTimeout(() => {
+              if (gen === undefined || gen === this.generation) this.playClip(idx + 1, this.generation);
+            }, gap);
             this.timers.push(timer);
           },
           tap() {
-            if (this.el.dataset.phase !== "playing" || this.currentIndex < 0) return;
+            if (this.el.dataset.phase !== "playing" || this.currentIndex < 0 || this.clipStart === null) return;
             const offset = Math.max(0, Date.now() - this.clipStart);
             this.pushEvent("tap", { clip_index: this.currentIndex, offset_ms: offset });
           },
@@ -536,8 +607,11 @@ defmodule LanguageAppWeb.NumberSpotLive do
             try { this.audio.pause(); } catch (_e) {}
           },
           stop() {
+            this.generation++;
             this.stopTimers();
             this.stopAudio();
+            this.currentIndex = -1;
+            this.clipStart = null;
           }
         };
       </script>
@@ -571,6 +645,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
       cond do
         completed? or game_over? -> "done"
         phase == "playing" -> "playing"
+        phase == "audio_error" -> "audio_error"
         phase == "result" and result in @results -> "result"
         true -> "ready"
       end
@@ -625,7 +700,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
     clips =
       Enum.map(sequence.items, fn item ->
         url =
-          case NumberAudio.ensure_url(item.zh_text) do
+          case NumberAudio.ensure_url(item.zh_text, assume_remote_exists: true) do
             {:ok, %{url: url}} -> url
             {:error, _} -> ""
           end
@@ -732,7 +807,9 @@ defmodule LanguageAppWeb.NumberSpotLive do
     parse_non_neg_int(value, @max_lives) |> min(@max_lives)
   end
 
-  defp parse_phase(value) when value in ["ready", "playing", "result", "done"], do: value
+  defp parse_phase(value) when value in ["ready", "playing", "result", "audio_error", "done"],
+    do: value
+
   defp parse_phase(_), do: "ready"
 
   defp parse_result(value) when value in @results, do: value

@@ -46,7 +46,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   @session_limit 50
   @rating_keys ~w(again hard good easy)
-  @completed_rating_keys ~w(hard good easy)
+  @completed_rating_keys ~w(good easy)
   @requeue_rating_keys ~w(again)
   @again_requeue_min_gap 4
   @again_requeue_max_gap 10

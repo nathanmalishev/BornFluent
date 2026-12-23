@@ -45,7 +45,7 @@ defmodule LanguageApp.Content.NumberAudio do
       key = key(zh_text)
       get_opts = Keyword.get(opts, :storage_get_opts, [])
 
-      if object_exists?(key) do
+      if object_exists?(key, opts) do
         {:ok, %{key: key, url: Storage.signed_get_url(key, get_opts), cached?: true}}
       else
         {:error, :missing_number_audio}
@@ -73,7 +73,7 @@ defmodule LanguageApp.Content.NumberAudio do
       key = key(zh_text)
       get_opts = Keyword.get(opts, :storage_get_opts, [])
 
-      if not force? and object_exists?(key) do
+      if not force? and object_exists?(key, Keyword.delete(opts, :assume_remote_exists)) do
         {:ok, %{key: key, url: Storage.signed_get_url(key, get_opts), synthesized: false}}
       else
         speech_opts =
@@ -98,13 +98,17 @@ defmodule LanguageApp.Content.NumberAudio do
     end
   end
 
-  defp object_exists?(key) do
+  defp object_exists?(key, opts) do
     if Storage.adapter() == LanguageApp.Storage.Local do
       LanguageApp.Storage.Local.file_exists?(key)
     else
-      # Seed assets are synced to R2 on deploy/boot; avoid a HEAD request per
-      # clip during gameplay.
-      true
+      if Keyword.get(opts, :assume_remote_exists, false) do
+        # Gameplay can opt into avoiding a HEAD request per clip; generation
+        # never uses this shortcut.
+        true
+      else
+        Storage.exists?(key, Keyword.get(opts, :storage_exists_opts, []))
+      end
     end
   end
 end

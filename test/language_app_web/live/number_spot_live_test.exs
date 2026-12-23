@@ -166,6 +166,26 @@ defmodule LanguageAppWeb.NumberSpotLiveTest do
     assert has_element?(final_view, "#spot-complete")
   end
 
+  test "audio errors do not cost a life and can be retried", %{conn: conn, user: user} do
+    {view, _path, query} = start_run(conn, user, "easy")
+    view |> element("#spot-start") |> render_click()
+    assert_patch(view)
+
+    view |> render_hook("audio_error", %{"clip_index" => 0})
+    path = assert_patch(view)
+    result_query = query_of(path)
+    assert result_query["phase"] == "audio_error"
+    assert result_query["lives"] == query["lives"]
+    assert has_element?(view, "#spot-audio-error")
+    assert has_element?(view, "#spot-retry-audio")
+
+    view |> element("#spot-retry-audio") |> render_click()
+    retry_path = assert_patch(view)
+    assert query_of(retry_path)["phase"] == "playing"
+    assert query_of(retry_path)["lives"] == query["lives"]
+    assert has_element?(view, "#spot-game[data-phase='playing']")
+  end
+
   test "canonicalizes invalid params and supports restart", %{conn: conn, user: user} do
     assert {:error, {:live_redirect, %{to: "/vocab/listen/numbers/spot"}}} =
              conn |> log_in_user(user) |> live("/vocab/listen/numbers/spot?foo=bar")

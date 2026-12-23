@@ -186,6 +186,24 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
       assert unseen_b in round_ids
     end
 
+    test "ranks unseen and older sentences before truncating a large pool" do
+      sentences = create_sentences(1, 400)
+      unseen = Enum.take(sentences, 10)
+      seen = Enum.drop(sentences, 10)
+      last_seen = Map.new(seen, fn s -> {s.id, ~U[2026-01-01 10:00:00Z]} end)
+
+      rounds =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 42,
+          limit: 10,
+          last_seen_by_sentence_id: last_seen
+        )
+
+      ids = Enum.map(rounds, & &1.sentence.id)
+      assert Enum.sort(ids) == Enum.sort(Enum.map(unseen, & &1.id))
+    end
+
     test "a recently practiced focus sentence is not bumped ahead of unseen ones" do
       sentences = create_sentences(1, 12)
       focus = Enum.at(sentences, 0)

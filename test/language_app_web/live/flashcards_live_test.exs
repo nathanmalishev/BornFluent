@@ -918,6 +918,36 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert query["total"] == "50"
     end
 
+    test "restores legacy URLs that counted Hard as pending rather than completed", %{
+      conn: conn,
+      user: user
+    } do
+      entries =
+        for _ <- 1..50 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+          entry
+        end
+
+      requeued = hd(entries)
+      order = Enum.map_join(entries, ",", & &1.id)
+
+      path =
+        ~p"/vocab/review?requeue=#{requeued.id}&order=#{order}&completed=0&total=50&hard=1&seed=12345"
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(path)
+
+      assert view |> element("#flashcard-progress") |> render() =~ "1 of 50"
+      assert has_element?(view, "#flashcard-remaining", "50 remaining")
+      assert has_element?(view, "#flashcard")
+
+      view |> element("#show-answer-button") |> render_click()
+      patched = assert_patch(view)
+      query = URI.parse(patched).query |> URI.decode_query()
+      assert query["completed"] == "0"
+      assert length(String.split(query["order"], ",")) == 50
+    end
+
     test "renders safely when URL progress counts are huge integers", %{
       conn: conn,
       user: user

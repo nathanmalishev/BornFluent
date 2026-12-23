@@ -122,6 +122,10 @@ defmodule LanguageAppWeb.NumbersListenLive do
     end
   end
 
+  def handle_event("retry_audio", _params, socket) do
+    {:noreply, assign(socket, :audio_url, audio_url_for(socket.assigns.current))}
+  end
+
   def handle_event("change_level", _params, socket) do
     {:noreply, push_patch(socket, to: @path)}
   end
@@ -275,6 +279,21 @@ defmodule LanguageAppWeb.NumbersListenLive do
                 <p class="text-center text-xs text-base-content/50">
                   {gettext("Listen, then type the number.")}
                 </p>
+                <div
+                  :if={is_nil(@audio_url)}
+                  id="numbers-audio-error"
+                  class="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-xs text-base-content/80"
+                >
+                  <p>{gettext("Audio unavailable for this number.")}</p>
+                  <button
+                    id="numbers-audio-retry"
+                    type="button"
+                    phx-click="retry_audio"
+                    class="mt-2 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 font-semibold text-primary"
+                  >
+                    {gettext("Retry audio")}
+                  </button>
+                </div>
               </div>
 
               <%= if @answer == nil do %>
@@ -498,10 +517,24 @@ defmodule LanguageAppWeb.NumbersListenLive do
         end
       end
 
-    score = if is_binary(answer), do: parse_score(params["s"]), else: nil
-    graded? = is_binary(answer) and is_integer(score)
     current = if unavailable? or summary?, do: nil, else: Enum.at(rounds, q)
 
+    score =
+      cond do
+        not is_binary(answer) ->
+          nil
+
+        is_integer(parsed = parse_score(params["s"])) ->
+          parsed
+
+        current != nil ->
+          if Numbers.matches?(current.value, answer), do: 100, else: 0
+
+        true ->
+          0
+      end
+
+    graded? = is_binary(answer) and is_integer(score)
     audio_url = audio_url_for(current)
 
     socket =
@@ -535,7 +568,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
   defp audio_url_for(nil), do: nil
 
   defp audio_url_for(%{zh_text: zh_text}) do
-    case NumberAudio.ensure_url(zh_text) do
+    case NumberAudio.ensure_url(zh_text, assume_remote_exists: true) do
       {:ok, %{url: url}} -> url
       {:error, _reason} -> nil
     end
@@ -613,7 +646,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
       |> String.split(",")
       |> Enum.map(fn part ->
         case Integer.parse(String.trim(part)) do
-          {int, ""} when int >= 0 -> int
+          {int, ""} when int in 0..99_999 -> int
           _ -> nil
         end
       end)

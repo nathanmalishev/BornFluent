@@ -439,7 +439,7 @@ defmodule LanguageApp.Numbers do
   defp shorten_trailing(text, number) when number >= 1000 do
     cond do
       # 1200 -> 一千二, 1500 -> 一千五
-      number < 10_000 and rem(number, 100) == 0 and rem(number, 1000) >= 200 ->
+      number < 10_000 and rem(number, 100) == 0 and rem(number, 1000) >= 100 ->
         digit = Map.fetch!(@digits, div(rem(number, 1000), 100))
 
         base =
@@ -448,7 +448,7 @@ defmodule LanguageApp.Numbers do
         if base != text and base != "", do: base <> digit, else: text
 
       # 12000 -> 一万二, 15000 -> 一万五
-      number >= 10_000 and rem(number, 1000) == 0 and rem(number, 10_000) >= 2000 ->
+      number >= 10_000 and rem(number, 1000) == 0 and rem(number, 10_000) >= 1000 ->
         digit = div(rem(number, 10_000), 1000)
         suffix = Map.fetch!(@digits, digit) <> "千"
         base = String.replace_suffix(text, suffix, "")
@@ -475,12 +475,39 @@ defmodule LanguageApp.Numbers do
           nil
         end
 
-      true ->
+      Enum.all?(chars, &(Map.has_key?(@digit_values, &1) or Map.has_key?(@units, &1))) ->
         parse_chinese_with_units(chars)
+
+      true ->
+        nil
     end
   end
 
   defp parse_chinese_with_units(chars) do
+    if shorthand_reading?(chars) do
+      {prefix, [last_digit]} = Enum.split(chars, -1)
+      digit = Map.fetch!(@digit_values, last_digit)
+      last_unit = prefix |> Enum.reverse() |> Enum.find(&Map.has_key?(@units, &1))
+
+      parse_chinese_with_units_normal(prefix) + digit * next_lower_unit(last_unit)
+    else
+      parse_chinese_with_units_normal(chars)
+    end
+  end
+
+  defp shorthand_reading?(chars) do
+    length(chars) >= 3 and
+      not Enum.any?(chars, &(&1 in ["零", "〇"])) and
+      Map.has_key?(@digit_values, List.last(chars)) and
+      Map.has_key?(@units, Enum.at(chars, -2))
+  end
+
+  defp next_lower_unit("万"), do: 1000
+  defp next_lower_unit("千"), do: 100
+  defp next_lower_unit("百"), do: 10
+  defp next_lower_unit(_unit), do: 1
+
+  defp parse_chinese_with_units_normal(chars) do
     {total, section, number} =
       Enum.reduce(chars, {0, 0, 0}, fn char, {total, section, number} ->
         cond do

@@ -783,6 +783,29 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       assert has_element?(graded_view, "#listening-progress", "Question 1 of 10")
     end
 
+    test "persists generated order for a session URL without o", %{conn: conn, user: user} do
+      create_level_sentences(@level, 10)
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               conn
+               |> log_in_user(user)
+               |> live("/vocab/listen?level=1&seed=42&q=0")
+
+      query = query_of(to)
+      order = String.split(query["o"], ",")
+      assert length(order) == 10
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(to)
+      assert has_element?(view, "#listening-question")
+      target = current_target("42")
+      assert has_element?(view, "#listening-question[data-audio-text='#{target.zh_text}']")
+
+      # Reloading the canonicalized URL still restores the same snapshot.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(to)
+      assert query_of(to)["o"] == Enum.join(order, ",")
+      assert has_element?(reloaded, "#listening-question")
+    end
+
     test "canonicalizes invalid setup and session parameters", %{conn: conn, user: user} do
       create_level_sentences(@level, 10)
       conn = log_in_user(conn, user)

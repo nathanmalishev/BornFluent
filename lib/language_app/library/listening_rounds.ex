@@ -181,11 +181,7 @@ defmodule LanguageApp.Library.ListeningRounds do
     regular = exclude_regular(regular, exclude_ids)
 
     {shuffled, rng} = seeded_shuffle(regular, seed_rng(seed))
-
-    {pool, _rng} =
-      shuffled
-      |> Enum.take(@pool_limit)
-      |> seeded_shuffle(rng)
+    {pool, _rng} = seeded_shuffle(shuffled, rng)
 
     (focus ++ pool)
     |> Enum.with_index()

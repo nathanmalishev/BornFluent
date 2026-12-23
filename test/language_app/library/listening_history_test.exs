@@ -36,6 +36,34 @@ defmodule LanguageApp.Library.ListeningHistoryTest do
       assert Enum.count(Repo.all(UserListeningHistory), &(&1.user_id == user.id)) == 1
     end
 
+    test "increments attempt_count atomically for concurrent writes" do
+      user = user_fixture()
+      sentence = create_sentence()
+      t1 = ~U[2026-01-01 10:00:00Z]
+      t2 = ~U[2026-01-01 11:00:00Z]
+
+      assert {:ok, first} = ListeningHistory.record_seen(user.id, sentence.id, now: t1)
+      assert first.attempt_count == 1
+
+      results =
+        1..2
+        |> Task.async_stream(
+          fn _ -> ListeningHistory.record_seen(user.id, sentence.id, now: t2) end,
+          timeout: :infinity
+        )
+        |> Enum.map(fn {:ok, result} -> result end)
+
+      assert Enum.all?(
+               results,
+               &(match?({:ok, %{attempt_count: 2, last_listened_at: ^t2}}, &1) or
+                   match?({:ok, %{attempt_count: 3, last_listened_at: ^t2}}, &1))
+             )
+
+      history = Repo.get_by!(UserListeningHistory, user_id: user.id, sentence_id: sentence.id)
+      assert history.attempt_count == 3
+      assert history.last_listened_at == t2
+    end
+
     test "keeps history separate per user and filters by HSK level" do
       user = user_fixture()
       other_user = user_fixture()

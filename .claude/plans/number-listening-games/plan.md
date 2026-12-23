@@ -35,9 +35,9 @@ Existing sentence listening game (`/vocab/listen`) and all its URL-driven resume
   - deterministic round/sequence generation from seed
   - target/hit-window validation for Spot Your Number
 - New audio cache module `LanguageApp.Content.NumberAudio`:
-  - canonical key `audio/numbers/<voice>/<sha256(zh_text)>.mp3`
-  - `ensure_url(zh_text, opts)` checks `Storage.exists?`, synthesizes via `Content.Speech.synthesize/2` on miss, stores via `Storage.put/3`, returns signed URL (`Storage.signed_get_url/1`)
-  - lazy generation + Oban prewarm worker (optional) for common small numbers; browser SpeechSynthesis fallback if storage missing/TTS fails, matching sentence game hook behavior.
+  - canonical key `seed/audio/numbers/<sha256(zh_text, voice)>.mp3`
+  - all clips are pre-generated ahead of time by `mix content.generate_number_audio` using Azure Speech and stored under the seed asset tree (synced to R2 by `SeedAssets`)
+  - runtime `ensure_url(zh_text, opts)` only looks up/returns signed URLs for pre-generated clips; no lazy synthesis and no browser SpeechSynthesis fallback
 - New LiveViews rather than bloating `ListeningGameLive`:
   - `/vocab/listen/numbers` → `NumbersListenLive` (feature 1)
   - `/vocab/listen/numbers/spot` → `NumberSpotLive` (feature 2)
@@ -53,8 +53,8 @@ Existing sentence listening game (`/vocab/listen`) and all its URL-driven resume
 - [x] [elixir] Add `variants_for(number, style)` and deterministic `generate_number_sequence(seed, opts)` (target index, distractor list, clip gaps, variants).
 - [x] [elixir] Add exhaustive unit tests for 0–9999 + 5-digit numbers, variant spellings, digit-by-digit readings, answer parsing, and malformed input.
 - [x] [elixir] Create `LanguageApp.Content.NumberAudio` with deterministic Storage key, `Storage.exists?` cache check, `Speech.synthesize/2` (default voice), `Storage.put/3`, signed URL; injectable adapter/storage for tests. — added `li/language_app/content/number_audio.ex`; added `exists?/2` to Local storage adapter
-- [x] [elixir] Test NumberAudio cache hit/miss using `Speech.Fake` and local storage; ensure no duplicate synthesis and graceful fallback error tuple when TTS fails.
-- [x] [elixir] Add Oban prewarm worker (optional but recommended) for numbers 1–200 and common order numbers; tests assert enqueue only on cache misses.
+- [x] [elixir] Test NumberAudio pre-generated lookup and missing-clip errors using `Speech.Fake` and local storage; ensure generation tests use the fake adapter and runtime never synthesizes.
+- [x] [elixir] Add `mix content.generate_number_audio` pre-generation task for all catalog readings; tests cover generation/skip behavior. (Superseded the earlier optional Oban prewarm idea.)
 
 ## Phase 2 — Numbers listening practice (feature 1)
 
@@ -63,7 +63,7 @@ Existing sentence listening game (`/vocab/listen`) and all its URL-driven resume
 - [x] [liveview] Build question UI: play/replay number audio, text input accepting digits/Chinese/pinyin, immediate deterministic feedback showing correct number, accepted variants, and pinyin.
 - [x] [liveview] Persist/encode all resumable state (`level`, `seed`, `q`, `a`, `ok`, `o`) in URL via `handle_params/3`; canonicalize invalid params; test reload/reconnect/back-forward.
 - [x] [liveview] Add summary screen with score, restart, change level, back to listening hub.
-- [x] [js] Add audio playback hook that plays the cached number clip and falls back to SpeechSynthesis with the same text.
+- [x] [js] Add audio playback hook that plays the pre-generated number clip only; missing audio shows a retry error instead of browser SpeechSynthesis.
 - [x] [test] Add LiveView tests for grading (digits, Chinese variants, pinyin, wrong answers), audio URL presence, URL restoration, and empty/error states.
 
 ## Phase 3 — Spot Your Number / Bingo-style game (feature 2)
@@ -90,5 +90,5 @@ Existing sentence listening game (`/vocab/listen`) and all its URL-driven resume
 1. Spot Your Number loss rule: single wrong/missed tap ends the whole game, or 3 lives then game over?
 2. Should the target appear once per sequence, or sometimes multiple times (harder mode)?
 3. Should Number listening practice also track “recently heard” history like sentence listening, or is seeded non-repeating-per-session enough?
-4. Audio generation: pre-generate all number clips offline (fastest, deterministic) vs lazy synth on first play (no upfront storage) — plan proposes lazy + optional prewarm.
+4. Audio generation: decided to pre-generate all number clips offline with Azure (`mix content.generate_number_audio`); runtime never synthesizes.
 5. Should number answers accept pinyin (`yi bai ling wu`) as well as digits/Chinese characters? Plan assumes yes with deterministic parser.

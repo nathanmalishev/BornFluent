@@ -72,6 +72,26 @@ defmodule LanguageApp.Content.NumberAudioTest do
     assert length(SpeechFake.calls()) == 2
   end
 
+  test "checks remote existence for cache population but allows gameplay HEAD skip" do
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+    key = NumberAudio.key("四十二")
+    Application.put_env(:language_app, LanguageApp.Storage, adapter: LanguageApp.StorageStub)
+    Application.put_env(:language_app, :storage_stub_missing, [key])
+
+    on_exit(fn ->
+      Application.delete_env(:language_app, :storage_stub_missing)
+      if old_storage, do: Application.put_env(:language_app, LanguageApp.Storage, old_storage)
+    end)
+
+    assert {:error, :missing_number_audio} = NumberAudio.ensure_url("四十二")
+    assert {:ok, %{cached?: true}} = NumberAudio.ensure_url("四十二", assume_remote_exists: true)
+
+    assert {:ok, %{synthesized: true}} =
+             NumberAudio.generate_clip("四十二", assume_remote_exists: true)
+
+    assert Enum.any?(SpeechFake.calls(), &(&1.text == "四十二"))
+  end
+
   test "rejects blank text" do
     assert {:error, :invalid_text} = NumberAudio.ensure_url("  ")
     assert {:error, :invalid_text} = NumberAudio.generate_clip("  ")
