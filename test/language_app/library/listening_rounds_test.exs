@@ -152,6 +152,99 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
       refute Enum.at(other_level, 0).id in ids
     end
 
+    test "prefers unseen sentences and then the least recently seen ones" do
+      sentences = create_sentences(1, 12)
+      ids = Enum.map(sentences, & &1.id)
+
+      [unseen_a, unseen_b, old, older, recent, newest | _] = ids
+
+      last_seen = %{
+        old => ~U[2026-01-01 10:00:00Z],
+        older => ~U[2026-01-01 09:00:00Z],
+        recent => ~U[2026-01-03 10:00:00Z],
+        newest => ~U[2026-01-04 10:00:00Z]
+      }
+
+      rounds =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 42,
+          limit: 10,
+          last_seen_by_sentence_id: last_seen
+        )
+
+      round_ids = Enum.map(rounds, & &1.sentence.id)
+      assert length(round_ids) == 10
+
+      seen_ids = Enum.filter(round_ids, &Map.has_key?(last_seen, &1))
+      # Eight unseen sentences fill the first slots, then the two oldest seen.
+      assert length(Enum.reject(round_ids, &Map.has_key?(last_seen, &1))) == 8
+      assert seen_ids == [older, old]
+      refute recent in round_ids
+      refute newest in round_ids
+      assert unseen_a in round_ids
+      assert unseen_b in round_ids
+    end
+
+    test "a recently practiced focus sentence is not bumped ahead of unseen ones" do
+      sentences = create_sentences(1, 12)
+      focus = Enum.at(sentences, 0)
+      seen_at = ~U[2026-01-05 10:00:00Z]
+
+      rounds =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 7,
+          limit: 10,
+          focus_sentence_ids: [focus.id],
+          last_seen_by_sentence_id: %{focus.id => seen_at}
+        )
+
+      round_ids = Enum.map(rounds, & &1.sentence.id)
+      refute focus.id in round_ids
+    end
+
+    test "restores an exact sentence id snapshot order" do
+      sentences = create_sentences(1, 12)
+      snapshot = sentences |> Enum.take(10) |> Enum.reverse() |> Enum.map(& &1.id)
+
+      rounds =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 42,
+          limit: 10,
+          sentence_ids: snapshot
+        )
+
+      assert Enum.map(rounds, & &1.sentence.id) == snapshot
+
+      assert Enum.map(rounds, & &1.question_key) ==
+               Enum.map(Enum.with_index(sentences |> Enum.take(10)), fn {_s, i} ->
+                 "#{i}-#{Enum.at(snapshot, i)}"
+               end)
+    end
+
+    test "excludes non-focus sentence ids from the fill pool" do
+      sentences = create_sentences(1, 15)
+      focus_one = Enum.at(sentences, 0)
+      excluded = Enum.take(sentences, 5) |> Enum.map(& &1.id)
+
+      rounds =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 42,
+          limit: 10,
+          focus_sentence_ids: [focus_one.id],
+          exclude_sentence_ids: excluded
+        )
+
+      ids = Enum.map(rounds, & &1.sentence.id)
+      assert length(ids) == 10
+      assert hd(ids) == focus_one.id
+
+      assert Enum.all?(Enum.drop(ids, 1), fn id -> id not in excluded end)
+    end
+
     test "accepts string level and seed values" do
       create_sentences(1, 10)
 

@@ -12,6 +12,17 @@ defmodule LanguageApp.Library.ListeningRounds do
   Only published, non-custom stories with non-empty Chinese and English
   sentence text are eligible.
 
+  When `:last_seen_by_sentence_id` is supplied, sentence recency takes priority:
+  unseen sentences come first (in seeded focus/shuffled order), then seen
+  sentences from least recently listened to most recently listened. A sentence
+  just practiced therefore drops behind unseen and older sentences instead of
+  repeating immediately. Tie-breaking within the same timestamp stays
+  deterministic for the seed.
+
+  `:sentence_ids` restores an exact previously chosen session order, keeping an
+  in-progress game stable even after grading updates the learner's recency
+  history.
+
   `list_rounds/1` accepts:
 
     * `:hsk_level` - required integer 1..9; restricts sentences to that HSK level
@@ -20,6 +31,11 @@ defmodule LanguageApp.Library.ListeningRounds do
     * `:limit` - maximum number of rounds (default 10)
     * `:focus_sentence_ids` - optional ordered sentence ids (for example the
       learner's unresolved misses) placed first before seeded fresh sentences
+    * `:exclude_sentence_ids` - optional sentence ids excluded from the
+      non-focus fill pool (e.g. unresolved misses beyond the per-game focus cap)
+    * `:last_seen_by_sentence_id` - optional `%{sentence_id => DateTime | integer}`
+      map enabling unseen-first / least-recently-seen ordering
+    * `:sentence_ids` - optional ordered sentence ids snapshot to restore exactly
 
   `available_counts/0` returns the number of usable sentences per HSK level so
   the setup screen can show counts and disable categories that cannot supply a
@@ -62,26 +78,32 @@ defmodule LanguageApp.Library.ListeningRounds do
     hsk_level = normalize_hsk_level(Keyword.get(opts, :hsk_level))
     seed = normalize_seed(Keyword.get(opts, :seed))
     focus_ids = normalize_focus_ids(Keyword.get(opts, :focus_sentence_ids))
+    exclude_ids = normalize_focus_ids(Keyword.get(opts, :exclude_sentence_ids))
+    snapshot_ids = normalize_sentence_ids(Keyword.get(opts, :sentence_ids))
 
     if is_nil(hsk_level) or limit == 0 do
       []
     else
       sentences = fetch_sentences(hsk_level)
-      {focus, regular} = split_focus_sentences(sentences, focus_ids, limit)
 
-      {shuffled, rng} =
-        regular
-        |> seeded_shuffle(seed_rng(seed))
+      selected =
+        cond do
+          snapshot_ids != [] ->
+            select_snapshot_sentences(sentences, snapshot_ids, limit)
 
-      {pool, _rng} =
-        shuffled
-        |> Enum.take(@pool_limit)
-        |> seeded_shuffle(rng)
+          Keyword.has_key?(opts, :last_seen_by_sentence_id) ->
+            last_seen =
+              opts
+              |> Keyword.get(:last_seen_by_sentence_id)
+              |> normalize_last_seen()
 
-      remaining = max(limit - length(focus), 0)
+            recency_sentences(sentences, focus_ids, exclude_ids, last_seen, seed, limit)
 
-      (focus ++ Enum.take(pool, remaining))
-      |> Enum.take(limit)
+          true ->
+            default_sentences(sentences, focus_ids, exclude_ids, seed, limit)
+        end
+
+      selected
       |> Enum.with_index()
       |> Enum.map(fn {sentence, index} ->
         %{question_key: "#{index}-#{sentence.id}", sentence: sentence}
@@ -137,6 +159,89 @@ defmodule LanguageApp.Library.ListeningRounds do
     |> Enum.filter(&(usable_text?(&1.zh_text) and usable_text?(&1.en_text)))
   end
 
+  defp default_sentences(sentences, focus_ids, exclude_ids, seed, limit) do
+    {focus, regular} = split_focus_sentences(sentences, focus_ids, limit)
+    regular = exclude_regular(regular, exclude_ids)
+
+    {shuffled, rng} = seeded_shuffle(regular, seed_rng(seed))
+
+    {pool, _rng} =
+      shuffled
+      |> Enum.take(@pool_limit)
+      |> seeded_shuffle(rng)
+
+    remaining = max(limit - length(focus), 0)
+
+    (focus ++ Enum.take(pool, remaining))
+    |> Enum.take(limit)
+  end
+
+  defp recency_sentences(sentences, focus_ids, exclude_ids, last_seen, seed, limit) do
+    {focus, regular} = split_focus_sentences(sentences, focus_ids, limit)
+    regular = exclude_regular(regular, exclude_ids)
+
+    {shuffled, rng} = seeded_shuffle(regular, seed_rng(seed))
+
+    {pool, _rng} =
+      shuffled
+      |> Enum.take(@pool_limit)
+      |> seeded_shuffle(rng)
+
+    (focus ++ pool)
+    |> Enum.with_index()
+    |> Enum.sort_by(fn {sentence, index} ->
+      case Map.get(last_seen, sentence.id) do
+        nil -> {0, 0, index}
+        seen_at -> {1, seen_at, index}
+      end
+    end)
+    |> Enum.map(fn {sentence, _index} -> sentence end)
+    |> Enum.take(limit)
+  end
+
+  defp select_snapshot_sentences(sentences, snapshot_ids, limit) do
+    by_id = Map.new(sentences, &{&1.id, &1})
+
+    snapshot_ids
+    |> Enum.map(&Map.get(by_id, &1))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.take(limit)
+  end
+
+  defp normalize_last_seen(%{} = last_seen) do
+    last_seen
+    |> Enum.flat_map(fn
+      {id, value} when is_integer(id) ->
+        case normalize_seen_value(value) do
+          nil -> []
+          timestamp -> [{id, timestamp}]
+        end
+
+      _other ->
+        []
+    end)
+    |> Map.new()
+  end
+
+  defp normalize_last_seen(_last_seen), do: %{}
+
+  defp normalize_seen_value(%DateTime{} = dt), do: DateTime.to_unix(dt, :microsecond)
+
+  defp normalize_seen_value(%NaiveDateTime{} = dt),
+    do: NaiveDateTime.diff(dt, ~N[1970-01-01 00:00:00], :microsecond)
+
+  defp normalize_seen_value(value) when is_integer(value), do: value
+  defp normalize_seen_value(_value), do: nil
+
+  defp normalize_sentence_ids(ids) when is_list(ids) do
+    ids
+    |> Enum.filter(&is_integer/1)
+    |> Enum.uniq()
+  end
+
+  defp normalize_sentence_ids(_ids), do: []
+
   defp split_focus_sentences(sentences, focus_ids, limit) do
     by_id = Map.new(sentences, &{&1.id, &1})
 
@@ -150,6 +255,11 @@ defmodule LanguageApp.Library.ListeningRounds do
     regular = Enum.reject(sentences, &MapSet.member?(focus_set, &1.id))
 
     {focus, regular}
+  end
+
+  defp exclude_regular(regular, exclude_ids) do
+    exclude_set = MapSet.new(exclude_ids)
+    Enum.reject(regular, &MapSet.member?(exclude_set, &1.id))
   end
 
   defp normalize_focus_ids(ids) when is_list(ids) do

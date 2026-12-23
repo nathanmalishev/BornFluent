@@ -1,0 +1,181 @@
+defmodule LanguageAppWeb.NumberSpotLiveTest do
+  use LanguageAppWeb.ConnCase, async: false
+
+  alias LanguageApp.Content.Speech
+  alias LanguageApp.Content.Speech.Fake, as: SpeechFake
+  alias LanguageApp.Numbers
+
+  setup do
+    start_supervised!(SpeechFake)
+    SpeechFake.reset()
+
+    old_speech = Application.get_env(:language_app, Speech)
+    Application.put_env(:language_app, Speech, adapter: SpeechFake)
+
+    on_exit(fn ->
+      if is_nil(old_speech) do
+        Application.delete_env(:language_app, Speech)
+      else
+        Application.put_env(:language_app, Speech, old_speech)
+      end
+    end)
+
+    %{user: user_fixture()}
+  end
+
+  defp query_of(path) do
+    path |> URI.parse() |> Map.get(:query, "") |> URI.decode_query()
+  end
+
+  defp start_run(conn, user, level) do
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/listen/numbers/spot")
+    view |> element("#spot-level-#{level}") |> render_click()
+    path = assert_patch(view)
+    {view, path, query_of(path)}
+  end
+
+  test "signed out redirects to login", %{conn: conn} do
+    assert redirected_to(get(conn, ~p"/vocab/listen/numbers/spot")) == "/users/log-in"
+  end
+
+  test "starts a run, plays, and accepts a correct tap", %{conn: conn, user: user} do
+    {view, _path, query} = start_run(conn, user, "easy")
+
+    assert query["phase"] == "ready"
+    assert query["lives"] == "3"
+    assert query["r"] == "0"
+    assert has_element?(view, "#spot-target")
+    assert has_element?(view, "#spot-start")
+
+    view |> element("#spot-start") |> render_click()
+    playing_path = assert_patch(view)
+    assert query_of(playing_path)["phase"] == "playing"
+    assert has_element?(view, "#spot-tap")
+    assert has_element?(view, "#spot-game[data-phase='playing']")
+
+    # Reload during playback restores the same playing round.
+    {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(playing_path)
+    assert has_element?(reloaded, "#spot-game[data-phase='playing']")
+
+    assert reloaded |> element("#spot-target") |> render() ==
+             view |> element("#spot-target") |> render()
+
+    seed = String.to_integer(query["seed"])
+    sequence = Numbers.spot_round(:easy, seed, total: 8, target_count: 1)
+    target_item = Enum.find(sequence.items, & &1.target?)
+
+    reloaded
+    |> render_hook("tap", %{"clip_index" => target_item.index, "offset_ms" => 120})
+
+    result_path = assert_patch(reloaded)
+    result_query = query_of(result_path)
+    assert result_query["phase"] == "result"
+    assert result_query["result"] == "correct"
+    assert has_element?(reloaded, "#spot-result[data-result='correct']")
+    assert has_element?(reloaded, "#spot-next")
+
+    reloaded |> element("#spot-next") |> render_click()
+    next_query = query_of(assert_patch(reloaded))
+    assert next_query["r"] == "1"
+    assert next_query["lives"] == "3"
+    assert next_query["phase"] == "ready"
+  end
+
+  test "wrong taps and timeouts cost lives until game over", %{conn: conn, user: user} do
+    {view, _path, query} = start_run(conn, user, "easy")
+
+    view |> element("#spot-start") |> render_click()
+    assert_patch(view)
+    seed = String.to_integer(query["seed"])
+    sequence = Numbers.spot_round(:easy, seed, total: 8, target_count: 1)
+    wrong_item = Enum.find(sequence.items, &(not &1.target?))
+
+    view
+    |> render_hook("tap", %{"clip_index" => wrong_item.index, "offset_ms" => 100})
+
+    path = assert_patch(view)
+    query = query_of(path)
+    assert query["lives"] == "2"
+    assert query["result"] == "wrong"
+    assert has_element?(view, "#spot-result[data-result='wrong']")
+
+    view |> element("#spot-next") |> render_click()
+    assert_patch(view)
+    view |> element("#spot-start") |> render_click()
+    assert_patch(view)
+    view |> render_hook("timeout", %{})
+    path = assert_patch(view)
+    query = query_of(path)
+    assert query["lives"] == "1"
+    assert query["result"] == "timeout"
+    assert has_element?(view, "#spot-result[data-result='timeout']")
+
+    view |> element("#spot-next") |> render_click()
+    assert_patch(view)
+    view |> element("#spot-start") |> render_click()
+    assert_patch(view)
+    view |> render_hook("timeout", %{})
+    path = assert_patch(view)
+    assert query_of(path)["lives"] == "0"
+    assert has_element?(view, "#spot-game-over")
+  end
+
+  test "too-late taps on the target count as slow and completion shows summary", %{
+    conn: conn,
+    user: user
+  } do
+    {view, _path, query} = start_run(conn, user, "medium")
+
+    view |> element("#spot-start") |> render_click()
+    assert_patch(view)
+    seed = String.to_integer(query["seed"])
+    sequence = Numbers.spot_round(:medium, seed, total: 8, target_count: 1)
+    target_item = Enum.find(sequence.items, & &1.target?)
+
+    view
+    |> render_hook("tap", %{
+      "clip_index" => target_item.index,
+      "offset_ms" => target_item.duration_ms + 5000
+    })
+
+    path = assert_patch(view)
+    assert query_of(path)["result"] == "slow"
+    assert query_of(path)["lives"] == "2"
+
+    # Jump to the final round result and advance to completion.
+    final_path =
+      path
+      |> then(fn _ ->
+        "/vocab/listen/numbers/spot?" <>
+          URI.encode_query(%{
+            "level" => "medium",
+            "seed" => query["seed"],
+            "r" => "4",
+            "lives" => "3",
+            "phase" => "result",
+            "result" => "correct"
+          })
+      end)
+
+    {:ok, final_view, _html} = conn |> log_in_user(user) |> live(final_path)
+    assert has_element?(final_view, "#spot-result[data-result='correct']")
+
+    final_view |> element("#spot-next") |> render_click()
+    completed_path = assert_patch(final_view)
+    assert query_of(completed_path)["r"] == "5"
+    assert has_element?(final_view, "#spot-complete")
+  end
+
+  test "canonicalizes invalid params and supports restart", %{conn: conn, user: user} do
+    assert {:error, {:live_redirect, %{to: "/vocab/listen/numbers/spot"}}} =
+             conn |> log_in_user(user) |> live("/vocab/listen/numbers/spot?foo=bar")
+
+    {view, _path, _query} = start_run(conn, user, "hard")
+    view |> element("#spot-start") |> render_click()
+    assert_patch(view)
+
+    view |> element("#spot-change-level") |> render_click()
+    assert_patch(view, ~p"/vocab/listen/numbers/spot")
+    assert has_element?(view, "#spot-setup")
+  end
+end

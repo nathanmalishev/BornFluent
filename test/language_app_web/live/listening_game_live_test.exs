@@ -203,7 +203,62 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       refute has_element?(view, "#listen-result")
     end
 
-    test "remembers missed sentences and asks them first until passed", %{
+    test "remembers missed sentences and clears them once passed", %{
+      conn: conn,
+      user: user
+    } do
+      create_level_sentences(@level, 12)
+      Fake.set(grade: %{"score" => 85})
+
+      %{sentence: missed} =
+        ListeningRounds.list_rounds(hsk_level: 1, seed: 99, limit: 10) |> List.first()
+
+      ListeningMisses.record_result(user.id, missed.id, 50)
+
+      {view, path} = start_level_one(conn, user)
+      assert query_of(path)["m"] == to_string(missed.id)
+
+      assert has_element?(
+               view,
+               "#listening-question[data-audio-text='#{missed.zh_text}']"
+             )
+
+      submit_answer(view, "我听到了。")
+      assert_patch(view)
+      render_async(view)
+      assert_patch(view)
+
+      view |> element("#listen-change-level") |> render_click()
+      assert_patch(view)
+      refute has_element?(view, "#listening-level-1-missed")
+    end
+
+    test "includes at most three failed sentences and fills the rest from the pool", %{
+      conn: conn,
+      user: user
+    } do
+      sentences = create_level_sentences(@level, 12)
+      failed = Enum.take(sentences, 5)
+      Enum.each(failed, &ListeningMisses.record_result(user.id, &1.id, 50))
+
+      {view, path} = start_level_one(conn, user)
+      query = query_of(path)
+
+      focus_ids = String.split(query["m"], ",")
+      assert length(focus_ids) == 3
+      assert Enum.all?(focus_ids, &(&1 in Enum.map(failed, fn s -> to_string(s.id) end)))
+
+      round_ids = String.split(query["o"], ",")
+      assert length(round_ids) == 10
+      assert Enum.all?(focus_ids, &(&1 in round_ids))
+
+      remaining = round_ids -- focus_ids
+      assert length(remaining) == 7
+      refute Enum.any?(remaining, &(&1 in Enum.map(failed, fn s -> to_string(s.id) end)))
+      assert has_element?(view, "#listening-question")
+    end
+
+    test "does not immediately repeat a sentence in the next game", %{
       conn: conn,
       user: user
     } do
@@ -217,9 +272,7 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       submit_answer(view, "not quite right")
       assert_patch(view)
       render_async(view)
-      scored_path = assert_patch(view)
-      assert query_of(scored_path)["s"] == "79"
-      assert has_element?(view, "#listen-result[data-passed='false']")
+      assert_patch(view)
 
       view |> element("#listen-change-level") |> render_click()
       assert_patch(view)
@@ -229,21 +282,14 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       view |> element("#listening-level-1") |> render_click()
       next_path = assert_patch(view)
       next_query = query_of(next_path)
-      assert next_query["m"] == to_string(target.id)
 
-      assert has_element?(
+      assert next_query["m"] == to_string(target.id)
+      refute to_string(target.id) in String.split(next_query["o"], ",")
+
+      refute has_element?(
                view,
                "#listening-question[data-audio-text='#{target.zh_text}']"
              )
-
-      submit_answer(view, "我听到了。")
-      assert_patch(view)
-      render_async(view)
-      assert_patch(view)
-
-      view |> element("#listen-change-level") |> render_click()
-      assert_patch(view)
-      refute has_element?(view, "#listening-level-1-missed")
     end
 
     test "keeps the session's missed-question queue stable while grading", %{
@@ -460,6 +506,90 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       assert query_of(scored_path)["s"] == "85"
       assert has_element?(view, "#listen-result[data-passed='true']")
       assert view |> element("#listen-score") |> render() =~ "85 / 100"
+    end
+
+    test "a Chinese answer with one wrong character is not scored harshly", %{
+      conn: conn,
+      user: user
+    } do
+      create_level_sentences(@level, 10,
+        zh_text: "妈妈在家做晚饭。",
+        pinyin: "Māma zài jiā zuò wǎnfàn.",
+        en_text: "Mom is making dinner at home."
+      )
+
+      Fake.set(grade: %{"score" => 60})
+
+      {view, _path} = start_level_one(conn, user)
+      submit_answer(view, "妈妈在家走晚饭。")
+      assert_patch(view)
+      render_async(view)
+      scored_path = assert_patch(view)
+
+      assert query_of(scored_path)["s"] == "85"
+      assert has_element?(view, "#listen-result[data-passed='true']")
+      assert view |> element("#listen-score") |> render() =~ "85 / 100"
+    end
+
+    test "a mixed Chinese and pinyin answer with near-homophones is not scored harshly", %{
+      conn: conn,
+      user: user
+    } do
+      create_level_sentences(@level, 10,
+        zh_text: "妈妈在家做晚饭。",
+        pinyin: "Māma zài jiā zuò wǎnfàn.",
+        en_text: "Mom is making dinner at home."
+      )
+
+      Fake.set(grade: %{"score" => 45})
+
+      {view, _path} = start_level_one(conn, user)
+      submit_answer(view, "妈妈在家zou往返.")
+      assert_patch(view)
+      render_async(view)
+      scored_path = assert_patch(view)
+
+      assert query_of(scored_path)["s"] == "85"
+      assert has_element?(view, "#listen-result[data-passed='true']")
+      assert view |> element("#listen-score") |> render() =~ "85 / 100"
+    end
+
+    test "keeps the session order stable after grading and starts new games with fresh sentences",
+         %{conn: conn, user: user} do
+      create_level_sentences(@level, 12)
+      Fake.set(grade: %{"score" => 90})
+
+      {view, path} = start_level_one(conn, user)
+      query = query_of(path)
+      order = String.split(query["o"], ",")
+      first_sentence_id = hd(order)
+
+      submit_answer(view, "I heard it")
+      assert_patch(view)
+      render_async(view)
+      graded_path = assert_patch(view)
+      assert query_of(graded_path)["o"] == query["o"]
+
+      view |> element("#listen-next") |> render_click()
+      next_path = assert_patch(view)
+      next_query = query_of(next_path)
+      assert next_query["o"] == query["o"]
+      assert next_query["q"] == "1"
+
+      # Reloading restores question 2 of the same snapshotted session.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(next_path)
+      assert has_element?(reloaded, "#listening-progress", "Question 2 of 10")
+
+      view |> element("#listen-change-level") |> render_click()
+      assert_patch(view)
+
+      view |> element("#listening-level-1") |> render_click()
+      restarted_path = assert_patch(view)
+      restarted_query = query_of(restarted_path)
+      restarted_order = String.split(restarted_query["o"], ",")
+
+      refute first_sentence_id in restarted_order
+      assert length(Enum.uniq(restarted_order)) == 10
     end
 
     test "rate-limits repeated grading and lets the learner retry after reset", %{

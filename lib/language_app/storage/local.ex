@@ -75,6 +75,13 @@ defmodule LanguageApp.Storage.Local do
     end
   end
 
+  @doc "Returns whether the local object file exists on disk."
+  @spec file_exists?(String.t()) :: boolean()
+  def file_exists?(key) do
+    key = Storage.validate_key!(key)
+    File.exists?(path_for(key))
+  end
+
   @doc """
   Verifies a signed local URL for `method` and `key`.
 

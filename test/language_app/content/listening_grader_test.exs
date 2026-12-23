@@ -42,6 +42,11 @@ defmodule LanguageApp.Content.ListeningGraderTest do
       assert system =~ "one misspelled syllable"
       assert system =~ "MUST score 85-90"
       assert system =~ "wo shou hen hao, wo hen gaoxing"
+      assert system =~ "homophone or near-homophone"
+      assert system =~ "妈妈在家走晚饭"
+      assert system =~ "朋友说：你烦心， 慢慢来"
+      assert system =~ "mixed Chinese-character and pinyin"
+      assert system =~ "妈妈在家zou往返"
 
       assert user_msg.role == "user"
       payload = user_msg.content |> String.split("\n", parts: 2) |> List.last() |> Jason.decode!()
@@ -160,6 +165,59 @@ defmodule LanguageApp.Content.ListeningGraderTest do
 
       assert {:ok, %{score: 90, passed: true}} =
                ListeningGrader.grade(sentence, "wo shuo hen hao wo hen gaoxing", adapter: Fake)
+    end
+
+    test "floors harsh scores for a Chinese answer with one wrong character" do
+      sentence = %{
+        zh_text: "妈妈在家做晚饭。",
+        pinyin: "Māma zài jiā zuò wǎnfàn.",
+        en_text: "Mom is making dinner at home."
+      }
+
+      Fake.set(grade: [%{"score" => 60}, %{"score" => 60}, %{"score" => 60}])
+
+      assert {:ok, %{score: 85, passed: true}} =
+               ListeningGrader.grade(sentence, "妈妈在家走晚饭。", adapter: Fake)
+
+      # A genuinely different sentence still gets the low model score.
+      assert {:ok, %{score: 60, passed: false}} =
+               ListeningGrader.grade(sentence, "妈妈在家吃苹果。", adapter: Fake)
+
+      # Missing a character changes the sentence length, so no floor applies.
+      assert {:ok, %{score: 60, passed: false}} =
+               ListeningGrader.grade(sentence, "妈妈在家走饭。", adapter: Fake)
+    end
+
+    test "floors a 70 for 烦心 vs 放心 in 朋友说：你放心，慢慢来。" do
+      sentence = %{
+        zh_text: "朋友说：“你放心，慢慢来。”",
+        pinyin: "Péngyou shuō: “nǐ fàngxīn, mànmàn lái.”",
+        en_text: "My friend said: relax, take your time."
+      }
+
+      Fake.set(grade: [%{"score" => 70}, %{"score" => 70}])
+
+      assert {:ok, %{score: 85, passed: true}} =
+               ListeningGrader.grade(sentence, "朋友说：你烦心， 慢慢来", adapter: Fake)
+
+      assert {:ok, %{score: 85, passed: true}} =
+               ListeningGrader.grade(sentence, "朋友说：你烦心，慢慢来", adapter: Fake)
+    end
+
+    test "floors harsh scores for mixed Chinese and pinyin near-homophones" do
+      sentence = %{
+        zh_text: "妈妈在家做晚饭。",
+        pinyin: "Māma zài jiā zuò wǎnfàn.",
+        en_text: "Mom is making dinner at home."
+      }
+
+      Fake.set(grade: [%{"score" => 45}, %{"score" => 45}])
+
+      assert {:ok, %{score: 85, passed: true}} =
+               ListeningGrader.grade(sentence, "妈妈在家zou往返.", adapter: Fake)
+
+      assert {:ok, %{score: 45, passed: false}} =
+               ListeningGrader.grade(sentence, "爸爸在学校zou火车.", adapter: Fake)
     end
 
     test "floors exact tone-less pinyin matches at the non-character cap" do

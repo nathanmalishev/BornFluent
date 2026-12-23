@@ -18,15 +18,24 @@ defmodule LanguageApp.Content.ListeningGrader do
   Pinyin answers that closely match the sentence's pinyin (for example one
   misspelled syllable) are also protected from overly harsh model scores with a
   server-side leniency floor: 90 for an exact tone/spacing/punctuation-insensitive
-  match and 85 for a near match.
+  match and 85 for a near match. Chinese-character answers that match the
+  correct sentence except for a single wrong character (for example a
+  homophone the learner misremembered) are similarly floored at 85.
+
+  Mixed Chinese-character and pinyin answers, like all-character answers with
+  multiple near-homophone substitutions, are compared phonetically against the
+  correct sentence: when the sound sequence is a near match (for example one
+  pinyin syllable plus one near-homophone word), the score is floored at 85.
   """
 
-  alias LanguageApp.Content.DeepSeek
+  alias LanguageApp.Content.{DeepSeek, Tokenizer}
 
   @passing_score 80
   @non_character_max_score 90
   @near_pinyin_min_score 85
+  @minor_character_typo_min_score 85
   @max_answer_graphemes 300
+  @pinyin_index_key {__MODULE__, :pinyin_index}
 
   @type result :: %{score: 0..100, passed: boolean()}
 
@@ -80,9 +89,13 @@ defmodule LanguageApp.Content.ListeningGrader do
          },
          {:ok, response} <- DeepSeek.grade_answer(payload, normalized, opts),
          {:ok, score} <- validate_score(response) do
+      zh_text = Map.get(sentence, :zh_text) || Map.get(sentence, "zh_text") || ""
+
       score =
         score
         |> apply_pinyin_leniency(normalized, pinyin)
+        |> apply_chinese_minor_typo_leniency(normalized, zh_text)
+        |> apply_phonetic_leniency(normalized, zh_text, pinyin)
         |> apply_script_score_cap(normalized)
 
       {:ok, %{score: score, passed: score >= @passing_score}}
@@ -116,6 +129,126 @@ defmodule LanguageApp.Content.ListeningGrader do
   end
 
   defp apply_pinyin_leniency(score, _answer, _pinyin), do: score
+
+  defp apply_chinese_minor_typo_leniency(score, answer, zh_text)
+       when is_binary(zh_text) and zh_text != "" do
+    if Regex.match?(~r/\p{Han}/u, answer) do
+      expected = han_characters(zh_text)
+      actual = han_characters(answer)
+
+      if length(expected) > 1 and length(actual) == length(expected) and
+           single_character_diff?(expected, actual) do
+        max(score, @minor_character_typo_min_score)
+      else
+        score
+      end
+    else
+      score
+    end
+  end
+
+  defp apply_chinese_minor_typo_leniency(score, _answer, _zh_text), do: score
+
+  defp han_characters(text) do
+    ~r/\p{Han}/u
+    |> Regex.scan(text)
+    |> List.flatten()
+  end
+
+  defp single_character_diff?(expected, actual) do
+    expected
+    |> Enum.zip(actual)
+    |> Enum.count(fn {left, right} -> left != right end) == 1
+  end
+
+  defp apply_phonetic_leniency(score, answer, zh_text, pinyin) do
+    if score < @passing_score and Regex.match?(~r/\p{Han}/u, answer) do
+      expected = expected_phonetic_text(zh_text, pinyin)
+      actual = phonetic_text(answer)
+
+      cond do
+        expected == "" or actual == "" ->
+          score
+
+        expected == actual ->
+          max(score, @non_character_max_score)
+
+        near_pinyin?(expected, actual) ->
+          max(score, @near_pinyin_min_score)
+
+        true ->
+          score
+      end
+    else
+      score
+    end
+  end
+
+  defp expected_phonetic_text(zh_text, pinyin) do
+    from_pinyin = normalize_pinyin_for_compare(to_string(pinyin))
+
+    if from_pinyin != "" do
+      from_pinyin
+    else
+      phonetic_text(zh_text)
+    end
+  end
+
+  defp phonetic_text(text) do
+    index = pinyin_index()
+
+    text
+    |> Tokenizer.tokenize(index)
+    |> merge_phonetic_text(text)
+    |> normalize_pinyin_for_compare()
+  end
+
+  defp merge_phonetic_text(tokens, text) do
+    graphemes = String.graphemes(text)
+    by_start = Map.new(tokens, &{&1.char_start, &1})
+    do_merge_phonetic(graphemes, by_start, 0, [])
+  end
+
+  defp do_merge_phonetic([], _by_start, _index, acc) do
+    acc |> Enum.reverse() |> Enum.join()
+  end
+
+  defp do_merge_phonetic(graphemes, by_start, index, acc) do
+    case Map.get(by_start, index) do
+      %{char_end: char_end, pinyin: pinyin, surface: surface} ->
+        piece = if is_binary(pinyin) and pinyin != "", do: pinyin, else: surface
+        consumed = max(char_end - index, 1)
+        rest = Enum.drop(graphemes, consumed)
+        do_merge_phonetic(rest, by_start, index + consumed, [piece | acc])
+
+      nil ->
+        [grapheme | rest] = graphemes
+        do_merge_phonetic(rest, by_start, index + 1, [grapheme | acc])
+    end
+  end
+
+  defp pinyin_index do
+    case :persistent_term.get(@pinyin_index_key, nil) do
+      index when is_map(index) ->
+        index
+
+      nil ->
+        index = load_pinyin_index()
+        :persistent_term.put(@pinyin_index_key, index)
+        index
+    end
+  end
+
+  defp load_pinyin_index do
+    path = Path.join([:code.priv_dir(:language_app), "data", "hsk_words.json"])
+
+    with {:ok, body} <- File.read(path),
+         {:ok, entries} when is_list(entries) <- Jason.decode(body) do
+      Tokenizer.build_index(entries)
+    else
+      _ -> Tokenizer.build_index([])
+    end
+  end
 
   defp near_pinyin?(expected, actual) do
     max_length = max(String.length(expected), String.length(actual))

@@ -117,22 +117,32 @@ defmodule LanguageApp.Vocabulary do
   `:category_id` owned by the user or `:category_name`), every newly imported
   word is placed in that category.
 
+  With `:fill_category_first` enabled and a category supplied, words already in
+  the user's vocabulary are moved into that category (their progress row's
+  `category_id` is reassigned, so they are never duplicated in two categories)
+  instead of being skipped as duplicates. Their status and scheduling are left
+  untouched.
+
   Options:
 
     * `:category_id` - existing category id owned by the user
     * `:category_name` - category name to find or create
     * `:status` - status for newly saved words: `"saved"`, `"learning"`
       (default), or `"known"`
+    * `:fill_category_first` - when `true`, reassign existing words in the
+      target category instead of treating them as duplicates (default `false`)
 
   Returns `{:ok, report}` where the report contains `:imported` (newly added
-  to the user's vocabulary), `:created_entries`, `:invalid` (skipped tokens),
-  `:duplicates` (tokens already in the user's vocabulary), `:category`, and
-  `:entry_ids` (newly matched/created dictionary entry ids).
+  to the user's vocabulary), `:moved` (existing words moved into the target
+  category), `:created_entries`, `:invalid` (skipped tokens), `:duplicates`
+  (tokens already in the user's vocabulary), `:category`, and `:entry_ids`
+  (newly matched/created/moved dictionary entry ids).
   """
   @spec import_words(integer(), String.t() | [String.t()], keyword()) ::
           {:ok, map()} | {:error, term()}
   def import_words(user_id, input, opts \\ []) when is_integer(user_id) do
     status = normalize_status(Keyword.get(opts, :status, "learning"))
+    fill_category_first = truthy_import_flag(Keyword.get(opts, :fill_category_first, false))
 
     with {:ok, category} <- resolve_import_category(user_id, opts),
          :ok <- validate_import_status(status),
@@ -144,6 +154,7 @@ defmodule LanguageApp.Vocabulary do
           tokens,
           %{
             imported: 0,
+            moved: 0,
             created_entries: 0,
             invalid: [],
             duplicates: [],
@@ -151,8 +162,21 @@ defmodule LanguageApp.Vocabulary do
             entry_ids: []
           },
           fn token, report ->
-            case import_single_word(user_id, token, category, status) do
-              {:ok, created_entry?, entry_id} ->
+            case import_single_word(
+                   user_id,
+                   token,
+                   category,
+                   status,
+                   fill_category_first
+                 ) do
+              {:ok, _created_entry?, entry_id, true} ->
+                %{
+                  report
+                  | moved: report.moved + 1,
+                    entry_ids: report.entry_ids ++ [entry_id]
+                }
+
+              {:ok, created_entry?, entry_id, false} ->
                 %{
                   report
                   | imported: report.imported + 1,
@@ -720,24 +744,33 @@ defmodule LanguageApp.Vocabulary do
     if status in UserWordProgress.statuses(), do: :ok, else: {:error, :invalid_status}
   end
 
+  defp truthy_import_flag(value) when value in [true, "true", "on", "1", 1], do: true
+  defp truthy_import_flag(_value), do: false
+
   defp validate_import_count(tokens) do
     if length(tokens) > @max_import_words, do: {:error, :too_many}, else: :ok
   end
 
-  defp import_single_word(user_id, token, category, status) do
+  defp import_single_word(user_id, token, category, status, fill_category_first) do
     if valid_import_token?(token) do
       with {:ok, entry, created_entry?} <- find_or_create_import_entry(token) do
         case Repo.get_by(UserWordProgress,
                user_id: user_id,
                dictionary_entry_id: entry.id
              ) do
-          %UserWordProgress{status: existing_status} when existing_status != "new" ->
-            {:duplicate, token}
+          %UserWordProgress{status: existing_status} = progress when existing_status != "new" ->
+            if fill_category_first and category != nil and progress.category_id != category.id do
+              with {:ok, _progress} <- set_progress_category(progress, category) do
+                {:ok, false, entry.id, true}
+              end
+            else
+              {:duplicate, token}
+            end
 
           progress ->
             with {:ok, progress} <- import_progress(user_id, entry.id, status, progress),
                  {:ok, _progress} <- set_progress_category(progress, category) do
-              {:ok, created_entry?, entry.id}
+              {:ok, created_entry?, entry.id, false}
             end
         end
       end
