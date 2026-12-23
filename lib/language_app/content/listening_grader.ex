@@ -29,6 +29,7 @@ defmodule LanguageApp.Content.ListeningGrader do
   """
 
   alias LanguageApp.Content.{DeepSeek, Tokenizer}
+  alias LanguageApp.Practice.Pinyin
 
   @passing_score 80
   @non_character_max_score 90
@@ -119,7 +120,7 @@ defmodule LanguageApp.Content.ListeningGrader do
         expected == actual ->
           max(score, @non_character_max_score)
 
-        near_pinyin?(expected, actual) ->
+        near_pinyin?(expected, actual, pinyin, answer) ->
           max(score, @near_pinyin_min_score)
 
         true ->
@@ -166,6 +167,8 @@ defmodule LanguageApp.Content.ListeningGrader do
       expected = expected_phonetic_text(zh_text, pinyin)
       actual = phonetic_text(answer)
 
+      expected_source = if normalize_pinyin_for_compare(pinyin) != "", do: pinyin, else: actual
+
       cond do
         expected == "" or actual == "" ->
           score
@@ -173,7 +176,7 @@ defmodule LanguageApp.Content.ListeningGrader do
         expected == actual ->
           max(score, @non_character_max_score)
 
-        near_pinyin?(expected, actual) ->
+        near_pinyin?(expected, actual, expected_source, actual) ->
           max(score, @near_pinyin_min_score)
 
         true ->
@@ -240,21 +243,54 @@ defmodule LanguageApp.Content.ListeningGrader do
   end
 
   defp load_pinyin_index do
-    path = Path.join([:code.priv_dir(:language_app), "data", "hsk_words.json"])
+    etf_path = Path.join([:code.priv_dir(:language_app), "data", "hsk_pinyin_index.etf"])
 
-    with {:ok, body} <- File.read(path),
-         {:ok, entries} when is_list(entries) <- Jason.decode(body) do
-      Tokenizer.build_index(entries)
-    else
-      _ -> Tokenizer.build_index([])
+    case File.read(etf_path) do
+      {:ok, binary} when binary != "" ->
+        :erlang.binary_to_term(binary)
+
+      _ ->
+        json_path = Path.join([:code.priv_dir(:language_app), "data", "hsk_words.json"])
+
+        with {:ok, body} <- File.read(json_path),
+             {:ok, entries} when is_list(entries) <- Jason.decode(body) do
+          Tokenizer.build_index(entries)
+        else
+          _ -> Tokenizer.build_index([])
+        end
     end
   end
 
-  defp near_pinyin?(expected, actual) do
+  defp near_pinyin?(expected, actual, expected_source, actual_source) do
     max_length = max(String.length(expected), String.length(actual))
     distance = damerau_levenshtein(expected, actual)
 
-    distance > 0 and distance <= max(1, div(max_length, 10))
+    distance > 0 and distance <= max(1, div(max_length, 10)) and
+      covers_all_syllables?(expected_source, actual_source)
+  end
+
+  defp covers_all_syllables?(expected_pinyin, actual_text) do
+    with {:ok, expected_syllables} <- Pinyin.split_syllables(to_string(expected_pinyin)),
+         {:ok, actual_syllables} <- Pinyin.split_syllables(to_string(actual_text)) do
+      expected = Enum.map(expected_syllables, &normalize_pinyin_for_compare/1)
+      actual = Enum.map(actual_syllables, &normalize_pinyin_for_compare/1)
+      all_syllables_covered?(expected, actual)
+    else
+      _ -> false
+    end
+  end
+
+  defp all_syllables_covered?([], _actual), do: true
+  defp all_syllables_covered?(_expected, []), do: false
+
+  defp all_syllables_covered?([expected | expected_rest] = expected_all, [actual | actual_rest]) do
+    allowed_distance = max(1, div(String.length(expected), 3))
+
+    if damerau_levenshtein(expected, actual) <= allowed_distance do
+      all_syllables_covered?(expected_rest, actual_rest)
+    else
+      all_syllables_covered?(expected_all, actual_rest)
+    end
   end
 
   defp normalize_pinyin_for_compare(text) do

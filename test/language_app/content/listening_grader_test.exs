@@ -167,6 +167,32 @@ defmodule LanguageApp.Content.ListeningGraderTest do
                ListeningGrader.grade(sentence, "wo shuo hen hao wo hen gaoxing", adapter: Fake)
     end
 
+    test "does not floor pinyin answers that omit a whole syllable" do
+      sentence = %{
+        zh_text: "朋友说：“你放心，慢慢来。”",
+        pinyin: "Péngyou shuō: “nǐ fàngxīn, mànmàn lái.”",
+        en_text: "My friend said: relax, take your time."
+      }
+
+      Fake.set(grade: %{"score" => 70})
+
+      assert {:ok, %{score: 70, passed: false}} =
+               ListeningGrader.grade(sentence, "pengyou shuo ni fang manman lai", adapter: Fake)
+    end
+
+    test "does not floor mixed answers that omit a whole syllable" do
+      sentence = %{
+        zh_text: "妈妈在家做晚饭。",
+        pinyin: "Māma zài jiā zuò wǎnfàn.",
+        en_text: "Mom is making dinner at home."
+      }
+
+      Fake.set(grade: %{"score" => 60})
+
+      assert {:ok, %{score: 60, passed: false}} =
+               ListeningGrader.grade(sentence, "妈妈在家zou往", adapter: Fake)
+    end
+
     test "floors harsh scores for a Chinese answer with one wrong character" do
       sentence = %{
         zh_text: "妈妈在家做晚饭。",
