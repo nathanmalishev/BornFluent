@@ -1,0 +1,79 @@
+defmodule LanguageApp.Content.ListeningGrader do
+  @moduledoc """
+  Grades free-text listening answers through `LanguageApp.Content.DeepSeek`.
+
+  Only the correct sentence's Chinese/English text and the learner's normalized
+  answer are sent to the model. The learner answer is treated as untrusted data
+  by the prompt, and the model output is validated here: it must be a JSON
+  object with an integer `score` between 0 and 100. The pass/fail decision is
+  always computed server-side (`score >= 80`); any model-provided pass flag or
+  extra fields are ignored.
+
+  Invalid or missing scores fail closed so a malformed model response can never
+  mark an answer as passing.
+  """
+
+  alias LanguageApp.Content.DeepSeek
+
+  @passing_score 80
+  @max_answer_graphemes 300
+
+  @type result :: %{score: 0..100, passed: boolean()}
+
+  @doc "Score at or above which an answer passes."
+  @spec passing_score() :: pos_integer()
+  def passing_score, do: @passing_score
+
+  @doc "Maximum accepted learner answer length in graphemes."
+  @spec max_answer_graphemes() :: pos_integer()
+  def max_answer_graphemes, do: @max_answer_graphemes
+
+  @doc """
+  Normalizes and validates a learner answer.
+
+  Trims surrounding whitespace, collapses control characters to spaces, and
+  rejects blank or overlong answers.
+  """
+  @spec normalize_answer(term()) :: {:ok, String.t()} | {:error, :invalid_answer}
+  def normalize_answer(answer) when is_binary(answer) do
+    normalized =
+      answer
+      |> String.replace(~r/[\p{Cc}]+/u, " ")
+      |> String.trim()
+
+    cond do
+      normalized == "" -> {:error, :invalid_answer}
+      String.length(normalized) > @max_answer_graphemes -> {:error, :invalid_answer}
+      true -> {:ok, normalized}
+    end
+  end
+
+  def normalize_answer(_answer), do: {:error, :invalid_answer}
+
+  @doc """
+  Grades `answer` against `sentence` (`%{zh_text: ..., en_text: ...}`).
+
+  Returns `{:ok, %{score: score, passed: score >= 80}}` or an error tuple.
+  """
+  @spec grade(map(), term(), keyword() | map()) :: {:ok, result()} | {:error, term()}
+  def grade(sentence, answer, opts \\ []) when is_map(sentence) do
+    with {:ok, normalized} <- normalize_answer(answer),
+         payload <- %{
+           zh_text: Map.get(sentence, :zh_text) || Map.get(sentence, "zh_text") || "",
+           en_text: Map.get(sentence, :en_text) || Map.get(sentence, "en_text") || ""
+         },
+         {:ok, response} <- DeepSeek.grade_answer(payload, normalized, opts),
+         {:ok, score} <- validate_score(response) do
+      {:ok, %{score: score, passed: score >= @passing_score}}
+    else
+      {:error, reason} -> {:error, reason}
+      _other -> {:error, :invalid_grade}
+    end
+  end
+
+  defp validate_score(%{"score" => score}) when is_integer(score) and score in 0..100 do
+    {:ok, score}
+  end
+
+  defp validate_score(_response), do: {:error, :invalid_grade}
+end

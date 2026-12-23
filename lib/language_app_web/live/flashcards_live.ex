@@ -7,9 +7,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
   seed. Cards reveal pinyin and definitions
   and rating buttons call `LanguageApp.Vocabulary.review_word/4`, advancing to
   the next card until the queue is complete. Rating `again` or `hard` feeds the
-  card back into the remaining session queue at a spaced position (sooner for
-  `again`, a few cards later for `hard`) instead of dumping it at the end, and
-  the review only finishes once every card is rated `good` or `easy`.
+  card back into the remaining session queue at a spaced position (again two
+  cards later, hard 4–10 cards later when enough cards remain); `good` and
+  `easy` remove the card and schedule it for its next review via SRS. The
+  review finishes once every card is removed.
 
   The session can be scoped to one vocabulary category via the `category`
   query param (`all`/omitted, `uncategorized`, or a user-owned category id)
@@ -46,10 +47,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   @session_limit 50
   @rating_keys ~w(again hard good easy)
-  @passing_rating_keys ~w(good easy)
+  @completed_rating_keys ~w(good easy)
   @requeue_rating_keys ~w(again hard)
   @again_requeue_gap 2
-  @hard_requeue_gap 4
+  @hard_requeue_min_gap 4
+  @hard_requeue_max_gap 10
   @modes ~w(read listen both)
   @url_param_keys ~w(mode category level seed card revealed completed total again hard good easy requeue order)
 
@@ -77,6 +79,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:queue, [])
       |> assign(:total, 0)
       |> assign(:completed, 0)
+      |> assign(:reviewed_count, 0)
       |> assign(:remaining, 0)
       |> assign(:revealed?, false)
       |> assign(:finished?, false)
@@ -106,12 +109,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
     ratings = parse_rating_counts(params)
 
-    passing_total =
-      @passing_rating_keys
+    completed_total =
+      @completed_rating_keys
       |> Enum.map(&Map.get(ratings, &1, 0))
       |> Enum.sum()
 
-    completed = max(parse_non_negative_int(params["completed"]) || 0, passing_total)
+    completed = max(parse_non_negative_int(params["completed"]) || 0, completed_total)
 
     seed = parse_seed(params["seed"]) || random_seed()
     card_param = parse_card_param(params["card"])
@@ -149,6 +152,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     queue_ids = Enum.map(queue, & &1.dictionary_entry_id)
     effective_requeued_ids = Enum.filter(effective_requeued_ids, &(&1 in queue_ids))
     ordered_queue_ids = if effective_requeued_ids != [], do: queue_ids, else: []
+    reviewed_count = completed + length(effective_requeued_ids)
 
     current = List.first(queue)
     remaining = if finished?, do: 0, else: length(queue)
@@ -175,6 +179,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:queue, queue)
       |> assign(:total, total)
       |> assign(:completed, completed)
+      |> assign(:reviewed_count, reviewed_count)
       |> assign(:remaining, remaining)
       |> assign(:revealed?, revealed?)
       |> assign(:finished?, finished?)
@@ -305,7 +310,13 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   socket.assigns.requeued_ids ++ [entry_id]
                 end
 
-              queue = insert_requeued(rest, current, requeue_gap(rating))
+              queue =
+                insert_requeued(
+                  rest,
+                  current,
+                  requeue_gap(rating, socket.assigns.seed, entry_id)
+                )
+
               {queue, socket.assigns.completed, next_requeued}
             else
               next_requeued = List.delete(socket.assigns.requeued_ids, entry_id)
@@ -313,6 +324,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
             end
 
           total = max(socket.assigns.total, completed + length(queue))
+          reviewed_count = completed + length(requeued_ids)
           queue_ids = Enum.map(queue, & &1.dictionary_entry_id)
           ordered_queue_ids = if requeued_ids != [], do: queue_ids, else: []
 
@@ -341,6 +353,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
            socket
            |> assign(:queue, queue)
            |> assign(:completed, completed)
+           |> assign(:reviewed_count, reviewed_count)
            |> assign(:remaining, length(queue))
            |> assign(:ratings, ratings)
            |> assign(:requeued_ids, requeued_ids)
@@ -489,18 +502,15 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp random_seed, do: :rand.uniform(2_147_483_647)
 
   defp insert_requeued(rest, card, gap) do
-    position =
-      case length(rest) do
-        0 -> 0
-        1 -> 1
-        count -> min(gap, count - 1)
-      end
-
-    List.insert_at(rest, position, card)
+    List.insert_at(rest, min(gap, length(rest)), card)
   end
 
-  defp requeue_gap("again"), do: @again_requeue_gap
-  defp requeue_gap("hard"), do: @hard_requeue_gap
+  defp requeue_gap("again", _seed, _entry_id), do: @again_requeue_gap
+
+  defp requeue_gap("hard", seed, entry_id) do
+    span = @hard_requeue_max_gap - @hard_requeue_min_gap + 1
+    @hard_requeue_min_gap + rem(:erlang.phash2({seed, entry_id}), span)
+  end
 
   defp load_entries(_user_id, [], _scope, _level), do: []
 
@@ -1358,7 +1368,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
               id="flashcard-study"
               phx-hook=".FlashcardAudio"
               data-mode={@mode}
-              data-card-key={"#{@current.dictionary_entry_id}-#{@completed}"}
+              data-card-key={"#{@current.dictionary_entry_id}-#{@reviewed_count}"}
               data-text={@current_entry.simplified}
               data-audio-url={(@current_audio && @current_audio.url) || ""}
               data-audio-start-ms={(@current_audio && @current_audio.start_ms) || 0}
@@ -1377,7 +1387,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between gap-3 text-xs font-medium text-base-content/60">
                   <span id="flashcard-progress">
-                    {gettext("Reviewed")} {@completed} {gettext("of")} {@total}
+                    {gettext("Reviewed")} {@reviewed_count} {gettext("of")} {@total}
                   </span>
                   <span id="flashcard-remaining">
                     {@remaining} {gettext("remaining")}
@@ -1388,11 +1398,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   role="progressbar"
                   aria-valuemin="0"
                   aria-valuemax={@total}
-                  aria-valuenow={@completed}
+                  aria-valuenow={@reviewed_count}
                 >
                   <div
                     class="h-full rounded-full bg-primary transition-all duration-300"
-                    style={"width: #{progress_percent(@completed, @total)}%"}
+                    style={"width: #{progress_percent(@reviewed_count, @total)}%"}
                   >
                   </div>
                 </div>
@@ -1408,7 +1418,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                     <.status_badge status={@current.status} />
                   </div>
                   <span class="text-xs font-medium tabular-nums text-base-content/45">
-                    {gettext("Card")} {@completed + 1}
+                    {gettext("Card")} {min(@reviewed_count + 1, max(@total, 1))}
                   </span>
                 </div>
 
