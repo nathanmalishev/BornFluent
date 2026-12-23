@@ -11,11 +11,15 @@ defmodule LanguageApp.Content.ListeningGrader do
 
   Invalid or missing scores fail closed so a malformed model response can never
   mark an answer as passing.
+
+  A perfect score requires Chinese characters: answers written only in pinyin
+  or English are capped at 90 server-side, regardless of the model score.
   """
 
   alias LanguageApp.Content.DeepSeek
 
   @passing_score 80
+  @non_character_max_score 90
   @max_answer_graphemes 300
 
   @type result :: %{score: 0..100, passed: boolean()}
@@ -23,6 +27,10 @@ defmodule LanguageApp.Content.ListeningGrader do
   @doc "Score at or above which an answer passes."
   @spec passing_score() :: pos_integer()
   def passing_score, do: @passing_score
+
+  @doc "Maximum score for an answer without Chinese characters."
+  @spec non_character_max_score() :: pos_integer()
+  def non_character_max_score, do: @non_character_max_score
 
   @doc "Maximum accepted learner answer length in graphemes."
   @spec max_answer_graphemes() :: pos_integer()
@@ -64,10 +72,19 @@ defmodule LanguageApp.Content.ListeningGrader do
          },
          {:ok, response} <- DeepSeek.grade_answer(payload, normalized, opts),
          {:ok, score} <- validate_score(response) do
+      score = apply_script_score_cap(score, normalized)
       {:ok, %{score: score, passed: score >= @passing_score}}
     else
       {:error, reason} -> {:error, reason}
       _other -> {:error, :invalid_grade}
+    end
+  end
+
+  defp apply_script_score_cap(score, answer) do
+    if Regex.match?(~r/\p{Han}/u, answer) do
+      score
+    else
+      min(score, @non_character_max_score)
     end
   end
 

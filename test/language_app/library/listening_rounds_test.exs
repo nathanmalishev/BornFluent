@@ -97,6 +97,61 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
                pool |> Enum.map(& &1.sentence.id) |> Enum.take(10)
     end
 
+    test "places focus sentence ids first and fills the rest deterministically" do
+      sentences = create_sentences(1, 15)
+      focus_one = Enum.at(sentences, 3)
+      focus_two = Enum.at(sentences, 8)
+      focus_ids = [focus_one.id, focus_two.id]
+
+      rounds =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 42,
+          limit: 10,
+          focus_sentence_ids: focus_ids
+        )
+
+      ids = Enum.map(rounds, & &1.sentence.id)
+      assert Enum.take(ids, 2) == focus_ids
+      assert length(ids) == 10
+      assert length(Enum.uniq(ids)) == 10
+      refute focus_one.id in Enum.drop(ids, 2)
+      refute focus_two.id in Enum.drop(ids, 2)
+
+      same =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 42,
+          limit: 10,
+          focus_sentence_ids: focus_ids
+        )
+
+      assert Enum.map(same, & &1.sentence.id) == ids
+
+      assert rounds |> Enum.map(& &1.question_key) ==
+               Enum.map(Enum.with_index(rounds), fn {round, index} ->
+                 "#{index}-#{round.sentence.id}"
+               end)
+    end
+
+    test "ignores invalid or out-of-level focus sentence ids" do
+      sentences = create_sentences(1, 12)
+      other_level = create_sentences(2, 3)
+
+      rounds =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: 11,
+          limit: 10,
+          focus_sentence_ids: [999_999, hd(other_level).id, Enum.at(sentences, 2).id]
+        )
+
+      ids = Enum.map(rounds, & &1.sentence.id)
+      assert length(ids) == 10
+      assert Enum.at(ids, 0) == Enum.at(sentences, 2).id
+      refute Enum.at(other_level, 0).id in ids
+    end
+
     test "accepts string level and seed values" do
       create_sentences(1, 10)
 

@@ -4,11 +4,13 @@ defmodule LanguageApp.Library.ListeningRounds do
   grouped by HSK category.
 
   Each HSK category keeps a randomized pool of up to 200 usable sentences, and
-  a session draws its rounds from a fresh shuffle of that pool. Rounds are
-  selected deterministically from a session seed so reloading the same
-  `(seed, hsk_level)` URL restores the exact same ten sentences. Only
-  published, non-custom stories with non-empty Chinese and English sentence
-  text are eligible.
+  a session draws its rounds from a fresh shuffle of that pool. Optional
+  `:focus_sentence_ids` (for example the learner's persisted listening misses)
+  are placed first, then the remaining slots are filled from the seeded fresh
+  pool. Rounds are selected deterministically from the session seed and focus
+  ids so reloading the same session URL restores the exact same ten sentences.
+  Only published, non-custom stories with non-empty Chinese and English
+  sentence text are eligible.
 
   `list_rounds/1` accepts:
 
@@ -16,6 +18,8 @@ defmodule LanguageApp.Library.ListeningRounds do
     * `:seed` - non-negative integer (or numeric string) used for deterministic
       shuffling; omit for a random order
     * `:limit` - maximum number of rounds (default 10)
+    * `:focus_sentence_ids` - optional ordered sentence ids (for example the
+      learner's unresolved misses) placed first before seeded fresh sentences
 
   `available_counts/0` returns the number of usable sentences per HSK level so
   the setup screen can show counts and disable categories that cannot supply a
@@ -57,13 +61,16 @@ defmodule LanguageApp.Library.ListeningRounds do
     limit = normalize_limit(Keyword.get(opts, :limit, @default_limit)) |> min(@pool_limit)
     hsk_level = normalize_hsk_level(Keyword.get(opts, :hsk_level))
     seed = normalize_seed(Keyword.get(opts, :seed))
+    focus_ids = normalize_focus_ids(Keyword.get(opts, :focus_sentence_ids))
 
     if is_nil(hsk_level) or limit == 0 do
       []
     else
+      sentences = fetch_sentences(hsk_level)
+      {focus, regular} = split_focus_sentences(sentences, focus_ids, limit)
+
       {shuffled, rng} =
-        hsk_level
-        |> fetch_sentences()
+        regular
         |> seeded_shuffle(seed_rng(seed))
 
       {pool, _rng} =
@@ -71,7 +78,9 @@ defmodule LanguageApp.Library.ListeningRounds do
         |> Enum.take(@pool_limit)
         |> seeded_shuffle(rng)
 
-      pool
+      remaining = max(limit - length(focus), 0)
+
+      (focus ++ Enum.take(pool, remaining))
       |> Enum.take(limit)
       |> Enum.with_index()
       |> Enum.map(fn {sentence, index} ->
@@ -127,6 +136,29 @@ defmodule LanguageApp.Library.ListeningRounds do
     |> Repo.all()
     |> Enum.filter(&(usable_text?(&1.zh_text) and usable_text?(&1.en_text)))
   end
+
+  defp split_focus_sentences(sentences, focus_ids, limit) do
+    by_id = Map.new(sentences, &{&1.id, &1})
+
+    focus =
+      focus_ids
+      |> Enum.map(&Map.get(by_id, &1))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.take(limit)
+
+    focus_set = MapSet.new(focus, & &1.id)
+    regular = Enum.reject(sentences, &MapSet.member?(focus_set, &1.id))
+
+    {focus, regular}
+  end
+
+  defp normalize_focus_ids(ids) when is_list(ids) do
+    ids
+    |> Enum.filter(&is_integer/1)
+    |> Enum.uniq()
+  end
+
+  defp normalize_focus_ids(_ids), do: []
 
   defp usable_text?(text) when is_binary(text), do: String.trim(text) != ""
   defp usable_text?(_text), do: false

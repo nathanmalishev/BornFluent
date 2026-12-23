@@ -1,0 +1,76 @@
+defmodule LanguageApp.Library.ListeningMissesTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Library.{ListeningMisses, UserListeningMiss}
+
+  defp create_sentence(level, opts \\ []) do
+    story =
+      story_fixture(
+        Map.merge(%{status: "published", hsk_level: level, source: "seed"}, Map.new(opts))
+      )
+
+    chapter = chapter_fixture(story)
+
+    sentence_fixture(chapter, %{
+      zh_text: "听力句子#{System.unique_integer([:positive])}。",
+      pinyin: "tīng lì jù zi.",
+      en_text: "Listening sentence #{System.unique_integer([:positive])}."
+    })
+  end
+
+  describe "record_result/4" do
+    test "records misses with an incrementing count and clears on pass" do
+      user = user_fixture()
+      sentence = create_sentence(1)
+
+      assert {:ok, miss} = ListeningMisses.record_result(user.id, sentence.id, 79)
+      assert miss.miss_count == 1
+      assert miss.last_score == 79
+
+      assert {:ok, miss} = ListeningMisses.record_result(user.id, sentence.id, 40)
+      assert miss.miss_count == 2
+      assert miss.last_score == 40
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1) == [sentence.id]
+      assert ListeningMisses.missed_counts(user.id)[1] == 1
+
+      assert {:ok, :cleared} = ListeningMisses.record_result(user.id, sentence.id, 80)
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1) == []
+      assert ListeningMisses.missed_counts(user.id)[1] == 0
+      refute Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence.id)
+    end
+
+    test "keeps misses separate per user and HSK level" do
+      user = user_fixture()
+      other_user = user_fixture()
+      level_one = create_sentence(1)
+      level_two = create_sentence(2)
+
+      ListeningMisses.record_result(user.id, level_one.id, 50)
+      ListeningMisses.record_result(user.id, level_two.id, 50)
+
+      assert [level_one.id] == ListeningMisses.list_focus_sentence_ids(user.id, 1)
+      assert [level_two.id] == ListeningMisses.list_focus_sentence_ids(user.id, 2)
+      assert ListeningMisses.list_focus_sentence_ids(other_user.id, 1) == []
+
+      counts = ListeningMisses.missed_counts(user.id)
+      assert counts[1] == 1
+      assert counts[2] == 1
+      assert counts[3] == 0
+    end
+
+    test "lists only unresolved misses from published official sentences" do
+      user = user_fixture()
+      eligible = create_sentence(1)
+      draft = create_sentence(1, status: "draft")
+      custom = create_sentence(1, source: "custom")
+
+      ListeningMisses.record_result(user.id, eligible.id, 60)
+      ListeningMisses.record_result(user.id, draft.id, 60)
+      ListeningMisses.record_result(user.id, custom.id, 60)
+
+      assert [eligible.id] == ListeningMisses.list_focus_sentence_ids(user.id, 1)
+      assert ListeningMisses.missed_counts(user.id)[1] == 1
+    end
+  end
+end

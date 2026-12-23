@@ -81,6 +81,7 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       refute has_element?(view, "#library-account-link")
       assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
       refute has_element?(view, "#library-tone-guess-link")
+      refute has_element?(view, "#library-listening-game-link")
     end
 
     test "falls back to a placeholder for an invalid cover key", %{conn: conn} do
@@ -182,7 +183,8 @@ defmodule LanguageAppWeb.LibraryLiveTest do
               "library-community-link",
               "library-custom-link",
               "library-car-mode-link",
-              "library-tone-guess-link"
+              "library-tone-guess-link",
+              "library-listening-game-link"
             ] do
           html = view |> element("##{id}") |> render()
           [_, class] = Regex.run(~r/class="([^"]+)"/, html)
@@ -231,13 +233,16 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert has_element?(view, "#library-custom-link[href='/custom']")
       assert has_element?(view, "#library-car-mode-link[href='/car-mode']")
       assert has_element?(view, "#library-tone-guess-link[href='/vocab/tone-guess']")
+      assert has_element?(view, "#library-listening-game-link[href='/vocab/listen']")
 
       rendered = render(view)
       {custom_position, _} = :binary.match(rendered, "library-custom-link")
       {car_position, _} = :binary.match(rendered, "library-car-mode-link")
       {tone_position, _} = :binary.match(rendered, "library-tone-guess-link")
+      {listening_position, _} = :binary.match(rendered, "library-listening-game-link")
       assert custom_position < car_position
       assert car_position < tone_position
+      assert tone_position < listening_position
 
       # Story with progress: Continue badge, progress bar, chapter position, percent.
       assert has_element?(view, "#story-card-#{story.id}")

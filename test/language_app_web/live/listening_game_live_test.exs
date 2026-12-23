@@ -3,7 +3,7 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
 
   alias LanguageApp.Content.DeepSeek
   alias LanguageApp.Content.DeepSeek.Fake
-  alias LanguageApp.Library.ListeningRounds
+  alias LanguageApp.Library.{ListeningMisses, ListeningRounds}
   alias LanguageApp.RateLimiter
 
   @level 1
@@ -203,6 +203,90 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       refute has_element?(view, "#listen-result")
     end
 
+    test "remembers missed sentences and asks them first until passed", %{
+      conn: conn,
+      user: user
+    } do
+      create_level_sentences(@level, 12)
+      Fake.set(grade: [%{"score" => 79}, %{"score" => 85}])
+
+      {view, path} = start_level_one(conn, user)
+      seed = query_of(path)["seed"]
+      target = current_target(seed)
+
+      submit_answer(view, "not quite right")
+      assert_patch(view)
+      render_async(view)
+      scored_path = assert_patch(view)
+      assert query_of(scored_path)["s"] == "79"
+      assert has_element?(view, "#listen-result[data-passed='false']")
+
+      view |> element("#listen-change-level") |> render_click()
+      assert_patch(view)
+
+      assert view |> element("#listening-level-1-missed") |> render() =~ "1 to review"
+
+      view |> element("#listening-level-1") |> render_click()
+      next_path = assert_patch(view)
+      next_query = query_of(next_path)
+      assert next_query["m"] == to_string(target.id)
+
+      assert has_element?(
+               view,
+               "#listening-question[data-audio-text='#{target.zh_text}']"
+             )
+
+      submit_answer(view, "我听到了。")
+      assert_patch(view)
+      render_async(view)
+      assert_patch(view)
+
+      view |> element("#listen-change-level") |> render_click()
+      assert_patch(view)
+      refute has_element?(view, "#listening-level-1-missed")
+    end
+
+    test "keeps the session's missed-question queue stable while grading", %{
+      conn: conn,
+      user: user
+    } do
+      create_level_sentences(@level, 12)
+
+      %{sentence: missed} =
+        ListeningRounds.list_rounds(hsk_level: 1, seed: 99, limit: 10) |> List.first()
+
+      ListeningMisses.record_result(user.id, missed.id, 50)
+      Fake.set(grade: %{"score" => 79})
+
+      {view, path} = start_level_one(conn, user)
+      query = query_of(path)
+      assert query["m"] == to_string(missed.id)
+
+      expected =
+        ListeningRounds.list_rounds(
+          hsk_level: 1,
+          seed: String.to_integer(query["seed"]),
+          limit: 10,
+          focus_sentence_ids: [missed.id]
+        )
+
+      assert has_element?(
+               view,
+               "#listening-question[data-audio-text='#{missed.zh_text}']"
+             )
+
+      submit_answer(view, "wrong")
+      assert_patch(view)
+      render_async(view)
+      assert_patch(view)
+      view |> element("#listen-next") |> render_click()
+      next_path = assert_patch(view)
+      assert query_of(next_path)["m"] == to_string(missed.id)
+
+      second = Enum.at(expected, 1).sentence
+      assert has_element?(view, "#listening-question[data-audio-text='#{second.zh_text}']")
+    end
+
     test "scores below 80 fail and still reveal the correct sentence", %{conn: conn, user: user} do
       create_level_sentences(@level, 10)
       Fake.set(grade: %{"score" => 79})
@@ -329,7 +413,7 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       Fake.set(grade: [{:error, :timeout}, %{"score" => 95}])
 
       {view, _path} = start_level_one(conn, user)
-      submit_answer(view, "I heard something.")
+      submit_answer(view, "我听到了。")
       assert_patch(view)
       render_async(view)
 
@@ -343,6 +427,23 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
 
       assert has_element?(view, "#listen-result[data-passed='true']")
       assert view |> element("#listen-score") |> render() =~ "95 / 100"
+    end
+
+    test "caps pinyin-only answers at 90 even when the model returns 100", %{
+      conn: conn,
+      user: user
+    } do
+      create_level_sentences(@level, 10)
+      Fake.set(grade: %{"score" => 100})
+
+      {view, _path} = start_level_one(conn, user)
+      submit_answer(view, "ting li ju zi")
+      assert_patch(view)
+      render_async(view)
+      scored_path = assert_patch(view)
+
+      assert query_of(scored_path)["s"] == "90"
+      assert view |> element("#listen-score") |> render() =~ "90 / 100"
     end
 
     test "rate-limits repeated grading and lets the learner retry after reset", %{

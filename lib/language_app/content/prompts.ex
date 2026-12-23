@@ -12,7 +12,7 @@ defmodule LanguageApp.Content.Prompts do
   @authored_prompt_version "story-authored-v1"
   @verify_prompt_version "story-verify-v5"
   @word_lookup_prompt_version "word-lookup-v1"
-  @listening_grade_prompt_version "listening-grade-v1"
+  @listening_grade_prompt_version "listening-grade-v2"
 
   @type message :: %{role: String.t(), content: String.t()}
 
@@ -648,7 +648,9 @@ defmodule LanguageApp.Content.Prompts do
     Scoring rubric:
     - Accept any of: English translation, Chinese characters, or pinyin (with or without tone marks).
     - 80 or above means the learner understood the sentence (passing).
-    - 100: fully accurate and complete meaning.
+    - A score of 100 is only allowed when the answer is written in correct Chinese characters.
+    - Pinyin-only or English-translation answers must be capped at 90, even when fully correct.
+    - 100: fully accurate and complete answer written in correct Chinese characters.
     - 80-99: core meaning correct with minor omissions, extra harmless detail, or small spelling/pinyin errors.
     - 40-79: partially correct; some key meaning present but important parts missing or wrong.
     - 1-39: only isolated words or largely wrong meaning.
