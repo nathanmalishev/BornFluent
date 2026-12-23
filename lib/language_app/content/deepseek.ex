@@ -3,7 +3,7 @@ defmodule LanguageApp.Content.DeepSeek do
   Provider-neutral behaviour and entry point for the LLM used by the content
   pipeline (DeepSeek by default, OpenAI-compatible chat completions).
 
-  Three independent operations:
+  Four independent operations:
 
     * `generate_story/2` - produce a graded-reader story JSON object for a
       discrete HSK level (with allowed vocabulary, target words, feedback).
@@ -11,6 +11,8 @@ defmodule LanguageApp.Content.DeepSeek do
       `%{passed: boolean, score: number, issues: [...], summary: ...}`.
     * `lookup_words/2` - batched dictionary lookup for missing imported words
       returning pinyin, English definitions, and optional HSK level.
+    * `grade_answer/3` - grade a learner's free-text listening answer against
+      the correct sentence, returning `%{"score" => integer}` (0..100).
 
   ## Configuration
 
@@ -37,6 +39,7 @@ defmodule LanguageApp.Content.DeepSeek do
   @callback generate_story(level(), opts()) :: {:ok, map()} | {:error, term()}
   @callback verify_story(map(), level(), opts()) :: {:ok, map()} | {:error, term()}
   @callback lookup_words([String.t()], opts()) :: {:ok, map()} | {:error, term()}
+  @callback grade_answer(map(), String.t(), opts()) :: {:ok, map()} | {:error, term()}
 
   @doc "Returns the configured adapter module for DeepSeek calls."
   @spec adapter(opts()) :: module()
@@ -60,6 +63,12 @@ defmodule LanguageApp.Content.DeepSeek do
   @spec lookup_words([String.t()], opts()) :: {:ok, map()} | {:error, term()}
   def lookup_words(words, opts \\ []) when is_list(words) do
     adapter(opts).lookup_words(words, opts)
+  end
+
+  @doc "Calls the configured adapter's `grade_answer/3`."
+  @spec grade_answer(map(), String.t(), opts()) :: {:ok, map()} | {:error, term()}
+  def grade_answer(sentence, answer, opts \\ []) when is_map(sentence) and is_binary(answer) do
+    adapter(opts).grade_answer(sentence, answer, opts)
   end
 
   @doc "Returns the HTTP base URL (no trailing slash)."

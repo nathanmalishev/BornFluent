@@ -130,6 +130,24 @@ defmodule LanguageApp.Content.DeepSeek.Client do
     end
   end
 
+  @impl true
+  @spec grade_answer(map(), String.t(), keyword() | map()) :: {:ok, map()} | {:error, term()}
+  def grade_answer(sentence, answer, opts \\ [])
+      when is_map(sentence) and is_binary(answer) do
+    messages = Prompts.grade_answer_messages(sentence, answer)
+    model = DeepSeek.model(opts)
+
+    body =
+      build_request_body(model, messages, %{
+        temperature: opt(opts, :temperature, 0.0),
+        max_tokens: opt(opts, :max_tokens, 512),
+        thinking: opt_with_default(opts, :thinking, %{type: "disabled"}),
+        reasoning_effort: opt(opts, :reasoning_effort)
+      })
+
+    call_and_decode(body, opts)
+  end
+
   @doc """
   Builds the OpenAI-compatible request body. Public for tests/traceability.
   """

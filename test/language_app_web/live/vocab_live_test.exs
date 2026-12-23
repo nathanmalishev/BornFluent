@@ -31,6 +31,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#vocab-empty")
       assert has_element?(view, "#vocab-filters")
       assert has_element?(view, "#tone-guess-link[href='/vocab/tone-guess']")
+      assert has_element?(view, "#listening-game-link[href='/vocab/listen']")
       refute has_element?(view, "#vocab-list article")
     end
 

@@ -10,7 +10,7 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
       Application.put_env(:language_app, LanguageApp.Content.DeepSeek,
         adapter: LanguageApp.Content.DeepSeek.Fake)
 
-  `story` / `verify` / `lookup` may be:
+  `story` / `verify` / `lookup` / `grade` may be:
 
     * a list of responses consumed in order (each item is a map/JSON response,
       `{:ok, map}`, `{:error, reason}`, or a handler function);
@@ -18,6 +18,8 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
       `verify`, `fn story, level, opts -> response end` (or arity 2
       `fn story, opts -> response end`); for `lookup`,
       `fn words, opts -> response end` (or arity 1 `fn words -> response end`);
+      for `grade`, `fn sentence, answer, opts -> response end` (or arity 2
+      `fn sentence, answer -> response end`);
     * a single map / `{:ok, map}` / `{:error, reason}` returned every time.
 
   Calls are recorded and can be inspected with `calls/0` (oldest first).
@@ -27,7 +29,10 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
 
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
-    Agent.start_link(fn -> %{story: nil, verify: nil, lookup: nil, calls: []} end, name: name)
+
+    Agent.start_link(fn -> %{story: nil, verify: nil, lookup: nil, grade: nil, calls: []} end,
+      name: name
+    )
   end
 
   @doc "Child spec so `start_supervised!(LanguageApp.Content.DeepSeek.Fake)` works."
@@ -49,6 +54,7 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
         | story: Map.get(config, :story, state.story),
           verify: Map.get(config, :verify, state.verify),
           lookup: Map.get(config, :lookup, state.lookup),
+          grade: Map.get(config, :grade, state.grade),
           calls: []
       }
     end)
@@ -57,7 +63,9 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
   @doc "Resets all scripted responses and clears recorded calls."
   def reset do
     if Process.whereis(__MODULE__) do
-      Agent.update(__MODULE__, fn _ -> %{story: nil, verify: nil, lookup: nil, calls: []} end)
+      Agent.update(__MODULE__, fn _ ->
+        %{story: nil, verify: nil, lookup: nil, grade: nil, calls: []}
+      end)
     end
 
     :ok
@@ -85,6 +93,11 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
   @impl true
   def lookup_words(words, opts \\ []) do
     respond(:lookup, words, opts)
+  end
+
+  @impl true
+  def grade_answer(sentence, answer, opts \\ []) do
+    respond(:grade, {sentence, answer}, opts)
   end
 
   ## Internal
@@ -156,6 +169,14 @@ defmodule LanguageApp.Content.DeepSeek.Fake do
 
         {:lookup, 1} ->
           fun.(input)
+
+        {:grade, 3} ->
+          {sentence, answer} = input
+          fun.(sentence, answer, opts)
+
+        {:grade, 2} ->
+          {sentence, answer} = input
+          fun.(sentence, answer)
 
         _ ->
           raise ArgumentError, "unsupported fake handler arity #{arity} for #{kind}"

@@ -556,6 +556,25 @@ defmodule LanguageAppWeb.VocabLive do
           <.icon name="hero-chevron-right" class="size-5 shrink-0 text-primary" />
         </.link>
 
+        <.link
+          id="listening-game-link"
+          navigate={~p"/vocab/listen"}
+          class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 shadow-sm transition-all duration-150 hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <div class="flex min-w-0 items-center gap-3">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <.icon name="hero-language" class="size-5" />
+            </span>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold tracking-tight">{gettext("Listening game")}</p>
+              <p class="text-xs text-base-content/65">
+                {gettext("Hear a sentence and write what you understood.")}
+              </p>
+            </div>
+          </div>
+          <.icon name="hero-chevron-right" class="size-5 shrink-0 text-primary" />
+        </.link>
+
         <section id="vocab-stats" class="grid grid-cols-3 gap-3">
           <div
             id="vocab-saved-summary"

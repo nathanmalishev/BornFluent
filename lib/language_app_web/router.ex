@@ -97,6 +97,7 @@ defmodule LanguageAppWeb.Router do
       live "/vocab", VocabLive, :index
       live "/vocab/review", FlashcardsLive, :review
       live "/vocab/tone-guess", ToneGuessLive, :index
+      live "/vocab/listen", ListeningGameLive, :index
       live "/practice", PracticeLive, :index
       live "/practice/setup", PracticeSetupLive, :index
       live "/settings", SettingsLive, :edit

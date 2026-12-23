@@ -253,4 +253,29 @@ defmodule LanguageAppWeb.HookLifecycleTest do
     assert pending_block =~ "activeRepeat"
     assert pending_block =~ "this.shadowStageSentenceId"
   end
+
+  test "ListeningSentenceAudio autoplays, replays, honors clip offsets, falls back to speech, and cleans up" do
+    content = File.read!("lib/language_app_web/live/listening_game_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.ListeningSentenceAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "this.el.dataset.audioUrl"
+    assert script =~ "this.el.dataset.audioText"
+    assert script =~ "this.el.dataset.audioStartMs"
+    assert script =~ "this.el.dataset.audioEndMs"
+    assert script =~ ~s|this.el.querySelector("#listen-audio")|
+    assert script =~ ~s|target.closest("#listen-replay")|
+    assert script =~ "if (questionId && !answered) this.playAudio();"
+    assert script =~ "if (this.lastAnswered === true && !answered) {"
+    assert script =~ "this.audio.currentTime = startMs / 1000;"
+    assert script =~ "this.audio.currentTime * 1000 >= endMs"
+    assert script =~ "this.speak(text);"
+    assert script =~ "destroyed() {"
+    assert script =~ "this.stopAudio();"
+    assert script =~ "this.stopSpeech();"
+  end
 end
