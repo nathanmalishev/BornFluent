@@ -5,26 +5,31 @@ defmodule LanguageAppWeb.ListeningGameLive do
   The learner picks an HSK category (levels 1..9), hears ten published library
   sentences one at a time, and types what they understood in English, Chinese
   characters, or pinyin. `LanguageApp.Content.ListeningGrader` scores each
-  answer 0-100 through DeepSeek; 80 or above passes.
+  answer 0-100 through DeepSeek; 80 or above passes. Only answers written in
+  Chinese characters can score 100; pinyin and English answers are capped at 90.
 
   All resumable state is encoded in URL query params and applied through
   `handle_params/3`: `level`, `seed`, `q`, `a` (current submitted answer),
-  `s` (current score), and `r` (comma-separated prior scores). A pending
-  answer (`a` without `s`) triggers async grading, so a reload or reconnect
-  re-runs grading and restores the pending screen. Grading results from stale
-  URL states are ignored.
+  `s` (current score), `r` (comma-separated prior scores), and `m`
+  (comma-separated missed sentence ids snapshotted for this session). A
+  pending answer (`a` without `s`) triggers async grading, so a reload or
+  reconnect re-runs grading and restores the pending screen. Grading results
+  from stale URL states are ignored. Sentences answered below 80 are stored in
+  `LanguageApp.Library.ListeningMisses` and asked first in the next game for
+  that HSK level until passed; the `m` snapshot keeps the current session's
+  rounds stable while grading updates the persistent queue.
   """
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.Content.ListeningGrader
   alias LanguageApp.Library
-  alias LanguageApp.Library.ListeningRounds
+  alias LanguageApp.Library.{ListeningMisses, ListeningRounds}
   alias LanguageApp.RateLimiter
   alias LanguageApp.Storage
 
   @round_limit 10
   @levels Enum.to_list(1..9)
-  @url_param_keys ~w(level seed q a s r)
+  @url_param_keys ~w(level seed q a s r m)
   @session_path "/vocab/listen"
   @rate_limit 30
   @rate_window_ms 300_000
@@ -63,7 +68,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
   def handle_event("choose_level", %{"level" => level}, socket) do
     with level when not is_nil(level) <- parse_level(level),
          true <- playable_level?(socket.assigns.available_counts, level) do
-      params = session_params(level, random_seed(), 0, [], nil, nil)
+      params =
+        session_params(level, random_seed(), 0, [], nil, nil, load_focus_ids(socket, level))
+
       {:noreply, push_patch(socket, to: listening_path(params))}
     else
       _ -> {:noreply, socket}
@@ -82,7 +89,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
           socket.assigns.q,
           socket.assigns.history,
           normalized,
-          nil
+          nil,
+          socket.assigns.focus_ids
         )
 
       {:noreply, socket |> assign(:answer_error, nil) |> push_patch(to: listening_path(params))}
@@ -124,7 +132,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
           length(history),
           history,
           nil,
-          nil
+          nil,
+          socket.assigns.focus_ids
         )
 
       {:noreply, push_patch(socket, to: listening_path(params))}
@@ -135,7 +144,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
 
   def handle_event("restart", _params, socket) do
     if is_integer(socket.assigns.level) do
-      params = session_params(socket.assigns.level, random_seed(), 0, [], nil, nil)
+      focus_ids = load_focus_ids(socket, socket.assigns.level)
+      params = session_params(socket.assigns.level, random_seed(), 0, [], nil, nil, focus_ids)
       {:noreply, push_patch(socket, to: listening_path(params))}
     else
       {:noreply, socket}
@@ -152,6 +162,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
   def handle_async(:grade_answer, {:ok, {key, {:ok, %{score: score}}}}, socket) do
     if current_grading_key?(socket, key) and socket.assigns.pending? do
       socket = assign(socket, :grading_key, nil)
+      record_listening_result(socket, score)
 
       params =
         session_params(
@@ -160,7 +171,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
           socket.assigns.q,
           socket.assigns.history,
           socket.assigns.answer,
-          score
+          score,
+          socket.assigns.focus_ids
         )
 
       {:noreply, push_patch(socket, to: listening_path(params))}
@@ -237,7 +249,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                     </h2>
                     <p class="mt-0.5 text-sm leading-relaxed text-base-content/65">
                       {gettext(
-                        "Each game has 10 listening questions. Answer in English, Chinese characters, or pinyin (tones optional). You pass a question with a score of 80 or higher."
+                        "Each game has 10 listening questions. Answer in English, Chinese characters, or pinyin (tones optional). You pass a question with a score of 80 or higher. Only Chinese-character answers can score 100; pinyin and English answers are capped at 90."
                       )}
                     </p>
                   </div>
@@ -279,6 +291,13 @@ defmodule LanguageAppWeb.ListeningGameLive do
                             count: @available_counts[level],
                             need: @round_limit
                           )}
+                    </span>
+                    <span
+                      :if={(@missed_counts[level] || 0) > 0}
+                      id={"listening-level-#{level}-missed"}
+                      class="text-[0.6rem] font-semibold uppercase tracking-wider text-primary"
+                    >
+                      {gettext("%{count} to review", count: @missed_counts[level])}
                     </span>
                   </button>
                 </div>
@@ -493,7 +512,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                   />
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Write the sentence in English, Chinese characters, or pinyin. Tone marks are optional."
+                      "Write the sentence in English, Chinese characters, or pinyin. Tone marks are optional. Score 100 requires Chinese characters."
                     )}
                   </p>
                   <p
@@ -787,6 +806,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
     |> assign(:level, nil)
     |> assign(:seed, nil)
     |> assign(:q, 0)
+    |> assign(:focus_ids, [])
+    |> assign(:missed_counts, %{})
     |> assign(:rounds, [])
     |> assign(:current, nil)
     |> assign(:history, [])
@@ -809,10 +830,13 @@ defmodule LanguageAppWeb.ListeningGameLive do
   end
 
   defp apply_setup_params(socket, params) do
+    user_id = socket.assigns[:current_user] && socket.assigns.current_user.id
+
     socket =
       socket
       |> assign_session_defaults()
       |> assign(:available_counts, ListeningRounds.available_counts())
+      |> assign(:missed_counts, ListeningMisses.missed_counts(user_id))
 
     if canonical_params_match?(params, %{}) do
       {:noreply, socket}
@@ -822,9 +846,6 @@ defmodule LanguageAppWeb.ListeningGameLive do
   end
 
   defp apply_session_params(socket, params, level, seed) do
-    rounds = ListeningRounds.list_rounds(hsk_level: level, seed: seed, limit: @round_limit)
-    unavailable? = length(rounds) < @round_limit
-
     history =
       case parse_history(params["r"]) do
         {:ok, scores} -> scores
@@ -832,6 +853,17 @@ defmodule LanguageAppWeb.ListeningGameLive do
       end
 
     q = length(history)
+    focus_ids = resolve_focus_ids(socket, params, level, q)
+
+    rounds =
+      ListeningRounds.list_rounds(
+        hsk_level: level,
+        seed: seed,
+        limit: @round_limit,
+        focus_sentence_ids: focus_ids
+      )
+
+    unavailable? = length(rounds) < @round_limit
     summary? = q >= @round_limit
 
     answer =
@@ -884,6 +916,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
       |> assign(:level, level)
       |> assign(:seed, seed)
       |> assign(:q, q)
+      |> assign(:focus_ids, focus_ids)
       |> assign(:rounds, rounds)
       |> assign(:current, current)
       |> assign(:history, history)
@@ -901,7 +934,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
       |> assign(:form, to_form(%{"answer" => ""}))
       |> assign_current_audio()
 
-    expected = expected_params(level, seed, q, history, answer, score)
+    expected = expected_params(level, seed, q, history, answer, score, focus_ids)
 
     if canonical_params_match?(params, expected) do
       {:noreply, maybe_start_grading(socket)}
@@ -1009,23 +1042,27 @@ defmodule LanguageAppWeb.ListeningGameLive do
       not socket.assigns.summary? and socket.assigns.current != nil
   end
 
-  defp expected_params(level, seed, q, history, answer, score) do
-    session_params(level, seed, q, history, answer, score)
+  defp expected_params(level, seed, q, history, answer, score, focus_ids) do
+    session_params(level, seed, q, history, answer, score, focus_ids)
   end
 
-  defp session_params(level, seed, q, history, answer, score) do
+  defp session_params(level, seed, q, history, answer, score, focus_ids) do
     %{
       "level" => Integer.to_string(level),
       "seed" => Integer.to_string(seed),
       "q" => Integer.to_string(q)
     }
     |> maybe_put("r", encode_history(history))
+    |> maybe_put("m", encode_focus_ids(focus_ids))
     |> maybe_put("a", answer)
     |> maybe_put("s", if(is_integer(score), do: Integer.to_string(score)))
   end
 
   defp encode_history([]), do: nil
   defp encode_history(scores) when is_list(scores), do: Enum.join(scores, ",")
+
+  defp encode_focus_ids([]), do: nil
+  defp encode_focus_ids(ids) when is_list(ids), do: Enum.map_join(ids, ",", &to_string/1)
 
   defp maybe_put(params, _key, nil), do: params
   defp maybe_put(params, _key, ""), do: params
@@ -1069,6 +1106,65 @@ defmodule LanguageAppWeb.ListeningGameLive do
   end
 
   defp parse_seed(_seed), do: nil
+
+  defp resolve_focus_ids(socket, params, level, q) do
+    raw = params["m"]
+
+    case parse_focus_ids(raw) do
+      {:ok, ids} when ids != [] -> ids
+      {:ok, []} when is_nil(raw) and q == 0 -> load_focus_ids(socket, level)
+      _ -> []
+    end
+  end
+
+  defp load_focus_ids(socket, level) do
+    case socket.assigns[:current_user] do
+      %{id: user_id} when is_integer(user_id) ->
+        ListeningMisses.list_focus_sentence_ids(user_id, level, @round_limit)
+
+      _ ->
+        []
+    end
+  end
+
+  defp record_listening_result(socket, score) do
+    case {socket.assigns[:current_user], socket.assigns[:current]} do
+      {%{id: user_id}, %{sentence: %{id: sentence_id}}} when is_integer(user_id) ->
+        ListeningMisses.record_result(user_id, sentence_id, score, passing_score: @passing_score)
+
+      _ ->
+        :ok
+    end
+
+    :ok
+  end
+
+  defp parse_focus_ids(nil), do: {:ok, []}
+  defp parse_focus_ids(""), do: {:ok, []}
+
+  defp parse_focus_ids(value) when is_binary(value) do
+    parsed =
+      value
+      |> String.split(",", trim: false)
+      |> Enum.map(&parse_sentence_id/1)
+
+    if Enum.all?(parsed, &is_integer/1) do
+      {:ok, parsed |> Enum.uniq() |> Enum.take(@round_limit)}
+    else
+      :error
+    end
+  end
+
+  defp parse_focus_ids(_value), do: :error
+
+  defp parse_sentence_id(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {parsed, ""} when parsed > 0 -> parsed
+      _ -> nil
+    end
+  end
+
+  defp parse_sentence_id(_value), do: nil
 
   defp parse_history(nil), do: {:ok, []}
   defp parse_history(""), do: {:ok, []}

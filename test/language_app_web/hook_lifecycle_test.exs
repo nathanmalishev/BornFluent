@@ -223,6 +223,28 @@ defmodule LanguageAppWeb.HookLifecycleTest do
     assert script =~ "if (this.shadowPaused || !this.isRecoverablePlaybackStage()) return;"
   end
 
+  test "CarAudio preloads upcoming audio and recovers from flaky connections" do
+    content = File.read!("lib/language_app_web/live/car_mode_live.ex")
+
+    assert [_full, script] =
+             Regex.run(
+               ~r/<script :type=\{Phoenix\.LiveView\.ColocatedHook\} name="\.CarAudio">(.*?)<\/script>/s,
+               content
+             )
+
+    assert script =~ "updatePreloads()"
+    assert script =~ "data-car-preload-audio-url"
+    assert script =~ "dataset.carPreloadAudioUrl"
+    assert script =~ "this.sentences[currentIndex + offset]"
+    assert script =~ "scheduleAudioReload"
+    assert script =~ "reloadAudioSource()"
+    assert script =~ "scheduleStallRecovery()"
+    assert script =~ "handleAudioError()"
+    assert script =~ "this.audio.error"
+    assert script =~ "reconnected()"
+    assert script =~ "this.clearPreloads();"
+  end
+
   test "CarAudio starts the extra repeat replay when Shadow mode is turned off mid-pause" do
     content = File.read!("lib/language_app_web/live/car_mode_live.ex")
 

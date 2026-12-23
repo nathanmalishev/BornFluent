@@ -911,6 +911,15 @@ defmodule LanguageAppWeb.LibraryLive do
             <.icon name="hero-speaker-wave" class="size-4 shrink-0 text-primary" />
             {gettext("Tone guesser")}
           </.link>
+          <.link
+            :if={@current_user}
+            id="library-listening-game-link"
+            navigate={~p"/vocab/listen"}
+            class={library_action_class()}
+          >
+            <.icon name="hero-language" class="size-4 shrink-0 text-primary" />
+            {gettext("Listening game")}
+          </.link>
         </div>
 
         <section :if={@new_shelf_cards != []} id="library-new-shelf" class="space-y-2.5">
