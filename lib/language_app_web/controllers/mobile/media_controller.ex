@@ -24,6 +24,7 @@ defmodule LanguageAppWeb.Mobile.MediaController do
   alias LanguageApp.Library.{Chapter, Sentence, Story}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
+  alias LanguageApp.Vocabulary.DictionaryEntry
   alias LanguageApp.Storage.Local
   alias LanguageAppWeb.MobileJSON
 
@@ -99,7 +100,13 @@ defmodule LanguageAppWeb.Mobile.MediaController do
   defp ensure_public_key("seed/" <> _key), do: :ok
 
   defp ensure_public_key(key) do
-    if published_media_key?(key), do: :ok, else: {:error, :not_found}
+    if dictionary_audio_key?(key) or published_media_key?(key),
+      do: :ok,
+      else: {:error, :not_found}
+  end
+
+  defp dictionary_audio_key?(key) do
+    Repo.exists?(from d in DictionaryEntry, where: d.audio_url == ^key)
   end
 
   defp published_media_key?(key) do

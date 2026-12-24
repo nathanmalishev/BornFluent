@@ -621,15 +621,16 @@ Response:
 - `categories` are the user's vocab categories (`id`, `name`, `createdAt`).
 - `listeningMisses` from `user_listening_misses` with **mobile sentence IDs**.
 - `settings` from `Settings.get_user_settings(user.id)` in camelCase.
-- `revision` any monotonically increasing integer or timestamp-ish number; the
-  app sends `baseRevision: 0` and ignores revisions today, but return a stable
-  number (e.g., max updated timestamp in unix ms or a counter).
+- `revision` is a durable monotonically increasing per-user integer. The app
+  stores the latest revision returned by GET/POST sync and sends it back as
+  `baseRevision` on the next POST; a legacy `baseRevision: 0` is not authorized
+  for destructive listening-miss replacements.
 
 #### `POST /api/v1/sync`
 Request from the app:
 ```json
 {
-  "baseRevision": 0,
+  "baseRevision": 13,
   "settings": { /* camelCase settings */ },
   "wordProgress": [ /* same shape as GET */ ],
   "categories": [{"id": 1, "name": "Animals", "createdAt": "..."}],
@@ -654,10 +655,12 @@ Semantics (last-write-wins is fine; local-first):
 - Story progress: translate `storyId/chapterId/sentenceId` mobile → DB and
   upsert `user_story_progress` by `(user_id, story_id)`; validate chapter/
   sentence belong to that story (skip invalid rows rather than failing).
-- Listening misses: input is the **authoritative current set** from the app
-  (the app removes passes locally); replace/delete the user's rows not present
-  in the incoming list, and upsert the provided ones (translate mobile sentence
-  id → DB sentence). If empty array → clear all user misses.
+- Listening misses: input is the **authoritative current set** only when
+  `baseRevision` matches the current durable revision. Replace/delete rows not
+  present in the incoming list and upsert the provided ones (each row requires
+  `lastMissedAt`; invalid/unknown rows are skipped without deleting existing
+  misses). An explicit empty array clears all misses only when authorized.
+  Omitting `listeningMisses` or sending `null` is a no-op that preserves misses.
 - Do not delete word/story progress rows absent from the payload (logout resets
   local state; absence is not a delete signal).
 - Return `200`:
@@ -1116,10 +1119,10 @@ echoing allowed origins, include all of the above.)
   invalid rows. LWW: only overwrite if incoming `updatedAt` newer than stored
   `updated_at` (or always; timestamps are supplied).
 - Listening misses: translate mobile sentence ID → DB sentence; for ids that
-  are not seed official sentences skip. Replace user's misses with incoming set
-  (delete rows not in incoming; upsert counts/score/time via
-  `ListeningMisses.record_result` or direct). Return misses translated back to
-  mobile IDs.
+  are not seed official sentences skip. Replacement/deletion requires a
+  matching current `baseRevision`; each row requires `lastMissedAt`. Upsert
+  counts/score/time via `ListeningMisses.record_result` or direct LWW handling,
+  and return misses translated back to mobile IDs.
 - Settings: validate/normalize with `Settings.change_user_settings/2` attrs
   (snake keys) and upsert one row; if invalid values, drop invalid fields and
   keep defaults.

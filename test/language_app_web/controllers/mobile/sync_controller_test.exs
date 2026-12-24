@@ -1243,6 +1243,154 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
                LanguageAppWeb.MobileJSON.iso8601(legacy_progress.updated_at)
     end
 
+    test "authorized nonempty snapshot with only unresolved sentence ids preserves the queue", %{
+      user: user,
+      token: token,
+      sentence1: sentence1
+    } do
+      {:ok, _miss} = ListeningMisses.record_result(user.id, sentence1.id, 40)
+
+      auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
+      current = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "baseRevision" => current,
+          "listeningMisses" => [
+            %{
+              "sentenceId" => 999_999_999,
+              "missCount" => 2,
+              "lastMissedAt" => "2026-12-23T20:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert body["applied"] == 0
+      assert [%{"sentenceId" => 101_001}] = body["serverState"]["listeningMisses"]
+      assert Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+    end
+
+    test "timestamp-less listening misses are rejected and cannot restore after clear-all", %{
+      user: user,
+      token: token,
+      sentence1: sentence1
+    } do
+      {:ok, _miss} = ListeningMisses.record_result(user.id, sentence1.id, 40)
+
+      post_sync = fn payload ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+      end
+
+      auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
+      current = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
+
+      cleared = post_sync.(%{"baseRevision" => current, "listeningMisses" => []})
+      assert cleared["serverState"]["listeningMisses"] == []
+
+      restored =
+        post_sync.(%{
+          "baseRevision" => cleared["revision"],
+          "listeningMisses" => [%{"sentenceId" => 101_001, "missCount" => 1}]
+        })
+
+      assert restored["applied"] == 0
+      assert restored["serverState"]["listeningMisses"] == []
+      refute Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+    end
+
+    test "non-sync writes clear stale client timestamps so older mobile updates are rejected", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni,
+      story1: story1,
+      chapter1: chapter1,
+      sentence1: sentence1
+    } do
+      first =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "known",
+              "updatedAt" => "2020-01-01T10:00:00Z"
+            }
+          ],
+          "storyProgress" => [
+            %{
+              "storyId" => 1,
+              "chapterId" => 101,
+              "sentenceId" => 101_001,
+              "percentComplete" => 20.0,
+              "lastReadAt" => "2020-01-01T10:00:00Z",
+              "updatedAt" => "2020-01-01T10:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert first["applied"] == 2
+
+      # Browser/non-sync writes must take timestamp ownership back from the
+      # old mobile client timestamp.
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "saved")
+
+      {:ok, _} =
+        Library.update_user_story_progress(user.id, story1.id, %{
+          chapter_id: chapter1.id,
+          sentence_id: sentence1.id,
+          percent_complete: 50.0
+        })
+
+      db_word =
+        Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
+          user_id: user.id,
+          dictionary_entry_id: entry_ni.id
+        )
+
+      assert db_word.client_updated_at == nil
+
+      db_story =
+        Repo.get_by!(LanguageApp.Library.UserStoryProgress,
+          user_id: user.id,
+          story_id: story1.id
+        )
+
+      assert db_story.client_updated_at == nil
+
+      older =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "needs_practice",
+              "updatedAt" => "2020-01-01T10:30:00Z"
+            }
+          ],
+          "storyProgress" => [
+            %{
+              "storyId" => 1,
+              "percentComplete" => 90.0,
+              "updatedAt" => "2020-01-01T10:30:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert older["applied"] == 0
+      assert [%{"status" => "saved"}] = older["serverState"]["wordProgress"]
+      assert [%{"percentComplete" => 50.0}] = older["serverState"]["storyProgress"]
+    end
+
     test "returns 422 validation_error for malformed payloads without writing", %{
       token: token
     } do

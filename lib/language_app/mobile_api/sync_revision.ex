@@ -42,6 +42,25 @@ defmodule LanguageApp.MobileAPI.SyncRevision do
   end
 
   @doc """
+  Returns a consistent read-only revision snapshot without writing a row.
+
+  Used by `GET /sync` inside a transaction so the returned revision and state
+  are read from the same database snapshot and cannot grant a stale snapshot
+  deletion authority over a concurrent grade.
+  """
+  @spec snapshot(integer()) :: non_neg_integer()
+  def snapshot(user_id) when is_integer(user_id) do
+    stored =
+      Repo.one(
+        from r in __MODULE__,
+          where: r.user_id == ^user_id,
+          select: r.revision
+      ) || 0
+
+    max(stored, timestamp_revision(user_id))
+  end
+
+  @doc """
   Atomically increments the durable revision for `user_id` inside the caller's
   transaction and returns the new revision.
   """

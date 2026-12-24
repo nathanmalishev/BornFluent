@@ -63,7 +63,7 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
     focus_sentence_ids =
       1..9
       |> Enum.flat_map(fn level ->
-        ListeningMisses.list_focus_sentence_ids(user.id, level, 10)
+        ListeningMisses.list_focus_sentence_ids(user.id, level, 10, seed_only: true)
       end)
       |> Enum.map(&ContentIds.seed_sentence_mobile_id_by_db_id/1)
       |> Enum.reject(&is_nil/1)

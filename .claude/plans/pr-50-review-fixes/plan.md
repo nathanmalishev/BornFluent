@@ -140,7 +140,10 @@ existing web app, or sync/account data integrity. All findings are covered; none
 
 - [x] **P5-T1 Run focused tests, full suite, precommit, and contract suite** — Done: Full `mix precommit` 1365 tests passed; mobile contract suite 11/11 passed against seeded local server.
   - Run focused tests after each phase/task; then `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test` (full), `mix precommit`.
-  - Run mobile contract suite against local Phoenix seeded server (`mix dev.seed`; `PRACTICE_ENABLED=false PORT=4010 mix phx.server`; `API_BASE_URL=http://localhost:4010 npm run test:contract`) expecting 11/11; stop server.
+  - Run mobile contract suite against a local Phoenix seeded server:
+    1. In terminal 1 from this repository: `mix dev.seed`, then `PRACTICE_ENABLED=false PORT=4010 mix phx.server` (keep running in foreground).
+    2. In terminal 2 from the separate mobile checkout (`/Users/nathan/coding/language_device/app`): `API_BASE_URL=http://localhost:4010 npm run test:contract`, expecting 11/11.
+    3. Stop the server in terminal 1 when finished.
   - Confirm no regressions in `ErrorJSON`, web auth/practice/LiveView, seed tests, and `release_test`.
 
 ## Verification Tiers

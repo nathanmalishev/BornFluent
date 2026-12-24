@@ -197,6 +197,39 @@ defmodule LanguageAppWeb.MobileJSONTest do
       assert payload.id == 271
       assert payload.simplified == "你"
     end
+
+    test "serializes DB-only custom dictionary entries with actual audio availability" do
+      custom =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      payload = MobileJSON.dictionary_entry(custom)
+      assert payload.id == ContentIds.custom_dict_mobile_id(custom.id)
+      assert payload.audioKey == nil
+
+      {:ok, with_audio} =
+        Vocabulary.update_dictionary_entry(custom, %{audio_url: "audio/words/custom.mp3"})
+
+      payload_with_audio = MobileJSON.dictionary_entry(with_audio)
+      assert payload_with_audio.audioKey == "audio/words/custom.mp3"
+
+      map_payload =
+        MobileJSON.dictionary_entry(%{
+          id: payload.id,
+          simplified: "你好",
+          traditional: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1,
+          audio_url: nil
+        })
+
+      assert map_payload.audioKey == nil
+    end
   end
 
   describe "story serializer" do

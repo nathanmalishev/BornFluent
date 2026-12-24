@@ -74,6 +74,7 @@ defmodule LanguageApp.DevSeed do
 
   @community_title_zh "你好！"
   @community_title_en "Hello!"
+  @community_legacy_title_zh "谢谢老师"
   @community_cover "seed/covers/authored-hsk1-01.svg"
   @community_chapter_audio "seed/audio/authored-hsk1-01/chapter-1.mp3"
   @community_sentence_audio "seed/audio/authored-hsk1-01/chapter-1/sentence-1.mp3"
@@ -441,8 +442,13 @@ defmodule LanguageApp.DevSeed do
         Repo.get_by(Story,
           source: "custom",
           author_id: writer.id,
-          title_zh: @community_title_zh
-        )
+          title_zh: @community_legacy_title_zh
+        ) ||
+          Repo.get_by(Story,
+            source: "custom",
+            author_id: writer.id,
+            title_zh: @community_title_zh
+          )
 
       case existing do
         %Story{} ->

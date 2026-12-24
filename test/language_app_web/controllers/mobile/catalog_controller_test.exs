@@ -443,9 +443,13 @@ defmodule LanguageAppWeb.Mobile.CatalogControllerTest do
       custom_payload = Enum.find(body2["entries"], &(&1["id"] == custom_mobile_id))
       assert custom_payload["simplified"] == "你好"
       assert custom_payload["definitions"] == ["hello"]
+      assert custom_payload["audioKey"] == nil
 
       {:ok, _updated} =
-        LanguageApp.Vocabulary.update_dictionary_entry(custom, %{definitions: ["hi"]})
+        LanguageApp.Vocabulary.update_dictionary_entry(custom, %{
+          definitions: ["hi"],
+          audio_url: "audio/words/custom.mp3"
+        })
 
       conn3 =
         build_conn()
@@ -459,6 +463,7 @@ defmodule LanguageAppWeb.Mobile.CatalogControllerTest do
 
       updated_payload = Enum.find(body3["entries"], &(&1["id"] == custom_mobile_id))
       assert updated_payload["definitions"] == ["hi"]
+      assert updated_payload["audioKey"] == "audio/words/custom.mp3"
     end
   end
 end

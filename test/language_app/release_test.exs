@@ -150,6 +150,78 @@ defmodule LanguageApp.ReleaseTest do
     assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == clip_key
   end
 
+  test "sync_seed_assets_safely retries with backoff and marks readiness only after success" do
+    dir = temp_dir()
+    manifest_root = Path.join(dir, "manifest")
+    File.mkdir_p!(manifest_root)
+
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+    old_manifest_root = Application.get_env(:language_app, :mobile_media_manifest_root)
+
+    Application.put_env(
+      :language_app,
+      LanguageApp.Storage,
+      Keyword.put(old_storage || [], :adapter, LanguageApp.StorageStub)
+    )
+
+    Application.put_env(:language_app, :mobile_media_manifest_root, manifest_root)
+    SeedReadiness.reset()
+
+    on_exit(fn ->
+      restore_env(LanguageApp.Storage, old_storage)
+
+      case old_manifest_root do
+        nil -> Application.delete_env(:language_app, :mobile_media_manifest_root)
+        value -> Application.put_env(:language_app, :mobile_media_manifest_root, value)
+      end
+
+      SeedReadiness.reset()
+    end)
+
+    Process.put(:release_sync_attempts, 0)
+
+    sync_fun = fn ->
+      attempt = Process.get(:release_sync_attempts, 0) + 1
+      Process.put(:release_sync_attempts, attempt)
+      refute SeedReadiness.ready?()
+
+      if attempt < 3 do
+        raise "transient upload failure #{attempt}"
+      else
+        %{uploaded: 1, skipped: 0}
+      end
+    end
+
+    summary =
+      Release.sync_seed_assets_safely(
+        max_attempts: 3,
+        initial_backoff_ms: 100,
+        max_backoff_ms: 1_000,
+        sleep_fun: fn ms -> send(self(), {:slept, ms}) end,
+        sync_fun: sync_fun
+      )
+
+    assert summary == %{uploaded: 1, skipped: 0}
+    assert_receive {:slept, 100}
+    assert_receive {:slept, 200}
+    assert Process.get(:release_sync_attempts) == 3
+    assert SeedReadiness.ready?()
+
+    # Exhausting max_attempts returns the error and leaves readiness false.
+    SeedReadiness.reset()
+
+    assert {:error, message} =
+             Release.sync_seed_assets_safely(
+               max_attempts: 1,
+               initial_backoff_ms: 0,
+               sleep_fun: fn _ms -> :ok end,
+               sync_fun: fn -> raise "permanent failure" end
+             )
+
+    assert message =~ "permanent failure"
+    refute SeedReadiness.ready?()
+  end
+
   test "sync/1 imports HSK when empty, restores only missing stories, and is idempotent" do
     dir = temp_dir()
 

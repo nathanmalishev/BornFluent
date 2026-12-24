@@ -430,6 +430,53 @@ defmodule LanguageAppWeb.Mobile.ListeningControllerTest do
       assert body["focus_sentence_ids"] == [101_001, 201_001, 301_001]
     end
 
+    test "filters mobile-compatible seed misses before applying the per-level limit", %{
+      user: user,
+      token: token,
+      sentence1: sentence1
+    } do
+      generated_story =
+        story_fixture(%{
+          status: "published",
+          source: "generated",
+          hsk_level: 1,
+          cover_image_url: "generated/covers/listening-focus.svg"
+        })
+
+      generated_chapter = chapter_fixture(generated_story, %{position: 0})
+
+      generated_sentences =
+        for position <- 0..9 do
+          sentence_fixture(generated_chapter, %{
+            position: position,
+            hsk_level: 1,
+            zh_text: "生成句子#{position}",
+            pinyin: "shēng chéng jù zi",
+            en_text: "Generated sentence #{position}"
+          })
+        end
+
+      generated_sentences
+      |> Enum.with_index()
+      |> Enum.each(fn {sentence, index} ->
+        {:ok, _} =
+          ListeningMisses.record_result(user.id, sentence.id, 30,
+            now: DateTime.add(~U[2026-12-21 10:00:00Z], index, :second)
+          )
+      end)
+
+      {:ok, _} =
+        ListeningMisses.record_result(user.id, sentence1.id, 20, now: ~U[2026-12-22 10:00:00Z])
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> get("/api/v1/listening/misses")
+        |> json_response(200)
+
+      assert body["focus_sentence_ids"] == [101_001]
+    end
+
     test "returns only seed mobile sentence IDs and ignores non-seed/non-official focus rows", %{
       user: user,
       token: token

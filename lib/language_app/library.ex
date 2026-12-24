@@ -719,7 +719,10 @@ defmodule LanguageApp.Library do
       Repo.get_by(UserStoryProgress, user_id: user_id, story_id: story_id) ||
         %UserStoryProgress{user_id: user_id, story_id: story_id}
 
-    attrs = put_default_last_read_at(attrs)
+    attrs =
+      attrs
+      |> put_default_last_read_at()
+      |> clear_missing_client_timestamp()
 
     progress
     |> UserStoryProgress.changeset(attrs)
@@ -812,6 +815,14 @@ defmodule LanguageApp.Library do
       end
     else
       changeset
+    end
+  end
+
+  defp clear_missing_client_timestamp(attrs) do
+    if Map.has_key?(attrs, :client_updated_at) or Map.has_key?(attrs, "client_updated_at") do
+      attrs
+    else
+      Map.put(attrs, :client_updated_at, nil)
     end
   end
 

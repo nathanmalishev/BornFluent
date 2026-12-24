@@ -97,6 +97,11 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   def custom_dict_mobile_id(db_id) when is_integer(db_id) and db_id > 0,
     do: @dictionary_offset + db_id
 
+  @doc "Returns true when `id` is in the DB-only custom dictionary ID range."
+  @spec custom_dict_mobile_id?(term()) :: boolean()
+  def custom_dict_mobile_id?(id) when is_integer(id), do: id > @dictionary_offset
+  def custom_dict_mobile_id?(_id), do: false
+
   @doc """
   Returns all mobile dictionary entries in mobile-ID order as normalized maps
   (`%{id, simplified, traditional, pinyin, definitions, hsk_level, pos, frequency_rank}`).
@@ -674,7 +679,16 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   end
 
   defp load_db_maps(cache) do
-    # Dictionary DB maps
+    case Repo.transaction(fn -> do_load_db_maps(cache) end) do
+      {:ok, updated_cache} -> updated_cache
+      {:error, reason} -> raise "could not build content ID maps: #{inspect(reason)}"
+    end
+  end
+
+  defp do_load_db_maps(cache) do
+    # Dictionary DB maps and their fingerprint are read from one database
+    # snapshot so a concurrent insertion cannot be recorded as current while
+    # being absent from the mappings built beside it.
     db_entries = Repo.all(from(d in DictionaryEntry))
 
     exact_min =
@@ -703,7 +717,8 @@ defmodule LanguageApp.MobileAPI.ContentIds do
               definitions: normalize_definitions(entry.definitions),
               hsk_level: entry.hsk_level,
               pos: entry.pos,
-              frequency_rank: entry.frequency_rank
+              frequency_rank: entry.frequency_rank,
+              audio_url: entry.audio_url
             }
 
             {

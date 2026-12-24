@@ -223,6 +223,29 @@ defmodule LanguageAppWeb.Mobile.MediaControllerTest do
       assert sentence.id
     end
 
+    test "allows dictionary entry audio keys and rejects unavailable custom keys", %{
+      tmp_root: tmp_root
+    } do
+      write_file(tmp_root, "audio/words/custom.mp3", "word-audio")
+
+      _entry =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1,
+          audio_url: "audio/words/custom.mp3"
+        })
+
+      conn = get(build_conn(), "/api/v1/media/audio/words/custom.mp3")
+      assert conn.status == 200
+      assert conn.resp_body == "word-audio"
+      assert get_resp_header(conn, "cache-control") == ["public, max-age=300"]
+
+      missing = get(build_conn(), "/api/v1/media/audio/words/unavailable.mp3")
+      assert missing.status == 404
+    end
+
     test "rejects draft custom-story media and unreferenced keys", %{tmp_root: tmp_root} do
       write_file(tmp_root, "custom/covers/draft.svg", "<svg/>")
       write_file(tmp_root, "custom/audio/draft.mp3", "draft")

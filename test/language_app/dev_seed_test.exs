@@ -405,6 +405,35 @@ defmodule LanguageApp.DevSeedTest do
       assert Repo.get_by(Story, source: "custom", author_id: writer.id)
     end
 
+    test "recognizes the legacy 谢谢老师 community seed on rerun without charging again" do
+      first = DevSeed.seed!(ensure_content: false)
+      assert first.community_story_seeded == :created
+
+      writer = Accounts.get_user_by_username("demo_writer")
+
+      Repo.update_all(
+        from(s in Story, where: s.source == "custom" and s.author_id == ^writer.id),
+        set: [title_zh: "谢谢老师"]
+      )
+
+      rerun = DevSeed.seed!(ensure_content: false)
+      assert rerun.community_story_seeded == :present
+
+      assert Accounts.get_user(writer.id).credits == 60
+
+      assert Repo.aggregate(
+               from(r in LanguageApp.CustomStories.Request, where: r.user_id == ^writer.id),
+               :count,
+               :id
+             ) == 1
+
+      assert Repo.aggregate(
+               from(s in Story, where: s.source == "custom" and s.author_id == ^writer.id),
+               :count,
+               :id
+             ) == 1
+    end
+
     test "reports skipped_missing_content when the community story words are missing" do
       Repo.delete_all(
         from d in LanguageApp.Vocabulary.DictionaryEntry,

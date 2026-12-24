@@ -98,13 +98,20 @@ defmodule LanguageApp.Library.ListeningMisses do
   @doc """
   Returns up to `limit` unresolved missed sentence ids for `user_id` at
   `hsk_level`, oldest miss first.
-  """
-  @spec list_focus_sentence_ids(integer(), 1..9, pos_integer()) :: [integer()]
-  def list_focus_sentence_ids(user_id, hsk_level, limit \\ 10)
 
-  def list_focus_sentence_ids(user_id, hsk_level, limit)
-      when is_integer(user_id) and hsk_level in @levels and is_integer(limit) and limit > 0 do
-    Repo.all(
+  Options:
+
+    * `:seed_only` - when true, only include official seed-story sentences
+      (used by the mobile API so generated-story misses cannot consume the
+      per-level limit before mobile-compatible misses are selected)
+  """
+  @spec list_focus_sentence_ids(integer(), 1..9, pos_integer(), keyword()) :: [integer()]
+  def list_focus_sentence_ids(user_id, hsk_level, limit \\ 10, opts \\ [])
+
+  def list_focus_sentence_ids(user_id, hsk_level, limit, opts)
+      when is_integer(user_id) and hsk_level in @levels and is_integer(limit) and limit > 0 and
+             is_list(opts) do
+    query =
       from m in UserListeningMiss,
         join: s in Sentence,
         on: s.id == m.sentence_id,
@@ -120,11 +127,20 @@ defmodule LanguageApp.Library.ListeningMisses do
         order_by: [asc: m.last_missed_at, asc: m.id],
         limit: ^limit,
         select: m.sentence_id
-    )
+
+    query =
+      if Keyword.get(opts, :seed_only, false) do
+        where(query, [m, s, c, story], story.source == "seed")
+      else
+        query
+      end
+
+    query
+    |> Repo.all()
     |> Enum.uniq()
   end
 
-  def list_focus_sentence_ids(_user_id, _hsk_level, _limit), do: []
+  def list_focus_sentence_ids(_user_id, _hsk_level, _limit, _opts), do: []
 
   @doc """
   Returns unresolved miss counts keyed by HSK level 1..9 for `user_id`.

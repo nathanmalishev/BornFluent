@@ -8,14 +8,21 @@ defmodule LanguageAppWeb.Mobile.SyncController do
   """
   use LanguageAppWeb, :controller
 
+  alias LanguageApp.Repo
   alias LanguageAppWeb.MobileJSON
 
   def show(conn, _params) do
     user = conn.assigns.current_user
 
-    conn
-    |> put_status(:ok)
-    |> json(MobileJSON.sync_state(user.id))
+    case Repo.transaction(fn -> MobileJSON.sync_state(user.id) end) do
+      {:ok, state} ->
+        conn
+        |> put_status(:ok)
+        |> json(state)
+
+      {:error, _reason} ->
+        MobileJSON.error(conn, 500, "internal_server_error", "Sync failed. Please try again.")
+    end
   end
 
   def update(conn, params) do

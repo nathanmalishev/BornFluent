@@ -564,7 +564,7 @@ defmodule LanguageApp.MobileAPI.Sync do
       end)
 
     destructive_changed? =
-      if destructive_authorized? do
+      if destructive_authorized? and (rows == [] or MapSet.size(keep) > 0) do
         apply_destructive_listening_snapshot(user_id, rows, keep, now)
       else
         false
@@ -700,19 +700,13 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   defp listening_miss_time(row, attrs) do
     case Map.fetch(row, "lastMissedAt") do
-      :error ->
-        {:ok, attrs}
-
-      {:ok, nil} ->
-        {:ok, Map.put(attrs, :last_missed_at, nil)}
-
       {:ok, value} when is_binary(value) ->
         case parse_datetime(value) do
-          {:ok, dt} -> {:ok, Map.put(attrs, :last_missed_at, dt)}
-          :error -> :error
+          {:ok, %DateTime{} = dt} -> {:ok, Map.put(attrs, :last_missed_at, dt)}
+          _ -> :error
         end
 
-      {:ok, _invalid} ->
+      _missing_or_invalid ->
         :error
     end
   end

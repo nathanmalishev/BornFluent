@@ -436,7 +436,7 @@ defmodule LanguageApp.Vocabulary do
       ) ||
         %UserWordProgress{user_id: user_id, dictionary_entry_id: dictionary_entry_id}
 
-    attrs = %{status: status, known_streak: 0}
+    attrs = %{status: status, known_streak: 0, client_updated_at: nil}
 
     attrs =
       if status in ["learning", "needs_practice"] and
@@ -618,7 +618,8 @@ defmodule LanguageApp.Vocabulary do
     result = SRS.review(progress, rating, now: now)
 
     attrs =
-      Map.take(result, [
+      result
+      |> Map.take([
         :interval_days,
         :ease_factor,
         :reps,
@@ -628,6 +629,7 @@ defmodule LanguageApp.Vocabulary do
         :last_reviewed_at,
         :status
       ])
+      |> Map.put(:client_updated_at, nil)
 
     progress
     |> UserWordProgress.changeset(attrs)
@@ -827,7 +829,7 @@ defmodule LanguageApp.Vocabulary do
 
   defp set_progress_category(%UserWordProgress{} = progress, %Category{id: category_id}) do
     progress
-    |> Ecto.Changeset.change(category_id: category_id)
+    |> Ecto.Changeset.change(category_id: category_id, client_updated_at: nil)
     |> Repo.update()
   end
 

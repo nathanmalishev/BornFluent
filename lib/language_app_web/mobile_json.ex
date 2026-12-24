@@ -132,10 +132,19 @@ defmodule LanguageAppWeb.MobileJSON do
     }
   end
 
-  @doc "Serializes a dictionary entry with its mobile ID and deterministic seed audio key."
+  @doc "Serializes a dictionary entry with its mobile ID and available audio key."
   def dictionary_entry(%DictionaryEntry{} = entry) do
+    mobile_id = ContentIds.db_entry_to_mobile_dict_id(entry)
+
+    audio_key =
+      if ContentIds.custom_dict_mobile_id?(mobile_id) do
+        normalize_audio_key(entry.audio_url)
+      else
+        WordAudio.key(entry.simplified, entry.pinyin, "seed")
+      end
+
     %{
-      id: ContentIds.db_entry_to_mobile_dict_id(entry),
+      id: mobile_id,
       simplified: entry.simplified,
       traditional: entry.traditional,
       pinyin: entry.pinyin,
@@ -143,7 +152,7 @@ defmodule LanguageAppWeb.MobileJSON do
       hskLevel: entry.hsk_level,
       pos: entry.pos,
       frequencyRank: entry.frequency_rank,
-      audioKey: WordAudio.key(entry.simplified, entry.pinyin, "seed")
+      audioKey: audio_key
     }
   end
 
@@ -151,6 +160,13 @@ defmodule LanguageAppWeb.MobileJSON do
     id = Map.get(entry, :id)
     simplified = Map.get(entry, :simplified)
     pinyin = Map.get(entry, :pinyin) || ""
+
+    audio_key =
+      if Map.has_key?(entry, :audio_url) do
+        normalize_audio_key(Map.get(entry, :audio_url))
+      else
+        WordAudio.key(simplified, pinyin, "seed")
+      end
 
     %{
       id: id,
@@ -161,9 +177,18 @@ defmodule LanguageAppWeb.MobileJSON do
       hskLevel: Map.get(entry, :hsk_level),
       pos: Map.get(entry, :pos),
       frequencyRank: Map.get(entry, :frequency_rank),
-      audioKey: WordAudio.key(simplified, pinyin, "seed")
+      audioKey: audio_key
     }
   end
+
+  defp normalize_audio_key(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_audio_key(_value), do: nil
 
   @doc """
   Serializes a story with its complete chapter/sentence/token tree, mobile IDs,
@@ -399,7 +424,7 @@ defmodule LanguageAppWeb.MobileJSON do
       |> Enum.map(&listening_miss/1)
 
     %{
-      revision: Keyword.get(opts, :revision) || revision(user_id),
+      revision: Keyword.get(opts, :revision) || SyncRevision.snapshot(user_id),
       settings: settings(settings),
       wordProgress: word_progress,
       categories: categories,
