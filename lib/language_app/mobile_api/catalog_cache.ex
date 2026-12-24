@@ -136,11 +136,15 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
   end
 
   defp build_dictionary(fingerprint) do
-    entries =
+    entry_jsons =
       ContentIds.dictionary_entries()
-      |> Enum.map(&MobileJSON.dictionary_entry/1)
+      |> Enum.reduce([], fn entry, acc ->
+        entry_json = entry |> MobileJSON.dictionary_entry() |> Jason.encode!()
+        [entry_json | acc]
+      end)
+      |> Enum.reverse()
 
-    entries_json = Jason.encode!(entries)
+    entries_json = ["[", Enum.intersperse(entry_jsons, ","), "]"]
     version = digest(entries_json)
 
     body =

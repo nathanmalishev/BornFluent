@@ -32,7 +32,7 @@ defmodule LanguageApp.Release do
     WordAudio
   }
 
-  alias LanguageApp.MobileAPI.{MediaManifest, SeedReadiness}
+  alias LanguageApp.MobileAPI.{ContentIds, MediaManifest, SeedReadiness}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
   alias LanguageApp.Vocabulary.DictionaryEntry
@@ -58,6 +58,20 @@ defmodule LanguageApp.Release do
       end)
 
     log_setup_summary(db_summaries)
+    write_manifest_index_safely()
+    :ok
+  end
+
+  defp write_manifest_index_safely do
+    try do
+      ContentIds.write_manifest_index!()
+    rescue
+      error ->
+        Logger.warning(
+          "Could not cache compact seed manifest index: " <> Exception.message(error)
+        )
+    end
+
     :ok
   end
 

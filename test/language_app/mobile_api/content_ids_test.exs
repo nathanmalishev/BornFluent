@@ -217,6 +217,23 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       assert ContentIds.seed_sentence_mobile_id(nil) == nil
     end
 
+    test "uses the compact manifest index when fresh and falls back on invalid cache" do
+      index_path = ContentIds.manifest_index_path()
+      on_exit(fn -> File.rm(index_path) end)
+
+      assert ContentIds.write_manifest_index!() == :ok
+      ContentIds.reset()
+
+      assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
+      assert length(ContentIds.manifest_stories()) == 123
+
+      File.write!(index_path, "not a valid term")
+      ContentIds.reset()
+
+      assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
+      assert length(ContentIds.manifest_stories()) == 123
+    end
+
     test "resolves manifest metadata and slug" do
       story = seed_story("seed/covers/authored-hsk1-01.svg", "你好！", 1)
 
