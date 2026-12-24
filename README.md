@@ -355,6 +355,7 @@ The CC-CEDICT attribution and license notice must be surfaced in any application
 - [Manual verification guide](docs/MANUAL_VERIFICATION.md) — browser walkthrough, DOM checks, and storage/deployment smoke checks
 - [Deployment guide](docs/DEPLOYMENT.md) — Fly.io setup, secrets, R2 seeding, backups, and launch checklist
 - [Content pipeline and licensing](docs/CONTENT.md) — seed data, generation, validation, verification, and audio timing contracts
+- [Mobile app API instructions](docs/MOBILE_API.md) — contract + implementation guide for the `/api/v1` backend used by the BornFluent iOS/Android/mobile-web app
 - [Maintainer setup checklist](docs/OWNER_TASKS.md) — provider accounts, deployment setup, and project decisions
 - [HSK vocabulary data notes](priv/data/README.md)
 - [Attribution and licenses](priv/data/ATTRIBUTION.md)
