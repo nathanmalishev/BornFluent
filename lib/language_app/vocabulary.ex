@@ -234,6 +234,16 @@ defmodule LanguageApp.Vocabulary do
     Repo.get_by(DictionaryEntry, simplified: simplified, pinyin: pinyin)
   end
 
+  @dictionary_payload_fields [
+    :simplified,
+    :traditional,
+    :pinyin,
+    :definitions,
+    :hsk_level,
+    :pos,
+    :frequency_rank
+  ]
+
   @doc "Creates a dictionary entry. Returns `{:ok, entry}` or `{:error, changeset}`."
   @spec create_dictionary_entry(map() | keyword()) ::
           {:ok, DictionaryEntry.t()} | {:error, Ecto.Changeset.t()}
@@ -241,28 +251,59 @@ defmodule LanguageApp.Vocabulary do
     %DictionaryEntry{}
     |> DictionaryEntry.changeset(attrs)
     |> Repo.insert()
-    |> tap(&invalidate_dictionary_caches/1)
+    |> tap(&invalidate_created_dictionary_entry/1)
   end
 
   @doc """
   Updates a dictionary entry. Returns `{:ok, entry}` or `{:error, changeset}`.
+
+  Options:
+
+    * `:invalidate_cache` - when false, skip the cache invalidation for this
+      write (default true). Callers updating many entries in one batch should
+      invalidate once after the batch to avoid rebuilding caches repeatedly.
   """
-  @spec update_dictionary_entry(DictionaryEntry.t(), map()) ::
+  @spec update_dictionary_entry(DictionaryEntry.t(), map(), keyword()) ::
           {:ok, DictionaryEntry.t()} | {:error, Ecto.Changeset.t()}
-  def update_dictionary_entry(%DictionaryEntry{} = entry, attrs) do
-    entry
-    |> DictionaryEntry.changeset(attrs)
-    |> Repo.update()
-    |> tap(&invalidate_dictionary_caches/1)
+  def update_dictionary_entry(%DictionaryEntry{} = entry, attrs, opts \\ []) do
+    changeset = DictionaryEntry.changeset(entry, attrs)
+    result = Repo.update(changeset)
+
+    if Keyword.get(opts, :invalidate_cache, true) do
+      invalidate_updated_dictionary_entry(result, changeset)
+    end
+
+    result
   end
 
-  defp invalidate_dictionary_caches({:ok, _entry}) do
+  defp invalidate_created_dictionary_entry({:ok, _entry}) do
     LanguageApp.MobileAPI.ContentIds.reset()
-    LanguageApp.MobileAPI.CatalogCache.reset()
+    LanguageApp.MobileAPI.CatalogCache.reset_dictionary()
     :ok
   end
 
-  defp invalidate_dictionary_caches(_result), do: :ok
+  defp invalidate_created_dictionary_entry(_result), do: :ok
+
+  defp invalidate_updated_dictionary_entry({:ok, _entry}, changeset) do
+    changed = changeset.changes |> Map.keys() |> MapSet.new()
+
+    cond do
+      :simplified in changed ->
+        LanguageApp.MobileAPI.ContentIds.reset()
+        LanguageApp.MobileAPI.CatalogCache.reset_catalog()
+        LanguageApp.MobileAPI.CatalogCache.reset_dictionary()
+
+      Enum.any?(@dictionary_payload_fields, &(&1 in changed)) ->
+        LanguageApp.MobileAPI.CatalogCache.reset_dictionary()
+
+      true ->
+        :ok
+    end
+
+    :ok
+  end
+
+  defp invalidate_updated_dictionary_entry(_result, _changeset), do: :ok
 
   @doc "Returns a changeset for a dictionary entry (for forms/imports)."
   @spec change_dictionary_entry(DictionaryEntry.t(), map()) :: Ecto.Changeset.t()

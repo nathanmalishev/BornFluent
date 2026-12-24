@@ -4,6 +4,7 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
   alias LanguageApp.Library
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   setup do
@@ -125,6 +126,40 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
 
       assert {:ok, %DictionaryEntry{id: id}} = Task.await(task)
       assert id == entry.id
+    end
+
+    test "dictionary definition and audio updates refresh payloads without rebuilding ID cache" do
+      custom =
+        dictionary_entry_fixture(%{
+          simplified: "缓存词",
+          pinyin: "huǎncúncí",
+          definitions: ["cache word"],
+          hsk_level: 1
+        })
+
+      ContentIds.reset()
+      mobile_id = ContentIds.custom_dict_mobile_id(custom.id)
+
+      assert Enum.find(ContentIds.dictionary_entries(), &(&1.id == mobile_id)).definitions == [
+               "cache word"
+             ]
+
+      assert ContentIds.build_count() == 1
+
+      {:ok, updated} =
+        Vocabulary.update_dictionary_entry(custom, %{definitions: ["cache word", "buffer"]})
+
+      refreshed = Enum.find(ContentIds.dictionary_entries(), &(&1.id == mobile_id))
+      assert refreshed.definitions == ["cache word", "buffer"]
+      assert ContentIds.dictionary_entry_data(mobile_id).definitions == ["cache word", "buffer"]
+      assert ContentIds.build_count() == 1
+
+      {:ok, updated} =
+        Vocabulary.update_dictionary_entry(updated, %{audio_url: "seed/audio/words/cached.mp3"})
+
+      assert updated.audio_url == "seed/audio/words/cached.mp3"
+      assert Enum.find(ContentIds.dictionary_entries(), &(&1.id == mobile_id))
+      assert ContentIds.build_count() == 1
     end
 
     test "returns :error for unknown or invalid mobile dictionary IDs" do

@@ -137,7 +137,7 @@ defmodule LanguageApp.Content.WordLookup do
                 %{definitions: [_ | _]} = result ->
                   attrs = update_attrs(entry, result)
 
-                  case Vocabulary.update_dictionary_entry(entry, attrs) do
+                  case Vocabulary.update_dictionary_entry(entry, attrs, invalidate_cache: false) do
                     {:ok, updated} -> {[updated.id | updated_acc], unresolved_acc}
                     {:error, _changeset} -> {updated_acc, [entry.id | unresolved_acc]}
                   end
@@ -149,7 +149,11 @@ defmodule LanguageApp.Content.WordLookup do
 
           updated_ids = Enum.reverse(updated_ids)
           unresolved_ids = Enum.reverse(unresolved_ids)
-          if updated_ids != [], do: broadcast_updated(updated_ids)
+
+          if updated_ids != [] do
+            LanguageApp.MobileAPI.CatalogCache.reset_dictionary()
+            broadcast_updated(updated_ids)
+          end
 
           {:ok,
            %{

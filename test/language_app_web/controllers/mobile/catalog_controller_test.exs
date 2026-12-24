@@ -344,6 +344,42 @@ defmodule LanguageAppWeb.Mobile.CatalogControllerTest do
 
       assert token_payload["startMs"] == 777
     end
+
+    test "dictionary updates do not invalidate the cached catalog payload" do
+      CatalogCache.reset()
+      assert get(build_conn(), "/api/v1/catalog").status == 200
+      assert CatalogCache.catalog_build_count() == 1
+
+      story =
+        LanguageApp.Repo.get_by(
+          LanguageApp.Library.Story,
+          cover_image_url: "seed/covers/authored-hsk1-01.svg"
+        )
+
+      future = DateTime.add(story.updated_at, 10, :second)
+
+      LanguageApp.Repo.update_all(
+        from(s in LanguageApp.Library.Story, where: s.id == ^story.id),
+        set: [title_zh: "改了标题", updated_at: future]
+      )
+
+      assert get(build_conn(), "/api/v1/catalog").status == 200
+      assert CatalogCache.catalog_build_count() == 2
+
+      custom =
+        dictionary_entry_fixture(%{
+          simplified: "目录缓存词",
+          pinyin: "mùlùhuǎncúncí",
+          definitions: ["catalog cache word"],
+          hsk_level: 1
+        })
+
+      {:ok, _updated} =
+        LanguageApp.Vocabulary.update_dictionary_entry(custom, %{definitions: ["changed"]})
+
+      assert get(build_conn(), "/api/v1/catalog").status == 200
+      assert CatalogCache.catalog_build_count() == 2
+    end
   end
 
   describe "GET /api/v1/dictionary" do
@@ -464,6 +500,48 @@ defmodule LanguageAppWeb.Mobile.CatalogControllerTest do
       updated_payload = Enum.find(body3["entries"], &(&1["id"] == custom_mobile_id))
       assert updated_payload["definitions"] == ["hi"]
       assert updated_payload["audioKey"] == "audio/words/custom.mp3"
+    end
+
+    test "audio_url updates keep the cached dictionary payload" do
+      custom =
+        dictionary_entry_fixture(%{
+          simplified: "音频缓存词",
+          pinyin: "yīnpínhuǎncúncí",
+          definitions: ["audio cache word"],
+          hsk_level: 1
+        })
+
+      CatalogCache.reset()
+      conn1 = get(build_conn(), "/api/v1/dictionary")
+      assert conn1.status == 200
+      [etag1] = get_resp_header(conn1, "etag")
+      assert CatalogCache.dictionary_build_count() == 1
+
+      {:ok, updated} =
+        LanguageApp.Vocabulary.update_dictionary_entry(custom, %{
+          definitions: ["audio cache word", "updated"]
+        })
+
+      conn2 = get(build_conn(), "/api/v1/dictionary")
+      assert conn2.status == 200
+      [etag2] = get_resp_header(conn2, "etag")
+      assert etag2 != etag1
+      assert CatalogCache.dictionary_build_count() == 2
+
+      {:ok, updated} =
+        LanguageApp.Vocabulary.update_dictionary_entry(updated, %{
+          audio_url: "seed/audio/words/audio-cache.mp3"
+        })
+
+      assert updated.audio_url == "seed/audio/words/audio-cache.mp3"
+
+      conn3 =
+        build_conn()
+        |> put_req_header("if-none-match", etag2)
+        |> get("/api/v1/dictionary")
+
+      assert conn3.status == 304
+      assert CatalogCache.dictionary_build_count() == 2
     end
   end
 end

@@ -266,18 +266,19 @@ defmodule LanguageApp.Content.SeedAssets do
   end
 
   defp sync_entry(entry, head_fun, put_fun, manifest) do
-    case read_entry(entry) do
-      {:ok, binary} ->
-        local_md5 = md5_hex(binary)
-
+    case md5_file(entry.path) do
+      {:ok, local_md5} ->
         if Map.get(manifest, entry.key) == local_md5 do
           {:skipped, entry.key, local_md5}
         else
-          sync_remote(entry, binary, local_md5, head_fun, put_fun)
+          case read_entry(entry) do
+            {:ok, binary} -> sync_remote(entry, binary, local_md5, head_fun, put_fun)
+            {:error, reason} -> {:failed, entry.key, reason}
+          end
         end
 
       {:error, reason} ->
-        {:failed, entry.key, reason}
+        {:failed, entry.key, {:file_read_failed, reason}}
     end
   end
 
@@ -331,6 +332,33 @@ defmodule LanguageApp.Content.SeedAssets do
     end
   end
 
+  defp md5_file(path) do
+    case :file.open(path, [:read, :raw, :binary]) do
+      {:ok, io} ->
+        try do
+          md5_loop(io, :crypto.hash_init(:md5))
+        after
+          :file.close(io)
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp md5_loop(io, context) do
+    case :file.read(io, 32_768) do
+      {:ok, chunk} ->
+        md5_loop(io, :crypto.hash_update(context, chunk))
+
+      :eof ->
+        {:ok, context |> :crypto.hash_final() |> Base.encode16(case: :lower)}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
   defp put_entry(entry, binary, put_fun) do
     result =
       try do
@@ -364,8 +392,6 @@ defmodule LanguageApp.Content.SeedAssets do
   end
 
   defp etag_md5(_), do: nil
-
-  defp md5_hex(binary), do: :crypto.hash(:md5, binary) |> Base.encode16(case: :lower)
 
   defp manifest_io(opts) do
     if Keyword.has_key?(opts, :manifest_get_fun) or
