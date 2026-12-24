@@ -751,6 +751,45 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert rows[4]["percentComplete"] == 10.0
     end
 
+    test "preserves word progress rows whose dictionary translation is unknown on POST", %{
+      user: user,
+      token: token
+    } do
+      unknown_entry =
+        dictionary_entry_fixture(%{simplified: "未知词", pinyin: "wèizhīcí", hsk_level: 1})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, unknown_entry.id, "known")
+
+      get_body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> get("/api/v1/sync")
+        |> json_response(200)
+
+      assert get_body["wordProgress"] == []
+
+      post_body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "wordProgress" => [],
+          "storyProgress" => [],
+          "listeningMisses" => []
+        })
+        |> json_response(200)
+
+      assert post_body["serverState"]["wordProgress"] == []
+
+      preserved =
+        Repo.get_by(LanguageApp.Vocabulary.UserWordProgress,
+          user_id: user.id,
+          dictionary_entry_id: unknown_entry.id
+        )
+
+      assert preserved != nil
+      assert preserved.status == "known"
+    end
+
     test "returns 422 validation_error for malformed payloads without writing", %{
       token: token
     } do

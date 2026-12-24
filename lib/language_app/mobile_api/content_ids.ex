@@ -27,18 +27,28 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @cache_key {__MODULE__, :cache}
-  @hsk_path "priv/data/hsk_words.json"
-  @manifest_path "priv/repo/seed_data/stories.json"
+  @hsk_priv_relative "data/hsk_words.json"
+  @manifest_priv_relative "repo/seed_data/stories.json"
+  @hsk_fallback_path "priv/data/hsk_words.json"
+  @manifest_fallback_path "priv/repo/seed_data/stories.json"
 
   @story_offset 1_000_000
   @chapter_offset 10_000_000
   @sentence_offset 100_000_000
 
-  @doc "Default HSK dataset path."
-  def hsk_path, do: @hsk_path
+  @doc "Default HSK dataset path (resolved inside the application priv directory)."
+  def hsk_path, do: resolve_priv_path(@hsk_priv_relative, @hsk_fallback_path)
 
-  @doc "Default story manifest path."
-  def manifest_path, do: @manifest_path
+  @doc "Default story manifest path (resolved inside the application priv directory)."
+  def manifest_path, do: resolve_priv_path(@manifest_priv_relative, @manifest_fallback_path)
+
+  defp resolve_priv_path(priv_relative, fallback) do
+    case :code.priv_dir(:language_app) do
+      path when is_list(path) -> Path.join(List.to_string(path), priv_relative)
+      path when is_binary(path) -> Path.join(path, priv_relative)
+      _ -> fallback
+    end
+  end
 
   @doc "Clears the cached ID maps."
   @spec reset() :: :ok
@@ -522,7 +532,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   end
 
   defp load_dictionary(cache) do
-    rows = Jason.decode!(File.read!(@hsk_path))
+    rows = Jason.decode!(File.read!(hsk_path()))
 
     {by_id, dict, by_simplified, _count} =
       Enum.reduce(rows, {%{}, %{}, %{}, 0}, fn row, {by_id, dict, by_simplified, count} ->
@@ -565,7 +575,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   defp normalize_definitions(_), do: []
 
   defp load_manifest(cache) do
-    manifest = SeedManifest.load!(@manifest_path)
+    manifest = SeedManifest.load!(manifest_path())
     stories = Map.get(manifest, "stories", [])
 
     {stories, by_mobile_id, cover_to_mobile, title_to_mobile, chapter_specs, sentence_specs} =
@@ -748,7 +758,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   end
 
   defp fingerprint do
-    [@hsk_path, @manifest_path]
+    [hsk_path(), manifest_path()]
     |> Enum.map(fn path ->
       case File.stat(path) do
         {:ok, %File.Stat{mtime: mtime, size: size}} -> {path, mtime, size}

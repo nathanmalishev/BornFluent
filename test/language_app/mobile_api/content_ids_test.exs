@@ -12,6 +12,19 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
     :ok
   end
 
+  describe "filesystem paths" do
+    test "resolves dataset and manifest paths inside the application priv directory" do
+      priv = :code.priv_dir(:language_app) |> List.to_string()
+
+      assert ContentIds.hsk_path() == Path.join(priv, "data/hsk_words.json")
+      assert ContentIds.manifest_path() == Path.join(priv, "repo/seed_data/stories.json")
+      assert Path.type(ContentIds.hsk_path()) == :absolute
+      assert Path.type(ContentIds.manifest_path()) == :absolute
+      assert File.regular?(ContentIds.hsk_path())
+      assert File.regular?(ContentIds.manifest_path())
+    end
+  end
+
   describe "dictionary mobile IDs" do
     test "uses first-occurrence file order for known words" do
       assert ContentIds.dict_mobile_id("你", "nǐ") == 271
