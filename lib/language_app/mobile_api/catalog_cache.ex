@@ -11,7 +11,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
   import Ecto.Query
 
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
-  alias LanguageApp.MobileAPI.ContentIds
+  alias LanguageApp.MobileAPI.{CacheLock, ContentIds}
   alias LanguageApp.Vocabulary.DictionaryEntry
   alias LanguageApp.Repo
   alias LanguageAppWeb.MobileJSON
@@ -30,6 +30,18 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
     :ok
   end
 
+  @doc "Clears only the catalog payload cache (keeps counters)."
+  def reset_catalog do
+    :persistent_term.erase(@catalog_cache_key)
+    :ok
+  end
+
+  @doc "Clears only the dictionary payload cache (keeps counters)."
+  def reset_dictionary do
+    :persistent_term.erase(@dictionary_cache_key)
+    :ok
+  end
+
   @doc "Returns `%{version, body}` for `GET /api/v1/catalog`."
   def catalog(base_url) do
     fingerprint = db_fingerprint()
@@ -39,7 +51,17 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
         cached
 
       _ ->
-        build_catalog(fingerprint, base_url)
+        CacheLock.run(fn ->
+          fresh_fingerprint = db_fingerprint()
+
+          case :persistent_term.get(@catalog_cache_key, nil) do
+            %{fingerprint: ^fresh_fingerprint, base_url: ^base_url} = cached ->
+              cached
+
+            _ ->
+              build_catalog(fresh_fingerprint, base_url)
+          end
+        end)
     end
   end
 
@@ -52,7 +74,17 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
         cached
 
       _ ->
-        build_dictionary(fingerprint)
+        CacheLock.run(fn ->
+          fresh_fingerprint = dictionary_fingerprint()
+
+          case :persistent_term.get(@dictionary_cache_key, nil) do
+            %{fingerprint: ^fresh_fingerprint} = cached ->
+              cached
+
+            _ ->
+              build_dictionary(fresh_fingerprint)
+          end
+        end)
     end
   end
 
@@ -62,15 +94,34 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
   defp build_catalog(fingerprint, base_url) do
     index = load_published_stories_index()
 
-    stories =
+    # Serialize one story at a time and keep only the compact JSON binaries.
+    # Encoding a single giant nested list of all story maps spikes heap memory
+    # on the 512 MB production Machine.
+    story_jsons =
       ContentIds.manifest_stories()
-      |> Enum.map(&find_db_story(&1, index))
-      |> Enum.reject(&is_nil/1)
-      |> Enum.map(&MobileJSON.story(&1, base_url: base_url))
+      |> Enum.reduce([], fn manifest_story, acc ->
+        case find_db_story(manifest_story, index) do
+          nil ->
+            acc
 
-    stories_json = Jason.encode!(stories)
+          story ->
+            story_json = story |> MobileJSON.story(base_url: base_url) |> Jason.encode!()
+            [story_json | acc]
+        end
+      end)
+      |> Enum.reverse()
+
+    stories_json = ["[", Enum.intersperse(story_jsons, ","), "]"]
     version = digest(stories_json)
-    body = Jason.encode!(%{version: version, stories: stories})
+
+    body =
+      IO.iodata_to_binary([
+        "{\"version\":\"",
+        version,
+        "\",\"stories\":",
+        stories_json,
+        "}"
+      ])
 
     cached = %{
       fingerprint: fingerprint,
@@ -91,7 +142,15 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
 
     entries_json = Jason.encode!(entries)
     version = digest(entries_json)
-    body = Jason.encode!(%{version: version, entries: entries})
+
+    body =
+      IO.iodata_to_binary([
+        "{\"version\":\"",
+        version,
+        "\",\"entries\":",
+        entries_json,
+        "}"
+      ])
 
     cached = %{fingerprint: fingerprint, version: version, body: body}
     :persistent_term.put(@dictionary_cache_key, cached)
@@ -184,11 +243,13 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
         _ -> nil
       end
 
-    db_fingerprint =
+    {count, max_id} =
       Repo.one(
         from d in DictionaryEntry,
-          select: {count(d.id), max(d.updated_at)}
+          select: {count(d.id), max(d.id)}
       )
+
+    db_fingerprint = {count, max_id || 0}
 
     {file_fingerprint, db_fingerprint}
   end

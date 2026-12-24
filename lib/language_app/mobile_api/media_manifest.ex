@@ -10,6 +10,7 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
   """
 
   alias LanguageApp.Content.SeedAssets
+  alias LanguageApp.MobileAPI.CacheLock
 
   @cache_key {__MODULE__, :cache}
   @build_count_key {__MODULE__, :builds}
@@ -61,7 +62,17 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
         cached
 
       _ ->
-        build(root)
+        CacheLock.run(fn ->
+          fresh_root = root()
+
+          case :persistent_term.get(@cache_key, nil) do
+            %{root: ^fresh_root} = cached ->
+              cached
+
+            _ ->
+              build(fresh_root)
+          end
+        end)
     end
   end
 
@@ -80,18 +91,44 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
     if File.dir?(root) do
       root
       |> SeedAssets.files()
-      |> Enum.map(fn entry ->
-        sha256 =
-          entry.path
-          |> File.read!()
-          |> then(&:crypto.hash(:sha256, &1))
-          |> Base.encode16(case: :lower)
+      |> Enum.with_index()
+      |> Enum.map(fn {entry, index} ->
+        if rem(index, 100) == 0, do: :erlang.garbage_collect()
 
-        %{"key" => entry.key, "bytes" => entry.size, "sha256" => sha256}
+        %{"key" => entry.key, "bytes" => entry.size, "sha256" => sha256_file!(entry.path)}
       end)
       |> Enum.sort_by(& &1["key"])
     else
       []
+    end
+  end
+
+  defp sha256_file!(path) do
+    case :file.open(path, [:read, :raw, :binary]) do
+      {:ok, io} ->
+        try do
+          hash_loop(io, :crypto.hash_init(:sha256), path)
+        after
+          :file.close(io)
+        end
+
+      {:error, reason} ->
+        raise "could not read seed media file #{path}: #{inspect(reason)}"
+    end
+  end
+
+  defp hash_loop(io, context, path) do
+    case :file.read(io, 32_768) do
+      {:ok, chunk} ->
+        hash_loop(io, :crypto.hash_update(context, chunk), path)
+
+      :eof ->
+        context
+        |> :crypto.hash_final()
+        |> Base.encode16(case: :lower)
+
+      {:error, reason} ->
+        raise "could not read seed media file #{path}: #{inspect(reason)}"
     end
   end
 
