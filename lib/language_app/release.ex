@@ -32,6 +32,7 @@ defmodule LanguageApp.Release do
     WordAudio
   }
 
+  alias LanguageApp.MobileAPI.{MediaManifest, SeedReadiness}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
   alias LanguageApp.Vocabulary.DictionaryEntry
@@ -73,6 +74,8 @@ defmodule LanguageApp.Release do
     summary = SeedAssets.sync!(seed_asset_opts(opts))
     linked = WordAudio.link_seed_audio!(link_opts(opts))
 
+    SeedReadiness.mark_ready()
+
     Logger.info(
       "Seed asset sync complete: " <>
         "seed_assets_uploaded=#{summary.uploaded} " <>
@@ -105,23 +108,83 @@ defmodule LanguageApp.Release do
     summary
   end
 
+  @default_initial_sync_backoff_ms 5_000
+  @default_max_sync_backoff_ms 300_000
+
   @doc """
   Runs `sync_seed_assets/0` and logs (instead of raising) failures. Intended
   for the background boot task so a sync error never crashes the application.
+
+  Failed attempts are retried with exponential backoff while readiness stays
+  false, so a transient R2/upload failure does not leave the media manifest
+  unavailable until the next restart.
   """
-  @spec sync_seed_assets_safely() :: SeedAssets.summary() | {:error, String.t()}
-  def sync_seed_assets_safely do
-    Logger.info("Seed asset sync started in background")
+  @spec sync_seed_assets_safely(keyword()) :: SeedAssets.summary() | {:error, String.t()}
+  def sync_seed_assets_safely(opts \\ []) do
+    sync_opts =
+      Keyword.drop(opts, [
+        :sync_fun,
+        :max_attempts,
+        :initial_backoff_ms,
+        :max_backoff_ms,
+        :sleep_fun
+      ])
+
+    sync_fun = Keyword.get(opts, :sync_fun, fn -> sync_seed_assets(sync_opts) end)
+    max_attempts = Keyword.get(opts, :max_attempts, :infinity)
+
+    initial_backoff =
+      Keyword.get(opts, :initial_backoff_ms, @default_initial_sync_backoff_ms)
+
+    max_backoff = Keyword.get(opts, :max_backoff_ms, @default_max_sync_backoff_ms)
+    sleep_fun = Keyword.get(opts, :sleep_fun, &Process.sleep/1)
+
+    do_sync_seed_assets_safely(
+      sync_fun,
+      1,
+      initial_backoff,
+      max_backoff,
+      max_attempts,
+      sleep_fun
+    )
+  end
+
+  defp do_sync_seed_assets_safely(
+         sync_fun,
+         attempt,
+         backoff_ms,
+         max_backoff_ms,
+         max_attempts,
+         sleep_fun
+       ) do
+    Logger.info("Seed asset sync started in background (attempt #{attempt})")
 
     try do
-      sync_seed_assets()
+      summary = sync_fun.()
+      SeedReadiness.mark_ready()
+      _ = MediaManifest.warm()
+      summary
     rescue
       error ->
         Logger.error(
-          "Seed asset sync failed: " <> Exception.format(:error, error, __STACKTRACE__)
+          "Seed asset sync failed (attempt #{attempt}): " <>
+            Exception.format(:error, error, __STACKTRACE__)
         )
 
-        {:error, Exception.message(error)}
+        if is_integer(max_attempts) and attempt >= max_attempts do
+          {:error, Exception.message(error)}
+        else
+          sleep_fun.(backoff_ms)
+
+          do_sync_seed_assets_safely(
+            sync_fun,
+            attempt + 1,
+            min(backoff_ms * 2, max_backoff_ms),
+            max_backoff_ms,
+            max_attempts,
+            sleep_fun
+          )
+        end
     end
   end
 

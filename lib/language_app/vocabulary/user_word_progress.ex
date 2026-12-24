@@ -39,6 +39,7 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
     field :lapses, :integer, default: 0
     field :known_streak, :integer, default: 0
     field :last_reviewed_at, :utc_datetime
+    field :client_updated_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end
@@ -63,7 +64,8 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
       :lapses,
       :known_streak,
       :last_reviewed_at,
-      :reference_sentence_id
+      :reference_sentence_id,
+      :client_updated_at
     ])
     |> validate_required([:status, :interval_days, :ease_factor, :reps, :lapses, :known_streak])
     |> validate_inclusion(:status, @statuses)

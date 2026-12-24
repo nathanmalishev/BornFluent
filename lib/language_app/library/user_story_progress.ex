@@ -22,6 +22,7 @@ defmodule LanguageApp.Library.UserStoryProgress do
     field :percent_complete, :float, default: 0.0
     field :completed_at, :utc_datetime
     field :last_read_at, :utc_datetime
+    field :client_updated_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end
@@ -32,7 +33,14 @@ defmodule LanguageApp.Library.UserStoryProgress do
   """
   def changeset(progress, attrs) do
     progress
-    |> cast(attrs, [:chapter_id, :sentence_id, :percent_complete, :completed_at, :last_read_at])
+    |> cast(attrs, [
+      :chapter_id,
+      :sentence_id,
+      :percent_complete,
+      :completed_at,
+      :last_read_at,
+      :client_updated_at
+    ])
     |> validate_number(:percent_complete,
       greater_than_or_equal_to: 0.0,
       less_than_or_equal_to: 100.0

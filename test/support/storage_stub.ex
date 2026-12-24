@@ -17,4 +17,19 @@ defmodule LanguageApp.StorageStub do
   def exists?(key, _opts \\ []) do
     key not in Application.get_env(:language_app, :storage_stub_missing, [])
   end
+
+  def head(key, _opts \\ []) do
+    missing = Application.get_env(:language_app, :storage_stub_missing, [])
+
+    cond do
+      key in missing ->
+        :missing
+
+      Application.get_env(:language_app, :storage_stub_head_error) ->
+        {:error, :stub_head_error}
+
+      true ->
+        {:ok, %{etag: ~s("stub-etag"), content_length: 123}}
+    end
+  end
 end

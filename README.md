@@ -60,6 +60,16 @@ This is idempotent and refuses to run in production. Newly created local account
 
 - `learner` — fresh empty account for testing empty/registration states
 - `learner_active` — populated account with accepted custom-story terms, sample vocabulary (known/learning/practice/saved, including due words), one story in progress, one completed story, and non-default reader settings
+- `demo` — mobile API/contract demo account (default settings, terms accepted, 150 credits, sample vocabulary with deterministic due dates, and progress for manifest stories 1 and 2)
+- `demo_writer` — author of the seeded published community story (`你好！`)
+
+The `/api/v1` mobile API (bearer auth, catalog/dictionary, public Range-capable media, sync, community, custom stories, listening, and speaking practice) is available alongside the web app. The mobile contract suite can be run against a seeded dev server:
+
+```bash
+mix dev.seed
+PRACTICE_ENABLED=false PORT=4010 mix phx.server
+cd /Users/nathan/coding/language_device/app && API_BASE_URL=http://localhost:4010 npm run test:contract
+```
 
 You can also create your own account at [`/users/register`](http://localhost:4000/users/register). New workmux worktrees run `mix setup` and `mix dev.seed` automatically via [`.workmux.yaml`](.workmux.yaml) so each worktree has its own seeded SQLite database. For an existing worktree that is already set up, run `mix dev.seed` alone to add accounts and missing content incrementally without rebuilding existing stories or clearing reading progress.
 
@@ -355,6 +365,7 @@ The CC-CEDICT attribution and license notice must be surfaced in any application
 - [Manual verification guide](docs/MANUAL_VERIFICATION.md) — browser walkthrough, DOM checks, and storage/deployment smoke checks
 - [Deployment guide](docs/DEPLOYMENT.md) — Fly.io setup, secrets, R2 seeding, backups, and launch checklist
 - [Content pipeline and licensing](docs/CONTENT.md) — seed data, generation, validation, verification, and audio timing contracts
+- [Mobile app API instructions](docs/MOBILE_API.md) — contract + implementation guide for the `/api/v1` backend used by the BornFluent iOS/Android/mobile-web app
 - [Maintainer setup checklist](docs/OWNER_TASKS.md) — provider accounts, deployment setup, and project decisions
 - [HSK vocabulary data notes](priv/data/README.md)
 - [Attribution and licenses](priv/data/ATTRIBUTION.md)

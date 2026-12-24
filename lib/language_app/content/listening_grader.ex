@@ -18,9 +18,11 @@ defmodule LanguageApp.Content.ListeningGrader do
   Pinyin answers that closely match the sentence's pinyin (for example one
   misspelled syllable) are also protected from overly harsh model scores with a
   server-side leniency floor: 90 for an exact tone/spacing/punctuation-insensitive
-  match and 85 for a near match. Chinese-character answers that match the
-  correct sentence except for a single wrong character (for example a
-  homophone the learner misremembered) are similarly floored at 85.
+  match and 85 for a near match. Chinese-character answers that differ only by
+  exact same-tone homophones (for example 他/她, both tā) are accepted as fully
+  correct because listening audio cannot distinguish them. Chinese-character
+  answers with a near-homophone or other single-character slip are floored at
+  85.
 
   Mixed Chinese-character and pinyin answers, like all-character answers with
   multiple near-homophone substitutions, are compared phonetically against the
@@ -94,6 +96,7 @@ defmodule LanguageApp.Content.ListeningGrader do
 
       score =
         score
+        |> apply_exact_homophone_leniency(normalized, zh_text, pinyin)
         |> apply_pinyin_leniency(normalized, pinyin)
         |> apply_chinese_minor_typo_leniency(normalized, zh_text, pinyin)
         |> apply_phonetic_leniency(normalized, zh_text, pinyin)
@@ -130,6 +133,46 @@ defmodule LanguageApp.Content.ListeningGrader do
   end
 
   defp apply_pinyin_leniency(score, _answer, _pinyin), do: score
+
+  defp apply_exact_homophone_leniency(score, answer, zh_text, pinyin)
+       when is_binary(zh_text) and zh_text != "" do
+    if Regex.match?(~r/\p{Han}/u, answer) do
+      expected = han_characters(zh_text)
+      actual = han_characters(answer)
+
+      if homophone_only_differences?(expected, actual, zh_text, pinyin) do
+        100
+      else
+        score
+      end
+    else
+      score
+    end
+  end
+
+  defp apply_exact_homophone_leniency(score, _answer, _zh_text, _pinyin), do: score
+
+  defp homophone_only_differences?(expected_chars, actual_chars, zh_text, pinyin) do
+    length(expected_chars) == length(actual_chars) and
+      expected_chars != actual_chars and
+      expected_chars
+      |> Enum.zip(actual_chars)
+      |> Enum.with_index()
+      |> Enum.reject(fn {{left, right}, _index} -> left == right end)
+      |> Enum.all?(fn {{_expected_char, actual_char}, index} ->
+        expected_syllable = expected_syllable_pinyin(zh_text, pinyin, index, expected_chars)
+        actual_syllable = character_pinyin(actual_char)
+
+        is_binary(expected_syllable) and is_binary(actual_syllable) and
+          normalize_toned_pinyin(expected_syllable) == normalize_toned_pinyin(actual_syllable)
+      end)
+  end
+
+  defp normalize_toned_pinyin(syllable) when is_binary(syllable) do
+    syllable
+    |> Pinyin.strip_punctuation()
+    |> String.replace(~r/\s+/u, "")
+  end
 
   defp apply_chinese_minor_typo_leniency(score, answer, zh_text, pinyin)
        when is_binary(zh_text) and zh_text != "" do

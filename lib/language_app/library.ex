@@ -460,11 +460,24 @@ defmodule LanguageApp.Library do
     |> ensure_exists(:sentence_id, Sentence, sentence_id)
     |> ensure_optional_exists(:dictionary_entry_id, LanguageApp.Vocabulary.DictionaryEntry)
     |> Repo.insert()
+    |> tap(&invalidate_catalog_cache_on_success/1)
   end
 
   @doc "Updates a token."
   @spec update_token(Token.t(), map()) :: {:ok, Token.t()} | {:error, Ecto.Changeset.t()}
-  def update_token(%Token{} = token, attrs), do: token |> Token.changeset(attrs) |> Repo.update()
+  def update_token(%Token{} = token, attrs) do
+    token
+    |> Token.changeset(attrs)
+    |> Repo.update()
+    |> tap(&invalidate_catalog_cache_on_success/1)
+  end
+
+  defp invalidate_catalog_cache_on_success({:ok, _token}) do
+    LanguageApp.MobileAPI.CatalogCache.reset()
+    :ok
+  end
+
+  defp invalidate_catalog_cache_on_success(_result), do: :ok
 
   @doc "Returns a token changeset for forms."
   def change_token(%Token{} = token \\ %Token{}, attrs \\ %{}), do: Token.changeset(token, attrs)
@@ -706,7 +719,10 @@ defmodule LanguageApp.Library do
       Repo.get_by(UserStoryProgress, user_id: user_id, story_id: story_id) ||
         %UserStoryProgress{user_id: user_id, story_id: story_id}
 
-    attrs = put_default_last_read_at(attrs)
+    attrs =
+      attrs
+      |> put_default_last_read_at()
+      |> clear_missing_client_timestamp()
 
     progress
     |> UserStoryProgress.changeset(attrs)
@@ -799,6 +815,14 @@ defmodule LanguageApp.Library do
       end
     else
       changeset
+    end
+  end
+
+  defp clear_missing_client_timestamp(attrs) do
+    if Map.has_key?(attrs, :client_updated_at) or Map.has_key?(attrs, "client_updated_at") do
+      attrs
+    else
+      Map.put(attrs, :client_updated_at, nil)
     end
   end
 

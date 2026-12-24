@@ -22,6 +22,23 @@ defmodule LanguageAppWeb.Router do
     plug :accepts, ["json"]
   end
 
+  # Mobile JSON API (`/api/v1`): Bearer auth only, no session/CSRF. Media uses
+  # the CORS-only pipeline so it can be fetched without an Authorization header.
+  pipeline :mobile_cors_only do
+    plug LanguageAppWeb.Plugs.MobileCORS
+  end
+
+  pipeline :mobile_api do
+    plug LanguageAppWeb.Plugs.MobileCORS
+    plug LanguageAppWeb.Plugs.FetchMobileUser
+  end
+
+  pipeline :mobile_api_auth do
+    plug LanguageAppWeb.Plugs.MobileCORS
+    plug LanguageAppWeb.Plugs.FetchMobileUser
+    plug LanguageAppWeb.Plugs.RequireMobileUser
+  end
+
   # Authenticated JSON API endpoints called from browser JS (fetch): keeps the
   # session/CSRF/user plugs from :browser but accepts JSON Accept headers.
   pipeline :practice_api do
@@ -148,6 +165,61 @@ defmodule LanguageAppWeb.Router do
       live "/:admin_prefix/oban", ObanLive, :index
       live "/:admin_prefix/tools/:tool", ToolsLive, :show
     end
+  end
+
+  # Mobile media route: CORS only (players/HTMLMedia cannot send Bearer).
+  scope "/api/v1", LanguageAppWeb.Mobile do
+    pipe_through :mobile_cors_only
+
+    get "/media/*key", MediaController, :show
+  end
+
+  # Mobile API public routes (optional Bearer; no session/CSRF).
+  scope "/api/v1", LanguageAppWeb.Mobile do
+    pipe_through :mobile_api
+
+    post "/auth/register", AuthController, :register
+    post "/auth/login", AuthController, :login
+    get "/catalog", CatalogController, :index
+    get "/dictionary", CatalogController, :dictionary
+    get "/media-manifest", CatalogController, :media_manifest
+    get "/community/stories", CommunityController, :index
+    get "/community/levels", CommunityController, :levels
+    get "/practice/config", PracticeController, :config
+  end
+
+  # Mobile API authenticated routes (Bearer required).
+  scope "/api/v1", LanguageAppWeb.Mobile do
+    pipe_through :mobile_api_auth
+
+    delete "/auth/session", AuthController, :logout
+    get "/me", MeController, :show
+    get "/sync", SyncController, :show
+    post "/sync", SyncController, :update
+    get "/community/liked", CommunityController, :liked
+    post "/community/stories/:id/upvote", CommunityController, :upvote
+    get "/custom/options", CustomStoryController, :options
+    post "/custom/word-list/validate", CustomStoryController, :validate_word_list
+    post "/custom/requests", CustomStoryController, :create
+    get "/custom/requests", CustomStoryController, :index
+    get "/custom/requests/:id", CustomStoryController, :show
+    post "/listening/grade", ListeningController, :grade
+    get "/listening/misses", ListeningController, :misses
+    post "/practice/assess", PracticeController, :assess
+    get "/practice/attempts/:id", PracticeController, :attempt
+  end
+
+  # Mobile API routes are declared above this catch-all.
+
+  # Mobile API catch-all: unknown routes/methods get a JSON 404 envelope and
+  # every OPTIONS preflight gets 204 + CORS headers.
+  scope "/api/v1", LanguageAppWeb.Mobile do
+    pipe_through :mobile_cors_only
+
+    options "/", FallbackController, :options
+    match :*, "/", FallbackController, :not_found
+    options "/*path", FallbackController, :options
+    match :*, "/*path", FallbackController, :not_found
   end
 
   # Other scopes may use custom stacks.

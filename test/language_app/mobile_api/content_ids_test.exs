@@ -1,0 +1,385 @@
+defmodule LanguageApp.MobileAPI.ContentIdsTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Library
+  alias LanguageApp.MobileAPI.ContentIds
+  alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary.DictionaryEntry
+
+  setup do
+    ContentIds.reset()
+    on_exit(fn -> ContentIds.reset() end)
+    :ok
+  end
+
+  describe "filesystem paths" do
+    test "resolves dataset and manifest paths inside the application priv directory" do
+      priv = :code.priv_dir(:language_app) |> List.to_string()
+
+      assert ContentIds.hsk_path() == Path.join(priv, "data/hsk_words.json")
+      assert ContentIds.manifest_path() == Path.join(priv, "repo/seed_data/stories.json")
+      assert Path.type(ContentIds.hsk_path()) == :absolute
+      assert Path.type(ContentIds.manifest_path()) == :absolute
+      assert File.regular?(ContentIds.hsk_path())
+      assert File.regular?(ContentIds.manifest_path())
+    end
+  end
+
+  describe "dictionary mobile IDs" do
+    test "uses first-occurrence file order for known words" do
+      assert ContentIds.dict_mobile_id("你", "nǐ") == 271
+      assert ContentIds.dict_mobile_id("谢谢", "xièxie") == 410
+      assert ContentIds.dict_mobile_id("今天", "jīntiān") == 181
+      assert ContentIds.dict_mobile_id("学校", "xuéxiào") == 421
+      assert ContentIds.dict_mobile_id("老师", "lǎoshī") == 209
+      assert ContentIds.dict_mobile_id("朋友", "péngyou") == 284
+      assert ContentIds.dict_mobile_id("我们", "wǒmen") == 381
+    end
+
+    test "exposes 11,008 dictionary entries with deterministic audio keys" do
+      entries = ContentIds.dictionary_entries()
+      assert length(entries) == 11_008
+
+      nihao = Enum.find(entries, &(&1.simplified == "你"))
+      assert nihao.id == 271
+      assert nihao.pinyin == "nǐ"
+      assert is_list(nihao.definitions)
+      assert ContentIds.word_audio_key("你", "nǐ") =~ ~r/^seed\/audio\/words\/[0-9a-f]{24}\.mp3$/
+    end
+
+    test "falls back to the first simplified entry when pinyin is missing or wrong" do
+      assert ContentIds.dict_mobile_id("你", nil) == 271
+      assert ContentIds.dict_mobile_id("你", "wrong-pinyin") == 271
+      assert ContentIds.dict_mobile_id("not-a-word", nil) == nil
+      assert ContentIds.dict_mobile_id("思齐", nil) == nil
+    end
+
+    test "resolves mobile dictionary ID to the DB entry by exact pinyin" do
+      exact =
+        dictionary_entry_fixture(%{simplified: "你", pinyin: "nǐ", definitions: ["you"]})
+
+      _alternate =
+        dictionary_entry_fixture(%{simplified: "你", pinyin: "nǐ-alt", definitions: ["alt"]})
+
+      assert {:ok, %DictionaryEntry{id: id}} = ContentIds.mobile_dict_to_db_entry(271)
+      assert id == exact.id
+      assert ContentIds.db_entry_to_mobile_dict_id(exact) == 271
+    end
+
+    test "falls back to the lowest DB id for the simplified form" do
+      first =
+        dictionary_entry_fixture(%{simplified: "好", pinyin: "hǎo-alt", definitions: ["good"]})
+
+      second =
+        dictionary_entry_fixture(%{simplified: "好", pinyin: "hǎo-alt-2", definitions: ["good"]})
+
+      assert first.id < second.id
+
+      # Mobile id 138 is 好 / hǎo in the HSK dataset.
+      assert {:ok, %DictionaryEntry{id: id}} = ContentIds.mobile_dict_to_db_entry(138)
+      assert id == first.id
+      assert ContentIds.db_entry_to_mobile_dict_id(first) == 138
+      assert ContentIds.db_entry_to_mobile_dict_id(second) == 138
+    end
+
+    test "maps DB-only custom dictionary entries to stable custom mobile IDs" do
+      custom =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      ContentIds.reset()
+      mobile_id = ContentIds.db_entry_to_mobile_dict_id(custom)
+      assert mobile_id == ContentIds.custom_dict_mobile_id(custom.id)
+      assert mobile_id > 11_008
+
+      assert {:ok, %DictionaryEntry{id: id}} = ContentIds.mobile_dict_to_db_entry(mobile_id)
+      assert id == custom.id
+
+      dictionary_entry = Enum.find(ContentIds.dictionary_entries(), &(&1.id == mobile_id))
+      assert dictionary_entry.simplified == "你好"
+      assert dictionary_entry.pinyin == "nǐ hǎo"
+      assert dictionary_entry.definitions == ["hello"]
+
+      assert ContentIds.dictionary_entry_data(mobile_id) == dictionary_entry
+
+      # HSK-backed entries still map to their deterministic file-order ID.
+      hsk_entry = dictionary_entry_fixture(%{simplified: "你", pinyin: "nǐ"})
+      assert ContentIds.db_entry_to_mobile_dict_id(hsk_entry) == 271
+      assert {:ok, %{id: hsk_id}} = ContentIds.mobile_dict_to_db_entry(271)
+      assert hsk_id == hsk_entry.id
+    end
+
+    test "refreshes on lookup miss in a fresh request process after DB changes" do
+      assert ContentIds.mobile_dict_to_db_entry(271) == :error
+
+      entry = dictionary_entry_fixture(%{simplified: "你", pinyin: "nǐ"})
+
+      task =
+        Task.async(fn ->
+          ContentIds.mobile_dict_to_db_entry(271)
+        end)
+
+      assert {:ok, %DictionaryEntry{id: id}} = Task.await(task)
+      assert id == entry.id
+    end
+
+    test "returns :error for unknown or invalid mobile dictionary IDs" do
+      assert ContentIds.mobile_dict_to_db_entry(0) == :error
+      assert ContentIds.mobile_dict_to_db_entry(-1) == :error
+      assert ContentIds.mobile_dict_to_db_entry(999_999) == :error
+      assert ContentIds.mobile_dict_to_db_entry("271") == :error
+      assert ContentIds.db_entry_to_mobile_dict_id(nil) == nil
+      assert ContentIds.db_entry_to_mobile_dict_id(999_999) == nil
+    end
+  end
+
+  describe "seed story IDs" do
+    test "maps seed stories, chapters, and sentences" do
+      story = seed_story("seed/covers/authored-hsk1-01.svg", "你好！", 1)
+      chapter = chapter_fixture(story, %{position: 0})
+      sentence = sentence_fixture(chapter, %{position: 0})
+
+      assert ContentIds.seed_story_mobile_id(story) == 1
+      assert ContentIds.story_mobile_id(story) == 1
+      assert ContentIds.seed_chapter_mobile_id(chapter) == 101
+      assert ContentIds.chapter_mobile_id(chapter) == 101
+      assert ContentIds.seed_sentence_mobile_id(sentence) == 101_001
+      assert ContentIds.sentence_mobile_id(sentence) == 101_001
+
+      assert {:ok, %{id: story_id}} = ContentIds.mobile_story_to_db_story(1)
+      assert story_id == story.id
+      assert {:ok, %{id: chapter_id}} = ContentIds.mobile_chapter_to_db_chapter(101)
+      assert chapter_id == chapter.id
+      assert {:ok, %{id: sentence_id}} = ContentIds.mobile_sentence_to_db_sentence(101_001)
+      assert sentence_id == sentence.id
+
+      second = seed_story("seed/covers/authored-hsk1-02.svg", "你饿吗？", 1)
+      second_chapter = chapter_fixture(second, %{position: 0})
+      second_sentence = sentence_fixture(second_chapter, %{position: 0})
+      ContentIds.reset()
+
+      assert ContentIds.seed_story_mobile_id(second) == 2
+      assert ContentIds.seed_chapter_mobile_id(second_chapter) == 201
+      assert ContentIds.seed_sentence_mobile_id(second_sentence) == 201_001
+    end
+
+    test "falls back to (hsk_level, title_zh) when cover key is not present" do
+      story = seed_story("seed/covers/other.svg", "你好！", 1)
+      assert ContentIds.seed_story_mobile_id(story) == 1
+    end
+
+    test "resolves unknown story/content IDs to :error" do
+      assert ContentIds.mobile_story_to_db_story(999) == :error
+      assert ContentIds.mobile_chapter_to_db_chapter(999_999) == :error
+      assert ContentIds.mobile_sentence_to_db_sentence(999_999_999) == :error
+      assert ContentIds.mobile_story_to_db_story("1") == :error
+      assert ContentIds.seed_story_mobile_id(nil) == nil
+      assert ContentIds.seed_chapter_mobile_id(nil) == nil
+      assert ContentIds.seed_sentence_mobile_id(nil) == nil
+    end
+
+    test "resolves manifest metadata and slug" do
+      story = seed_story("seed/covers/authored-hsk1-01.svg", "你好！", 1)
+
+      assert ContentIds.seed_slug(story) == "authored-hsk1-01"
+      assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
+      assert length(ContentIds.manifest_stories()) == 123
+    end
+
+    test "custom outbound content and repeated inbound misses do not issue per-object aggregate queries" do
+      # Build the cache before creating custom content.
+      _ = ContentIds.manifest_stories()
+
+      custom_story =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          cover_image_url: "custom/covers/no-nplus1.svg"
+        })
+
+      chapter = chapter_fixture(custom_story, %{position: 0})
+      sentence = sentence_fixture(chapter, %{position: 0})
+
+      parent = self()
+      handler_id = "content-ids-query-counter-#{System.unique_integer([:positive])}"
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:language_app, :repo, :query],
+          fn _event, _measurements, %{query: query}, _config ->
+            send(parent, {:repo_query, query})
+          end,
+          nil
+        )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      assert ContentIds.seed_chapter_mobile_id(chapter) == nil
+      assert ContentIds.chapter_mobile_id(chapter) == ContentIds.custom_chapter_id(chapter.id)
+      assert ContentIds.seed_sentence_mobile_id(sentence) == nil
+      assert ContentIds.sentence_mobile_id(sentence) == ContentIds.custom_sentence_id(sentence.id)
+
+      outbound_queries = collect_repo_queries()
+      assert Enum.count(outbound_queries, &(&1 =~ ~r/count\(/i)) == 0
+
+      assert ContentIds.mobile_dict_to_db_entry(999_999) == :error
+      assert ContentIds.mobile_dict_to_db_entry(999_999) == :error
+
+      inbound_queries = collect_repo_queries()
+      assert Enum.count(inbound_queries, &(&1 =~ ~r/count\(/i)) == 1
+    end
+
+    test "extra non-manifest seed rows do not trigger perpetual cache reloads on misses" do
+      story = seed_story("seed/covers/authored-hsk1-01.svg", "你好！", 1)
+      mapped_chapter = chapter_fixture(story, %{position: 0})
+      mapped_sentence = sentence_fixture(mapped_chapter, %{position: 0})
+      extra_chapter = chapter_fixture(story, %{position: 99})
+      extra_sentence = sentence_fixture(extra_chapter, %{position: 0})
+
+      ContentIds.reset()
+      assert ContentIds.seed_chapter_mobile_id(mapped_chapter) == 101
+      assert ContentIds.seed_sentence_mobile_id(mapped_sentence) == 101_001
+
+      parent = self()
+      handler_id = "content-ids-extra-rows-#{System.unique_integer([:positive])}"
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:language_app, :repo, :query],
+          fn _event, _measurements, %{query: query}, _config ->
+            send(parent, {:repo_query, query})
+          end,
+          nil
+        )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      task =
+        Task.async(fn ->
+          assert ContentIds.seed_chapter_mobile_id(extra_chapter) == nil
+          assert ContentIds.seed_sentence_mobile_id(extra_sentence) == nil
+          send(parent, :second_pass)
+          assert ContentIds.seed_chapter_mobile_id(extra_chapter) == nil
+          assert ContentIds.seed_sentence_mobile_id(extra_sentence) == nil
+          :ok
+        end)
+
+      assert :ok = Task.await(task)
+
+      {_before, after_second} = collect_queries_around_marker()
+      assert after_second == []
+
+      assert ContentIds.seed_chapter_mobile_id(mapped_chapter) == 101
+      assert ContentIds.seed_sentence_mobile_id(mapped_sentence) == 101_001
+    end
+
+    test "reset clears the cache after DB changes" do
+      story = seed_story("seed/covers/authored-hsk1-02.svg", "你饿吗？", 1)
+      assert ContentIds.seed_story_mobile_id(story) == 2
+
+      Repo.delete_all(LanguageApp.Library.Chapter)
+      _ = Repo.delete_all(LanguageApp.Library.Story)
+      ContentIds.reset()
+
+      assert ContentIds.mobile_story_to_db_story(2) == :error
+      assert ContentIds.seed_story_mobile_id(story) == 2
+    end
+  end
+
+  describe "custom offset IDs" do
+    test "round-trips without colliding with seed ranges" do
+      assert ContentIds.custom_story_id(42) == 1_000_042
+      assert ContentIds.decode_custom_story_id(1_000_042) == {:ok, 42}
+      assert ContentIds.custom_chapter_id(77) == 10_000_077
+      assert ContentIds.decode_custom_chapter_id(10_000_077) == {:ok, 77}
+      assert ContentIds.custom_sentence_id(99) == 100_000_099
+      assert ContentIds.decode_custom_sentence_id(100_000_099) == {:ok, 99}
+
+      assert ContentIds.decode_custom_story_id(123) == :error
+      assert ContentIds.decode_custom_story_id(10_000_077) == :error
+      assert ContentIds.decode_custom_chapter_id(12_303) == :error
+      assert ContentIds.decode_custom_sentence_id(12_303_006) == :error
+      assert ContentIds.decode_custom_story_id("1000001") == :error
+    end
+
+    test "resolves custom mobile IDs to DB rows and back" do
+      story =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          cover_image_url: "custom/covers/test.svg"
+        })
+
+      chapter = chapter_fixture(story)
+      sentence = sentence_fixture(chapter)
+
+      mobile_story = ContentIds.story_mobile_id(story)
+      mobile_chapter = ContentIds.chapter_mobile_id(chapter)
+      mobile_sentence = ContentIds.sentence_mobile_id(sentence)
+
+      assert mobile_story == ContentIds.custom_story_id(story.id)
+      assert mobile_chapter == ContentIds.custom_chapter_id(chapter.id)
+      assert mobile_sentence == ContentIds.custom_sentence_id(sentence.id)
+
+      assert {:ok, %{id: story_id}} = ContentIds.mobile_story_to_db_story(mobile_story)
+      assert story_id == story.id
+      assert {:ok, %{id: chapter_id}} = ContentIds.mobile_chapter_to_db_chapter(mobile_chapter)
+      assert chapter_id == chapter.id
+
+      assert {:ok, %{id: sentence_id}} =
+               ContentIds.mobile_sentence_to_db_sentence(mobile_sentence)
+
+      assert sentence_id == sentence.id
+    end
+  end
+
+  defp collect_repo_queries(acc \\ []) do
+    receive do
+      {:repo_query, query} -> collect_repo_queries([query | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
+
+  defp collect_queries_around_marker do
+    collect_queries_around_marker([], [], false)
+  end
+
+  defp collect_queries_around_marker(before_acc, after_acc, second?) do
+    receive do
+      {:repo_query, query} ->
+        if second? do
+          collect_queries_around_marker(before_acc, [query | after_acc], true)
+        else
+          collect_queries_around_marker([query | before_acc], after_acc, false)
+        end
+
+      :second_pass ->
+        collect_queries_around_marker(before_acc, after_acc, true)
+    after
+      0 -> {Enum.reverse(before_acc), Enum.reverse(after_acc)}
+    end
+  end
+
+  defp seed_story(cover, title_zh, hsk_level) do
+    attrs = %{
+      title_zh: title_zh,
+      title_en: "Test",
+      description: "Seed story",
+      hsk_level: hsk_level,
+      cover_image_url: cover,
+      status: "published",
+      source: "seed",
+      verification_status: "passed"
+    }
+
+    {:ok, story} = Library.system_create_story(attrs)
+    story
+  end
+end

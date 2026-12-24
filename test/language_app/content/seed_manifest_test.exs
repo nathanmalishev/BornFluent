@@ -5,6 +5,7 @@ defmodule LanguageApp.Content.SeedManifestTest do
   alias LanguageApp.ContentFixtures
   alias LanguageApp.Library
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
+  alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Vocabulary
 
   setup do
@@ -520,6 +521,114 @@ defmodule LanguageApp.Content.SeedManifestTest do
       assert reloaded_progress.id == progress.id
       assert reloaded_progress.percent_complete == 12.0
     end
+  end
+
+  test "restore! resets ContentIds cache when a later story fails after an earlier commit" do
+    _ = ContentIds.manifest_stories()
+
+    broken =
+      second_record()
+      |> put_in(
+        [
+          "chapters",
+          Access.at(0),
+          "sentences",
+          Access.at(0),
+          "tokens",
+          Access.at(0),
+          "dictionary_simplified"
+        ],
+        "不存在"
+      )
+      |> put_in(
+        [
+          "chapters",
+          Access.at(0),
+          "sentences",
+          Access.at(0),
+          "tokens",
+          Access.at(0),
+          "dictionary_pinyin"
+        ],
+        "bù cún zài"
+      )
+
+    mapped_record =
+      sample_record()
+      |> Map.merge(%{
+        "slug" => "authored-hsk1-01",
+        "title_zh" => "你好！",
+        "title_en" => "Hello!",
+        "cover_image_url" => "seed/covers/authored-hsk1-01.svg"
+      })
+
+    manifest = SeedManifest.empty(%{"stories" => [mapped_record, broken]})
+
+    error = assert_raise RuntimeError, fn -> SeedManifest.restore!(manifest) end
+    assert error.message =~ "dictionary entry not found"
+
+    story = Repo.get_by!(Story, title_zh: "你好！")
+    [chapter] = Library.get_story_with_content(story.id).chapters
+    [sentence] = chapter.sentences
+
+    assert ContentIds.seed_story_mobile_id(story) == 1
+    assert ContentIds.seed_chapter_mobile_id(chapter) == 101
+    assert ContentIds.seed_sentence_mobile_id(sentence) == 101_001
+    assert {:ok, %{id: sentence_id}} = ContentIds.mobile_sentence_to_db_sentence(101_001)
+    assert sentence_id == sentence.id
+  end
+
+  test "restore_missing! resets ContentIds cache when a later story fails after an earlier commit" do
+    _ = ContentIds.manifest_stories()
+
+    broken =
+      second_record()
+      |> put_in(
+        [
+          "chapters",
+          Access.at(0),
+          "sentences",
+          Access.at(0),
+          "tokens",
+          Access.at(0),
+          "dictionary_simplified"
+        ],
+        "不存在"
+      )
+      |> put_in(
+        [
+          "chapters",
+          Access.at(0),
+          "sentences",
+          Access.at(0),
+          "tokens",
+          Access.at(0),
+          "dictionary_pinyin"
+        ],
+        "bù cún zài"
+      )
+
+    mapped_record =
+      sample_record()
+      |> Map.merge(%{
+        "slug" => "authored-hsk1-01",
+        "title_zh" => "你好！",
+        "title_en" => "Hello!",
+        "cover_image_url" => "seed/covers/authored-hsk1-01.svg"
+      })
+
+    manifest = SeedManifest.empty(%{"stories" => [mapped_record, broken]})
+
+    error = assert_raise RuntimeError, fn -> SeedManifest.restore_missing!(manifest) end
+    assert error.message =~ "dictionary entry not found"
+
+    story = Repo.get_by!(Story, title_zh: "你好！")
+    [chapter] = Library.get_story_with_content(story.id).chapters
+    [sentence] = chapter.sentences
+
+    assert ContentIds.seed_story_mobile_id(story) == 1
+    assert ContentIds.seed_chapter_mobile_id(chapter) == 101
+    assert ContentIds.seed_sentence_mobile_id(sentence) == 101_001
   end
 
   test "restore! raises clearly when a token's dictionary entry is missing" do
