@@ -42,7 +42,8 @@ defmodule LanguageApp.Content.ListeningGraderTest do
       assert system =~ "one misspelled syllable"
       assert system =~ "MUST score 85-90"
       assert system =~ "wo shou hen hao, wo hen gaoxing"
-      assert system =~ "homophone or near-homophone"
+      assert system =~ "true homophone"
+      assert system =~ "他/她 both tā"
       assert system =~ "妈妈在家走晚饭"
       assert system =~ "朋友说：你烦心， 慢慢来"
       assert system =~ "mixed Chinese-character and pinyin"
@@ -221,6 +222,31 @@ defmodule LanguageApp.Content.ListeningGraderTest do
 
       assert {:ok, %{score: 60, passed: false}} =
                ListeningGrader.grade(sentence, "妈妈在家zou往", adapter: Fake)
+    end
+
+    test "scores exact same-tone homophone substitutions as fully correct" do
+      sentence = %{
+        zh_text: "姐姐二十二岁，他在北京上大学",
+        pinyin: "Jiějie èrshí'èr suì, tā zài Běijīng shàng dàxué.",
+        en_text: "My older sister is twenty-two; he goes to university in Beijing."
+      }
+
+      Fake.set(grade: [%{"score" => 88}, %{"score" => 70}])
+
+      assert {:ok, %{score: 100, passed: true}} =
+               ListeningGrader.grade(
+                 sentence,
+                 "姐姐二十二岁，她在北京上大学。",
+                 adapter: Fake
+               )
+
+      # Different tones are meaningful Mandarin differences and stay minor-typo scored.
+      assert {:ok, %{score: 85, passed: true}} =
+               ListeningGrader.grade(
+                 %{sentence | zh_text: "我想买那个。", pinyin: "Wǒ xiǎng mǎi nàge."},
+                 "我想卖那个。",
+                 adapter: Fake
+               )
     end
 
     test "floors harsh scores for a Chinese answer with one wrong character" do

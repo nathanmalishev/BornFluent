@@ -12,7 +12,7 @@ defmodule LanguageApp.Content.Prompts do
   @authored_prompt_version "story-authored-v1"
   @verify_prompt_version "story-verify-v5"
   @word_lookup_prompt_version "word-lookup-v1"
-  @listening_grade_prompt_version "listening-grade-v6"
+  @listening_grade_prompt_version "listening-grade-v7"
 
   @type message :: %{role: String.t(), content: String.t()}
 
@@ -662,7 +662,9 @@ defmodule LanguageApp.Content.Prompts do
     - Be lenient with minor pinyin typos: a complete, clearly recognizable pinyin sentence with one misspelled syllable, typo, or transposed letter is still a correct answer and MUST score 85-90 (not 40-79).
     - Example: learner "wo shou hen hao, wo hen gaoxing" against correct "Wǒ shuō hěn hǎo, wǒ hěn gāoxìng." has one harmless typo (shou for shuō), preserves the full meaning, and should score 85-90 (capped at 90).
     - Never drop an otherwise complete pinyin answer into the partial band for a single spelling slip; reserve 40-79 for missing or wrong words/meaning.
-    - For answers written in Chinese characters, a wrong character that has the same or a very similar pronunciation (a homophone or near-homophone) is a minor transcription error, not a comprehension failure. If the rest of the sentence is correct and the meaning is still clear, score it 85-90 instead of 40-79.
+    - For answers written in Chinese characters, a character with exactly the same pronunciation including tone (a true homophone, e.g. 他/她 both tā) is indistinguishable in listening audio. If the rest of the sentence is correct, treat it as fully correct and score 95-100 (prefer 100).
+    - Example: learner "姐姐二十二岁，她在北京上大学。" against correct "姐姐二十二岁，他在北京上大学。" (她 tā vs 他 tā) is an exact homophone and should score 100.
+    - A near-homophone character with a different pronunciation is a minor transcription error, not a comprehension failure. If the rest of the sentence is correct and the meaning is still clear, score it 85-90 instead of 40-79.
     - Example: learner "妈妈在家走晚饭。" against correct "妈妈在家做晚饭。" (走 zǒu vs 做 zuò) has one near-homophone character slip and should score 85-90.
     - Example: learner "朋友说：你烦心， 慢慢来" against correct "朋友说：“你放心，慢慢来。”" (烦 fán vs 放 fàng) is one near-homophone character slip and should score 85-90, not 70.
     - Still penalize wrong characters whose pronunciation and meaning are unrelated enough to make the answer unclear; reserve the partial band for missing or wrong meaning.

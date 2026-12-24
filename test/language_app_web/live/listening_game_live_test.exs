@@ -532,6 +532,29 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
       assert view |> element("#listen-score") |> render() =~ "85 / 100"
     end
 
+    test "an exact same-tone homophone answer is scored fully correct", %{
+      conn: conn,
+      user: user
+    } do
+      create_level_sentences(@level, 10,
+        zh_text: "姐姐二十二岁，他在北京上大学",
+        pinyin: "Jiějie èrshí'èr suì, tā zài Běijīng shàng dàxué.",
+        en_text: "My older sister is twenty-two; he studies in Beijing."
+      )
+
+      Fake.set(grade: %{"score" => 88})
+
+      {view, _path} = start_level_one(conn, user)
+      submit_answer(view, "姐姐二十二岁，她在北京上大学。")
+      assert_patch(view)
+      render_async(view)
+      scored_path = assert_patch(view)
+
+      assert query_of(scored_path)["s"] == "100"
+      assert has_element?(view, "#listen-result[data-passed='true']")
+      assert view |> element("#listen-score") |> render() =~ "100 / 100"
+    end
+
     test "a mixed Chinese and pinyin answer with near-homophones is not scored harshly", %{
       conn: conn,
       user: user
