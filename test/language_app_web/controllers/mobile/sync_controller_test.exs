@@ -6,6 +6,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
   alias LanguageApp.Accounts
   alias LanguageApp.CustomStories
   alias LanguageApp.Library
+  alias LanguageApp.Library.{ListeningMisses, UserListeningMiss}
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Repo
   alias LanguageApp.Settings.UserSettings
@@ -202,26 +203,44 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert xie_progress.status == "known"
     end
 
-    test "skips word rows whose dictionary translation is unknown without crashing", %{
+    test "includes DB-only custom dictionary entries with stable mobile IDs", %{
       user: user,
       token: token,
       entry_ni: entry_ni
     } do
-      unknown_entry = dictionary_entry_fixture(%{simplified: "未知词", pinyin: "wèizhīcí"})
-      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "saved")
-      {:ok, _} = Vocabulary.mark_word(user.id, unknown_entry.id, "saved")
+      custom_entry =
+        dictionary_entry_fixture(%{simplified: "未知词", pinyin: "wèizhīcí", hsk_level: 1})
 
-      conn =
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "saved")
+      {:ok, _} = Vocabulary.mark_word(user.id, custom_entry.id, "saved")
+
+      custom_mobile_id = ContentIds.custom_dict_mobile_id(custom_entry.id)
+
+      body =
         build_conn()
         |> put_req_header("authorization", "Bearer #{token}")
         |> get("/api/v1/sync")
+        |> json_response(200)
 
-      assert conn.status == 200
-      body = json_response(conn, 200)
-      assert Enum.map(body["wordProgress"], & &1["dictionaryEntryId"]) == [271]
+      assert Enum.sort(Enum.map(body["wordProgress"], & &1["dictionaryEntryId"])) ==
+               Enum.sort([271, custom_mobile_id])
+
+      custom_word =
+        Enum.find(body["wordProgress"], &(&1["dictionaryEntryId"] == custom_mobile_id))
+
+      assert custom_word["status"] == "saved"
       assert Map.has_key?(body, "settings")
       assert Map.has_key?(body, "listeningMisses")
       assert Map.has_key?(body, "votes")
+
+      dictionary_body =
+        build_conn()
+        |> get("/api/v1/dictionary")
+        |> json_response(200)
+
+      dictionary_entry = Enum.find(dictionary_body["entries"], &(&1["id"] == custom_mobile_id))
+      assert dictionary_entry["simplified"] == "未知词"
+      assert dictionary_entry["pinyin"] == "wèizhīcí"
     end
 
     test "revision is stable across reads and increases after updates", %{
@@ -628,7 +647,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       end
 
       # Two misses initially.
-      _ =
+      first =
         post_sync.(%{
           "listeningMisses" => [
             %{
@@ -646,9 +665,11 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
           ]
         })
 
-      # Only 301_001 remains: 101_001 is deleted, 301_001 updated.
+      # Only 301_001 remains: 101_001 is deleted, 301_001 updated. The
+      # destructive snapshot must carry the current baseRevision.
       body =
         post_sync.(%{
+          "baseRevision" => first["revision"],
           "listeningMisses" => [
             %{
               "sentenceId" => 301_001,
@@ -676,6 +697,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       # Absent word/story rows are preserved by the empty-list snapshot POST.
       empty =
         post_sync.(%{
+          "baseRevision" => body["revision"],
           "wordProgress" => [],
           "storyProgress" => [],
           "listeningMisses" => []
@@ -751,14 +773,15 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert rows[4]["percentComplete"] == 10.0
     end
 
-    test "preserves word progress rows whose dictionary translation is unknown on POST", %{
+    test "syncs word progress round-trip for DB-only custom dictionary entries", %{
       user: user,
       token: token
     } do
-      unknown_entry =
+      custom_entry =
         dictionary_entry_fixture(%{simplified: "未知词", pinyin: "wèizhīcí", hsk_level: 1})
 
-      {:ok, _} = Vocabulary.mark_word(user.id, unknown_entry.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, custom_entry.id, "known")
+      custom_mobile_id = ContentIds.custom_dict_mobile_id(custom_entry.id)
 
       get_body =
         build_conn()
@@ -766,28 +789,458 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         |> get("/api/v1/sync")
         |> json_response(200)
 
-      assert get_body["wordProgress"] == []
+      assert [%{"dictionaryEntryId" => ^custom_mobile_id, "status" => "known"}] =
+               get_body["wordProgress"]
 
       post_body =
         build_conn()
         |> put_req_header("authorization", "Bearer #{token}")
         |> post("/api/v1/sync", %{
-          "wordProgress" => [],
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => custom_mobile_id,
+              "status" => "needs_practice",
+              "updatedAt" => "2030-01-01T00:00:00Z"
+            }
+          ],
           "storyProgress" => [],
           "listeningMisses" => []
         })
         |> json_response(200)
 
-      assert post_body["serverState"]["wordProgress"] == []
+      assert post_body["applied"] == 1
 
-      preserved =
+      assert [%{"dictionaryEntryId" => ^custom_mobile_id, "status" => "needs_practice"}] =
+               post_body["serverState"]["wordProgress"]
+
+      updated =
         Repo.get_by(LanguageApp.Vocabulary.UserWordProgress,
           user_id: user.id,
-          dictionary_entry_id: unknown_entry.id
+          dictionary_entry_id: custom_entry.id
         )
 
-      assert preserved != nil
-      assert preserved.status == "known"
+      assert updated.status == "needs_practice"
+    end
+
+    test "omitted or null listeningMisses preserves existing misses", %{
+      user: user,
+      token: token,
+      sentence1: sentence1
+    } do
+      {:ok, _miss} = ListeningMisses.record_result(user.id, sentence1.id, 40)
+
+      for payload <- [
+            %{"settings" => %{"autoScroll" => false}},
+            %{"listeningMisses" => nil}
+          ] do
+        body =
+          build_conn()
+          |> put_req_header("authorization", "Bearer #{token}")
+          |> post("/api/v1/sync", payload)
+          |> json_response(200)
+
+        assert [%{"sentenceId" => 101_001}] = body["serverState"]["listeningMisses"]
+      end
+
+      assert Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+    end
+
+    test "explicit empty snapshot clears only with a current non-legacy baseRevision", %{
+      user: user,
+      token: token,
+      sentence1: sentence1
+    } do
+      {:ok, _miss} = ListeningMisses.record_result(user.id, sentence1.id, 40)
+
+      post_sync = fn payload ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+      end
+
+      legacy = post_sync.(%{"baseRevision" => 0, "listeningMisses" => []})
+      assert [%{"sentenceId" => 101_001}] = legacy["serverState"]["listeningMisses"]
+      assert Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+
+      current = legacy["revision"]
+      cleared = post_sync.(%{"baseRevision" => current, "listeningMisses" => []})
+      assert cleared["serverState"]["listeningMisses"] == []
+      refute Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+      assert cleared["revision"] > current
+    end
+
+    test "invalid resolved rows keep existing misses, unknown ids skip, and mixed rows apply correctly",
+         %{
+           user: user,
+           token: token,
+           sentence1: sentence1,
+           chapter2: chapter2
+         } do
+      sentence2 =
+        sentence_fixture(chapter2, %{
+          position: 0,
+          zh_text: "你饿吗？",
+          en_text: "Are you hungry?"
+        })
+
+      {:ok, _} =
+        ListeningMisses.record_result(user.id, sentence1.id, 40, now: ~U[2026-12-23 20:00:00Z])
+
+      {:ok, _} =
+        ListeningMisses.record_result(user.id, sentence2.id, 50, now: ~U[2026-12-23 20:00:00Z])
+
+      auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
+      current = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "baseRevision" => current,
+          "listeningMisses" => [
+            %{
+              "sentenceId" => 101_001,
+              "missCount" => 0,
+              "lastMissedAt" => "2026-12-23T23:00:00Z"
+            },
+            %{
+              "sentenceId" => 201_001,
+              "missCount" => 4,
+              "lastScore" => 25,
+              "lastMissedAt" => "2026-12-23T23:10:00Z"
+            },
+            %{"sentenceId" => 999_999_999, "missCount" => 1}
+          ]
+        })
+        |> json_response(200)
+
+      assert body["applied"] == 1
+
+      misses =
+        Map.new(body["serverState"]["listeningMisses"], &{&1["sentenceId"], &1})
+
+      assert misses[101_001]["missCount"] == 1
+      assert misses[101_001]["lastScore"] == 40
+      assert misses[201_001]["missCount"] == 4
+      assert misses[201_001]["lastScore"] == 25
+      refute Map.has_key?(misses, 999_999_999)
+
+      assert Repo.get_by!(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id).miss_count ==
+               1
+
+      assert Repo.get_by!(UserListeningMiss, user_id: user.id, sentence_id: sentence2.id).miss_count ==
+               4
+    end
+
+    test "stale snapshots cannot restore cleared misses, revert newer grades, or delete newer state",
+         %{
+           user: user,
+           token: token,
+           sentence1: sentence1
+         } do
+      {:ok, _} =
+        ListeningMisses.record_result(user.id, sentence1.id, 40, now: ~U[2026-12-23 10:00:00Z])
+
+      auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
+      before_pass = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
+
+      {:ok, :cleared} =
+        ListeningMisses.record_result(user.id, sentence1.id, 100, now: ~U[2026-12-23 12:00:00Z])
+
+      post_sync = fn payload ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+      end
+
+      restored =
+        post_sync.(%{
+          "baseRevision" => before_pass,
+          "listeningMisses" => [
+            %{
+              "sentenceId" => 101_001,
+              "missCount" => 9,
+              "lastScore" => 10,
+              "lastMissedAt" => "2026-12-23T10:00:00Z"
+            }
+          ]
+        })
+
+      assert restored["serverState"]["listeningMisses"] == []
+      refute Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+
+      {:ok, _newer_miss} =
+        ListeningMisses.record_result(user.id, sentence1.id, 30, now: ~U[2026-12-23 13:00:00Z])
+
+      replayed =
+        post_sync.(%{
+          "baseRevision" => before_pass,
+          "listeningMisses" => [
+            %{
+              "sentenceId" => 101_001,
+              "missCount" => 99,
+              "lastScore" => 5,
+              "lastMissedAt" => "2026-12-23T10:00:00Z"
+            }
+          ]
+        })
+
+      assert [current] = replayed["serverState"]["listeningMisses"]
+      assert current["missCount"] == 1
+      assert current["lastScore"] == 30
+      assert current["lastMissedAt"] == "2026-12-23T13:00:00Z"
+
+      empty = post_sync.(%{"baseRevision" => before_pass, "listeningMisses" => []})
+      assert [%{"sentenceId" => 101_001}] = empty["serverState"]["listeningMisses"]
+      assert Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+    end
+
+    test "revision stays monotonic after clearing all listening misses and repeated GET is stable",
+         %{
+           user: user,
+           token: token,
+           sentence1: sentence1
+         } do
+      {:ok, _} = ListeningMisses.record_result(user.id, sentence1.id, 40)
+
+      auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
+      first = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
+
+      {:ok, :cleared} = ListeningMisses.record_result(user.id, sentence1.id, 100)
+      assert Repo.aggregate(UserListeningMiss, :count, :id) == 0
+
+      second = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
+      third = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
+      assert second > first
+      assert third == second
+
+      other = user_fixture()
+      {other_token, _} = Accounts.generate_mobile_token(other)
+
+      new_revision =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{other_token}")
+        |> get("/api/v1/sync")
+        |> json_response(200)
+        |> Map.fetch!("revision")
+
+      assert is_integer(new_revision) and new_revision >= 0
+    end
+
+    test "skips invalid percentComplete rows without rolling back valid sync updates", %{
+      user: user,
+      token: token,
+      story1: story1,
+      story2: story2,
+      chapter1: chapter1,
+      sentence1: sentence1
+    } do
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "settings" => %{"autoScroll" => false},
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "learning",
+              "updatedAt" => "2026-12-23T23:00:00Z"
+            }
+          ],
+          "storyProgress" => [
+            %{
+              "storyId" => 1,
+              "chapterId" => 101,
+              "sentenceId" => 101_001,
+              "percentComplete" => 40.0,
+              "lastReadAt" => "2026-12-23T20:00:00Z",
+              "updatedAt" => "2026-12-23T20:00:00Z"
+            },
+            %{
+              "storyId" => 2,
+              "percentComplete" => nil,
+              "updatedAt" => "2026-12-23T20:00:00Z"
+            },
+            %{
+              "storyId" => 2,
+              "percentComplete" => 101,
+              "updatedAt" => "2026-12-23T20:00:00Z"
+            },
+            %{
+              "storyId" => 2,
+              "percentComplete" => "half",
+              "updatedAt" => "2026-12-23T20:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert body["applied"] == 3
+      assert body["serverState"]["settings"]["autoScroll"] == false
+      assert length(body["serverState"]["wordProgress"]) == 1
+
+      story_rows = body["serverState"]["storyProgress"]
+      assert Enum.map(story_rows, & &1["storyId"]) == [1]
+      assert hd(story_rows)["percentComplete"] == 40.0
+      assert hd(story_rows)["chapterId"] == 101
+      assert hd(story_rows)["sentenceId"] == 101_001
+
+      story_row =
+        Repo.get_by!(LanguageApp.Library.UserStoryProgress,
+          user_id: user.id,
+          story_id: story1.id
+        )
+
+      assert story_row.chapter_id == chapter1.id
+      assert story_row.sentence_id == sentence1.id
+
+      refute Repo.get_by(LanguageApp.Library.UserStoryProgress,
+               user_id: user.id,
+               story_id: story2.id
+             )
+
+      invalid_only =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "storyProgress" => [
+            %{
+              "storyId" => 2,
+              "percentComplete" => nil,
+              "updatedAt" => "2026-12-23T20:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert invalid_only["applied"] == 0
+
+      refute Repo.get_by(LanguageApp.Library.UserStoryProgress,
+               user_id: user.id,
+               story_id: story2.id
+             )
+    end
+
+    test "retains client updatedAt for LWW checks and serialization on word/story progress", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni,
+      entry_xie: entry_xie,
+      story1: story1
+    } do
+      post_sync = fn payload ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+      end
+
+      first =
+        post_sync.(%{
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "known",
+              "updatedAt" => "2026-12-23T10:01:00Z"
+            }
+          ],
+          "storyProgress" => [
+            %{
+              "storyId" => 1,
+              "chapterId" => 101,
+              "sentenceId" => 101_001,
+              "percentComplete" => 60.0,
+              "lastReadAt" => "2026-12-23T10:01:00Z",
+              "updatedAt" => "2026-12-23T10:01:00Z"
+            }
+          ]
+        })
+
+      assert first["applied"] == 2
+      assert hd(first["serverState"]["wordProgress"])["updatedAt"] == "2026-12-23T10:01:00Z"
+      assert hd(first["serverState"]["storyProgress"])["updatedAt"] == "2026-12-23T10:01:00Z"
+
+      db_word =
+        Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
+          user_id: user.id,
+          dictionary_entry_id: entry_ni.id
+        )
+
+      assert db_word.client_updated_at == ~U[2026-12-23 10:01:00Z]
+
+      db_story =
+        Repo.get_by!(LanguageApp.Library.UserStoryProgress,
+          user_id: user.id,
+          story_id: story1.id
+        )
+
+      assert db_story.client_updated_at == ~U[2026-12-23 10:01:00Z]
+      refute DateTime.compare(db_story.updated_at, ~U[2026-12-23 10:01:00Z]) == :eq
+
+      older =
+        post_sync.(%{
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "saved",
+              "updatedAt" => "2026-12-23T10:00:00Z"
+            }
+          ],
+          "storyProgress" => [
+            %{
+              "storyId" => 1,
+              "percentComplete" => 10.0,
+              "lastReadAt" => "2026-12-23T10:00:00Z",
+              "updatedAt" => "2026-12-23T10:00:00Z"
+            }
+          ]
+        })
+
+      assert older["applied"] == 0
+      assert hd(older["serverState"]["wordProgress"])["status"] == "known"
+      assert hd(older["serverState"]["storyProgress"])["percentComplete"] == 60.0
+      assert hd(older["serverState"]["wordProgress"])["updatedAt"] == "2026-12-23T10:01:00Z"
+
+      newer =
+        post_sync.(%{
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "needs_practice",
+              "updatedAt" => "2026-12-23T10:02:00Z"
+            }
+          ],
+          "storyProgress" => [
+            %{
+              "storyId" => 1,
+              "percentComplete" => 80.0,
+              "lastReadAt" => "2026-12-23T10:02:00Z",
+              "updatedAt" => "2026-12-23T10:02:00Z"
+            }
+          ]
+        })
+
+      assert newer["applied"] == 2
+      assert hd(newer["serverState"]["wordProgress"])["status"] == "needs_practice"
+      assert hd(newer["serverState"]["wordProgress"])["updatedAt"] == "2026-12-23T10:02:00Z"
+      assert hd(newer["serverState"]["storyProgress"])["percentComplete"] == 80.0
+      assert hd(newer["serverState"]["storyProgress"])["updatedAt"] == "2026-12-23T10:02:00Z"
+
+      # Legacy rows without a client timestamp serialize the server updated_at.
+      {:ok, legacy_progress} = Vocabulary.mark_word(user.id, entry_xie.id, "known")
+
+      get_body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> get("/api/v1/sync")
+        |> json_response(200)
+
+      legacy_word = Enum.find(get_body["wordProgress"], &(&1["dictionaryEntryId"] == 410))
+
+      assert legacy_word["updatedAt"] ==
+               LanguageAppWeb.MobileJSON.iso8601(legacy_progress.updated_at)
     end
 
     test "returns 422 validation_error for malformed payloads without writing", %{

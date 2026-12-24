@@ -61,7 +61,7 @@ This is idempotent and refuses to run in production. Newly created local account
 - `learner` — fresh empty account for testing empty/registration states
 - `learner_active` — populated account with accepted custom-story terms, sample vocabulary (known/learning/practice/saved, including due words), one story in progress, one completed story, and non-default reader settings
 - `demo` — mobile API/contract demo account (default settings, terms accepted, 150 credits, sample vocabulary with deterministic due dates, and progress for manifest stories 1 and 2)
-- `demo_writer` — author of the seeded published community story (`谢谢老师`)
+- `demo_writer` — author of the seeded published community story (`你好！`)
 
 The `/api/v1` mobile API (bearer auth, catalog/dictionary, public Range-capable media, sync, community, custom stories, listening, and speaking practice) is available alongside the web app. The mobile contract suite can be run against a seeded dev server:
 

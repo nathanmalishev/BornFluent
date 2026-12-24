@@ -241,6 +241,7 @@ defmodule LanguageApp.Vocabulary do
     %DictionaryEntry{}
     |> DictionaryEntry.changeset(attrs)
     |> Repo.insert()
+    |> tap(&invalidate_dictionary_caches/1)
   end
 
   @doc """
@@ -252,7 +253,16 @@ defmodule LanguageApp.Vocabulary do
     entry
     |> DictionaryEntry.changeset(attrs)
     |> Repo.update()
+    |> tap(&invalidate_dictionary_caches/1)
   end
+
+  defp invalidate_dictionary_caches({:ok, _entry}) do
+    LanguageApp.MobileAPI.ContentIds.reset()
+    LanguageApp.MobileAPI.CatalogCache.reset()
+    :ok
+  end
+
+  defp invalidate_dictionary_caches(_result), do: :ok
 
   @doc "Returns a changeset for a dictionary entry (for forms/imports)."
   @spec change_dictionary_entry(DictionaryEntry.t(), map()) :: Ecto.Changeset.t()

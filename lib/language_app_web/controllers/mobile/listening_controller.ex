@@ -18,6 +18,7 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.RateLimiter
   alias LanguageApp.Repo
+  alias LanguageAppWeb.Mobile.Params
   alias LanguageAppWeb.MobileJSON
 
   @rate_limit 30
@@ -88,16 +89,24 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
            max_retries: 1
          ) do
       {:ok, %{score: score, passed: passed}} ->
-        _ =
-          ListeningMisses.record_result(user.id, sentence.id, score,
-            passing_score: ListeningGrader.passing_score()
-          )
+        case ListeningMisses.record_result(user.id, sentence.id, score,
+               passing_score: ListeningGrader.passing_score()
+             ) do
+          {:ok, _result} ->
+            _ = ListeningHistory.record_seen(user.id, sentence.id)
 
-        _ = ListeningHistory.record_seen(user.id, sentence.id)
+            conn
+            |> put_status(:ok)
+            |> json(%{score: score, passed: passed})
 
-        conn
-        |> put_status(:ok)
-        |> json(%{score: score, passed: passed})
+          {:error, _reason} ->
+            MobileJSON.error(
+              conn,
+              503,
+              "listening_unavailable",
+              "We couldn't save your listening progress right now. Please try again."
+            )
+        end
 
       {:error, :invalid_answer} ->
         MobileJSON.validation_error(conn, %{"answer" => ["is invalid"]})
@@ -107,20 +116,11 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
     end
   end
 
-  defp parse_sentence_id(value) when is_integer(value) and value > 0, do: {:ok, value}
-
-  defp parse_sentence_id(value) when is_binary(value) do
-    case Integer.parse(String.trim(value)) do
-      {parsed, ""} when parsed > 0 ->
-        {:ok, parsed}
-
-      _ ->
-        {:error, {:validation, %{"sentence_id" => ["must be a valid sentence id"]}}}
+  defp parse_sentence_id(value) do
+    case Params.parse_positive_int(value) do
+      {:ok, parsed} -> {:ok, parsed}
+      :error -> {:error, {:validation, %{"sentence_id" => ["must be a valid sentence id"]}}}
     end
-  end
-
-  defp parse_sentence_id(_value) do
-    {:error, {:validation, %{"sentence_id" => ["must be a valid sentence id"]}}}
   end
 
   defp fetch_official_sentence(mobile_sentence_id) do

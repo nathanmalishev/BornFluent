@@ -263,13 +263,13 @@ defmodule LanguageAppWeb.Mobile.MediaControllerTest do
       :ok
     end
 
-    test "GET redirects to a presigned URL with cache/CORS headers" do
+    test "GET redirects to a presigned URL without caching the redirect" do
       conn = get(build_conn(), "/api/v1/media/seed/audio/test.mp3")
 
       assert conn.status == 302
       assert get_resp_header(conn, "location") == ["https://stub.test/seed/audio/test.mp3"]
       assert get_resp_header(conn, "accept-ranges") == ["bytes"]
-      assert get_resp_header(conn, "cache-control") == ["public, max-age=31536000, immutable"]
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
       assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
     end
 

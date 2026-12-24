@@ -10,6 +10,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
   alias LanguageApp.CustomStories
   alias LanguageApp.CustomStories.Request
   alias LanguageApp.MobileAPI.WordListValidation
+  alias LanguageAppWeb.Mobile.Params
   alias LanguageAppWeb.MobileJSON
 
   @doc "GET /api/v1/custom/options"
@@ -107,7 +108,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
   def show(conn, %{"id" => id}) do
     user = conn.assigns.current_user
 
-    case parse_positive_int(id) do
+    case Params.parse_positive_int(id) do
       {:ok, request_id} ->
         case CustomStories.get_request(request_id) do
           %Request{} = request ->
@@ -133,13 +134,15 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
   end
 
   defp build_create_attrs(params) do
-    with :ok <- validate_create_field_types(params) do
+    with {:ok, normalized_params} <- validate_create_field_types(params) do
       attrs =
         Enum.reduce(
           ["kind", "format", "hsk_level", "max_story_tokens", "vocab_preference", "voice"],
           %{},
           fn key, acc ->
-            if Map.has_key?(params, key), do: Map.put(acc, key, Map.get(params, key)), else: acc
+            if Map.has_key?(normalized_params, key),
+              do: Map.put(acc, key, Map.get(normalized_params, key)),
+              else: acc
           end
         )
 
@@ -186,7 +189,44 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
       |> validate_word_list_field_type(params, "word_list_text")
       |> validate_word_list_field_type(params, "word_list")
 
-    if errors == %{}, do: :ok, else: {:error, errors}
+    with {:ok, normalized_params, errors} <- normalize_hsk_level(params, errors),
+         {:ok, normalized_params, errors} <- normalize_max_story_tokens(normalized_params, errors) do
+      if errors == %{}, do: {:ok, normalized_params}, else: {:error, errors}
+    end
+  end
+
+  # Only validate fields that are actually present. Missing or nil values keep
+  # their existing context default/required-field behavior.
+  defp normalize_hsk_level(params, errors) do
+    case Map.fetch(params, "hsk_level") do
+      :error ->
+        {:ok, params, errors}
+
+      {:ok, nil} ->
+        {:ok, params, errors}
+
+      {:ok, value} ->
+        case Params.parse_hsk_level(value) do
+          {:ok, level} -> {:ok, Map.put(params, "hsk_level", level), errors}
+          :error -> {:ok, params, Map.put(errors, "hsk_level", ["is invalid"])}
+        end
+    end
+  end
+
+  defp normalize_max_story_tokens(params, errors) do
+    case Map.fetch(params, "max_story_tokens") do
+      :error ->
+        {:ok, params, errors}
+
+      {:ok, nil} ->
+        {:ok, params, errors}
+
+      {:ok, value} ->
+        case Params.parse_integer(value) do
+          {:ok, tokens} -> {:ok, Map.put(params, "max_story_tokens", tokens), errors}
+          :error -> {:ok, params, Map.put(errors, "max_story_tokens", ["is invalid"])}
+        end
+    end
   end
 
   defp validate_word_list_field_type(errors, params, key) do
@@ -243,15 +283,4 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
   end
 
   defp parse_limit(_value), do: 10
-
-  defp parse_positive_int(value) when is_integer(value) and value > 0, do: {:ok, value}
-
-  defp parse_positive_int(value) when is_binary(value) do
-    case Integer.parse(String.trim(value)) do
-      {parsed, ""} when parsed > 0 -> {:ok, parsed}
-      _ -> :error
-    end
-  end
-
-  defp parse_positive_int(_value), do: :error
 end

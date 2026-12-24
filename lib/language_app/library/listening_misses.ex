@@ -8,11 +8,24 @@ defmodule LanguageApp.Library.ListeningMisses do
   HSK level, oldest first, so the next game can ask them before adding fresh
   sentences. `missed_counts/1` reports queued review counts per HSK level for
   the setup screen.
+
+  Miss updates use an atomic upsert increment so overlapping failed grades
+  preserve every increment. Passes and persistence failures are also shared
+  ordering state with sync via durable tombstones and the per-user sync
+  revision.
   """
 
   import Ecto.Query
 
-  alias LanguageApp.Library.{Chapter, Sentence, Story, UserListeningMiss}
+  alias LanguageApp.Library.{
+    Chapter,
+    Sentence,
+    Story,
+    UserListeningMiss,
+    UserListeningMissTombstone
+  }
+
+  alias LanguageApp.MobileAPI.SyncRevision
   alias LanguageApp.Repo
 
   @default_passing_score 80
@@ -22,19 +35,64 @@ defmodule LanguageApp.Library.ListeningMisses do
   Records a graded listening answer.
 
   Scores below `:passing_score` (default 80) create or update a miss; passing
-  scores clear any existing miss for that sentence.
+  scores clear any existing miss for that sentence and record a clear
+  tombstone. Both paths bump the durable sync revision in the same transaction.
   """
   @spec record_result(integer(), integer(), integer(), keyword()) ::
-          {:ok, UserListeningMiss.t() | :cleared} | {:error, Ecto.Changeset.t()}
+          {:ok, UserListeningMiss.t() | :cleared}
+          | {:error, Ecto.Changeset.t() | term()}
   def record_result(user_id, sentence_id, score, opts \\ [])
       when is_integer(user_id) and is_integer(sentence_id) and is_integer(score) do
     passing_score = Keyword.get(opts, :passing_score, @default_passing_score)
+    now = Keyword.get(opts, :now, DateTime.utc_now()) |> DateTime.truncate(:second)
 
-    if score >= passing_score do
-      clear_miss(user_id, sentence_id)
-    else
-      record_miss(user_id, sentence_id, score)
+    cond do
+      score < 0 or score > 100 ->
+        {:error, invalid_score_changeset(score, now)}
+
+      score >= passing_score ->
+        case transaction(fn ->
+               _ = SyncRevision.current(user_id)
+               clear_miss(user_id, sentence_id, now)
+               put_tombstone(user_id, sentence_id, now)
+               SyncRevision.bump(user_id)
+               :cleared
+             end) do
+          {:ok, :cleared} -> {:ok, :cleared}
+          {:error, reason} -> {:error, reason}
+        end
+
+      true ->
+        case transaction(fn ->
+               _ = SyncRevision.current(user_id)
+
+               case record_miss(user_id, sentence_id, score, now) do
+                 {:ok, miss} ->
+                   delete_tombstone(user_id, sentence_id)
+                   SyncRevision.bump(user_id)
+                   miss
+
+                 {:error, changeset} ->
+                   Repo.rollback(changeset)
+               end
+             end) do
+          {:ok, miss} -> {:ok, miss}
+          {:error, reason} -> {:error, reason}
+        end
     end
+  end
+
+  defp transaction(fun) do
+    Repo.transaction(fun)
+  rescue
+    _error in [
+      Ecto.ConstraintError,
+      Ecto.Query.CastError,
+      Ecto.InvalidChangesetError,
+      DBConnection.ConnectionError,
+      Exqlite.Error
+    ] ->
+      {:error, :persistence_failed}
   end
 
   @doc """
@@ -96,36 +154,108 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   def missed_counts(_user_id), do: Map.new(@levels, &{&1, 0})
 
-  defp record_miss(user_id, sentence_id, score) do
+  @doc "Records/updates a per-sentence listening clear tombstone."
+  @spec put_tombstone(integer(), integer(), DateTime.t()) :: :ok
+  def put_tombstone(user_id, sentence_id, %DateTime{} = cleared_at)
+      when is_integer(user_id) and is_integer(sentence_id) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-    case Repo.get_by(UserListeningMiss, user_id: user_id, sentence_id: sentence_id) do
-      nil ->
-        %UserListeningMiss{user_id: user_id, sentence_id: sentence_id}
-        |> UserListeningMiss.changeset(%{
-          miss_count: 1,
-          last_score: score,
-          last_missed_at: now
-        })
-        |> Repo.insert()
+    Repo.insert_all(
+      UserListeningMissTombstone,
+      [
+        %{
+          user_id: user_id,
+          sentence_id: sentence_id,
+          cleared_at: cleared_at,
+          inserted_at: now,
+          updated_at: now
+        }
+      ],
+      on_conflict: [set: [cleared_at: cleared_at, updated_at: now]],
+      conflict_target: [:user_id, :sentence_id]
+    )
 
-      miss ->
-        miss
-        |> UserListeningMiss.changeset(%{
-          miss_count: miss.miss_count + 1,
-          last_score: score,
-          last_missed_at: now
-        })
-        |> Repo.update()
+    :ok
+  end
+
+  @doc "Deletes a per-sentence listening clear tombstone."
+  @spec delete_tombstone(integer(), integer()) :: :ok
+  def delete_tombstone(user_id, sentence_id)
+      when is_integer(user_id) and is_integer(sentence_id) do
+    Repo.delete_all(
+      from t in UserListeningMissTombstone,
+        where: t.user_id == ^user_id and t.sentence_id == ^sentence_id
+    )
+
+    :ok
+  end
+
+  @doc "Returns the per-sentence tombstone clear time for `(user_id, sentence_id)`, or nil."
+  @spec tombstone_cleared_at(integer(), integer()) :: DateTime.t() | nil
+  def tombstone_cleared_at(user_id, sentence_id)
+      when is_integer(user_id) and is_integer(sentence_id) do
+    Repo.one(
+      from t in UserListeningMissTombstone,
+        where: t.user_id == ^user_id and t.sentence_id == ^sentence_id,
+        select: t.cleared_at
+    )
+  end
+
+  defp record_miss(user_id, sentence_id, score, now) do
+    if score >= 0 and score <= 100 do
+      conflict_query =
+        from m in UserListeningMiss,
+          where: m.user_id == ^user_id and m.sentence_id == ^sentence_id,
+          update: [
+            inc: [miss_count: 1],
+            set: [last_score: ^score, last_missed_at: ^now, updated_at: ^now]
+          ]
+
+      Repo.insert_all(
+        UserListeningMiss,
+        [
+          %{
+            user_id: user_id,
+            sentence_id: sentence_id,
+            miss_count: 1,
+            last_score: score,
+            last_missed_at: now,
+            inserted_at: now,
+            updated_at: now
+          }
+        ],
+        on_conflict: conflict_query,
+        conflict_target: [:user_id, :sentence_id]
+      )
+
+      case Repo.get_by(UserListeningMiss, user_id: user_id, sentence_id: sentence_id) do
+        %UserListeningMiss{} = miss ->
+          {:ok, miss}
+
+        nil ->
+          {:error, invalid_score_changeset(score, now)}
+      end
+    else
+      {:error, invalid_score_changeset(score, now)}
     end
   end
 
-  defp clear_miss(user_id, sentence_id) do
+  defp clear_miss(user_id, sentence_id, _now) do
     Repo.delete_all(
       from m in UserListeningMiss,
         where: m.user_id == ^user_id and m.sentence_id == ^sentence_id
     )
 
     {:ok, :cleared}
+  end
+
+  defp invalid_score_changeset(score, now) do
+    %UserListeningMiss{}
+    |> UserListeningMiss.changeset(%{
+      miss_count: 1,
+      last_score: score,
+      last_missed_at: now
+    })
+    |> Map.put(:action, :validate)
   end
 end

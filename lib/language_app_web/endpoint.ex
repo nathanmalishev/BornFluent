@@ -46,17 +46,20 @@ defmodule LanguageAppWeb.Endpoint do
     plug Phoenix.Ecto.CheckRepoStatus, otp_app: :language_app
   end
 
-  plug Phoenix.LiveDashboard.RequestLogger,
-    param_key: "request_logger",
-    cookie_key: "request_logger"
-
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
+  # Parse params before the LiveDashboard request logger so malformed query
+  # strings on `/api/v1` are normalized by MobileParsers instead of escaping
+  # from the logger's eager `fetch_query_params/1`.
   plug LanguageAppWeb.Plugs.MobileParsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
+
+  plug Phoenix.LiveDashboard.RequestLogger,
+    param_key: "request_logger",
+    cookie_key: "request_logger"
 
   plug LanguageAppWeb.Plugs.CaptureRequestMethod
   plug Plug.MethodOverride

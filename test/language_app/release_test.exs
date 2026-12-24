@@ -4,6 +4,7 @@ defmodule LanguageApp.ReleaseTest do
   alias LanguageApp.Content.{SeedManifest, WordAudio}
   alias LanguageApp.Library
   alias LanguageApp.Library.Story
+  alias LanguageApp.MobileAPI.SeedReadiness
   alias LanguageApp.Release
   alias LanguageApp.Vocabulary.DictionaryEntry
 
@@ -97,8 +98,12 @@ defmodule LanguageApp.ReleaseTest do
     File.write!(clip_path, "mp3")
 
     old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+    SeedReadiness.reset()
 
-    on_exit(fn -> restore_env(LanguageApp.Storage, old_storage) end)
+    on_exit(fn ->
+      restore_env(LanguageApp.Storage, old_storage)
+      SeedReadiness.reset()
+    end)
 
     Application.put_env(
       :language_app,
@@ -115,6 +120,7 @@ defmodule LanguageApp.ReleaseTest do
 
     assert synced.word_audio_linked == 0
     assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == nil
+    refute SeedReadiness.ready?()
 
     # A failed asset sync must not publish references to missing objects.
     assert_raise RuntimeError, fn ->
@@ -128,8 +134,10 @@ defmodule LanguageApp.ReleaseTest do
     end
 
     assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == nil
+    refute SeedReadiness.ready?()
 
-    # Once upload succeeds, the standalone reference is safe to link.
+    # Once upload succeeds, the standalone reference is safe to link and the
+    # remote media manifest may advertise packaged keys.
     Release.sync_seed_assets(
       seed_audio_root: seed_audio_root,
       head_fun: fn _key -> :missing end,
@@ -138,6 +146,7 @@ defmodule LanguageApp.ReleaseTest do
       manifest_put_fun: fn _binary -> :ok end
     )
 
+    assert SeedReadiness.ready?()
     assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == clip_key
   end
 

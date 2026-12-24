@@ -12,6 +12,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
 
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
   alias LanguageApp.MobileAPI.ContentIds
+  alias LanguageApp.Vocabulary.DictionaryEntry
   alias LanguageApp.Repo
   alias LanguageAppWeb.MobileJSON
 
@@ -177,10 +178,19 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
   end
 
   defp dictionary_fingerprint do
-    case File.stat(ContentIds.hsk_path()) do
-      {:ok, %File.Stat{mtime: mtime, size: size}} -> {mtime, size}
-      _ -> nil
-    end
+    file_fingerprint =
+      case File.stat(ContentIds.hsk_path()) do
+        {:ok, %File.Stat{mtime: mtime, size: size}} -> {mtime, size}
+        _ -> nil
+      end
+
+    db_fingerprint =
+      Repo.one(
+        from d in DictionaryEntry,
+          select: {count(d.id), max(d.updated_at)}
+      )
+
+    {file_fingerprint, db_fingerprint}
   end
 
   defp increment_counter(key) do

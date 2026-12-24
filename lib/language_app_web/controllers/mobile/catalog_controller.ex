@@ -4,7 +4,7 @@ defmodule LanguageAppWeb.Mobile.CatalogController do
   """
   use LanguageAppWeb, :controller
 
-  alias LanguageApp.MobileAPI.CatalogCache
+  alias LanguageApp.MobileAPI.{CatalogCache, MediaManifest, SeedReadiness}
   alias LanguageAppWeb.MobileJSON
 
   @cache_control "public, max-age=300"
@@ -21,8 +21,19 @@ defmodule LanguageAppWeb.Mobile.CatalogController do
   end
 
   def media_manifest(conn, _params) do
-    payload = LanguageApp.MobileAPI.MediaManifest.manifest()
-    send_cached_json(conn, payload.version, payload.body)
+    if SeedReadiness.ready?() do
+      payload = MediaManifest.manifest()
+      send_cached_json(conn, payload.version, payload.body)
+    else
+      MobileJSON.error(
+        conn,
+        503,
+        "media_unavailable",
+        "Media is still being prepared. Please try again shortly.",
+        nil,
+        [{"retry-after", "30"}]
+      )
+    end
   end
 
   defp send_cached_json(conn, version, body) do

@@ -16,6 +16,7 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Repo
+  alias LanguageAppWeb.Mobile.Params
   alias LanguageAppWeb.MobileJSON
 
   def index(conn, params) do
@@ -103,16 +104,14 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
     MobileJSON.not_found(conn, "Story not found.")
   end
 
-  defp decode_story_id(id) when is_integer(id), do: ContentIds.decode_custom_story_id(id)
-
-  defp decode_story_id(id) when is_binary(id) do
-    case Integer.parse(String.trim(id)) do
-      {parsed, ""} -> ContentIds.decode_custom_story_id(parsed)
-      _ -> :error
+  defp decode_story_id(id) do
+    case Params.parse_positive_int(id) do
+      {:ok, parsed} -> ContentIds.decode_custom_story_id(parsed)
+      :error -> :error
     end
   end
 
-  defp decode_story_id(_id), do: :error
+  @valid_levels ~w(1 2 3 4 5 6 7 8 9)
 
   defp level_param(params) do
     case Map.get(params, "level") do
@@ -124,7 +123,13 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
 
       value when is_binary(value) ->
         trimmed = String.trim(value)
-        if String.downcase(trimmed) == "all", do: nil, else: trimmed
+
+        cond do
+          trimmed == "" -> nil
+          String.downcase(trimmed) == "all" -> nil
+          trimmed in @valid_levels -> trimmed
+          true -> "invalid"
+        end
 
       _invalid_type ->
         # Duplicate/nested query params (e.g. level[]=...) parse to lists/maps;

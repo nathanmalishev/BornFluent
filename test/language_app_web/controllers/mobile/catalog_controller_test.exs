@@ -300,6 +300,50 @@ defmodule LanguageAppWeb.Mobile.CatalogControllerTest do
       assert conn4.status == 200
       assert CatalogCache.catalog_build_count() == 1
     end
+
+    test "invalidates catalog cache when an existing token field is updated" do
+      CatalogCache.reset()
+      conn1 = get(build_conn(), "/api/v1/catalog")
+      body1 = json_response(conn1, 200)
+      [etag1] = get_resp_header(conn1, "etag")
+      assert hd(hd(hd(hd(body1["stories"])["chapters"])["sentences"])["tokens"])["startMs"] == 50
+
+      token =
+        LanguageApp.Repo.one(
+          from t in LanguageApp.Library.Token,
+            join: s in LanguageApp.Library.Sentence,
+            on: s.id == t.sentence_id,
+            where: s.zh_text == "你好！" and t.position == 0,
+            limit: 1
+        )
+
+      assert {:ok, _updated} = LanguageApp.Library.update_token(token, %{start_ms: 777})
+
+      conn2 =
+        build_conn()
+        |> put_req_header("if-none-match", etag1)
+        |> get("/api/v1/catalog")
+
+      assert conn2.status == 200
+      [etag2] = get_resp_header(conn2, "etag")
+      assert etag2 != etag1
+
+      token_payload =
+        conn2
+        |> json_response(200)
+        |> get_in([
+          "stories",
+          Access.at(0),
+          "chapters",
+          Access.at(0),
+          "sentences",
+          Access.at(0),
+          "tokens",
+          Access.at(0)
+        ])
+
+      assert token_payload["startMs"] == 777
+    end
   end
 
   describe "GET /api/v1/dictionary" do
@@ -367,6 +411,54 @@ defmodule LanguageAppWeb.Mobile.CatalogControllerTest do
       assert CatalogCache.dictionary_build_count() == 1
       assert get(build_conn(), "/api/v1/dictionary").status == 200
       assert CatalogCache.dictionary_build_count() == 1
+    end
+
+    test "includes DB-only custom dictionary entries and refreshes when they change" do
+      CatalogCache.reset()
+      conn1 = get(build_conn(), "/api/v1/dictionary")
+      body1 = json_response(conn1, 200)
+      [etag1] = get_resp_header(conn1, "etag")
+      assert length(body1["entries"]) == 11_008
+
+      custom =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      custom_mobile_id = LanguageApp.MobileAPI.ContentIds.custom_dict_mobile_id(custom.id)
+
+      conn2 =
+        build_conn()
+        |> put_req_header("if-none-match", etag1)
+        |> get("/api/v1/dictionary")
+
+      assert conn2.status == 200
+      [etag2] = get_resp_header(conn2, "etag")
+      assert etag2 != etag1
+      body2 = json_response(conn2, 200)
+
+      custom_payload = Enum.find(body2["entries"], &(&1["id"] == custom_mobile_id))
+      assert custom_payload["simplified"] == "你好"
+      assert custom_payload["definitions"] == ["hello"]
+
+      {:ok, _updated} =
+        LanguageApp.Vocabulary.update_dictionary_entry(custom, %{definitions: ["hi"]})
+
+      conn3 =
+        build_conn()
+        |> put_req_header("if-none-match", etag2)
+        |> get("/api/v1/dictionary")
+
+      assert conn3.status == 200
+      [etag3] = get_resp_header(conn3, "etag")
+      assert etag3 != etag2
+      body3 = json_response(conn3, 200)
+
+      updated_payload = Enum.find(body3["entries"], &(&1["id"] == custom_mobile_id))
+      assert updated_payload["definitions"] == ["hi"]
     end
   end
 end

@@ -21,6 +21,7 @@ defmodule LanguageAppWeb.Mobile.PracticeController do
   alias LanguageApp.Practice
   alias LanguageApp.RateLimiter
   alias LanguageApp.Repo
+  alias LanguageAppWeb.Mobile.Params
   alias LanguageAppWeb.MobileJSON
 
   @max_audio_bytes 8 * 1024 * 1024
@@ -102,7 +103,7 @@ defmodule LanguageAppWeb.Mobile.PracticeController do
   def attempt(conn, %{"id" => id}) do
     user = conn.assigns.current_user
 
-    with {:ok, attempt_id} <- parse_positive_int(id),
+    with {:ok, attempt_id} <- Params.parse_positive_int(id),
          %{} = attempt <- Practice.get_attempt(user.id, attempt_id) do
       result = MobileJSON.practice_result(attempt)
 
@@ -131,20 +132,11 @@ defmodule LanguageAppWeb.Mobile.PracticeController do
     {:error, {:validation, %{"kind" => ["must be word or sentence"]}}}
   end
 
-  defp validate_target_id(value) when is_integer(value) and value > 0, do: {:ok, value}
-
-  defp validate_target_id(value) when is_binary(value) do
-    case Integer.parse(String.trim(value)) do
-      {parsed, ""} when parsed > 0 ->
-        {:ok, parsed}
-
-      _ ->
-        {:error, {:validation, %{"target_id" => ["must be a valid target id"]}}}
+  defp validate_target_id(value) do
+    case Params.parse_positive_int(value) do
+      {:ok, parsed} -> {:ok, parsed}
+      :error -> {:error, {:validation, %{"target_id" => ["must be a valid target id"]}}}
     end
-  end
-
-  defp validate_target_id(_value) do
-    {:error, {:validation, %{"target_id" => ["must be a valid target id"]}}}
   end
 
   defp fetch_target("word", mobile_id) do
@@ -369,17 +361,6 @@ defmodule LanguageAppWeb.Mobile.PracticeController do
       "Practice is temporarily unavailable — please try again."
     )
   end
-
-  defp parse_positive_int(value) when is_integer(value) and value > 0, do: {:ok, value}
-
-  defp parse_positive_int(value) when is_binary(value) do
-    case Integer.parse(String.trim(value)) do
-      {parsed, ""} when parsed > 0 -> {:ok, parsed}
-      _ -> :error
-    end
-  end
-
-  defp parse_positive_int(_value), do: :error
 
   defp attempt_not_found(conn) do
     MobileJSON.error(conn, 404, "attempt_not_found", "Practice attempt not found.")

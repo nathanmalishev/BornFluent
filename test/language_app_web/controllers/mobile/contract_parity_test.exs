@@ -78,6 +78,7 @@ defmodule LanguageAppWeb.Mobile.ContractParityTest do
           {"朋友", "péngyou", 1},
           {"老师", "lǎoshī", 1},
           {"你", "nǐ", 1},
+          {"好", "hǎo", 1},
           {"苹果", "píngguǒ", 3},
           {"香蕉", "xiāngjiāo", 1},
           {"猫", "māo", 2}

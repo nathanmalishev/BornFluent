@@ -14,6 +14,7 @@ defmodule LanguageAppWeb.MobileJSON do
   alias LanguageApp.Content.WordAudio
   alias LanguageApp.Library
   alias LanguageApp.Library.{Story, UserListeningMiss, UserStoryProgress}
+  alias LanguageApp.MobileAPI.SyncRevision
   alias LanguageApp.Practice
   alias LanguageApp.Practice.Attempt
   alias LanguageApp.Repo
@@ -329,7 +330,7 @@ defmodule LanguageAppWeb.MobileJSON do
       lastReviewedAt: iso8601(progress.last_reviewed_at),
       categoryId: progress.category_id,
       referenceSentenceId: optional_sentence_mobile_id(progress.reference_sentence_id),
-      updatedAt: iso8601(progress.updated_at)
+      updatedAt: iso8601(progress.client_updated_at || progress.updated_at)
     }
   end
 
@@ -352,7 +353,7 @@ defmodule LanguageAppWeb.MobileJSON do
       percentComplete: progress.percent_complete,
       completedAt: iso8601(progress.completed_at),
       lastReadAt: iso8601(progress.last_read_at),
-      updatedAt: iso8601(progress.updated_at)
+      updatedAt: iso8601(progress.client_updated_at || progress.updated_at)
     }
   end
 
@@ -421,45 +422,9 @@ defmodule LanguageAppWeb.MobileJSON do
   end
 
   @doc """
-  Computes a stable revision number for a user's sync state from the max
-  updated timestamp (unix milliseconds), or `0` when no rows exist.
+  Returns the durable monotonically increasing per-user sync revision.
   """
-  def revision(user_id) when is_integer(user_id) do
-    timestamps = [
-      scalar_timestamp(
-        from s in UserSettings,
-          where: s.user_id == ^user_id,
-          select: max(s.updated_at)
-      ),
-      scalar_timestamp(
-        from p in UserWordProgress,
-          where: p.user_id == ^user_id,
-          select: max(p.updated_at)
-      ),
-      scalar_timestamp(
-        from c in Category,
-          where: c.user_id == ^user_id,
-          select: max(c.updated_at)
-      ),
-      scalar_timestamp(
-        from p in UserStoryProgress,
-          where: p.user_id == ^user_id,
-          select: max(p.updated_at)
-      ),
-      scalar_timestamp(
-        from m in UserListeningMiss,
-          where: m.user_id == ^user_id,
-          select: max(m.updated_at)
-      )
-    ]
-
-    timestamps
-    |> Enum.reject(&is_nil/1)
-    |> Enum.map(&DateTime.to_unix(&1, :millisecond))
-    |> Enum.max(fn -> 0 end)
-  end
-
-  defp scalar_timestamp(query), do: Repo.one(query)
+  def revision(user_id) when is_integer(user_id), do: SyncRevision.current(user_id)
 
   @doc """
   Translates a practice attempt/result payload's DB content IDs to mobile IDs.

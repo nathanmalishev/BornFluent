@@ -32,6 +32,7 @@ defmodule LanguageApp.Release do
     WordAudio
   }
 
+  alias LanguageApp.MobileAPI.{MediaManifest, SeedReadiness}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
   alias LanguageApp.Vocabulary.DictionaryEntry
@@ -72,6 +73,8 @@ defmodule LanguageApp.Release do
     load_app()
     summary = SeedAssets.sync!(seed_asset_opts(opts))
     linked = WordAudio.link_seed_audio!(link_opts(opts))
+
+    SeedReadiness.mark_ready()
 
     Logger.info(
       "Seed asset sync complete: " <>
@@ -114,7 +117,9 @@ defmodule LanguageApp.Release do
     Logger.info("Seed asset sync started in background")
 
     try do
-      sync_seed_assets()
+      summary = sync_seed_assets()
+      _ = MediaManifest.warm()
+      summary
     rescue
       error ->
         Logger.error(

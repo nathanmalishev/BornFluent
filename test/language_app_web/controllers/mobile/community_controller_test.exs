@@ -174,8 +174,15 @@ defmodule LanguageAppWeb.Mobile.CommunityControllerTest do
   end
 
   describe "GET /api/v1/community/stories malformed level params" do
-    test "returns empty lists instead of 500 for level lists/maps", %{viewer_token: viewer_token} do
-      for query <- ["?level[]=1&level[]=2", "?level[x]=1"] do
+    test "returns empty lists instead of 500 for level lists/maps and huge levels", %{
+      viewer_token: viewer_token
+    } do
+      for query <- [
+            "?level[]=1&level[]=2",
+            "?level[x]=1",
+            "?level=9223372036854775808",
+            "?level[]=9223372036854775808"
+          ] do
         guest = get(build_conn(), "/api/v1/community/stories#{query}")
         assert guest.status == 200
         guest_body = json_response(guest, 200)

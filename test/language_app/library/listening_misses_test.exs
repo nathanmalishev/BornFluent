@@ -59,6 +59,38 @@ defmodule LanguageApp.Library.ListeningMissesTest do
       assert counts[3] == 0
     end
 
+    test "overlapping failed grades preserve every increment" do
+      user = user_fixture()
+      sentence = create_sentence(1)
+
+      results =
+        1..3
+        |> Task.async_stream(
+          fn _ -> ListeningMisses.record_result(user.id, sentence.id, 50) end,
+          max_concurrency: 3,
+          timeout: 15_000
+        )
+        |> Enum.to_list()
+
+      assert Enum.all?(results, fn
+               {:ok, {:ok, %UserListeningMiss{}}} -> true
+               _ -> false
+             end)
+
+      miss = Repo.get_by!(UserListeningMiss, user_id: user.id, sentence_id: sentence.id)
+      assert miss.miss_count == 3
+    end
+
+    test "returns an error changeset for out-of-range scores" do
+      user = user_fixture()
+      sentence = create_sentence(1)
+
+      assert {:error, %Ecto.Changeset{}} =
+               ListeningMisses.record_result(user.id, sentence.id, 101)
+
+      refute Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence.id)
+    end
+
     test "lists only unresolved misses from published official sentences" do
       user = user_fixture()
       eligible = create_sentence(1)

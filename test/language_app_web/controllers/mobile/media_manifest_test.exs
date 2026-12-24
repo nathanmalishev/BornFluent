@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.Mobile.MediaManifestTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  alias LanguageApp.MobileAPI.MediaManifest
+  alias LanguageApp.MobileAPI.{MediaManifest, SeedReadiness}
 
   setup do
     tmp_root =
@@ -112,6 +112,66 @@ defmodule LanguageAppWeb.Mobile.MediaManifestTest do
     assert conn.status == 200
     assert conn.resp_body in ["", nil]
     assert get_resp_header(conn, "content-type") == ["application/json; charset=utf-8"]
+  end
+
+  test "warm/0 builds the manifest cache in a background task" do
+    MediaManifest.reset()
+    assert {:ok, pid} = MediaManifest.warm()
+    ref = Process.monitor(pid)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+    assert MediaManifest.build_count() == 1
+  end
+
+  describe "remote seed readiness" do
+    setup do
+      original_storage = Application.get_env(:language_app, LanguageApp.Storage, [])
+
+      Application.put_env(
+        :language_app,
+        LanguageApp.Storage,
+        Keyword.put(original_storage, :adapter, LanguageApp.StorageStub)
+      )
+
+      SeedReadiness.reset()
+
+      on_exit(fn ->
+        Application.put_env(:language_app, LanguageApp.Storage, original_storage)
+        SeedReadiness.reset()
+      end)
+
+      :ok
+    end
+
+    test "returns 503 with Retry-After and no manifest scan before readiness" do
+      conn = get(build_conn(), "/api/v1/media-manifest")
+
+      assert conn.status == 503
+      assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+      assert [retry_after] = get_resp_header(conn, "retry-after")
+      assert retry_after != ""
+      body = json_response(conn, 503)
+      assert body["error"]["code"] == "media_unavailable"
+      assert MediaManifest.build_count() == 0
+
+      head_conn = head(build_conn(), "/api/v1/media-manifest")
+      assert head_conn.status == 503
+      assert head_conn.resp_body in ["", nil]
+    end
+
+    test "serves the manifest after readiness is marked ready" do
+      SeedReadiness.mark_ready()
+
+      conn = get(build_conn(), "/api/v1/media-manifest")
+      assert conn.status == 200
+      body = json_response(conn, 200)
+      assert length(body["keys"]) == 3
+    end
+  end
+
+  test "local storage is ready even when the readiness flag is cleared" do
+    SeedReadiness.reset()
+    conn = get(build_conn(), "/api/v1/media-manifest")
+    assert conn.status == 200
   end
 
   test "supports ETag 304 round-trip" do

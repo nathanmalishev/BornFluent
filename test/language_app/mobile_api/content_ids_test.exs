@@ -82,6 +82,37 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       assert ContentIds.db_entry_to_mobile_dict_id(second) == 138
     end
 
+    test "maps DB-only custom dictionary entries to stable custom mobile IDs" do
+      custom =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      ContentIds.reset()
+      mobile_id = ContentIds.db_entry_to_mobile_dict_id(custom)
+      assert mobile_id == ContentIds.custom_dict_mobile_id(custom.id)
+      assert mobile_id > 11_008
+
+      assert {:ok, %DictionaryEntry{id: id}} = ContentIds.mobile_dict_to_db_entry(mobile_id)
+      assert id == custom.id
+
+      dictionary_entry = Enum.find(ContentIds.dictionary_entries(), &(&1.id == mobile_id))
+      assert dictionary_entry.simplified == "你好"
+      assert dictionary_entry.pinyin == "nǐ hǎo"
+      assert dictionary_entry.definitions == ["hello"]
+
+      assert ContentIds.dictionary_entry_data(mobile_id) == dictionary_entry
+
+      # HSK-backed entries still map to their deterministic file-order ID.
+      hsk_entry = dictionary_entry_fixture(%{simplified: "你", pinyin: "nǐ"})
+      assert ContentIds.db_entry_to_mobile_dict_id(hsk_entry) == 271
+      assert {:ok, %{id: hsk_id}} = ContentIds.mobile_dict_to_db_entry(271)
+      assert hsk_id == hsk_entry.id
+    end
+
     test "refreshes on lookup miss in a fresh request process after DB changes" do
       assert ContentIds.mobile_dict_to_db_entry(271) == :error
 
@@ -203,6 +234,51 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       assert Enum.count(inbound_queries, &(&1 =~ ~r/count\(/i)) == 1
     end
 
+    test "extra non-manifest seed rows do not trigger perpetual cache reloads on misses" do
+      story = seed_story("seed/covers/authored-hsk1-01.svg", "你好！", 1)
+      mapped_chapter = chapter_fixture(story, %{position: 0})
+      mapped_sentence = sentence_fixture(mapped_chapter, %{position: 0})
+      extra_chapter = chapter_fixture(story, %{position: 99})
+      extra_sentence = sentence_fixture(extra_chapter, %{position: 0})
+
+      ContentIds.reset()
+      assert ContentIds.seed_chapter_mobile_id(mapped_chapter) == 101
+      assert ContentIds.seed_sentence_mobile_id(mapped_sentence) == 101_001
+
+      parent = self()
+      handler_id = "content-ids-extra-rows-#{System.unique_integer([:positive])}"
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:language_app, :repo, :query],
+          fn _event, _measurements, %{query: query}, _config ->
+            send(parent, {:repo_query, query})
+          end,
+          nil
+        )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      task =
+        Task.async(fn ->
+          assert ContentIds.seed_chapter_mobile_id(extra_chapter) == nil
+          assert ContentIds.seed_sentence_mobile_id(extra_sentence) == nil
+          send(parent, :second_pass)
+          assert ContentIds.seed_chapter_mobile_id(extra_chapter) == nil
+          assert ContentIds.seed_sentence_mobile_id(extra_sentence) == nil
+          :ok
+        end)
+
+      assert :ok = Task.await(task)
+
+      {_before, after_second} = collect_queries_around_marker()
+      assert after_second == []
+
+      assert ContentIds.seed_chapter_mobile_id(mapped_chapter) == 101
+      assert ContentIds.seed_sentence_mobile_id(mapped_sentence) == 101_001
+    end
+
     test "reset clears the cache after DB changes" do
       story = seed_story("seed/covers/authored-hsk1-02.svg", "你饿吗？", 1)
       assert ContentIds.seed_story_mobile_id(story) == 2
@@ -268,6 +344,26 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       {:repo_query, query} -> collect_repo_queries([query | acc])
     after
       0 -> Enum.reverse(acc)
+    end
+  end
+
+  defp collect_queries_around_marker do
+    collect_queries_around_marker([], [], false)
+  end
+
+  defp collect_queries_around_marker(before_acc, after_acc, second?) do
+    receive do
+      {:repo_query, query} ->
+        if second? do
+          collect_queries_around_marker(before_acc, [query | after_acc], true)
+        else
+          collect_queries_around_marker([query | before_acc], after_acc, false)
+        end
+
+      :second_pass ->
+        collect_queries_around_marker(before_acc, after_acc, true)
+    after
+      0 -> {Enum.reverse(before_acc), Enum.reverse(after_acc)}
     end
   end
 

@@ -362,6 +362,64 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
       assert Repo.aggregate(Request, :count, :id) == 0
     end
 
+    test "rejects numeric suffix/non-integer values and accepts trimmed numeric strings", %{
+      user: user,
+      token: token
+    } do
+      base = %{
+        "kind" => "word_list",
+        "format" => "story",
+        "title" => "T",
+        "prompt" => "",
+        "word_list_text" => "苹果",
+        "hsk_level" => 1,
+        "vocab_preference" => "level",
+        "voice" => @voice,
+        "max_story_tokens" => 90
+      }
+
+      invalid_cases = [
+        {Map.put(base, "hsk_level", "1oops"), "hsk_level"},
+        {Map.put(base, "hsk_level", 1.5), "hsk_level"},
+        {Map.put(base, "hsk_level", %{}), "hsk_level"},
+        {Map.put(base, "hsk_level", []), "hsk_level"},
+        {Map.put(base, "max_story_tokens", "90abc"), "max_story_tokens"},
+        {Map.put(base, "max_story_tokens", 90.5), "max_story_tokens"},
+        {Map.put(base, "max_story_tokens", %{}), "max_story_tokens"},
+        {Map.put(base, "max_story_tokens", []), "max_story_tokens"}
+      ]
+
+      for {params, field} <- invalid_cases do
+        conn =
+          build_conn()
+          |> put_req_header("authorization", "Bearer #{token}")
+          |> post("/api/v1/custom/requests", params)
+
+        assert conn.status == 422, "expected 422 for #{field}"
+        body = json_response(conn, 422)
+        assert body["error"]["code"] == "validation_error"
+        assert is_list(body["error"]["fields"][field])
+      end
+
+      assert Repo.aggregate(Request, :count, :id) == 0
+      assert Accounts.get_user(user.id).credits == 150
+
+      valid =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post(
+          "/api/v1/custom/requests",
+          base
+          |> Map.put("hsk_level", " 2 ")
+          |> Map.put("max_story_tokens", " 90 ")
+        )
+
+      assert valid.status == 201
+      request = json_response(valid, 201)["request"]
+      assert request["hskLevel"] == 2
+      assert request["maxStoryTokens"] == 90
+    end
+
     test "rejects non-string JSON field types with 422 instead of crashing or defaulting", %{
       token: token
     } do
@@ -618,7 +676,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
       other = user_fixture()
       {other_token, _} = Accounts.generate_mobile_token(other)
 
-      params = ["#{request.id}", "999999", "abc"]
+      params = ["#{request.id}", "999999", "abc", "9223372036854775808"]
 
       for id <- params do
         conn =

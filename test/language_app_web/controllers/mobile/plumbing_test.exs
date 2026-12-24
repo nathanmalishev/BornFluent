@@ -157,6 +157,26 @@ defmodule LanguageAppWeb.Mobile.PlumbingTest do
       assert json_response(conn, 413)["error"]["code"] == "payload_too_large"
     end
 
+    test "invalid query encoding returns a mobile JSON envelope with CORS" do
+      conn = get(build_conn(), "/api/v1/catalog?x=%FF")
+
+      assert conn.status in [400, 414]
+      assert_has_cors_headers(conn)
+
+      body = json_response(conn, conn.status)
+      assert body["error"]["code"] in ["invalid_request", "payload_too_large"]
+      assert is_binary(body["error"]["message"])
+    end
+
+    test "oversized query string returns a 414 mobile JSON envelope with CORS" do
+      query = String.duplicate("a", 1_000_010)
+      conn = get(build_conn(), "/api/v1/catalog?x=#{query}")
+
+      assert conn.status == 414
+      assert_has_cors_headers(conn)
+      assert json_response(conn, 414)["error"]["code"] == "payload_too_large"
+    end
+
     test "valid JSON reaches the router and returns the 404 envelope" do
       conn =
         build_conn()

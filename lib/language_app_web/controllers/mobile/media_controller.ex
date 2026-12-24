@@ -269,7 +269,7 @@ defmodule LanguageAppWeb.Mobile.MediaController do
 
       conn
       |> put_resp_header("accept-ranges", "bytes")
-      |> put_resp_header("cache-control", cache_control(key))
+      |> put_resp_header("cache-control", "no-store")
       |> put_resp_header("location", url)
       |> send_resp(302, "")
     end

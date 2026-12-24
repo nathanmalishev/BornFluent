@@ -53,16 +53,25 @@ defmodule LanguageAppWeb.ConnCase do
     LanguageApp.MobileAPI.CatalogCache.reset()
     LanguageApp.MobileAPI.MediaManifest.reset()
 
+    original_public_base_url = System.get_env("MOBILE_PUBLIC_BASE_URL")
+    System.delete_env("MOBILE_PUBLIC_BASE_URL")
+
     on_exit(fn ->
       LanguageApp.RateLimiter.reset()
       LanguageApp.RateLimiter.reset_clock()
       LanguageApp.MobileAPI.ContentIds.reset()
       LanguageApp.MobileAPI.CatalogCache.reset()
       LanguageApp.MobileAPI.MediaManifest.reset()
+      restore_public_base_url(original_public_base_url)
     end)
 
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
+
+  defp restore_public_base_url(nil), do: System.delete_env("MOBILE_PUBLIC_BASE_URL")
+
+  defp restore_public_base_url(value),
+    do: System.put_env("MOBILE_PUBLIC_BASE_URL", value)
 
   @doc """
   Logs the given user into the conn by placing a real database session token in

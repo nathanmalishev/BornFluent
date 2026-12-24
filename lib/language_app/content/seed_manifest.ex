@@ -163,7 +163,7 @@ defmodule LanguageApp.Content.SeedManifest do
   def restore!(%{"stories" => stories}, opts) when is_list(stories) do
     entry_map = Keyword.get_lazy(opts, :entry_map, &dictionary_entry_map/0)
 
-    stats =
+    try do
       Enum.reduce(stories, %{stories: 0, chapters: 0, sentences: 0, tokens: 0}, fn story, acc ->
         restored = restore_story(story, entry_map: entry_map)
         counts = content_counts(restored.id)
@@ -175,9 +175,9 @@ defmodule LanguageApp.Content.SeedManifest do
           tokens: acc.tokens + counts.tokens
         }
       end)
-
-    LanguageApp.MobileAPI.ContentIds.reset()
-    stats
+    after
+      LanguageApp.MobileAPI.ContentIds.reset()
+    end
   end
 
   def restore!(_other, _opts),
@@ -227,7 +227,7 @@ defmodule LanguageApp.Content.SeedManifest do
       existing: 0
     }
 
-    result =
+    try do
       Enum.reduce(stories, initial, fn story, acc ->
         if find_existing_story(story_attrs(story)) do
           restore_word_audio_for_existing!(story, entry_map)
@@ -245,9 +245,9 @@ defmodule LanguageApp.Content.SeedManifest do
           }
         end
       end)
-
-    LanguageApp.MobileAPI.ContentIds.reset()
-    result
+    after
+      LanguageApp.MobileAPI.ContentIds.reset()
+    end
   end
 
   def restore_missing!(_other, _opts),

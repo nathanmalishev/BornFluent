@@ -17,7 +17,9 @@ defmodule LanguageApp.DevSeedTest do
     {"今天", "jīntiān"},
     {"学校", "xuéxiào"},
     {"朋友", "péngyou"},
-    {"老师", "lǎoshī"}
+    {"老师", "lǎoshī"},
+    {"你", "nǐ"},
+    {"好", "hǎo"}
   ]
 
   setup do
@@ -181,7 +183,7 @@ defmodule LanguageApp.DevSeedTest do
 
     test "seeds a published community story owned by demo_writer with a complete tree and linked request" do
       report = DevSeed.seed!(ensure_content: false)
-      assert report.community_story_seeded == 1
+      assert report.community_story_seeded == :created
 
       assert {:ok, writer} =
                Accounts.authenticate_user("demo_writer", DevSeed.default_password())
@@ -196,24 +198,69 @@ defmodule LanguageApp.DevSeedTest do
       assert story.source == "custom"
       assert story.status == "published"
       assert story.author_id == writer.id
-      assert story.title_zh == "谢谢老师"
-      assert entry.word_list == ["谢谢", "老师"]
+      assert story.title_zh == "你好！"
+      assert story.title_en == "Hello!"
+      assert entry.word_list == ["你", "好"]
       assert entry.upvotes_count == 0
 
       full = Library.get_story_with_content(story.id)
       assert [chapter] = full.chapters
       assert chapter.audio_url == "seed/audio/authored-hsk1-01/chapter-1.mp3"
       assert [sentence] = chapter.sentences
+      assert sentence.zh_text == "你好！"
+      assert sentence.pinyin == "Nǐ hǎo!"
+      assert sentence.en_text == "Hello!"
+      assert sentence.speaker == "思齐"
       assert sentence.audio_url == "seed/audio/authored-hsk1-01/chapter-1/sentence-1.mp3"
 
       assert sentence.english_audio_url ==
                "seed/audio/authored-hsk1-01/chapter-1/sentence-1-en.mp3"
 
       assert [token1, token2] = sentence.tokens
-      assert token1.surface == "谢谢" and token1.dictionary_entry_id != nil
-      assert token2.surface == "老师" and token2.dictionary_entry_id != nil
-      assert ContentIds.db_entry_to_mobile_dict_id(token1.dictionary_entry_id) == 410
-      assert ContentIds.db_entry_to_mobile_dict_id(token2.dictionary_entry_id) == 209
+      assert token1.surface == "你" and token1.dictionary_entry_id != nil
+      assert token2.surface == "好" and token2.dictionary_entry_id != nil
+      assert token1.char_start == 0 and token1.char_end == 1
+      assert token2.char_start == 1 and token2.char_end == 2
+      assert token1.start_ms == 50 and token1.end_ms == 450
+      assert token2.start_ms == 450 and token2.end_ms == 850
+      assert ContentIds.db_entry_to_mobile_dict_id(token1.dictionary_entry_id) == 271
+      assert ContentIds.db_entry_to_mobile_dict_id(token2.dictionary_entry_id) == 138
+
+      manifest = LanguageApp.Content.SeedManifest.load!(ContentIds.manifest_path())
+      manifest_story = hd(manifest["stories"])
+      manifest_chapter = hd(manifest_story["chapters"])
+      manifest_sentence = hd(manifest_chapter["sentences"])
+
+      assert story.title_zh == manifest_story["title_zh"]
+      assert story.cover_image_url == manifest_story["cover_image_url"]
+      assert chapter.audio_url == manifest_chapter["audio_url"]
+      assert sentence.zh_text == manifest_sentence["zh_text"]
+      assert sentence.en_text == manifest_sentence["en_text"]
+      assert sentence.audio_url == manifest_sentence["audio_url"]
+      assert sentence.english_audio_url == manifest_sentence["english_audio_url"]
+
+      assert Enum.map(sentence.tokens, fn token ->
+               {
+                 token.position,
+                 token.surface,
+                 token.pinyin,
+                 token.char_start,
+                 token.char_end,
+                 token.start_ms,
+                 token.end_ms
+               }
+             end) ==
+               Enum.map(manifest_sentence["tokens"], fn token ->
+                 {
+                   token["position"],
+                   token["surface"],
+                   token["pinyin"],
+                   token["char_start"],
+                   token["char_end"],
+                   token["start_ms"],
+                   token["end_ms"]
+                 }
+               end)
 
       # All media keys point at committed seed files.
       for key <- [
@@ -230,7 +277,7 @@ defmodule LanguageApp.DevSeedTest do
       assert request.status == "published"
       assert request.story_id == story.id
       assert request.user_id == writer.id
-      assert request.word_list == ["谢谢", "老师"]
+      assert request.word_list == ["你", "好"]
 
       # Seeding does not touch demo credits.
       demo = Accounts.get_user_by_username("demo")
@@ -268,7 +315,7 @@ defmodule LanguageApp.DevSeedTest do
     } do
       first = DevSeed.seed!(ensure_content: false)
       assert Enum.all?(first.accounts, &(&1.status == :created))
-      assert first.community_story_seeded == 1
+      assert first.community_story_seeded == :created
 
       {:ok, fresh} = Accounts.authenticate_user("learner", DevSeed.default_password())
       {:ok, active} = Accounts.authenticate_user("learner_active", DevSeed.default_password())
@@ -280,7 +327,7 @@ defmodule LanguageApp.DevSeedTest do
       second = DevSeed.seed!(ensure_content: false)
       assert Enum.all?(second.accounts, &(&1.status == :existing))
       assert Enum.all?(second.accounts, &(&1.password == :unchanged))
-      assert second.community_story_seeded == 0
+      assert second.community_story_seeded == :present
 
       assert Settings.get_user_settings(fresh.id).theme == "light"
       assert length(Vocabulary.list_saved_words(fresh.id)) == 1
@@ -299,7 +346,7 @@ defmodule LanguageApp.DevSeedTest do
       assert writer.credits == 60
 
       assert Repo.aggregate(
-               from(s in Story, where: s.source == "custom" and s.title_zh == "谢谢老师"),
+               from(s in Story, where: s.source == "custom" and s.title_zh == "你好！"),
                :count,
                :id
              ) == 1
@@ -319,6 +366,64 @@ defmodule LanguageApp.DevSeedTest do
              ) == 2
 
       assert {:ok, _} = Accounts.authenticate_user("learner", DevSeed.default_password())
+    end
+
+    test "rolls back the community request, story, and credit debit on injected failure so retry succeeds" do
+      assert_raise RuntimeError, ~r/boom/, fn ->
+        DevSeed.seed!(
+          ensure_content: false,
+          community_hook: fn
+            :before_publish -> raise "boom"
+            _step -> :ok
+          end
+        )
+      end
+
+      writer = Accounts.get_user_by_username("demo_writer")
+      assert writer.credits == 150
+
+      assert Repo.aggregate(
+               from(r in LanguageApp.CustomStories.Request, where: r.user_id == ^writer.id),
+               :count,
+               :id
+             ) == 0
+
+      refute Repo.get_by(Story, source: "custom", author_id: writer.id)
+
+      retry = DevSeed.seed!(ensure_content: false)
+      assert retry.community_story_seeded == :created
+
+      writer = Accounts.get_user_by_username("demo_writer")
+      assert writer.credits == 60
+
+      assert Repo.aggregate(
+               from(r in LanguageApp.CustomStories.Request, where: r.user_id == ^writer.id),
+               :count,
+               :id
+             ) == 1
+
+      assert Repo.get_by(Story, source: "custom", author_id: writer.id)
+    end
+
+    test "reports skipped_missing_content when the community story words are missing" do
+      Repo.delete_all(
+        from d in LanguageApp.Vocabulary.DictionaryEntry,
+          where: d.simplified in ["你", "好"]
+      )
+
+      report = DevSeed.seed!(ensure_content: false)
+      assert report.community_story_seeded == :skipped_missing_content
+
+      writer = Accounts.get_user_by_username("demo_writer")
+      refute Repo.get_by(Story, source: "custom", author_id: writer.id)
+      assert writer.credits == 150
+
+      output =
+        capture_io(fn ->
+          Mix.Tasks.Dev.Seed.run(["--no-content"])
+        end)
+
+      assert output =~ "community story skipped (missing content)"
     end
 
     test "refuses to seed in production" do

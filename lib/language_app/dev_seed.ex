@@ -72,12 +72,21 @@ defmodule LanguageApp.DevSeed do
   @demo_story1_cover "seed/covers/authored-hsk1-01.svg"
   @demo_story2_cover "seed/covers/authored-hsk1-02.svg"
 
-  @community_title_zh "谢谢老师"
-  @community_title_en "Thank You, Teacher"
+  @community_title_zh "你好！"
+  @community_title_en "Hello!"
   @community_cover "seed/covers/authored-hsk1-01.svg"
   @community_chapter_audio "seed/audio/authored-hsk1-01/chapter-1.mp3"
   @community_sentence_audio "seed/audio/authored-hsk1-01/chapter-1/sentence-1.mp3"
   @community_sentence_en_audio "seed/audio/authored-hsk1-01/chapter-1/sentence-1-en.mp3"
+  @community_cast %{
+    "characters" => ["思齐", "雪丽"],
+    "genders" => %{"narrator" => "female", "思齐" => "female", "雪丽" => "female"},
+    "voices" => %{
+      "narrator" => "zh-CN-XiaohanNeural",
+      "思齐" => "zh-CN-XiaomengNeural",
+      "雪丽" => "zh-CN-XiaochenNeural"
+    }
+  }
 
   @doc "Password used for the seeded development accounts."
   @spec default_password() :: String.t()
@@ -117,7 +126,7 @@ defmodule LanguageApp.DevSeed do
       seed_account(@writer_username, :writer)
     ]
 
-    community_seeded = maybe_seed_community_story()
+    community_seeded = maybe_seed_community_story(opts)
 
     accounts =
       Enum.map(accounts, fn
@@ -426,7 +435,7 @@ defmodule LanguageApp.DevSeed do
 
   ## Community story
 
-  defp maybe_seed_community_story do
+  defp maybe_seed_community_story(opts) do
     with %{} = writer <- Accounts.get_user_by_username(@writer_username) do
       existing =
         Repo.get_by(Story,
@@ -437,117 +446,160 @@ defmodule LanguageApp.DevSeed do
 
       case existing do
         %Story{} ->
-          0
+          :present
 
         nil ->
-          create_community_story(writer)
+          create_community_story(writer, opts)
       end
     else
-      _ -> 0
+      _ -> :skipped_missing_content
     end
   end
 
-  defp create_community_story(writer) do
+  defp create_community_story(writer, opts) do
     writer = maybe_accept_terms(writer)
 
-    entry_xie =
-      Vocabulary.get_dictionary_entry_by_simplified("谢谢", "xièxie") ||
-        Vocabulary.get_dictionary_entry_by_simplified("谢谢")
+    entry_ni =
+      Vocabulary.get_dictionary_entry_by_simplified("你", "nǐ") ||
+        Vocabulary.get_dictionary_entry_by_simplified("你")
 
-    entry_lao =
-      Vocabulary.get_dictionary_entry_by_simplified("老师", "lǎoshī") ||
-        Vocabulary.get_dictionary_entry_by_simplified("老师")
+    entry_hao =
+      Vocabulary.get_dictionary_entry_by_simplified("好", "hǎo") ||
+        Vocabulary.get_dictionary_entry_by_simplified("好")
 
-    if is_nil(entry_xie) or is_nil(entry_lao) do
-      0
+    if is_nil(entry_ni) or is_nil(entry_hao) do
+      :skipped_missing_content
     else
-      {:ok, request} =
-        CustomStories.create_request(
-          writer.id,
-          %{
-            "kind" => "word_list",
-            "format" => "story",
-            "title" => @community_title_zh,
-            "word_list" => "谢谢 老师",
-            "hsk_level" => 1,
-            "vocab_preference" => "level",
-            "voice" => Speech.default_voice(),
-            "max_story_tokens" => 90
-          },
-          enqueue_fun: fn _request -> :ok end
-        )
+      result =
+        Repo.transaction(fn ->
+          run_community_hook(opts, :before_request)
 
-      {:ok, story} =
-        Library.system_create_story(%{
-          title_zh: @community_title_zh,
-          title_en: @community_title_en,
-          description: "A short community story for mobile app demos.",
-          hsk_level: 1,
-          cover_image_url: @community_cover,
-          status: "draft",
-          source: "custom",
-          verification_status: "passed",
-          author_id: writer.id,
-          cast: %{
-            "characters" => ["老师", "学生"],
-            "genders" => %{"narrator" => "female"},
-            "voices" => %{"narrator" => Speech.default_voice()}
-          }
-        })
+          request =
+            case CustomStories.create_request(
+                   writer.id,
+                   %{
+                     "kind" => "word_list",
+                     "format" => "story",
+                     "title" => @community_title_zh,
+                     "word_list" => "你 好",
+                     "hsk_level" => 1,
+                     "vocab_preference" => "level",
+                     "voice" => Speech.default_voice(),
+                     "max_story_tokens" => 90
+                   },
+                   enqueue_fun: fn _request -> :ok end
+                 ) do
+              {:ok, request} -> request
+              {:error, reason} -> Repo.rollback({:request_failed, reason})
+            end
 
-      {:ok, chapter} =
-        Library.create_chapter(story.id, %{
-          position: 0,
-          title_zh: "谢谢老师",
-          title_en: "Thank You, Teacher",
-          audio_url: @community_chapter_audio,
-          audio_duration_ms: 36_144
-        })
+          story =
+            case Library.system_create_story(%{
+                   title_zh: @community_title_zh,
+                   title_en: @community_title_en,
+                   description: "A short community story for mobile app demos.",
+                   hsk_level: 1,
+                   cover_image_url: @community_cover,
+                   status: "draft",
+                   source: "custom",
+                   verification_status: "passed",
+                   author_id: writer.id,
+                   cast: @community_cast
+                 }) do
+              {:ok, story} -> story
+              {:error, reason} -> Repo.rollback({:story_failed, reason})
+            end
 
-      {:ok, sentence} =
-        Library.create_sentence(chapter.id, %{
-          position: 0,
-          hsk_level: 1,
-          zh_text: "谢谢老师！",
-          pinyin: "Xièxie lǎoshī!",
-          en_text: "Thank you, teacher!",
-          speaker: "narrator",
-          audio_url: @community_sentence_audio,
-          english_audio_url: @community_sentence_en_audio,
-          audio_start_ms: 0,
-          audio_end_ms: 1872
-        })
+          chapter =
+            case Library.create_chapter(story.id, %{
+                   position: 0,
+                   title_zh: "你好！",
+                   title_en: "Hello!",
+                   audio_url: @community_chapter_audio,
+                   audio_duration_ms: 36_144
+                 }) do
+              {:ok, chapter} -> chapter
+              {:error, reason} -> Repo.rollback({:chapter_failed, reason})
+            end
 
-      {:ok, _token1} =
-        Library.create_token(sentence.id, %{
-          position: 0,
-          surface: "谢谢",
-          pinyin: "xièxie",
-          hsk_level: 1,
-          dictionary_entry_id: entry_xie.id,
-          char_start: 0,
-          char_end: 2,
-          start_ms: 40,
-          end_ms: 500
-        })
+          sentence =
+            case Library.create_sentence(chapter.id, %{
+                   position: 0,
+                   hsk_level: 1,
+                   zh_text: "你好！",
+                   pinyin: "Nǐ hǎo!",
+                   en_text: "Hello!",
+                   speaker: "思齐",
+                   audio_url: @community_sentence_audio,
+                   english_audio_url: @community_sentence_en_audio,
+                   audio_start_ms: 0,
+                   audio_end_ms: 1872
+                 }) do
+              {:ok, sentence} -> sentence
+              {:error, reason} -> Repo.rollback({:sentence_failed, reason})
+            end
 
-      {:ok, _token2} =
-        Library.create_token(sentence.id, %{
-          position: 1,
-          surface: "老师",
-          pinyin: "lǎoshī",
-          hsk_level: 1,
-          dictionary_entry_id: entry_lao.id,
-          char_start: 2,
-          char_end: 4,
-          start_ms: 520,
-          end_ms: 1000
-        })
+          case Library.create_token(sentence.id, %{
+                 position: 0,
+                 surface: "你",
+                 pinyin: "nǐ",
+                 hsk_level: 1,
+                 dictionary_entry_id: entry_ni.id,
+                 char_start: 0,
+                 char_end: 1,
+                 start_ms: 50,
+                 end_ms: 450
+               }) do
+            {:ok, _token} -> :ok
+            {:error, reason} -> Repo.rollback({:token_failed, reason})
+          end
 
-      {:ok, story} = Library.publish_story(story)
-      {:ok, _request} = CustomStories.attach_story(request, story.id)
-      CustomStories.mark_published_for_story(story)
-      1
+          case Library.create_token(sentence.id, %{
+                 position: 1,
+                 surface: "好",
+                 pinyin: "hǎo",
+                 hsk_level: 1,
+                 dictionary_entry_id: entry_hao.id,
+                 char_start: 1,
+                 char_end: 2,
+                 start_ms: 450,
+                 end_ms: 850
+               }) do
+            {:ok, _token} -> :ok
+            {:error, reason} -> Repo.rollback({:token_failed, reason})
+          end
+
+          run_community_hook(opts, :before_publish)
+
+          story =
+            case Library.publish_story(story) do
+              {:ok, published} -> published
+              {:error, reason} -> Repo.rollback({:publish_failed, reason})
+            end
+
+          case CustomStories.attach_story(request, story.id) do
+            {:ok, _request} -> :ok
+            {:error, reason} -> Repo.rollback({:attach_failed, reason})
+          end
+
+          CustomStories.mark_published_for_story(story)
+          :created
+        end)
+
+      case result do
+        {:ok, :created} ->
+          :created
+
+        {:error, reason} ->
+          raise "could not seed community story: #{inspect(reason)}"
+      end
+    end
+  end
+
+  defp run_community_hook(opts, step) do
+    case Keyword.get(opts, :community_hook) do
+      fun when is_function(fun, 1) -> fun.(step)
+      _ -> :ok
     end
   end
 end

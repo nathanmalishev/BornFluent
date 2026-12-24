@@ -24,6 +24,21 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
   @doc "Number of manifest builds since the last reset."
   def build_count, do: :persistent_term.get(@build_count_key, 0)
 
+  @doc """
+  Warms the manifest cache in a background task.
+
+  Returns `{:ok, pid}` for the background task when the application task
+  supervisor is running, otherwise falls back to `Task.start/1`.
+  """
+  def warm do
+    fun = fn -> manifest() end
+
+    case Process.whereis(LanguageApp.TaskSupervisor) do
+      pid when is_pid(pid) -> Task.Supervisor.start_child(pid, fun)
+      nil -> Task.start(fun)
+    end
+  end
+
   @doc "Configured seed root (test override via app env, else committed seed dir)."
   def root do
     case Application.get_env(:language_app, :mobile_media_manifest_root) do

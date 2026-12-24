@@ -23,6 +23,16 @@ defmodule LanguageAppWeb.Plugs.MobileParsers do
       try do
         Plug.Parsers.call(conn, parsed_opts)
       rescue
+        e in Plug.Conn.InvalidQueryError ->
+          status = invalid_query_status(e)
+
+          code = if status == 414, do: "payload_too_large", else: "invalid_request"
+
+          message =
+            if status == 414, do: "Query string is too large.", else: "Invalid query string."
+
+          parser_error(conn, status, code, message)
+
         _e in Plug.Parsers.RequestTooLargeError ->
           parser_error(conn, 413, "payload_too_large", "Request body is too large.")
 
@@ -48,6 +58,9 @@ defmodule LanguageAppWeb.Plugs.MobileParsers do
       {:json, length: @api_json_limit}
     ])
   end
+
+  defp invalid_query_status(%{plug_status: status}) when status in [400, 414], do: status
+  defp invalid_query_status(_exception), do: 400
 
   defp parse_error_details(conn) do
     content_type =

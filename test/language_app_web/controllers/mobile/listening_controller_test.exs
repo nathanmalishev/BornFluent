@@ -297,6 +297,33 @@ defmodule LanguageAppWeb.Mobile.ListeningControllerTest do
       assert listening_history_count(user) == 1
     end
 
+    test "returns a safe 503 envelope when miss persistence fails", %{
+      user: user,
+      token: token,
+      sentence1: sentence1
+    } do
+      Fake.set(
+        grade: fn _sentence, _answer ->
+          Repo.delete_all(from s in LanguageApp.Library.Sentence, where: s.id == ^sentence1.id)
+          %{"score" => 40}
+        end
+      )
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/listening/grade", %{"sentence_id" => 101_001, "answer" => "wrong"})
+
+      assert conn.status == 503
+      body = json_response(conn, 503)
+      assert body["error"]["code"] == "listening_unavailable"
+      assert is_binary(body["error"]["message"])
+      refute conn.resp_body =~ "FOREIGN KEY"
+      refute conn.resp_body =~ "constraint"
+
+      refute Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+    end
+
     test "isolates misses per user and requires authentication", %{
       token: token,
       other_token: other_token

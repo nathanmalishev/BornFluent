@@ -13,6 +13,10 @@ defmodule LanguageApp.Application do
     # Production uses Cloudflare R2 and never writes local upload files.
     if LanguageApp.Storage.adapter() == LanguageApp.Storage.Local do
       LanguageApp.Storage.Local.ensure_root!()
+    else
+      # Remote storage must finish the boot seed-asset sync before the media
+      # manifest advertises packaged keys as available.
+      LanguageApp.MobileAPI.SeedReadiness.mark_unready()
     end
 
     children = [
@@ -42,7 +46,8 @@ defmodule LanguageApp.Application do
   end
 
   defp maybe_warm_media_manifest do
-    if Application.get_env(:language_app, :warm_media_manifest_on_boot, false) do
+    if Application.get_env(:language_app, :warm_media_manifest_on_boot, false) and
+         LanguageApp.MobileAPI.SeedReadiness.ready?() do
       case Task.Supervisor.start_child(LanguageApp.TaskSupervisor, fn ->
              LanguageApp.MobileAPI.MediaManifest.manifest()
            end) do

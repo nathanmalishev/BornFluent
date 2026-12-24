@@ -9,6 +9,13 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   story = 1-based manifest index, chapter = `story_id * 100 + index + 1`,
   sentence = `chapter_id * 1000 + index + 1`.
 
+  Dictionary entries that exist in the database but are not in the bundled HSK
+  dataset (for example learner-imported custom words) use a non-colliding
+  offset so their saved-word progress still round-trips and appears in the
+  mobile dictionary:
+
+    * custom dictionary entry: `1_000_000 + db_id`
+
   Custom/community stories use non-colliding offsets:
 
     * story: `1_000_000 + db_id`
@@ -33,6 +40,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   @manifest_fallback_path "priv/repo/seed_data/stories.json"
 
   @story_offset 1_000_000
+  @dictionary_offset 1_000_000
   @chapter_offset 10_000_000
   @sentence_offset 100_000_000
 
@@ -80,19 +88,33 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   def dict_mobile_id(_simplified, _pinyin), do: nil
 
   @doc """
+  Encodes a DB-only dictionary entry id into a stable mobile dictionary ID.
+
+  Used for dictionary entries that are not part of the bundled HSK dataset so
+  saved vocabulary rows for custom/imported words still serialize and sync.
+  """
+  @spec custom_dict_mobile_id(integer()) :: pos_integer()
+  def custom_dict_mobile_id(db_id) when is_integer(db_id) and db_id > 0,
+    do: @dictionary_offset + db_id
+
+  @doc """
   Returns all mobile dictionary entries in mobile-ID order as normalized maps
   (`%{id, simplified, traditional, pinyin, definitions, hsk_level, pos, frequency_rank}`).
   """
   @spec dictionary_entries() :: [map()]
   def dictionary_entries do
+    _ = maybe_refresh(:dict)
     cache = cache()
-    Enum.map(1..cache.dict_count//1, &Map.fetch!(cache.dict_by_id, &1))
+
+    base = Enum.map(1..cache.dict_count//1, &Map.fetch!(cache.dict_by_id, &1))
+    base ++ cache.custom_dict_entries
   end
 
   @doc "Returns one raw mobile dictionary entry map by mobile ID, or nil."
   @spec dictionary_entry_data(pos_integer()) :: map() | nil
   def dictionary_entry_data(id) when is_integer(id) and id > 0 do
-    Map.get(cache().dict_by_id, id)
+    cache = cache()
+    Map.get(cache.dict_by_id, id) || Map.get(cache.custom_dict_by_id, id)
   end
 
   def dictionary_entry_data(_id), do: nil
@@ -136,7 +158,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
             Map.get(cache().db_entry_to_mobile, id)
           end
 
-        mobile_id || dict_mobile_id(simplified, pinyin)
+        mobile_id || dict_mobile_id(simplified, pinyin) || custom_dict_mobile_id(id)
 
       mobile_id ->
         mobile_id
@@ -503,7 +525,12 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     end
   end
 
-  defp current_db_count(:dict), do: Repo.aggregate(DictionaryEntry, :count, :id)
+  defp current_db_count(:dict) do
+    Repo.one(
+      from d in DictionaryEntry,
+        select: {count(d.id), max(d.updated_at)}
+    )
+  end
 
   defp current_db_count(:seed_story) do
     Repo.aggregate(from(s in Story, where: s.source == "seed"), :count, :id)
@@ -648,29 +675,49 @@ defmodule LanguageApp.MobileAPI.ContentIds do
 
   defp load_db_maps(cache) do
     # Dictionary DB maps
-    db_entries =
-      Repo.all(from d in DictionaryEntry, select: {d.id, d.simplified, d.pinyin})
+    db_entries = Repo.all(from(d in DictionaryEntry))
 
     exact_min =
-      Enum.reduce(db_entries, %{}, fn {id, simplified, pinyin}, acc ->
-        Map.update(acc, {simplified, pinyin}, id, &min(&1, id))
+      Enum.reduce(db_entries, %{}, fn entry, acc ->
+        Map.update(acc, {entry.simplified, entry.pinyin}, entry.id, &min(&1, entry.id))
       end)
 
     simplified_min =
-      Enum.reduce(db_entries, %{}, fn {id, simplified, _pinyin}, acc ->
-        Map.update(acc, simplified, id, &min(&1, id))
+      Enum.reduce(db_entries, %{}, fn entry, acc ->
+        Map.update(acc, entry.simplified, entry.id, &min(&1, entry.id))
       end)
 
-    db_entry_to_mobile =
-      Enum.reduce(db_entries, %{}, fn {id, simplified, pinyin}, acc ->
-        case Map.get(cache.dict, {simplified, pinyin}) ||
-               Map.get(cache.dict_by_simplified, simplified) do
-          nil -> acc
-          mobile_id -> Map.put(acc, id, mobile_id)
+    {db_entry_to_mobile, custom_dict_by_id, custom_mobile_to_db} =
+      Enum.reduce(db_entries, {%{}, %{}, %{}}, fn entry,
+                                                  {to_mobile, custom_by_id, custom_to_db} ->
+        case Map.get(cache.dict, {entry.simplified, entry.pinyin || ""}) ||
+               Map.get(cache.dict_by_simplified, entry.simplified) do
+          nil ->
+            mobile_id = custom_dict_mobile_id(entry.id)
+
+            custom_entry = %{
+              id: mobile_id,
+              simplified: entry.simplified,
+              traditional: entry.traditional,
+              pinyin: entry.pinyin || "",
+              definitions: normalize_definitions(entry.definitions),
+              hsk_level: entry.hsk_level,
+              pos: entry.pos,
+              frequency_rank: entry.frequency_rank
+            }
+
+            {
+              Map.put(to_mobile, entry.id, mobile_id),
+              Map.put(custom_by_id, mobile_id, custom_entry),
+              Map.put(custom_to_db, mobile_id, entry.id)
+            }
+
+          mobile_id ->
+            {Map.put(to_mobile, entry.id, mobile_id), custom_by_id, custom_to_db}
         end
       end)
 
-    mobile_to_db_entry_id =
+    hsk_mobile_to_db =
       Enum.reduce(1..cache.dict_count//1, %{}, fn mobile_id, acc ->
         entry = Map.fetch!(cache.dict_by_id, mobile_id)
 
@@ -680,6 +727,8 @@ defmodule LanguageApp.MobileAPI.ContentIds do
 
         if is_nil(db_id), do: acc, else: Map.put(acc, mobile_id, db_id)
       end)
+
+    mobile_to_db_entry_id = Map.merge(hsk_mobile_to_db, custom_mobile_to_db)
 
     # Seed story/chapter/sentence DB maps
     seed_stories = Repo.all(from s in Story, where: s.source == "seed")
@@ -736,15 +785,24 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     seed_sentence_mobile_to_db =
       Map.new(seed_sentence_db_to_mobile, fn {db_id, mobile_id} -> {mobile_id, db_id} end)
 
+    # Use the same query scope as current_db_count/1 so extra non-manifest
+    # seed chapters/sentences do not make every lookup miss look stale.
     db_counts = %{
-      dict: length(db_entries),
+      dict: current_db_count(:dict),
       seed_story: length(seed_stories),
-      seed_chapter: map_size(seed_chapter_db_to_mobile),
-      seed_sentence: map_size(seed_sentence_db_to_mobile)
+      seed_chapter: current_db_count(:seed_chapter),
+      seed_sentence: current_db_count(:seed_sentence),
+      mapped_seed_chapter: map_size(seed_chapter_db_to_mobile),
+      mapped_seed_sentence: map_size(seed_sentence_db_to_mobile)
     }
 
     cache
     |> Map.put(:db_counts, db_counts)
+    |> Map.put(:custom_dict_by_id, custom_dict_by_id)
+    |> Map.put(
+      :custom_dict_entries,
+      custom_dict_by_id |> Map.values() |> Enum.sort_by(& &1.id)
+    )
     |> Map.put(:db_entry_to_mobile, db_entry_to_mobile)
     |> Map.put(:mobile_to_db_entry_id, mobile_to_db_entry_id)
     |> Map.put(:seed_story_db_to_mobile, seed_story_db_to_mobile)

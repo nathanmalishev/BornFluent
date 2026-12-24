@@ -64,11 +64,14 @@ defmodule Mix.Tasks.Dev.Seed do
           %{words_seeded: words, stories_scheduled: stories} ->
             " (words seeded: #{words}, stories scheduled: #{stories})"
 
-          %{community_story_seeded: 1} ->
+          %{community_story_seeded: :created} ->
             " (community story seeded)"
 
-          %{community_story_seeded: 0} ->
+          %{community_story_seeded: :present} ->
             " (community story present)"
+
+          %{community_story_seeded: :skipped_missing_content} ->
+            " (community story skipped (missing content))"
 
           _ ->
             " (fresh empty account)"
