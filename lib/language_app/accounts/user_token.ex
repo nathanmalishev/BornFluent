@@ -15,6 +15,8 @@ defmodule LanguageApp.Accounts.UserToken do
   @hash_algorithm :sha256
   @rand_size 32
   @session_validity_in_days 14
+  @mobile_validity_in_days 30
+  @mobile_context "mobile_api"
 
   @type t :: %__MODULE__{}
 
@@ -89,4 +91,59 @@ defmodule LanguageApp.Accounts.UserToken do
 
   @doc "Returns the number of days a session token remains valid."
   def session_validity_in_days, do: @session_validity_in_days
+
+  @doc "Returns the token context used for mobile bearer tokens."
+  def mobile_context, do: @mobile_context
+
+  @doc """
+  Builds a random bearer token for the mobile API.
+
+  Returns `{raw_token, token_struct}` where the client keeps `raw_token` and
+  only its SHA-256 hash is persisted (`context: "mobile_api"`).
+  """
+  def build_mobile_token(%{id: user_id}) do
+    raw = :crypto.strong_rand_bytes(@rand_size)
+    client_token = Base.url_encode64(raw, padding: false)
+    hashed_token = :crypto.hash(@hash_algorithm, raw)
+
+    token_struct = %UserToken{
+      token: hashed_token,
+      context: @mobile_context,
+      user_id: user_id
+    }
+
+    {client_token, token_struct}
+  end
+
+  @doc """
+  Returns an Ecto query for a valid mobile bearer token, selecting the user.
+
+  Invalid, unknown, or expired tokens return `:error`. Tokens are valid for 30
+  days.
+  """
+  def verify_mobile_token_query(client_token) when is_binary(client_token) do
+    case Base.url_decode64(client_token, padding: false) do
+      {:ok, raw} ->
+        hashed_token = :crypto.hash(@hash_algorithm, raw)
+        cutoff = DateTime.add(DateTime.utc_now(), -@mobile_validity_in_days * 86_400, :second)
+
+        query =
+          from token in UserToken,
+            join: user in assoc(token, :user),
+            where:
+              token.token == ^hashed_token and token.context == @mobile_context and
+                token.inserted_at > ^cutoff,
+            select: user
+
+        {:ok, query}
+
+      :error ->
+        :error
+    end
+  end
+
+  def verify_mobile_token_query(_), do: :error
+
+  @doc "Returns the number of days a mobile bearer token remains valid."
+  def mobile_validity_in_days, do: @mobile_validity_in_days
 end

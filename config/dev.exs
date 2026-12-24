@@ -79,3 +79,6 @@ config :language_app, :turnstile,
   site_key: "1x00000000000000000000AA",
   secret_key: "1x0000000000000000000000000000000AA",
   verify: true
+
+# Warm the mobile media manifest cache in the background on boot.
+config :language_app, :warm_media_manifest_on_boot, true

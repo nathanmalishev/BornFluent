@@ -13,6 +13,9 @@ defmodule Mix.Tasks.Dev.Seed do
     * `learner` - fresh empty account
     * `learner_active` - populated account with sample vocabulary, reading
       progress, accepted custom-story terms, and non-default reader settings
+    * `demo` - mobile API contract demo account (default settings, terms
+      accepted, 150 credits, sample vocabulary, progress for stories 1 and 2)
+    * `demo_writer` - author of the seeded published community story
 
   By default this runs `LanguageApp.Release.sync/0` first so the HSK dictionary
   and any missing seed stories exist even if `mix setup` has not seeded the
@@ -60,6 +63,12 @@ defmodule Mix.Tasks.Dev.Seed do
         case account do
           %{words_seeded: words, stories_scheduled: stories} ->
             " (words seeded: #{words}, stories scheduled: #{stories})"
+
+          %{community_story_seeded: 1} ->
+            " (community story seeded)"
+
+          %{community_story_seeded: 0} ->
+            " (community story present)"
 
           _ ->
             " (fresh empty account)"

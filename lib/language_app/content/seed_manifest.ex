@@ -176,6 +176,7 @@ defmodule LanguageApp.Content.SeedManifest do
         }
       end)
 
+    LanguageApp.MobileAPI.ContentIds.reset()
     stats
   end
 
@@ -226,23 +227,27 @@ defmodule LanguageApp.Content.SeedManifest do
       existing: 0
     }
 
-    Enum.reduce(stories, initial, fn story, acc ->
-      if find_existing_story(story_attrs(story)) do
-        restore_word_audio_for_existing!(story, entry_map)
-        %{acc | skipped: acc.skipped + 1, existing: acc.existing + 1}
-      else
-        restored = restore_story(story, entry_map: entry_map)
-        counts = content_counts(restored.id)
+    result =
+      Enum.reduce(stories, initial, fn story, acc ->
+        if find_existing_story(story_attrs(story)) do
+          restore_word_audio_for_existing!(story, entry_map)
+          %{acc | skipped: acc.skipped + 1, existing: acc.existing + 1}
+        else
+          restored = restore_story(story, entry_map: entry_map)
+          counts = content_counts(restored.id)
 
-        %{
-          acc
-          | stories: acc.stories + 1,
-            chapters: acc.chapters + counts.chapters,
-            sentences: acc.sentences + counts.sentences,
-            tokens: acc.tokens + counts.tokens
-        }
-      end
-    end)
+          %{
+            acc
+            | stories: acc.stories + 1,
+              chapters: acc.chapters + counts.chapters,
+              sentences: acc.sentences + counts.sentences,
+              tokens: acc.tokens + counts.tokens
+          }
+        end
+      end)
+
+    LanguageApp.MobileAPI.ContentIds.reset()
+    result
   end
 
   def restore_missing!(_other, _opts),

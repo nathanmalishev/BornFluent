@@ -53,11 +53,12 @@ defmodule LanguageAppWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
-  plug Plug.Parsers,
+  plug LanguageAppWeb.Plugs.MobileParsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
 
+  plug LanguageAppWeb.Plugs.CaptureRequestMethod
   plug Plug.MethodOverride
   plug Plug.Head
   plug Plug.Session, @session_options

@@ -245,6 +245,61 @@ defmodule LanguageApp.Accounts do
     :ok
   end
 
+  ## Mobile bearer tokens
+
+  @doc """
+  Generates and persists a new mobile API bearer token for a user.
+
+  Returns `{raw_token, %UserToken{}}`; the raw token is sent to the client and
+  only its hash is stored in `users_tokens` with context `"mobile_api"`.
+  """
+  @spec generate_mobile_token(User.t()) :: {String.t(), UserToken.t()}
+  def generate_mobile_token(%User{} = user) do
+    {client_token, token_struct} = UserToken.build_mobile_token(user)
+    token_struct = Repo.insert!(token_struct)
+    {client_token, token_struct}
+  end
+
+  @doc """
+  Looks up the user for a mobile bearer token (30-day validity).
+
+  Returns `%User{}` when valid, otherwise `nil`.
+  """
+  @spec get_user_by_mobile_token(String.t() | term()) :: User.t() | nil
+  def get_user_by_mobile_token(token) when is_binary(token) do
+    with {:ok, query} <- UserToken.verify_mobile_token_query(token) do
+      Repo.one(query)
+    else
+      _ -> nil
+    end
+  end
+
+  def get_user_by_mobile_token(_), do: nil
+
+  @doc """
+  Deletes the mobile bearer token matching the given raw token. Idempotent and
+  scoped to `context: "mobile_api"` (never touches web session tokens).
+  """
+  @spec delete_mobile_token(String.t() | term()) :: :ok
+  def delete_mobile_token(token) when is_binary(token) do
+    case Base.url_decode64(token, padding: false) do
+      {:ok, raw} ->
+        hashed_token = :crypto.hash(:sha256, raw)
+
+        Repo.delete_all(
+          from t in UserToken,
+            where: t.token == ^hashed_token and t.context == "mobile_api"
+        )
+
+        :ok
+
+      :error ->
+        :ok
+    end
+  end
+
+  def delete_mobile_token(_), do: :ok
+
   @doc "Builds a scope struct for a user or nil (see `LanguageApp.Accounts.Scope`)."
   @spec scope_for_user(User.t() | nil) :: Scope.t() | nil
   def scope_for_user(user), do: Scope.for_user(user)

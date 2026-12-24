@@ -1,0 +1,181 @@
+defmodule LanguageAppWeb.Mobile.CommunityController do
+  @moduledoc """
+  Public/optional-auth community story browser endpoints and authenticated
+  upvote endpoints for the mobile API.
+
+  Community entries are enriched with the complete story tree in batched
+  queries (one query per association level, never per story) and serialized
+  with snake_case wrappers + camelCase Story payloads via `MobileJSON`.
+  """
+  use LanguageAppWeb, :controller
+
+  import Ecto.Query
+
+  alias LanguageApp.CustomStories
+  alias LanguageApp.CustomStories.Request
+  alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
+  alias LanguageApp.MobileAPI.ContentIds
+  alias LanguageApp.Repo
+  alias LanguageAppWeb.MobileJSON
+
+  def index(conn, params) do
+    viewer = conn.assigns[:current_user]
+    viewer_id = viewer && viewer.id
+    level = level_param(params)
+
+    stories =
+      level
+      |> CustomStories.list_community_stories(viewer_id: viewer_id)
+      |> enrich_entries()
+      |> Enum.map(&MobileJSON.community_entry(&1, conn))
+
+    liked =
+      if viewer_id do
+        viewer_id
+        |> CustomStories.list_liked_community_stories(level)
+        |> enrich_entries()
+        |> Enum.map(&MobileJSON.community_entry(&1, conn))
+      else
+        []
+      end
+
+    conn
+    |> put_status(:ok)
+    |> json(%{stories: stories, liked: liked})
+  end
+
+  def liked(conn, params) do
+    user = conn.assigns.current_user
+    level = level_param(params)
+
+    stories =
+      user.id
+      |> CustomStories.list_liked_community_stories(level)
+      |> enrich_entries()
+      |> Enum.map(&MobileJSON.community_entry(&1, conn))
+
+    conn
+    |> put_status(:ok)
+    |> json(%{stories: stories})
+  end
+
+  def levels(conn, _params) do
+    counts =
+      Repo.all(
+        from s in Story,
+          where: s.status == "published" and s.source == "custom",
+          group_by: s.hsk_level,
+          select: {s.hsk_level, count(s.id)}
+      )
+      |> Map.new()
+
+    levels =
+      Enum.map(1..9, fn level ->
+        %{level: level, count: Map.get(counts, level, 0)}
+      end)
+
+    conn
+    |> put_status(:ok)
+    |> json(%{levels: levels})
+  end
+
+  def upvote(conn, %{"id" => id}) do
+    user = conn.assigns.current_user
+
+    case decode_story_id(id) do
+      {:ok, db_story_id} ->
+        case CustomStories.toggle_upvote(db_story_id, user.id) do
+          {:ok, %{upvoted?: upvoted, upvotes_count: count}} ->
+            conn
+            |> put_status(:ok)
+            |> json(%{upvoted: upvoted, upvotes_count: count})
+
+          {:error, _reason} ->
+            MobileJSON.not_found(conn, "Story not found.")
+        end
+
+      :error ->
+        MobileJSON.not_found(conn, "Story not found.")
+    end
+  end
+
+  def upvote(conn, _params) do
+    MobileJSON.not_found(conn, "Story not found.")
+  end
+
+  defp decode_story_id(id) when is_integer(id), do: ContentIds.decode_custom_story_id(id)
+
+  defp decode_story_id(id) when is_binary(id) do
+    case Integer.parse(String.trim(id)) do
+      {parsed, ""} -> ContentIds.decode_custom_story_id(parsed)
+      _ -> :error
+    end
+  end
+
+  defp decode_story_id(_id), do: :error
+
+  defp level_param(params) do
+    case Map.get(params, "level") do
+      nil ->
+        nil
+
+      "" ->
+        nil
+
+      value when is_binary(value) ->
+        trimmed = String.trim(value)
+        if String.downcase(trimmed) == "all", do: nil, else: trimmed
+
+      _invalid_type ->
+        # Duplicate/nested query params (e.g. level[]=...) parse to lists/maps;
+        # treat them as an invalid level so the context returns empty results
+        # instead of raising a FunctionClauseError.
+        "invalid"
+    end
+  end
+
+  ## Batched full-tree enrichment
+
+  defp enrich_entries([]), do: []
+
+  defp enrich_entries(entries) do
+    story_ids = Enum.map(entries, & &1.story.id)
+
+    tokens_query = from t in Token, order_by: t.position, preload: [:dictionary_entry]
+    sentences_query = from s in Sentence, order_by: s.position, preload: [tokens: ^tokens_query]
+
+    chapters_query =
+      from c in Chapter, order_by: c.position, preload: [sentences: ^sentences_query]
+
+    loaded =
+      Repo.all(
+        from s in Story,
+          where: s.id in ^story_ids,
+          preload: [chapters: ^chapters_query]
+      )
+      |> Map.new(&{&1.id, &1})
+
+    request_times = request_inserted_times(story_ids)
+
+    Enum.map(entries, fn entry ->
+      story = Map.get(loaded, entry.story.id, entry.story)
+      created_at = story.published_at || Map.get(request_times, story.id)
+
+      entry
+      |> Map.put(:story, story)
+      |> Map.put(:created_at, created_at)
+    end)
+  end
+
+  defp request_inserted_times(story_ids) do
+    Repo.all(
+      from r in Request,
+        where: r.story_id in ^story_ids,
+        order_by: [desc: r.updated_at, desc: r.id],
+        select: {r.story_id, r.inserted_at}
+    )
+    |> Enum.reduce(%{}, fn {story_id, inserted_at}, acc ->
+      Map.put_new(acc, story_id, inserted_at)
+    end)
+  end
+end

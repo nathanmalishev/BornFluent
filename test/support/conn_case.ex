@@ -49,10 +49,16 @@ defmodule LanguageAppWeb.ConnCase do
     # unrelated auth tests do not trip limits from earlier cases.
     LanguageApp.RateLimiter.reset()
     LanguageApp.RateLimiter.reset_clock()
+    LanguageApp.MobileAPI.ContentIds.reset()
+    LanguageApp.MobileAPI.CatalogCache.reset()
+    LanguageApp.MobileAPI.MediaManifest.reset()
 
     on_exit(fn ->
       LanguageApp.RateLimiter.reset()
       LanguageApp.RateLimiter.reset_clock()
+      LanguageApp.MobileAPI.ContentIds.reset()
+      LanguageApp.MobileAPI.CatalogCache.reset()
+      LanguageApp.MobileAPI.MediaManifest.reset()
     end)
 
     {:ok, conn: Phoenix.ConnTest.build_conn()}
@@ -88,5 +94,40 @@ defmodule LanguageAppWeb.ConnCase do
 
   def register_and_log_in_user(context) when is_map(context) do
     register_and_log_in_user(Map.put_new(context, :conn, Phoenix.ConnTest.build_conn()))
+  end
+
+  @doc """
+  Puts an `Authorization: Bearer <token>` header on the conn.
+  """
+  def put_bearer(conn, token) do
+    Plug.Conn.put_req_header(conn, "authorization", "Bearer #{token}")
+  end
+
+  @doc """
+  Generates (and persists) a fresh mobile API bearer token for `user`.
+
+  Returns the raw token string.
+  """
+  def mobile_token_for(user) do
+    {token, _token_struct} = LanguageApp.Accounts.generate_mobile_token(user)
+    token
+  end
+
+  @doc """
+  Builds a conn with a JSON body and the mobile content-type header, then
+  dispatches `method` to `path`. Useful for testing raw JSON/array bodies.
+  """
+  def json_request(conn, method, path, body) when is_binary(path) do
+    conn =
+      conn
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> Phoenix.ConnTest.dispatch(
+        LanguageAppWeb.Endpoint,
+        method,
+        path,
+        if(is_binary(body), do: body, else: Jason.encode!(body))
+      )
+
+    conn
   end
 end

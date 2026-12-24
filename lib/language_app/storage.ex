@@ -74,6 +74,29 @@ defmodule LanguageApp.Storage do
   end
 
   @doc """
+  Optional object metadata lookup used by the public media HEAD route.
+
+  Delegates to an adapter `head/2` when available (`LanguageApp.Storage.R2`
+  implements it). Returns `{:ok, %{etag: ..., content_length: ...}}`,
+  `:missing`, `{:error, reason}`, or `{:error, :unsupported}` when the adapter
+  does not implement `head/2`.
+  """
+  @spec head(key(), keyword()) ::
+          {:ok, %{etag: term(), content_length: term()}}
+          | :missing
+          | {:error, term()}
+  def head(key, opts \\ []) do
+    key = validate_key!(key)
+    adapter = adapter()
+
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :head, 2) do
+      adapter.head(key, opts)
+    else
+      {:error, :unsupported}
+    end
+  end
+
+  @doc """
   Returns a PUT URL for direct uploads to an object key.
 
   For R2, pass `content_type: "image/jpeg"` to sign the `content-type` header
