@@ -71,6 +71,44 @@ defmodule LanguageApp.Vocabulary do
   end
 
   @doc """
+  Updates a category owned by the user (currently only its name).
+
+  Returns `{:ok, category}`, `{:error, changeset}` for invalid/duplicate names,
+  or `{:error, :not_found}` when the category does not exist or belongs to
+  another user.
+  """
+  @spec update_category(integer(), integer() | term(), map()) ::
+          {:ok, Category.t()} | {:error, Ecto.Changeset.t()} | {:error, :not_found}
+  def update_category(user_id, category_id, attrs) when is_integer(user_id) do
+    case get_category(user_id, category_id) do
+      %Category{} = category ->
+        category
+        |> Category.changeset(attrs)
+        |> Repo.update()
+
+      nil ->
+        {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Deletes a category owned by the user.
+
+  Word-progress rows assigned to the category are kept and become
+  uncategorized (`category_id` is nilified by the database foreign key).
+  Returns `{:ok, category}` or `{:error, :not_found}` when the category does
+  not exist or belongs to another user.
+  """
+  @spec delete_category(integer(), integer() | term()) ::
+          {:ok, Category.t()} | {:error, :not_found}
+  def delete_category(user_id, category_id) when is_integer(user_id) do
+    case get_category(user_id, category_id) do
+      %Category{} = category -> Repo.delete(category)
+      nil -> {:error, :not_found}
+    end
+  end
+
+  @doc """
   Finds an existing category by trimmed name for the user, or creates it.
 
   Returns `{:ok, category}` or `{:error, changeset}`.

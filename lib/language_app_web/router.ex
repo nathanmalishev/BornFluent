@@ -112,6 +112,7 @@ defmodule LanguageAppWeb.Router do
     live_session :require_authenticated_user,
       on_mount: [{LanguageAppWeb.UserAuth, :ensure_authenticated}] do
       live "/vocab", VocabLive, :index
+      live "/vocab/categories", CategoriesLive, :index
       live "/vocab/review", FlashcardsLive, :review
       live "/vocab/tone-guess", ToneGuessLive, :index
       live "/vocab/listen", ListeningGameLive, :index

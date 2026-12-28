@@ -431,16 +431,26 @@ defmodule LanguageAppWeb.VocabLive do
               {gettext("Words you've saved and marked while reading. Review them before they slip.")}
             </p>
           </div>
-          <button
-            id="vocab-import-toggle"
-            type="button"
-            phx-click="toggle_import"
-            aria-expanded={to_string(@import_open?)}
-            class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <.icon name={if @import_open?, do: "hero-x-mark", else: "hero-plus"} class="size-4" />
-            {if @import_open?, do: gettext("Close"), else: gettext("Import")}
-          </button>
+          <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <.link
+              id="vocab-manage-categories-link"
+              navigate={~p"/vocab/categories"}
+              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-200/60 px-3.5 py-2 text-sm font-semibold text-base-content/80 transition-all duration-150 hover:border-primary/40 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <.icon name="hero-folder" class="size-4" />
+              {gettext("Categories")}
+            </.link>
+            <button
+              id="vocab-import-toggle"
+              type="button"
+              phx-click="toggle_import"
+              aria-expanded={to_string(@import_open?)}
+              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <.icon name={if @import_open?, do: "hero-x-mark", else: "hero-plus"} class="size-4" />
+              {if @import_open?, do: gettext("Close"), else: gettext("Import")}
+            </button>
+          </div>
         </header>
 
         <section

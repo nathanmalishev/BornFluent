@@ -26,6 +26,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
 
       assert has_element?(view, "#vocab-page")
+      assert has_element?(view, "#vocab-manage-categories-link[href='/vocab/categories']")
       assert has_element?(view, "#due-count", "0")
       assert has_element?(view, "#start-review-link[disabled]")
       assert has_element?(view, "#vocab-empty")
