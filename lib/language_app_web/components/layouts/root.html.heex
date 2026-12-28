@@ -9,7 +9,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <meta name="theme-color" content="#1c1a17" />
+    <meta name="theme-color" content="#fff8fb" />
     <meta name="description" content={description} />
     <meta :if={assigns[:noindex]} name="robots" content="noindex, nofollow" />
     <link :if={assigns[:canonical_url]} rel="canonical" href={assigns[:canonical_url]} />
@@ -46,8 +46,7 @@
         const THEMES = ["dark", "light", "warm"];
         const root = document.documentElement;
 
-        const systemTheme = () =>
-          matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const systemTheme = () => "light";
 
         const resolveTheme = (theme) =>
           theme === "system" || !THEMES.includes(theme) ? systemTheme() : theme;
@@ -68,11 +67,11 @@
         };
 
         if (!root.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "dark");
+          setTheme(localStorage.getItem("phx:theme") || "light");
         }
 
         window.addEventListener("storage", (e) => {
-          if (e.key === "phx:theme") setTheme(e.newValue || "dark");
+          if (e.key === "phx:theme") setTheme(e.newValue || "light");
         });
 
         window.addEventListener("phx:set-theme", (e) => {

@@ -372,7 +372,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0'][data-repeat-sentence='false']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='light'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0'][data-repeat-sentence='false']"
              )
 
       assert has_element?(view, "#audio-player[data-auto-scroll='true']")

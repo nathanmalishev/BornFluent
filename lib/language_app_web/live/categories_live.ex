@@ -393,7 +393,10 @@ defmodule LanguageAppWeb.CategoriesLive do
                       >
                         {category.name}
                       </p>
-                      <p class="mt-0.5 text-xs text-base-content/55">
+                      <p
+                        id={"category-word-count-#{category.id}"}
+                        class="mt-0.5 text-xs text-base-content/55"
+                      >
                         {word_count_label(Map.get(@word_counts, category.id, 0))}
                       </p>
                     </div>

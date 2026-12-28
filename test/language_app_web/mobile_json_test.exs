@@ -153,7 +153,7 @@ defmodule LanguageAppWeb.MobileJSONTest do
       assert payload.pinyinMode == "smart"
       assert payload.showEnglish == false
       assert payload.toneColors == true
-      assert payload.theme == "dark"
+      assert payload.theme == "light"
       assert payload.fontSize == "medium"
       assert payload.playbackSpeed == 1.0
       assert payload.autoScroll == true

@@ -392,7 +392,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert state["settings"]["showEnglish"] == true
       assert state["settings"]["autoScroll"] == false
       assert state["settings"]["shadowPauseSeconds"] == 5.5
-      assert state["settings"]["theme"] == "dark"
+      assert state["settings"]["theme"] == "light"
       assert state["settings"]["playbackSpeed"] == 1.0
       assert Repo.aggregate(UserSettings, :count, :id) == 1
 

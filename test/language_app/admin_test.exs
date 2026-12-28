@@ -109,7 +109,7 @@ defmodule LanguageApp.AdminTest do
     assert progress_id == progress.id
     assert [%{id: word_id}] = detail.words.entries
     assert word_id == word.id
-    assert detail.settings.theme == "dark"
+    assert detail.settings.theme == "light"
 
     assert Admin.get_user_detail(-1) == nil
   end

@@ -9,7 +9,7 @@ defmodule LanguageApp.Settings do
   ## Examples
 
       settings = Settings.get_user_settings(user.id)
-      settings.theme #=> "dark"
+      settings.theme #=> "light"
       {:ok, settings} = Settings.update_user_settings(user.id, %{theme: "warm", font_size: "large"})
   """
 
@@ -21,7 +21,7 @@ defmodule LanguageApp.Settings do
   Returns a map of default preference values:
 
   `%{pinyin_mode: "smart", show_english: false, tone_colors: true,
-  theme: "dark", font_size: "medium", playback_speed: 1.0, auto_scroll: true,
+  theme: "light", font_size: "medium", playback_speed: 1.0, auto_scroll: true,
   continuous_reading: true, flashcard_mode: "read", shadow_reading: false,
   shadow_pause_seconds: 3.0, repeat_sentence: false, repeat_pause_seconds: 3.0}`.
   """

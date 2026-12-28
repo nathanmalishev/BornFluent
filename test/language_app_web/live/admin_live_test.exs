@@ -216,7 +216,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert view |> element("#admin-user-words-needs-practice") |> render() =~ "1"
       assert has_element?(view, "#story-progress-#{progress.id}")
       assert has_element?(view, "#word-progress-#{word.id}")
-      assert view |> element("#admin-user-settings") |> render() =~ "dark"
+      assert view |> element("#admin-user-settings") |> render() =~ "light"
       assert view |> element("#admin-user-credits") |> render() =~ "150"
     end
 

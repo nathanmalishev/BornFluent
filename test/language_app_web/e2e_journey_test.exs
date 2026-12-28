@@ -349,7 +349,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       # --- Reader: toggling display settings updates UI and persists ---
       assert has_element?(
                reader,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='light'][data-font-size='medium'][data-auto-scroll='true']"
              )
 
       # Smart pinyin shows pinyin for unknown words, English hidden, tone colors on.

@@ -102,7 +102,7 @@ defmodule LanguageAppWeb.LiveShellTest do
 
       assert has_element?(view, "#settings-form .text-error")
       refute has_element?(view, "#flash-info")
-      assert Settings.get_user_settings(user.id).theme == "dark"
+      assert Settings.get_user_settings(user.id).theme == "light"
       assert is_nil(Settings.get_user_settings(user.id).id)
     end
   end

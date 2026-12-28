@@ -64,7 +64,10 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(view, "#settings-form select[name='user_settings[pinyin_mode]']")
 
       assert has_element?(view, "#pinyin-mode-smart[aria-pressed='true']")
-      assert has_element?(view, "#theme-dark[aria-pressed='true']")
+      assert has_element?(view, "#theme-light[aria-pressed='true']")
+      assert view |> element("#theme-light") |> render() =~ "White"
+      assert view |> element("#theme-warm") |> render() =~ "Warm"
+      assert view |> element("#theme-dark") |> render() =~ "Dark"
       assert has_element?(view, "#font-size-medium[aria-pressed='true']")
       assert has_element?(view, "#tone-colors-input[checked]")
       assert has_element?(view, "#auto-scroll-input[checked]")

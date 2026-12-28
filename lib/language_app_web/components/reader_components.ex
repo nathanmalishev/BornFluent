@@ -912,7 +912,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 aria-pressed={to_string(@settings.theme == "light")}
                 class={segment_class(@settings.theme == "light")}
               >
-                {gettext("Light")}
+                {gettext("White")}
               </button>
               <button
                 type="button"
@@ -2436,10 +2436,10 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp font_size_label("xlarge"), do: "Extra large"
   defp font_size_label(_), do: "Medium"
 
-  defp theme_label("light"), do: "Light"
+  defp theme_label("light"), do: "White"
   defp theme_label("warm"), do: "Warm"
   defp theme_label("dark"), do: "Dark"
-  defp theme_label(_), do: "Dark"
+  defp theme_label(_), do: "White"
 
   @segment_active_classes "bg-base-100 font-semibold text-base-content shadow-sm transition-all duration-150"
   @segment_inactive_classes "font-medium text-base-content/60 transition-colors hover:text-base-content"

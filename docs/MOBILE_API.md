@@ -247,7 +247,7 @@ Bearer. `200`:
   "user": {"id": 12, "username": "demo", "credits": 150,
            "termsAcceptedAt": "2026-01-01T00:00:00Z", "createdAt": "2026-01-01T00:00:03Z"},
   "settings": {
-    "pinyinMode": "smart", "showEnglish": false, "toneColors": true, "theme": "dark",
+    "pinyinMode": "smart", "showEnglish": false, "toneColors": true, "theme": "light",
     "fontSize": "medium", "playbackSpeed": 1.0, "autoScroll": true,
     "continuousReading": true, "flashcardMode": "read", "shadowReading": false,
     "shadowPauseSeconds": 3.0, "repeatSentence": false, "repeatPauseSeconds": 3.0
@@ -847,7 +847,7 @@ one published community story. Add this **only in dev/test** (e.g., extend
 `demo` (password `password1234`, terms accepted, 150 credits initially—unless a
 contract test creates requests and consumes credits; keep default settings):
 - Settings: defaults (`pinyinMode "smart"`, `showEnglish false`, `toneColors
-  true`, `theme "dark"`, `fontSize "medium"`, `playbackSpeed 1.0`, `autoScroll
+  true`, `theme "light"`, `fontSize "medium"`, `playbackSpeed 1.0`, `autoScroll
   true`, `continuousReading true`, `flashcardMode "read"`, `shadowReading
   false`, `shadowPauseSeconds 3.0`, `repeatSentence false`,
   `repeatPauseSeconds 3.0`).
@@ -1342,7 +1342,7 @@ from those exact files; the real API should produce the same shape via DB +
 | `pinyinMode` | `pinyin_mode` | `"smart"` | `off` \| `smart` \| `full` |
 | `showEnglish` | `show_english` | `false` | boolean |
 | `toneColors` | `tone_colors` | `true` | boolean |
-| `theme` | `theme` | `"dark"` | `dark` \| `light` \| `warm` |
+| `theme` | `theme` | `"light"` | `dark` \| `light` \| `warm` |
 | `fontSize` | `font_size` | `"medium"` | `small` \| `medium` \| `large` \| `xlarge` |
 | `playbackSpeed` | `playback_speed` | `1.0` | `0.25 < x <= 3.0` (app presets 0.5..2.0) |
 | `autoScroll` | `auto_scroll` | `true` | boolean |
@@ -1358,7 +1358,7 @@ from those exact files; the real API should produce the same shape via DB +
 ```json
 {
   "revision": 0,
-  "settings": {"pinyinMode":"smart","showEnglish":false,"toneColors":true,"theme":"dark","fontSize":"medium","playbackSpeed":1,"autoScroll":true,"continuousReading":true,"flashcardMode":"read","shadowReading":false,"shadowPauseSeconds":3,"repeatSentence":false,"repeatPauseSeconds":3},
+  "settings": {"pinyinMode":"smart","showEnglish":false,"toneColors":true,"theme":"light","fontSize":"medium","playbackSpeed":1,"autoScroll":true,"continuousReading":true,"flashcardMode":"read","shadowReading":false,"shadowPauseSeconds":3,"repeatSentence":false,"repeatPauseSeconds":3},
   "wordProgress": [
     {"dictionaryEntryId":410,"status":"known","dueAt":null,"intervalDays":0,"easeFactor":2.5,"reps":0,"lapses":0,"knownStreak":0,"lastReviewedAt":null,"categoryId":null,"referenceSentenceId":null},
     {"dictionaryEntryId":381,"status":"learning","dueAt":"2026-12-23T23:00:00Z","intervalDays":0,"easeFactor":2.5,"reps":0,"lapses":0,"knownStreak":0,"lastReviewedAt":null,"categoryId":null,"referenceSentenceId":null},

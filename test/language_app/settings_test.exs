@@ -10,7 +10,7 @@ defmodule LanguageApp.SettingsTest do
                pinyin_mode: "smart",
                show_english: false,
                tone_colors: true,
-               theme: "dark",
+               theme: "light",
                font_size: "medium",
                playback_speed: 1.0,
                auto_scroll: true,
@@ -32,7 +32,7 @@ defmodule LanguageApp.SettingsTest do
       assert settings.pinyin_mode == "smart"
       assert settings.show_english == false
       assert settings.tone_colors == true
-      assert settings.theme == "dark"
+      assert settings.theme == "light"
       assert settings.font_size == "medium"
       assert settings.playback_speed == 1.0
       assert settings.auto_scroll == true
@@ -211,7 +211,7 @@ defmodule LanguageApp.SettingsTest do
 
       assert {:ok, created} = Settings.ensure_user_settings(user.id)
       assert created.id
-      assert created.theme == "dark"
+      assert created.theme == "light"
       assert created.playback_speed == 1.0
 
       assert {:ok, again} = Settings.ensure_user_settings(user.id)
