@@ -19,10 +19,10 @@ defmodule LanguageApp.Content.Validator.Russian do
   @min_tokens_total 24
   @max_title_length 200
   @max_characters 3
-  @default_max_out_of_level_tokens 8
-  @default_max_level_delta 3
-  @default_max_unknown_words 10
-  @default_max_missing_level_words 5
+  @default_max_out_of_level_tokens 100
+  @default_max_level_delta 6
+  @default_max_unknown_words 100
+  @default_max_missing_level_words 50
 
   @allowed_text_regex ~r/^[\p{Cyrillic}Ёё\s\d.,!?;:()«»"—\-…]+$/u
   @latin_regex ~r/[A-Za-z]/

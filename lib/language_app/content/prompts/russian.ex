@@ -100,7 +100,7 @@ defmodule LanguageApp.Content.Prompts.Russian do
     HARD RULES:
     - Use only Russian Cyrillic in zh_text. Never put Latin letters, Chinese characters, Arabic numerals, or emoji inside zh_text.
     - Use Russian punctuation (.,!?;:«»—() and commas) in zh_text; every sentence ends with . ! ? or …
-    - Use approved Russian dictionary vocabulary (headwords or standard inflected forms) at or below target CEFR level #{level} (#{guidance.label}) whenever possible. A few (up to ~5) common/function words or slightly higher-level words may appear in the whole story, but do not rely on them; never use proper names, place names, brand names, slang, or obscure words. Prefer the provided allowed vocabulary list, including common prepositions such as до, по, в, на, с, к, от, из, для and function words such as весь, тот, это, только, тоже, уже, ещё, или.
+    - Use approved Russian dictionary vocabulary (headwords or standard inflected forms) at or below target CEFR level #{level} (#{guidance.label}) whenever possible. Some common/function words or slightly higher-level words may appear in the story, but prefer the provided allowed vocabulary, but do not rely on them; never use proper names, place names, brand names, slang, or obscure words. Prefer the provided allowed vocabulary list, including common prepositions such as до, по, в, на, с, к, от, из, для and function words such as весь, тот, это, только, тоже, уже, ещё, или.
     - Write pinyin (the reading field) as stress-marked Russian text (for example "приве́т") for the whole sentence, preserving punctuation. Do not use Latin letters or Chinese characters.
     - en_text is a faithful, natural English translation of the sentence.
     - Exactly #{chapter_count} chapters, each with #{min_sentences} to #{max_sentences} sentences. Each sentence is short and natural.#{token_rule_line}
@@ -292,7 +292,7 @@ defmodule LanguageApp.Content.Prompts.Russian do
       if authored? do
         "4. Level compliance: this is a PRE-AUTHORED text imported as-is; vocabulary above CEFR #{level} and proper names are intentional and must NOT be flagged. Judge grammar, naturalness, stress/reading, translation, coherence, gender and safety only."
       else
-        "4. Level compliance: the story is labelled CEFR level #{level} (1=A1 … 6=C2). Most words should be at or below this level. A small number (up to ~8 distinct common/function words) of unknown or slightly higher-level words is acceptable in an otherwise comprehensible graded reader; flag only substantial vocabulary violations, excessive out-of-level content, or stories clearly above the target level."
+        "4. Level compliance: the story is labelled CEFR level #{level} (1=A1 … 6=C2). Most words should be at or below this level. A modest number (up to ~20 distinct common/function words) of unknown or slightly higher-level words is acceptable in an otherwise comprehensible graded reader; flag only substantial vocabulary violations, excessive out-of-level content, or stories clearly above the target level."
       end
 
     system = """

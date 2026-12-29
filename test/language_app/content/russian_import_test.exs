@@ -260,7 +260,7 @@ defmodule LanguageApp.Content.RussianImportTest do
       assert {:ok, rows, total, dup_keys, extra_rows} =
                RussianImport.prepare(RussianImport.default_path())
 
-      assert total in 150..300
+      assert total in 150..400
       assert length(rows) == total
       assert dup_keys == 0
       assert extra_rows == 0
@@ -300,7 +300,7 @@ defmodule LanguageApp.Content.RussianImportTest do
     test "imports the curated dataset and verify/0 matches every entry" do
       report = RussianImport.import_file!(RussianImport.default_path())
 
-      assert report.unique_entries in 150..300
+      assert report.unique_entries in 150..400
       assert report.db_matched == report.unique_entries
       assert {:ok, matched} = RussianImport.verify()
       assert matched == report.unique_entries

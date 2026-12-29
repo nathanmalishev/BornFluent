@@ -1694,7 +1694,8 @@
       "большого",
       "большие",
       "больших",
-      "большим"
+      "большим",
+      "больше"
     ]
   },
   {
@@ -4996,7 +4997,8 @@
       "спокойного",
       "спокойной",
       "спокойные",
-      "спокойных"
+      "спокойных",
+      "спокойно"
     ]
   },
   {
@@ -5637,7 +5639,10 @@
       "одинокие",
       "одиноких",
       "одинокому",
-      "одиноким"
+      "одиноким",
+      "одинока",
+      "одиноко",
+      "одиноки"
     ]
   },
   {
@@ -5745,6 +5750,631 @@
       "карманы",
       "карманов",
       "карманам"
+    ]
+  },
+  {
+    "simplified": "соглашаться",
+    "traditional": null,
+    "pinyin": "соглаша́ться",
+    "definitions": [
+      "to agree"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 289,
+    "forms": [
+      "соглашаться",
+      "соглашаюсь",
+      "соглашаешься",
+      "соглашается",
+      "соглашаемся",
+      "соглашаетесь",
+      "соглашаются",
+      "соглашался",
+      "соглашалась",
+      "соглашались",
+      "согласиться",
+      "согласился",
+      "согласилась"
+    ]
+  },
+  {
+    "simplified": "проверять",
+    "traditional": null,
+    "pinyin": "проверя́ть",
+    "definitions": [
+      "to check",
+      "to verify"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 290,
+    "forms": [
+      "проверять",
+      "проверяю",
+      "проверяешь",
+      "проверяет",
+      "проверяем",
+      "проверяете",
+      "проверяют",
+      "проверял",
+      "проверяла",
+      "проверяли",
+      "проверить",
+      "проверил",
+      "проверила",
+      "проверили"
+    ]
+  },
+  {
+    "simplified": "вещь",
+    "traditional": null,
+    "pinyin": "ве́щь",
+    "definitions": [
+      "thing",
+      "item"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 291,
+    "forms": [
+      "вещь",
+      "вещи",
+      "вещей",
+      "вещам",
+      "вещью",
+      "вещах"
+    ]
+  },
+  {
+    "simplified": "спешить",
+    "traditional": null,
+    "pinyin": "спеши́ть",
+    "definitions": [
+      "to hurry"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 292,
+    "forms": [
+      "спешить",
+      "спешу",
+      "спешишь",
+      "спешит",
+      "спешим",
+      "спешите",
+      "спешат",
+      "спешил",
+      "спешила",
+      "спешили"
+    ]
+  },
+  {
+    "simplified": "место",
+    "traditional": null,
+    "pinyin": "ме́сто",
+    "definitions": [
+      "place",
+      "seat"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 293,
+    "forms": [
+      "место",
+      "места",
+      "месту",
+      "местом",
+      "месте",
+      "местам",
+      "мест"
+    ]
+  },
+  {
+    "simplified": "пустой",
+    "traditional": null,
+    "pinyin": "пусто́й",
+    "definitions": [
+      "empty"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 294,
+    "forms": [
+      "пустой",
+      "пустая",
+      "пустое",
+      "пустого",
+      "пустой",
+      "пустые",
+      "пустых",
+      "пустому"
+    ]
+  },
+  {
+    "simplified": "уютный",
+    "traditional": null,
+    "pinyin": "ую́тный",
+    "definitions": [
+      "cozy",
+      "comfortable"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 295,
+    "forms": [
+      "уютный",
+      "уютная",
+      "уютное",
+      "уютного",
+      "уютной",
+      "уютные",
+      "уютных",
+      "уютному"
+    ]
+  },
+  {
+    "simplified": "казаться",
+    "traditional": null,
+    "pinyin": "каза́ться",
+    "definitions": [
+      "to seem"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 296,
+    "forms": [
+      "казаться",
+      "кажусь",
+      "кажешься",
+      "кажется",
+      "кажемся",
+      "кажетесь",
+      "кажутся",
+      "казался",
+      "казалась",
+      "казались"
+    ]
+  },
+  {
+    "simplified": "измениться",
+    "traditional": null,
+    "pinyin": "измени́ться",
+    "definitions": [
+      "to change"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 297,
+    "forms": [
+      "измениться",
+      "изменюсь",
+      "изменишься",
+      "изменится",
+      "изменимся",
+      "изменитесь",
+      "изменятся",
+      "изменился",
+      "изменилась",
+      "изменились"
+    ]
+  },
+  {
+    "simplified": "себя",
+    "traditional": null,
+    "pinyin": "себя́",
+    "definitions": [
+      "oneself"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 298,
+    "forms": [
+      "себя",
+      "себе",
+      "собой",
+      "собою"
+    ]
+  },
+  {
+    "simplified": "стать",
+    "traditional": null,
+    "pinyin": "ста́ть",
+    "definitions": [
+      "to become",
+      "to start"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 299,
+    "forms": [
+      "стать",
+      "стану",
+      "станешь",
+      "станет",
+      "станем",
+      "станете",
+      "станут",
+      "стал",
+      "стала",
+      "стало",
+      "стали"
+    ]
+  },
+  {
+    "simplified": "другой",
+    "traditional": null,
+    "pinyin": "друго́й",
+    "definitions": [
+      "other",
+      "another"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 300,
+    "forms": [
+      "другой",
+      "другая",
+      "другое",
+      "другого",
+      "другой",
+      "другие",
+      "других",
+      "другим"
+    ]
+  },
+  {
+    "simplified": "важно",
+    "traditional": null,
+    "pinyin": "ва́жно",
+    "definitions": [
+      "important",
+      "it is important"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 301,
+    "forms": [
+      "важно"
+    ]
+  },
+  {
+    "simplified": "уверенно",
+    "traditional": null,
+    "pinyin": "уве́ренно",
+    "definitions": [
+      "confidently",
+      "with confidence"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 302,
+    "forms": [
+      "уверенно"
+    ]
+  },
+  {
+    "simplified": "чувствовать",
+    "traditional": null,
+    "pinyin": "чу́вствовать",
+    "definitions": [
+      "to feel"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 303,
+    "forms": [
+      "чувствовать",
+      "чувствую",
+      "чувствуешь",
+      "чувствует",
+      "чувствуем",
+      "чувствуете",
+      "чувствуют",
+      "чувствовал",
+      "чувствовала",
+      "чувствуя"
+    ]
+  },
+  {
+    "simplified": "пойти",
+    "traditional": null,
+    "pinyin": "пойти́",
+    "definitions": [
+      "to go",
+      "to leave"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 304,
+    "forms": [
+      "пойти",
+      "пойду",
+      "пойдёшь",
+      "пойдёт",
+      "пойдём",
+      "пойдёте",
+      "пойдут",
+      "пошёл",
+      "пошла",
+      "пошло",
+      "пошли"
+    ]
+  },
+  {
+    "simplified": "положить",
+    "traditional": null,
+    "pinyin": "положи́ть",
+    "definitions": [
+      "to put",
+      "to place"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 305,
+    "forms": [
+      "положить",
+      "положу",
+      "положишь",
+      "положит",
+      "положим",
+      "положите",
+      "положат",
+      "положил",
+      "положила",
+      "положили"
+    ]
+  },
+  {
+    "simplified": "войти",
+    "traditional": null,
+    "pinyin": "войти́",
+    "definitions": [
+      "to enter"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 306,
+    "forms": [
+      "войти",
+      "войду",
+      "войдёшь",
+      "войдёт",
+      "войдём",
+      "войдёте",
+      "войдут",
+      "вошёл",
+      "вошла",
+      "вошли"
+    ]
+  },
+  {
+    "simplified": "оставить",
+    "traditional": null,
+    "pinyin": "оста́вить",
+    "definitions": [
+      "to leave",
+      "to leave behind"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 307,
+    "forms": [
+      "оставить",
+      "оставлю",
+      "оставишь",
+      "оставит",
+      "оставим",
+      "оставите",
+      "оставят",
+      "оставил",
+      "оставила",
+      "оставили"
+    ]
+  },
+  {
+    "simplified": "навсегда",
+    "traditional": null,
+    "pinyin": "навсегда́",
+    "definitions": [
+      "forever"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 308,
+    "forms": [
+      "навсегда"
+    ]
+  },
+  {
+    "simplified": "запомнить",
+    "traditional": null,
+    "pinyin": "запо́мнить",
+    "definitions": [
+      "to remember",
+      "to memorize"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 309,
+    "forms": [
+      "запомнить",
+      "запомню",
+      "запомнишь",
+      "запомнит",
+      "запомним",
+      "запомните",
+      "запомнят",
+      "запомнил",
+      "запомнила",
+      "запомнили"
+    ]
+  },
+  {
+    "simplified": "подарить",
+    "traditional": null,
+    "pinyin": "подари́ть",
+    "definitions": [
+      "to give (as a gift)"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 310,
+    "forms": [
+      "подарить",
+      "подарю",
+      "подаришь",
+      "подарит",
+      "подарим",
+      "подарите",
+      "подарят",
+      "подарил",
+      "подарила",
+      "подарили"
+    ]
+  },
+  {
+    "simplified": "научить",
+    "traditional": null,
+    "pinyin": "научи́ть",
+    "definitions": [
+      "to teach"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 311,
+    "forms": [
+      "научить",
+      "научу",
+      "научишь",
+      "научит",
+      "научим",
+      "научите",
+      "научат",
+      "научил",
+      "научила",
+      "научили"
+    ]
+  },
+  {
+    "simplified": "закончиться",
+    "traditional": null,
+    "pinyin": "зако́нчиться",
+    "definitions": [
+      "to end",
+      "to finish"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 312,
+    "forms": [
+      "закончиться",
+      "закончусь",
+      "закончишься",
+      "закончится",
+      "закончимся",
+      "закончитесь",
+      "закончатся",
+      "закончился",
+      "закончилась",
+      "закончилось",
+      "закончились"
+    ]
+  },
+  {
+    "simplified": "просто",
+    "traditional": null,
+    "pinyin": "про́сто",
+    "definitions": [
+      "simply",
+      "just"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 313,
+    "forms": [
+      "просто"
+    ]
+  },
+  {
+    "simplified": "готовый",
+    "traditional": null,
+    "pinyin": "гото́вый",
+    "definitions": [
+      "ready",
+      "prepared"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 314,
+    "forms": [
+      "готовый",
+      "готовая",
+      "готовое",
+      "готового",
+      "готовой",
+      "готовые",
+      "готовых",
+      "готовы",
+      "готов",
+      "готова",
+      "готово"
+    ]
+  },
+  {
+    "simplified": "рядом",
+    "traditional": null,
+    "pinyin": "ря́дом",
+    "definitions": [
+      "nearby",
+      "next to"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 315,
+    "forms": [
+      "рядом"
+    ]
+  },
+  {
+    "simplified": "оставаться",
+    "traditional": null,
+    "pinyin": "остава́ться",
+    "definitions": [
+      "to remain",
+      "to stay"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 316,
+    "forms": [
+      "оставаться",
+      "остаюсь",
+      "остаёшься",
+      "остаётся",
+      "остаёмся",
+      "остаётесь",
+      "остаются",
+      "оставался",
+      "оставалась",
+      "оставались"
+    ]
+  },
+  {
+    "simplified": "внимательный",
+    "traditional": null,
+    "pinyin": "внима́тельный",
+    "definitions": [
+      "attentive",
+      "careful"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 317,
+    "forms": [
+      "внимательный",
+      "внимательнее",
+      "внимательно"
     ]
   }
 ]
