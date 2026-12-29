@@ -7,22 +7,7 @@ defmodule LanguageApp.Content.RussianContentTest do
   alias LanguageApp.Content.Prompts.Russian, as: RussianPrompts
   alias LanguageApp.Content.Validator.Russian, as: RussianValidator
   alias LanguageApp.Content.RussianImport
-
-  defmodule FakeRussianDeepSeek do
-    @behaviour LanguageApp.Content.DeepSeek
-
-    @impl true
-    def generate_story(_level, _opts), do: {:ok, Process.get(:russian_story)}
-
-    @impl true
-    def verify_story(_story, _level, _opts), do: {:ok, Process.get(:russian_verification)}
-
-    @impl true
-    def lookup_words(_words, _opts), do: {:ok, %{"words" => []}}
-
-    @impl true
-    def grade_answer(_sentence, _answer, _opts), do: {:ok, %{"score" => 95}}
-  end
+  alias LanguageApp.FakeRussianDeepSeek
 
   setup do
     report = RussianImport.import_file!()
@@ -159,13 +144,26 @@ defmodule LanguageApp.Content.RussianContentTest do
                 %{
                   "speaker" => sentence["speaker"] || "narrator",
                   "zh_text" => sentence["zh_text"],
-                  "pinyin" => sentence["pinyin"],
+                  "pinyin" => stress_reading(sentence["pinyin"]),
                   "en_text" => sentence["en_text"]
                 }
               end)
           }
         end)
     }
+  end
+
+  defp stress_reading(reading) when is_binary(reading) do
+    Regex.replace(~r/[\p{Cyrillic}Ёё]+/u, reading, fn word ->
+      vowels = Regex.scan(~r/[аеиоуыэюя]/iu, word) |> length()
+
+      if vowels > 1 and not String.contains?(word, "\u0301") and
+           not String.contains?(word, ["ё", "Ё"]) do
+        Regex.replace(~r/([аеиоуыэюя])/iu, word, "\\1\u0301", global: false)
+      else
+        word
+      end
+    end)
   end
 
   test "Russian listening grading allows Cyrillic 100s and caps non-Cyrillic answers at 90" do
@@ -213,12 +211,105 @@ defmodule LanguageApp.Content.RussianContentTest do
     assert {"must be between 1 and 6", _} = invalid.errors[:hsk_level]
   end
 
-  test "Russian full pipeline stores ru/seed assets and restores generated tokens by lemma", %{
-    index: index
-  } do
+  test "listening grader accepts map options and Russian language", %{} do
+    payload = %{zh_text: "Привет.", pinyin: "Приве́т.", en_text: "Hello."}
+
+    assert {:ok, %{score: 95}} =
+             LanguageApp.Content.ListeningGrader.grade(payload, "Привет", %{
+               language: "ru",
+               adapter: FakeRussianDeepSeek
+             })
+  end
+
+  test "custom Russian titles apply to the target-language title field", %{index: index} do
     manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
     story = build_story_json(hd(manifest["stories"]))
     Process.put(:russian_story, story)
+
+    assert {:ok, draft} =
+             Pipeline.generate_draft(1,
+               language: "ru",
+               custom_title: "Моя семья",
+               dictionary_index: index,
+               deepseek: FakeRussianDeepSeek,
+               chapter_count: 3,
+               min_sentences_per_chapter: 4,
+               max_sentences_per_chapter: 6,
+               max_attempts: 1
+             )
+
+    assert draft.story["title_zh"] == "Моя семья"
+    assert draft.story["title_en"] == story["title_en"]
+  end
+
+  test "Russian tokenizer level-bounds forms and uses surface-form readings" do
+    entry =
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "зубр",
+        pinyin: "зу́бр",
+        definitions: ["bison"],
+        hsk_level: 3
+      })
+
+    Repo.insert!(%LanguageApp.Vocabulary.DictionaryForm{
+      language_code: "ru",
+      dictionary_entry_id: entry.id,
+      surface: "зубры",
+      normalized: "зубры",
+      reading: "зубры́"
+    })
+
+    level_one = RussianTokenizer.load_index(hsk_level: 1)
+
+    assert Enum.find(RussianTokenizer.tokenize("зубры", level_one), &(&1.surface == "зубры")).dictionary_entry_id ==
+             nil
+
+    level_three = RussianTokenizer.load_index(hsk_level: 3)
+
+    assert Enum.find(RussianTokenizer.tokenize("зубры", level_three), &(&1.surface == "зубры")).dictionary_entry_id ==
+             entry.id
+
+    Repo.update_all(
+      from(f in LanguageApp.Vocabulary.DictionaryForm, where: f.normalized == "меня"),
+      set: [reading: "меня́"]
+    )
+
+    index = RussianTokenizer.load_index()
+    token = Enum.find(RussianTokenizer.tokenize("меня", index), &(&1.surface == "меня"))
+    assert token.pinyin == "меня́"
+    assert token.dictionary_pinyin == "я́"
+    assert token.lemma == "я"
+  end
+
+  test "Russian validator rejects unstressed multisyllabic readings", %{index: index} do
+    manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
+    story = build_story_json(hd(manifest["stories"]))
+    [chapter | rest] = story["chapters"]
+    [sentence | others] = chapter["sentences"]
+
+    unstressed =
+      Map.put(story, "chapters", [
+        %{chapter | "sentences" => [%{sentence | "pinyin" => "Мама читает книгу."} | others]}
+        | rest
+      ])
+
+    validation = RussianValidator.validate(unstressed, 1, index, language: "ru")
+    refute validation.valid?
+    assert Enum.any?(validation.errors, &(&1.code == :missing_stress))
+  end
+
+  test "Russian full pipeline stores ru/seed assets and restores generated tokens by lemma" do
+    manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
+    story = build_story_json(hd(manifest["stories"]))
+    Process.put(:russian_story, story)
+
+    Repo.update_all(
+      from(f in LanguageApp.Vocabulary.DictionaryForm, where: f.normalized == "меня"),
+      set: [reading: "меня́"]
+    )
+
+    index = RussianTokenizer.load_index()
 
     Process.put(:russian_verification, %{
       "passed" => true,
@@ -271,6 +362,15 @@ defmodule LanguageApp.Content.RussianContentTest do
              "ru/seed/audio/ru1-generated/"
            )
 
+    record_tokens =
+      record["chapters"]
+      |> Enum.flat_map(&Map.get(&1, "sentences", []))
+      |> Enum.flat_map(&Map.get(&1, "tokens", []))
+
+    menya = Enum.find(record_tokens, &(&1["surface"] == "меня"))
+    assert menya["pinyin"] == "меня́"
+    assert menya["dictionary_pinyin"] == "я́"
+
     restored = SeedManifest.restore_story(record)
     full = Library.get_story_with_content(restored.id)
     tokens = full.chapters |> hd() |> Map.get(:sentences) |> hd() |> Map.get(:tokens)
@@ -304,7 +404,7 @@ defmodule LanguageApp.Content.RussianContentTest do
               %{
                 sentence
                 | "zh_text" => "Это мой дом. Зорк.",
-                  "pinyin" => "Это мой дом. Зорк.",
+                  "pinyin" => "Э́то мо́й до́м. Зорк.",
                   "en_text" => "This is my house. Zork."
               }
               | other_sentences
@@ -323,7 +423,7 @@ defmodule LanguageApp.Content.RussianContentTest do
               %{
                 sentence
                 | "zh_text" => "Это мой дом. Зорк блик флар громп.",
-                  "pinyin" => "Это мой дом. Зорк блик флар громп.",
+                  "pinyin" => "Э́то мо́й до́м. Зорк блик флар громп.",
                   "en_text" => "This is my house. Zork blik flar gromp."
               }
               | other_sentences

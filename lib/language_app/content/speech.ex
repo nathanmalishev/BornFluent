@@ -149,11 +149,20 @@ defmodule LanguageApp.Content.Speech do
   @doc "True when `voice` is valid for `language` (or any language when nil)."
   def valid_voice?(voice, nil) when is_binary(voice) do
     voice in [@default_voice, @default_russian_voice] or
+      voice == env_voice() or
       Enum.any?(["zh", "ru"], fn lang -> voice in voices(lang) end)
   end
 
   def valid_voice?(voice, language) when is_binary(voice) do
-    voice == default_voice(language) or voice in voices(language)
+    language = normalize_language(language)
+
+    cond do
+      language == "ru" ->
+        voice == default_voice("ru") or voice in voices("ru")
+
+      true ->
+        voice == default_voice("zh") or voice == env_voice() or voice in voices("zh")
+    end
   end
 
   def valid_voice?(_, _), do: false
@@ -235,8 +244,6 @@ defmodule LanguageApp.Content.Speech do
 
   def voices(language) when language in ["zh", :zh], do: chinese_default_voices()
 
-  def voices(language) when is_binary(language), do: chinese_default_voices()
-
   def voices(gender)
       when gender in [
              :female,
@@ -252,8 +259,10 @@ defmodule LanguageApp.Content.Speech do
              "m",
              "M"
            ] do
-    filter_voices_by_gender(voices(), gender)
+    voices("zh", gender)
   end
+
+  def voices(language) when is_binary(language), do: chinese_default_voices()
 
   def voices(nil), do: voices()
 

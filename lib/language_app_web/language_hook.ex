@@ -33,6 +33,10 @@ defmodule LanguageAppWeb.LanguageHook do
     socket =
       socket
       |> assign_language(language)
+      |> assign(
+        :session_language_code,
+        Languages.normalize(session["language_code"]) || language.code()
+      )
       |> assign(:current_path, "/")
       |> attach_hook(:language_current_path, :handle_params, fn _params, uri, socket ->
         {:cont, assign(socket, :current_path, URI.parse(uri).path || "/")}

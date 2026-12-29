@@ -9,8 +9,18 @@ defmodule LanguageAppWeb.LanguageOnboardingTest do
 
       assert redirected_to(get(fresh, ~p"/")) == "/welcome"
       assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/")
-      assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/stories/123")
       assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/community")
+
+      # Published story URLs are exempt from onboarding so crawlers/social
+      # previews can fetch them.
+      story = story_fixture(%{status: "published", title_zh: "公开故事", title_en: "Public Story"})
+      chapter = chapter_fixture(story)
+      sentence_fixture(chapter, %{zh_text: "你好。", pinyin: "Nǐ hǎo.", en_text: "Hello."})
+
+      {:ok, story_view, _html} = live(fresh, ~p"/stories/#{story.id}")
+      assert has_element?(story_view, "#reader-page")
+
+      assert {:error, {:redirect, %{to: "/"}}} = live(fresh, ~p"/stories/999999")
     end
 
     test "welcome renders the language choices without the app navigation", %{conn: conn} do
@@ -30,6 +40,7 @@ defmodule LanguageAppWeb.LanguageOnboardingTest do
              ) == 1
 
       assert Enum.count(LazyHTML.query(document, "#bottom-nav")) == 0
+      assert response =~ "after signing in"
 
       # The default seeded test conn already has a language selected, so
       # /welcome sends it home.

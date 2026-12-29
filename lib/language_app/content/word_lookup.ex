@@ -98,9 +98,13 @@ defmodule LanguageApp.Content.WordLookup do
   def enqueue_entries(entry_ids) when is_list(entry_ids) do
     entry_ids
     |> missing_entries()
-    |> Enum.map(& &1.id)
-    |> Enum.uniq()
-    |> LanguageApp.Content.Workers.LookupWordDefinitionsWorker.enqueue()
+    |> Enum.group_by(&(&1.language_code || "zh"))
+    |> Enum.each(fn {_language, entries} ->
+      entries
+      |> Enum.map(& &1.id)
+      |> Enum.uniq()
+      |> LanguageApp.Content.Workers.LookupWordDefinitionsWorker.enqueue()
+    end)
 
     :ok
   end
@@ -119,45 +123,54 @@ defmodule LanguageApp.Content.WordLookup do
     if entries == [] do
       {:ok, %{requested: 0, updated: 0, updated_ids: [], unresolved_ids: []}}
     else
-      language =
+      batches =
         entries
-        |> Enum.map(& &1.language_code)
-        |> Enum.reject(&is_nil/1)
-        |> Enum.uniq()
-        |> List.first() || Keyword.get(opts, :language, "zh")
+        |> Enum.group_by(&(&1.language_code || "zh"))
+        |> Enum.map(fn {language, group_entries} ->
+          {language, group_entries, lookup_words(group_entries)}
+        end)
 
-      words =
-        entries
-        |> Enum.map(& &1.simplified)
-        |> Enum.filter(&is_binary/1)
-        |> Enum.map(&String.trim/1)
-        |> Enum.reject(&(&1 == ""))
-        |> Enum.uniq()
+      results =
+        Enum.reduce_while(batches, {:ok, []}, fn {language, group_entries, words}, {:ok, acc} ->
+          case DeepSeek.lookup_words(words, Keyword.put(opts, :language, language)) do
+            {:ok, response} ->
+              {:cont, {:ok, [{group_entries, parse_response(response)} | acc]}}
 
-      opts = Keyword.put(opts, :language, language)
+            {:error, reason} ->
+              {:halt, {:error, reason}}
+          end
+        end)
 
-      case DeepSeek.lookup_words(words, opts) do
-        {:ok, response} ->
-          results = parse_response(response)
+      case results do
+        {:error, reason} ->
+          {:error, reason}
 
+        {:ok, batches} ->
           {updated_ids, unresolved_ids} =
-            Enum.reduce(entries, {[], []}, fn entry, {updated_acc, unresolved_acc} ->
-              case Map.get(results, String.trim(to_string(entry.simplified))) do
-                %{definitions: [_ | _]} = result ->
-                  attrs = update_attrs(entry, result)
+            batches
+            |> Enum.reverse()
+            |> Enum.reduce({[], []}, fn {group_entries, results}, {updated_acc, unresolved_acc} ->
+              {group_updated, group_unresolved} =
+                Enum.reduce(group_entries, {[], []}, fn entry, {upd_acc, unres_acc} ->
+                  case Map.get(results, String.trim(to_string(entry.simplified))) do
+                    %{definitions: [_ | _]} = result ->
+                      attrs = update_attrs(entry, result)
 
-                  case Vocabulary.update_dictionary_entry(entry, attrs, invalidate_cache: false) do
-                    {:ok, updated} -> {[updated.id | updated_acc], unresolved_acc}
-                    {:error, _changeset} -> {updated_acc, [entry.id | unresolved_acc]}
+                      case Vocabulary.update_dictionary_entry(entry, attrs,
+                             invalidate_cache: false
+                           ) do
+                        {:ok, updated} -> {[updated.id | upd_acc], unres_acc}
+                        {:error, _changeset} -> {upd_acc, [entry.id | unres_acc]}
+                      end
+
+                    _ ->
+                      {upd_acc, [entry.id | unres_acc]}
                   end
+                end)
 
-                _ ->
-                  {updated_acc, [entry.id | unresolved_acc]}
-              end
+              {updated_acc ++ Enum.reverse(group_updated),
+               unresolved_acc ++ Enum.reverse(group_unresolved)}
             end)
-
-          updated_ids = Enum.reverse(updated_ids)
-          unresolved_ids = Enum.reverse(unresolved_ids)
 
           if updated_ids != [] do
             LanguageApp.MobileAPI.CatalogCache.reset_dictionary()
@@ -171,11 +184,17 @@ defmodule LanguageApp.Content.WordLookup do
              updated_ids: updated_ids,
              unresolved_ids: unresolved_ids
            }}
-
-        {:error, reason} ->
-          {:error, reason}
       end
     end
+  end
+
+  defp lookup_words(entries) do
+    entries
+    |> Enum.map(& &1.simplified)
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
   end
 
   @doc false

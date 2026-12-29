@@ -57,7 +57,11 @@ defmodule LanguageAppWeb.SettingsLive do
 
         case Settings.update_user_settings(user.id, %{default_language: language.code()}) do
           {:ok, settings} ->
-            if language.code() == (socket.assigns.language_code || "zh") do
+            session_language =
+              socket.assigns[:session_language_code] || socket.assigns.language_code || "zh"
+
+            if language.code() == (socket.assigns.language_code || "zh") and
+                 language.code() == session_language do
               {:noreply,
                socket
                |> assign(:settings, settings)
@@ -351,7 +355,12 @@ defmodule LanguageAppWeb.SettingsLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:settings}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:settings}
+    >
       <div id="settings-page" class="space-y-6 py-2">
         <header class="space-y-1 px-1">
           <p class="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">

@@ -143,7 +143,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
         language: language_code
       )
 
-    requeued_entries = load_entries(user.id, requeued_ids, category_scope, selected_level)
+    requeued_entries =
+      load_entries(user.id, requeued_ids, category_scope, selected_level, language_code)
+
     effective_requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
 
     queue_entries =
@@ -156,7 +158,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         completed,
         user.id,
         category_scope,
-        selected_level
+        selected_level,
+        language_code
       )
 
     {queue, card_matched?, finished?} =
@@ -416,7 +419,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         limit: @session_limit,
         category: scope,
         hsk_level: level,
-        now: now
+        now: now,
+        language: socket.assigns.language_code || "zh"
       )
 
     shuffled = shuffle_entries(due, seed)
@@ -460,10 +464,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
          completed,
          user_id,
          scope,
-         level
+         level,
+         language_code
        ) do
     if effective_requeued_ids != [] and order_ids != [] do
-      ordered_entries = load_entries(user_id, order_ids, scope, level)
+      ordered_entries = load_entries(user_id, order_ids, scope, level, language_code)
       ordered_ids = Enum.map(ordered_entries, & &1.dictionary_entry_id)
 
       if ordered_entries != [] and
@@ -523,15 +528,23 @@ defmodule LanguageAppWeb.FlashcardsLive do
     @again_requeue_min_gap + rem(:erlang.phash2({seed, entry_id}), span)
   end
 
-  defp load_entries(_user_id, [], _scope, _level), do: []
+  defp load_entries(_user_id, [], _scope, _level, _language_code), do: []
 
-  defp load_entries(user_id, entry_ids, scope, level) do
+  defp load_entries(user_id, entry_ids, scope, level, language_code) do
     entry_ids
     |> Enum.map(&Vocabulary.get_user_progress(user_id, &1))
     |> Enum.reject(&is_nil/1)
     |> Enum.filter(&in_category_scope?(&1, scope))
     |> Enum.filter(&in_hsk_scope?(&1, level))
+    |> Enum.filter(&in_language_scope?(&1, language_code))
   end
+
+  defp in_language_scope?(_progress, language) when language in [nil, :all], do: true
+
+  defp in_language_scope?(%{dictionary_entry: %{language_code: code}}, language),
+    do: code == language
+
+  defp in_language_scope?(_progress, _language), do: false
 
   defp in_category_scope?(_progress, :all), do: true
   defp in_category_scope?(%{category_id: nil}, :uncategorized), do: true
@@ -1176,7 +1189,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:vocab}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:vocab}
+    >
       <div id="flashcards-page" class="space-y-5 py-2">
         <header class="flex items-start justify-between gap-3">
           <div class="space-y-1">
@@ -1388,6 +1406,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
               data-mode={@mode}
               data-card-key={"#{@current.dictionary_entry_id}-#{@reviewed_count}"}
               data-text={@current_entry.simplified}
+              data-language={@current_entry.language_code || @language_code}
               data-audio-url={(@current_audio && @current_audio.url) || ""}
               data-audio-start-ms={(@current_audio && @current_audio.start_ms) || 0}
               data-audio-end-ms={(@current_audio && @current_audio.end_ms) || 0}
@@ -1749,11 +1768,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   try {
                     window.speechSynthesis.cancel();
                     const utterance = new SpeechSynthesisUtterance(text);
-                    utterance.lang = "zh-CN";
+                    const language = (this.el.dataset.language || "zh").toLowerCase();
+                    const isRussian = language.startsWith("ru");
+                    utterance.lang = isRussian ? "ru-RU" : "zh-CN";
                     utterance.rate = 0.9;
                     const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-                    const zhVoice = voices.find((voice) => (voice.lang || "").toLowerCase().startsWith("zh"));
-                    if (zhVoice) utterance.voice = zhVoice;
+                    const prefix = isRussian ? "ru" : "zh";
+                    const voice = voices.find((v) => (v.lang || "").toLowerCase().startsWith(prefix));
+                    if (voice) utterance.voice = voice;
                     window.speechSynthesis.speak(utterance);
                   } catch (_e) {}
                 },

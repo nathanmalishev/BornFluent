@@ -83,7 +83,7 @@ defmodule LanguageApp.Content.ListeningGrader do
   """
   @spec grade(map(), term(), keyword() | map()) :: {:ok, result()} | {:error, term()}
   def grade(sentence, answer, opts \\ []) when is_map(sentence) do
-    language = Keyword.get(opts, :language) || "zh"
+    language = opt(opts, :language) || "zh"
 
     with {:ok, normalized} <- normalize_answer(answer),
          pinyin <- Map.get(sentence, :pinyin) || Map.get(sentence, "pinyin") || "",
@@ -93,7 +93,7 @@ defmodule LanguageApp.Content.ListeningGrader do
            en_text: Map.get(sentence, :en_text) || Map.get(sentence, "en_text") || ""
          },
          {:ok, response} <-
-           DeepSeek.grade_answer(payload, normalized, Keyword.put(opts, :language, language)),
+           DeepSeek.grade_answer(payload, normalized, put_opt(opts, :language, language)),
          {:ok, score} <- validate_score(response) do
       zh_text = Map.get(sentence, :zh_text) || Map.get(sentence, "zh_text") || ""
 
@@ -506,4 +506,12 @@ defmodule LanguageApp.Content.ListeningGrader do
   end
 
   defp validate_score(_response), do: {:error, :invalid_grade}
+
+  defp opt(opts, key) when is_list(opts), do: Keyword.get(opts, key)
+  defp opt(opts, key) when is_map(opts), do: Map.get(opts, key, Map.get(opts, to_string(key)))
+  defp opt(_opts, _key), do: nil
+
+  defp put_opt(opts, key, value) when is_list(opts), do: Keyword.put(opts, key, value)
+  defp put_opt(opts, key, value) when is_map(opts), do: Map.put(opts, key, value)
+  defp put_opt(_opts, key, value), do: %{key => value}
 end

@@ -2982,7 +2982,8 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              if (url.pathname === "/car-mode" && url.searchParams.get("step") === "play") {
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode"];
+              if (carModePaths.includes(url.pathname) && url.searchParams.get("step") === "play") {
                 const urlT = parseInt(url.searchParams.get("t") || "", 10);
                 if (
                   Number.isFinite(urlT) &&
@@ -3010,7 +3011,8 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              if (url.pathname !== "/car-mode") return;
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode"];
+              if (!carModePaths.includes(url.pathname)) return;
               const t = Math.round(this.currentTimeMs());
               if (t > 0 || url.searchParams.has("t")) url.searchParams.set("t", String(t));
               if (url.searchParams.get("step") === "play") {

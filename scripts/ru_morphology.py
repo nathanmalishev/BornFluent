@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Offline Russian morphology/stress helper for LanguageApp content import.
+"""Offline Russian morphology forms helper for LanguageApp content import.
 
 Not used at application runtime (production runtime uses the Elixir
 `LanguageApp.Content.Tokenizer.Russian` + `dictionary_forms` table). Requires
-optional Python packages: `pymorphy3`, `razdel` (MIT) and optionally
-`ruaccent` (MIT code; check model weights license).
+`pymorphy3` (MIT).
 
 Example:
     python3 scripts/ru_morphology.py --words priv/data/ru/words.json \
         --out /tmp/ru_forms.json
 
-For each headword, emits inflected forms and (if ruaccent is available) a
-stress-marked reading using the `+`-before-stressed-vowel convention which the
-import script can normalize to combining acute marks.
+For each headword, emits `{"simplified": headword, "forms": [...]}` with
+inflected surface forms only (no stress readings). Readings for stored forms
+can be supplied separately as `{"surface": ..., "reading": ...}` entries in
+the words JSON and are imported verbatim (trimmed) by `RussianImport`.
 """
 from __future__ import annotations
 

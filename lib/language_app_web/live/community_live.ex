@@ -221,7 +221,12 @@ defmodule LanguageAppWeb.CommunityLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:library}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:library}
+    >
       <div id="community-page" class="space-y-5 py-1">
         <header id="community-header" class="space-y-3">
           <div class="flex items-center justify-between gap-3">

@@ -383,6 +383,61 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert view |> element("#library-count") |> render() =~ "2 stories"
     end
 
+    test "new shelf level uses progress in the active language", %{conn: conn} do
+      user = user_fixture()
+
+      zh_story =
+        story_fixture(%{
+          title_en: "Chinese Two",
+          title_zh: "中文二",
+          hsk_level: 2,
+          status: "published"
+        })
+
+      zh_chapter = chapter_fixture(zh_story)
+
+      ru_one =
+        story_fixture(%{
+          language_code: "ru",
+          title_en: "Russian One",
+          title_zh: "Русский один",
+          hsk_level: 1,
+          status: "published"
+        })
+
+      ru_chapter = chapter_fixture(ru_one)
+      ru_sentence = sentence_fixture(ru_chapter)
+
+      story_fixture(%{
+        language_code: "ru",
+        title_en: "Russian Two",
+        title_zh: "Русский два",
+        hsk_level: 2,
+        status: "published"
+      })
+      |> chapter_fixture()
+
+      {:ok, _} =
+        Library.update_user_story_progress(user.id, ru_one.id, %{
+          chapter_id: ru_chapter.id,
+          sentence_id: ru_sentence.id,
+          percent_complete: 10.0,
+          last_read_at: ~U[2026-01-01 00:00:00Z]
+        })
+
+      {:ok, _} =
+        Library.update_user_story_progress(user.id, zh_story.id, %{
+          chapter_id: zh_chapter.id,
+          percent_complete: 10.0,
+          last_read_at: ~U[2026-01-02 00:00:00Z]
+        })
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/ru")
+      shelf = view |> element("#library-new-shelf") |> render()
+      assert shelf =~ "New at A1"
+      refute shelf =~ "A2"
+    end
+
     test "signed-in learners get a Continue hero and personal/category shortcuts", %{
       conn: conn
     } do

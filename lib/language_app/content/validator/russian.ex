@@ -296,6 +296,14 @@ defmodule LanguageApp.Content.Validator.Russian do
             "Russian reading must contain Cyrillic"
           )
 
+        missing_stress_marks?(reading) ->
+          add_error(
+            errors,
+            :missing_stress,
+            path <> ".pinyin",
+            "Russian reading must mark stress on multisyllabic words"
+          )
+
         true ->
           errors
       end
@@ -632,6 +640,17 @@ defmodule LanguageApp.Content.Validator.Russian do
   end
 
   defp normalize_speaker(_), do: "narrator"
+
+  defp missing_stress_marks?(reading) when is_binary(reading) do
+    reading
+    |> String.split(~r/[^\p{Cyrillic}Ёё\x{0301}]+/u, trim: true)
+    |> Enum.any?(fn word ->
+      vowels = Regex.scan(~r/[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/u, word) |> length()
+
+      vowels > 1 and not String.contains?(word, "\u0301") and
+        not String.contains?(word, ["ё", "Ё"])
+    end)
+  end
 
   defp add_error(errors, code, path, message) do
     errors ++ [%{code: code, path: path, message: message}]

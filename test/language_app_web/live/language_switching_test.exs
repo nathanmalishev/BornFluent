@@ -162,6 +162,85 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert has_element?(settings_view, "#settings-language-ru")
   end
 
+  test "Russian routes forward language to bottom navigation and hide Practice", %{conn: conn} do
+    user = user_fixture()
+    conn = log_in_user(conn, user)
+
+    for path <- [
+          "/ru/settings",
+          "/ru/account",
+          "/ru/vocab",
+          "/ru/vocab/categories",
+          "/ru/community",
+          "/ru/custom",
+          "/ru/vocab/review"
+        ] do
+      {:ok, view, _html} = live(conn, path)
+      assert has_element?(view, "#nav-library[href='/ru']"), "missing ru library nav on #{path}"
+      assert has_element?(view, "#nav-vocab[href='/ru/vocab']"), "missing ru vocab nav on #{path}"
+
+      assert has_element?(view, "#nav-settings[href='/ru/settings']"),
+             "missing ru settings nav on #{path}"
+
+      refute has_element?(view, "#nav-practice"), "unexpected Practice nav on #{path}"
+    end
+  end
+
+  test "settings language switch navigates when session language differs", %{conn: conn} do
+    user = user_fixture()
+    {:ok, _} = LanguageApp.Settings.update_user_settings(user.id, %{default_language: "ru"})
+    conn = log_in_user(conn, user)
+
+    {:ok, view, _html} = live(conn, "/settings")
+    view |> element("#settings-language-zh") |> render_click()
+    assert_redirect(view, "/zh/settings")
+    assert LanguageApp.Settings.get_user_settings(user.id).default_language == "zh"
+  end
+
+  test "signed-in user without persisted settings keeps device Russian on home", %{conn: _conn} do
+    user = user_fixture()
+
+    conn =
+      build_conn_without_language()
+      |> init_test_session(%{"language_code" => "ru"})
+      |> post(~p"/users/log-in", %{
+        "user" => %{"username" => user.username, "password" => "password1234"}
+      })
+
+    assert redirected_to(conn) == "/"
+    conn = recycle(conn)
+    assert {:error, {:live_redirect, %{to: "/ru"}}} = live(conn, "/")
+  end
+
+  test "Russian home redirect preserves browse params", %{conn: conn} do
+    user = user_fixture()
+    {:ok, _} = LanguageApp.Settings.update_user_settings(user.id, %{default_language: "ru"})
+    conn = log_in_user(conn, user)
+
+    assert {:error, {:live_redirect, %{to: "/ru?level=2&q=house"}}} =
+             live(conn, "/?q=house&level=2")
+  end
+
+  test "Chinese /zh browse filters and search stay under /zh for Russian-default users", %{
+    conn: conn
+  } do
+    user = user_fixture()
+    {:ok, _} = LanguageApp.Settings.update_user_settings(user.id, %{default_language: "ru"})
+    story_fixture(%{status: "published", hsk_level: 1, title_en: "A House", title_zh: "房子"})
+    conn = log_in_user(conn, user)
+
+    {:ok, view, _html} = live(conn, "/zh")
+    view |> element("#filter-hsk-1") |> render_click()
+    level_path = assert_patch(view)
+    assert level_path =~ "/zh"
+    assert level_path =~ "level=1"
+
+    view |> form("#library-search-form", q: "house") |> render_change()
+    search_path = assert_patch(view)
+    assert search_path =~ "/zh"
+    assert search_path =~ "q=house"
+  end
+
   test "Russian library and vocab omit unavailable Chinese-only feature links", %{conn: conn} do
     user = user_fixture()
     conn = log_in_user(conn, user)

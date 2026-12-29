@@ -37,7 +37,7 @@ defmodule LanguageAppWeb.LibraryLive do
     community_entries =
       CustomStories.list_community_stories(nil, viewer_id: viewer_id, language: language_code)
 
-    progress_records = load_progress_records(user)
+    progress_records = load_progress_records(user, language_code)
     progress_by_story = Map.new(progress_records, &{&1.story_id, &1})
     all_stories = official_stories ++ Enum.map(community_entries, & &1.story)
     known_word_stats = load_known_word_stats(user, all_stories)
@@ -127,6 +127,7 @@ defmodule LanguageAppWeb.LibraryLive do
       |> assign(:empty?, true)
       |> assign(:filtering?, false)
       |> assign(:signed_in?, not is_nil(user))
+      |> assign(:library_base_path, language_path(socket.assigns.language, "/"))
       |> stream_configure(:stories, dom_id: &"story-card-#{&1.id}")
       |> stream(:stories, [], reset: true)
 
@@ -136,16 +137,34 @@ defmodule LanguageAppWeb.LibraryLive do
   @impl true
   def handle_params(params, uri, socket) do
     path = URI.parse(uri).path || "/"
+    session_language = socket.assigns[:session_language_code] || "zh"
 
     default_language =
       case socket.assigns[:current_user] do
-        %{id: user_id} -> Settings.get_user_settings(user_id).default_language
-        _ -> socket.assigns[:session_language_code] || "zh"
+        %{id: user_id} ->
+          case Settings.get_persisted_user_settings(user_id) do
+            %{default_language: code} when is_binary(code) -> code
+            _ -> session_language
+          end
+
+        _ ->
+          session_language
       end
 
     if path == "/" and default_language == "ru" do
-      {:noreply, push_navigate(socket, to: "/ru")}
+      canonical =
+        canonical_params_map(
+          normalize_query(params["q"]),
+          parse_level(params["level"]),
+          parse_category(params["category"], socket.assigns.signed_in?),
+          parse_page(params["page"])
+        )
+
+      {:noreply, push_navigate(socket, to: path_from_params(canonical, "/ru"))}
     else
+      socket =
+        assign(socket, :library_base_path, library_base_path(path, socket.assigns.language_code))
+
       do_handle_params(params, uri, socket)
     end
   end
@@ -185,7 +204,7 @@ defmodule LanguageAppWeb.LibraryLive do
     if canonical_params != incoming_params or unknown_params? or requested_page != page do
       {:noreply,
        push_patch(socket,
-         to: path_from_params(canonical_params, socket.assigns.language_code),
+         to: path_from_params(canonical_params, socket.assigns.library_base_path),
          replace: true
        )}
     else
@@ -208,7 +227,7 @@ defmodule LanguageAppWeb.LibraryLive do
            level,
            socket.assigns.selected_category,
            1,
-           socket.assigns.language_code
+           socket.assigns.library_base_path
          )
      )}
   end
@@ -225,7 +244,7 @@ defmodule LanguageAppWeb.LibraryLive do
            socket.assigns.selected_level,
            category,
            1,
-           socket.assigns.language_code
+           socket.assigns.library_base_path
          )
      )}
   end
@@ -242,7 +261,7 @@ defmodule LanguageAppWeb.LibraryLive do
             socket.assigns.selected_level,
             category,
             1,
-            socket.assigns.language_code
+            socket.assigns.library_base_path
           )
       )
       |> push_event("scroll-to-browse", %{})
@@ -255,7 +274,7 @@ defmodule LanguageAppWeb.LibraryLive do
 
     socket =
       socket
-      |> push_patch(to: browse_path("", level, "official", 1, socket.assigns.language_code))
+      |> push_patch(to: browse_path("", level, "official", 1, socket.assigns.library_base_path))
       |> push_event("scroll-to-browse", %{})
 
     {:noreply, socket}
@@ -273,7 +292,7 @@ defmodule LanguageAppWeb.LibraryLive do
            socket.assigns.selected_level,
            socket.assigns.selected_category,
            1,
-           socket.assigns.language_code
+           socket.assigns.library_base_path
          )
      )}
   end
@@ -292,13 +311,13 @@ defmodule LanguageAppWeb.LibraryLive do
            socket.assigns.selected_level,
            socket.assigns.selected_category,
            1,
-           socket.assigns.language_code
+           socket.assigns.library_base_path
          )
      )}
   end
 
   def handle_event("clear_filters", _params, socket) do
-    {:noreply, push_patch(socket, to: language_home_path(socket.assigns.language))}
+    {:noreply, push_patch(socket, to: socket.assigns.library_base_path)}
   end
 
   def handle_event("filter_hsk", _params, socket) do
@@ -311,7 +330,7 @@ defmodule LanguageAppWeb.LibraryLive do
            nil,
            socket.assigns.selected_category,
            1,
-           socket.assigns.language_code
+           socket.assigns.library_base_path
          )
      )}
   end
@@ -320,10 +339,14 @@ defmodule LanguageAppWeb.LibraryLive do
 
   ## Data helpers
 
-  defp load_progress_records(nil), do: []
+  defp load_progress_records(nil, _language_code), do: []
 
-  defp load_progress_records(%{id: user_id}) do
+  defp load_progress_records(%{id: user_id}, language_code) do
     Library.list_user_story_progress(user_id)
+    |> Enum.filter(fn
+      %{story: %{language_code: story_language}} -> story_language == language_code
+      _ -> false
+    end)
   end
 
   defp load_known_word_stats(nil, _stories), do: %{}
@@ -589,19 +612,25 @@ defmodule LanguageAppWeb.LibraryLive do
     |> URI.encode_query()
   end
 
-  defp path_from_params(params, language_code) do
-    base = language_path(language_code, "/")
-
-    case canonical_query(params) do
-      "" -> base
-      query -> if base == "/", do: "/?" <> query, else: base <> "?" <> query
+  defp library_base_path(path, language_code) do
+    cond do
+      path == "/zh" or String.starts_with?(path, "/zh/") -> "/zh"
+      path == "/ru" or String.starts_with?(path, "/ru/") -> "/ru"
+      true -> language_path(language_code, "/")
     end
   end
 
-  defp browse_path(query, level, category, page, language_code) do
+  defp path_from_params(params, base) do
+    case canonical_query(params) do
+      "" -> base
+      query -> base <> "?" <> query
+    end
+  end
+
+  defp browse_path(query, level, category, page, base) do
     query
     |> canonical_params_map(level, category, page)
-    |> path_from_params(language_code)
+    |> path_from_params(base)
   end
 
   ## Presentation helpers
@@ -1237,7 +1266,7 @@ defmodule LanguageAppWeb.LibraryLive do
                   @selected_level,
                   @selected_category,
                   @page + 1,
-                  @language_code
+                  @library_base_path
                 )
               }
               class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-base-300/70 bg-base-200/60 px-5 py-2.5 text-sm font-semibold text-base-content/75 transition-all duration-150 hover:border-primary/35 hover:bg-base-200 hover:text-base-content active:scale-95"

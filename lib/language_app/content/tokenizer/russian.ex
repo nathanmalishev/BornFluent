@@ -22,6 +22,7 @@ defmodule LanguageApp.Content.Tokenizer.Russian do
           id: integer() | nil,
           simplified: String.t(),
           pinyin: String.t(),
+          headword_pinyin: String.t() | nil,
           hsk_level: integer() | nil,
           frequency_rank: integer() | nil,
           lemma: String.t() | nil
@@ -38,6 +39,7 @@ defmodule LanguageApp.Content.Tokenizer.Russian do
           surface: String.t(),
           lemma: String.t() | nil,
           pinyin: String.t(),
+          dictionary_pinyin: String.t() | nil,
           hsk_level: integer() | nil,
           dictionary_entry_id: integer() | nil,
           char_start: non_neg_integer(),
@@ -105,7 +107,7 @@ defmodule LanguageApp.Content.Tokenizer.Russian do
     entries = query |> Repo.all()
     index = build_index(entries)
 
-    forms = load_forms()
+    forms = load_forms(entries)
     %{index | by_surface: Map.merge(forms, index.by_surface), by_simplified: index.by_simplified}
   end
 
@@ -173,6 +175,7 @@ defmodule LanguageApp.Content.Tokenizer.Russian do
         surface: surface,
         lemma: entry && (entry.lemma || entry.simplified),
         pinyin: (entry && (entry.pinyin || "")) || "",
+        dictionary_pinyin: entry && (entry.headword_pinyin || entry.pinyin),
         hsk_level: entry && entry.hsk_level,
         dictionary_entry_id: entry && entry.id,
         char_start: start_pos,
@@ -214,10 +217,13 @@ defmodule LanguageApp.Content.Tokenizer.Russian do
   defp normalize_index(entries) when is_list(entries), do: build_index(entries)
 
   defp normalize_entry(%DictionaryEntry{} = entry) do
+    pinyin = entry.pinyin || ""
+
     %{
       id: entry.id,
       simplified: entry.simplified,
-      pinyin: entry.pinyin || "",
+      pinyin: pinyin,
+      headword_pinyin: pinyin,
       hsk_level: entry.hsk_level,
       frequency_rank: entry.frequency_rank,
       lemma: Map.get(entry, :lemma)
@@ -225,27 +231,44 @@ defmodule LanguageApp.Content.Tokenizer.Russian do
   end
 
   defp normalize_entry(%{} = entry) do
+    pinyin = fetch(entry, :pinyin) || fetch(entry, :reading) || ""
+
     %{
       id: fetch(entry, :id),
       simplified: fetch(entry, :simplified) || fetch(entry, :headword),
-      pinyin: fetch(entry, :pinyin) || fetch(entry, :reading) || "",
+      pinyin: pinyin,
+      headword_pinyin: pinyin,
       hsk_level: fetch(entry, :hsk_level) || fetch(entry, :level),
       frequency_rank: fetch(entry, :frequency_rank),
       lemma: fetch(entry, :lemma)
     }
   end
 
-  defp load_forms do
+  defp load_forms([]), do: %{}
+
+  defp load_forms(entries) do
     try do
+      entry_ids = Enum.map(entries, & &1.id)
+
       Repo.all(
         from f in DictionaryForm,
           join: d in DictionaryEntry,
           on: d.id == f.dictionary_entry_id,
-          where: f.language_code == "ru" and d.language_code == "ru",
-          select: {f.surface, d}
+          where:
+            f.language_code == "ru" and d.language_code == "ru" and
+              f.dictionary_entry_id in ^entry_ids,
+          select: {f.surface, f.reading, d}
       )
-      |> Enum.reduce(%{}, fn {surface, entry}, acc ->
+      |> Enum.reduce(%{}, fn {surface, reading, entry}, acc ->
         normalized = normalize_entry(entry)
+
+        normalized =
+          if is_binary(reading) and String.trim(reading) != "" do
+            Map.put(normalized, :pinyin, String.trim(reading))
+          else
+            normalized
+          end
+
         Map.put_new(acc, normalize_form(surface), normalized)
       end)
     rescue

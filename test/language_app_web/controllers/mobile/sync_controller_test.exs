@@ -609,6 +609,50 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert length(body["serverState"]["categories"]) == 1
     end
 
+    test "empty Russian snapshot preserves Chinese listening misses and clear watermarks", %{
+      user: user,
+      token: token,
+      sentence1: sentence1
+    } do
+      ru_story =
+        story_fixture(%{
+          status: "published",
+          source: "seed",
+          language_code: "ru",
+          title_zh: "Русская история",
+          hsk_level: 1
+        })
+
+      ru_chapter = chapter_fixture(ru_story, %{position: 0})
+
+      ru_sentence =
+        sentence_fixture(ru_chapter, %{
+          position: 0,
+          zh_text: "Привет.",
+          pinyin: "Приве́т.",
+          en_text: "Hello."
+        })
+
+      {:ok, _} = ListeningMisses.record_result(user.id, sentence1.id, 40)
+      {:ok, _} = ListeningMisses.record_result(user.id, ru_sentence.id, 40)
+
+      auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
+      revision = json_response(get(auth, "/api/v1/sync?language=ru"), 200)["revision"]
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync?language=ru", %{
+          "baseRevision" => revision,
+          "listeningMisses" => []
+        })
+        |> json_response(200)
+
+      assert body["serverState"]["listeningMisses"] == []
+      refute Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: ru_sentence.id)
+      assert Repo.get_by(UserListeningMiss, user_id: user.id, sentence_id: sentence1.id)
+    end
+
     test "replaces listening misses as an authoritative snapshot and preserves absent word/story rows",
          %{user: user, token: token, entry_ni: entry_ni, sentence1: sentence1} do
       # Add a second seed sentence for the second miss.

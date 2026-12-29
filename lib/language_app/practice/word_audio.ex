@@ -91,7 +91,7 @@ defmodule LanguageApp.Practice.WordAudio do
     with {:ok, entry_attrs} <- normalize_entry(entry) do
       target_key = "dictionary_entry:#{entry_attrs.id}"
 
-      case cached_audio(target_key, opts) do
+      case cached_audio(target_key, opts, entry_attrs.language_code) do
         {:ok, %{} = audio} ->
           {:ok, audio}
 
@@ -103,19 +103,23 @@ defmodule LanguageApp.Practice.WordAudio do
 
   ## Cache
 
-  defp cached_audio(target_key, opts) do
+  defp cached_audio(target_key, opts, language) do
     if Keyword.get(opts, :force, false) do
       :miss
     else
       case Practice.get_reference_contour("word", target_key) do
         %{audio_storage_key: key} = contour when is_binary(key) and key != "" ->
-          {:ok,
-           %{
-             url: Storage.signed_get_url(key),
-             storage_key: key,
-             duration_ms: contour.duration_ms,
-             voice: contour.voice
-           }}
+          if is_nil(contour.voice) or contour.voice == word_voice(language) do
+            {:ok,
+             %{
+               url: Storage.signed_get_url(key),
+               storage_key: key,
+               duration_ms: contour.duration_ms,
+               voice: contour.voice
+             }}
+          else
+            :miss
+          end
 
         _ ->
           :miss
@@ -135,7 +139,7 @@ defmodule LanguageApp.Practice.WordAudio do
         {:error, :not_configured}
 
       true ->
-        voice = resolve_voice(cfg[:voice])
+        voice = resolve_voice(cfg[:voice], entry.language_code)
         ssml = build_ssml(entry.simplified, voice)
         url = "https://#{region}.tts.speech.microsoft.com/cognitiveservices/v1"
 
@@ -219,7 +223,8 @@ defmodule LanguageApp.Practice.WordAudio do
     normalize_entry(%{
       id: entry.id,
       simplified: entry.simplified,
-      pinyin: entry.pinyin
+      pinyin: entry.pinyin,
+      language_code: Map.get(entry, :language_code)
     })
   end
 
@@ -227,9 +232,10 @@ defmodule LanguageApp.Practice.WordAudio do
     id = fetch(entry, :id)
     simplified = fetch(entry, :simplified)
     pinyin = fetch(entry, :pinyin)
+    language = fetch(entry, :language_code) || "zh"
 
     if is_integer(id) and is_binary(simplified) and String.trim(simplified) != "" do
-      {:ok, %{id: id, simplified: simplified, pinyin: pinyin}}
+      {:ok, %{id: id, simplified: simplified, pinyin: pinyin, language_code: language}}
     else
       {:error, :invalid_entry}
     end
@@ -244,7 +250,7 @@ defmodule LanguageApp.Practice.WordAudio do
     end
   end
 
-  defp resolve_voice(_configured_voice), do: word_voice()
+  defp resolve_voice(_configured_voice, language), do: word_voice(language || "zh")
 
   defp numeric_pinyin(nil), do: nil
 

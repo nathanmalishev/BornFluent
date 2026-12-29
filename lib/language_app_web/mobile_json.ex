@@ -11,7 +11,6 @@ defmodule LanguageAppWeb.MobileJSON do
   import Plug.Conn, only: [put_resp_header: 3, put_status: 2, halt: 1]
   import Phoenix.Controller, only: [json: 2]
 
-  alias LanguageApp.Content.WordAudio
   alias LanguageApp.Library
   alias LanguageApp.Library.{Chapter, Sentence, Story, UserListeningMiss, UserStoryProgress}
   alias LanguageApp.MobileAPI.SyncRevision
@@ -140,7 +139,7 @@ defmodule LanguageAppWeb.MobileJSON do
       if ContentIds.custom_dict_mobile_id?(mobile_id) do
         normalize_audio_key(entry.audio_url)
       else
-        WordAudio.key(entry.simplified, entry.pinyin, "seed")
+        ContentIds.word_audio_key(entry.simplified, entry.pinyin)
       end
 
     %{
@@ -165,7 +164,7 @@ defmodule LanguageAppWeb.MobileJSON do
       if Map.has_key?(entry, :audio_url) do
         normalize_audio_key(Map.get(entry, :audio_url))
       else
-        WordAudio.key(simplified, pinyin, "seed")
+        ContentIds.word_audio_key(simplified, pinyin)
       end
 
     %{

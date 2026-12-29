@@ -15,6 +15,8 @@ defmodule LanguageApp.LanguagesTest do
     assert Languages.get!("zh") == Chinese
     assert_raise ArgumentError, fn -> Languages.get!("xx") end
     assert Languages.code_or_default("ru") == "ru"
+    assert Languages.code_or_default(Languages.get!("ru")) == "ru"
+    assert Languages.code_or_default(Languages.get!("zh")) == "zh"
     assert Languages.code_or_default("xx") == "zh"
   end
 

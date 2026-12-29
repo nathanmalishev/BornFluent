@@ -27,7 +27,7 @@ defmodule LanguageApp.CustomStories.WordPool do
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @han_word_regex ~r/^\p{Han}+$/u
-  @cyrillic_word_regex ~r/^[\p{Cyrillic}Ёё-]+$/u
+  @cyrillic_word_regex ~r/^[\p{Cyrillic}Ёё]+(?:[ -][\p{Cyrillic}Ёё]+)*$/u
 
   @doc """
   Splits `words` into `{recognized, unrecognized}` preserving order.
@@ -134,7 +134,7 @@ defmodule LanguageApp.CustomStories.WordPool do
   defp split_regex(opts),
     do:
       if(Languages.code_or_default(Keyword.get(opts, :language, "zh")) == "ru",
-        do: ~r/[^\p{Cyrillic}Ёё]+/u,
+        do: ~r/[^\p{Cyrillic}Ёё-]+/u,
         else: ~r/[^\p{Han}]+/u
       )
 

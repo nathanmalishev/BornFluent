@@ -32,6 +32,8 @@ if String.contains?(admin_prefix, "/") do
   raise "ADMIN_PREFIX must be a single URL path segment, got: #{inspect(admin_prefix)}"
 end
 
+admin_prefix = LanguageAppWeb.AdminRoutes.validate_prefix!(admin_prefix)
+
 config :language_app, :admin_prefix, admin_prefix
 
 admin_username = System.get_env("ADMIN_USERNAME")

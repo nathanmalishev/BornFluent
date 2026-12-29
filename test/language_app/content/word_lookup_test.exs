@@ -157,6 +157,57 @@ defmodule LanguageApp.Content.WordLookupTest do
     end
   end
 
+  describe "fill_entries/2 language grouping" do
+    test "splits mixed-language batches and passes each language to its lookup" do
+      zh_entry =
+        dictionary_entry_fixture(%{
+          simplified: "妈妈",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      ru_entry =
+        dictionary_entry_fixture(%{
+          language_code: "ru",
+          simplified: "мама",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      DeepSeekFake.set(
+        lookup: fn words, opts ->
+          language = opts[:language] || "zh"
+
+          {:ok,
+           %{
+             "words" =>
+               Enum.map(words, fn word ->
+                 %{
+                   "simplified" => word,
+                   "pinyin" => if(language == "ru", do: "ма́ма", else: "māma"),
+                   "definitions" => ["definition-" <> language],
+                   "hsk_level" => 1
+                 }
+               end)
+           }}
+        end
+      )
+
+      assert {:ok, %{requested: 2, updated: 2, unresolved_ids: []}} =
+               WordLookup.fill_entries([zh_entry.id, ru_entry.id])
+
+      calls = DeepSeekFake.calls()
+      assert length(calls) == 2
+      assert Enum.find(calls, &(&1.opts[:language] == "zh")).input == ["妈妈"]
+      assert Enum.find(calls, &(&1.opts[:language] == "ru")).input == ["мама"]
+
+      assert Vocabulary.get_dictionary_entry(zh_entry.id).definitions == ["definition-zh"]
+      assert Vocabulary.get_dictionary_entry(ru_entry.id).definitions == ["definition-ru"]
+    end
+  end
+
   describe "enqueueing" do
     test "enqueues one batched job for missing entries only" do
       missing =

@@ -12,7 +12,7 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
   alias LanguageApp.CustomStories.WordPool
 
   @han_only ~r/^\p{Han}+$/u
-  @cyrillic_only ~r/^[\p{Cyrillic}Ёё-]+$/u
+  @cyrillic_only ~r/^[\p{Cyrillic}Ёё]+(?:[ -][\p{Cyrillic}Ёё]+)*$/u
 
   @doc """
   Validates `params` (with `text` / `word_list_text` / `word_list` / `wordList`

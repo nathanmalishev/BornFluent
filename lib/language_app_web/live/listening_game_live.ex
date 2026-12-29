@@ -910,7 +910,12 @@ defmodule LanguageAppWeb.ListeningGameLive do
       socket
       |> assign_session_defaults()
       |> assign(:available_counts, ListeningRounds.available_counts())
-      |> assign(:missed_counts, ListeningMisses.missed_counts(user_id))
+      |> assign(
+        :missed_counts,
+        ListeningMisses.missed_counts(user_id,
+          language: socket.assigns.language_code || "zh"
+        )
+      )
 
     if canonical_params_match?(params, %{}) do
       {:noreply, socket}
@@ -1284,7 +1289,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp load_all_miss_ids(socket, level) do
     case socket.assigns[:current_user] do
       %{id: user_id} when is_integer(user_id) ->
-        ListeningMisses.list_focus_sentence_ids(user_id, level, 200)
+        ListeningMisses.list_focus_sentence_ids(user_id, level, 200,
+          language: socket.assigns.language_code || "zh"
+        )
 
       _ ->
         []
@@ -1322,7 +1329,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp load_focus_ids(socket, level) do
     case socket.assigns[:current_user] do
       %{id: user_id} when is_integer(user_id) ->
-        ListeningMisses.list_focus_sentence_ids(user_id, level, @max_focus_misses)
+        ListeningMisses.list_focus_sentence_ids(user_id, level, @max_focus_misses,
+          language: socket.assigns.language_code || "zh"
+        )
 
       _ ->
         []

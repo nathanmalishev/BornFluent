@@ -154,9 +154,9 @@ defmodule LanguageApp.Languages do
   @doc "Language code for the given code or module, defaulting to Chinese."
   @spec code_or_default(term()) :: code()
   def code_or_default(code) do
-    case normalize(code) do
+    case get(code) do
       nil -> @default_code
-      normalized -> normalized
+      language -> language.code()
     end
   end
 end

@@ -193,8 +193,8 @@ mix content.import_hsk
 # Import/upsert the Russian starter dictionary + morphology forms
 mix content.import_russian
 
-# Generate Russian stories (uses priv/repo/seed_data/ru/stories.json, ru/seed assets)
-mix content.generate_stories --language ru --levels 1-4 --count 2 --no-deploy
+# Generate new Russian stories (uses priv/repo/seed_data/ru/stories.json, ru/seed assets)
+mix content.generate_stories --language ru --levels 1-4 --add 2
 
 # Automated publish: generate the next story for every HSK level, then deploy to Fly
 mix content.publish

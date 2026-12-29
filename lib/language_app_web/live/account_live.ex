@@ -53,7 +53,12 @@ defmodule LanguageAppWeb.AccountLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:account}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:account}
+    >
       <div id="account-page" class="space-y-6 py-2">
         <header class="space-y-1">
           <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary">

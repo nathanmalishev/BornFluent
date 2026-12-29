@@ -1016,7 +1016,10 @@ defmodule LanguageApp.Content.Pipeline do
         story =
           raw_story
           |> sanitize_story()
-          |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
+          |> apply_custom_title(
+            Keyword.get(base_prompt_opts, :custom_title),
+            Keyword.get(base_prompt_opts, :language, "zh")
+          )
 
         validation =
           LanguageApp.Languages.validator(Keyword.get(validator_opts, :language, "zh")).validate(
@@ -1206,7 +1209,10 @@ defmodule LanguageApp.Content.Pipeline do
         story =
           raw_story
           |> sanitize_story()
-          |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
+          |> apply_custom_title(
+            Keyword.get(base_prompt_opts, :custom_title),
+            Keyword.get(base_prompt_opts, :language, "zh")
+          )
 
         validation =
           LanguageApp.Languages.validator(Keyword.get(validator_opts, :language, "zh")).validate(
@@ -1385,7 +1391,10 @@ defmodule LanguageApp.Content.Pipeline do
         story =
           raw_story
           |> sanitize_story()
-          |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
+          |> apply_custom_title(
+            Keyword.get(base_prompt_opts, :custom_title),
+            Keyword.get(base_prompt_opts, :language, "zh")
+          )
 
         validation =
           LanguageApp.Languages.validator(Keyword.get(validator_opts, :language, "zh")).validate(
@@ -1568,7 +1577,8 @@ defmodule LanguageApp.Content.Pipeline do
         "char_end" => token.char_end,
         "dictionary_simplified" =>
           if(known?, do: Map.get(token, :lemma) || token.surface, else: nil),
-        "dictionary_pinyin" => if(known?, do: token.pinyin, else: nil),
+        "dictionary_pinyin" =>
+          if(known?, do: Map.get(token, :dictionary_pinyin) || token.pinyin, else: nil),
         "start_ms" => nil,
         "end_ms" => nil
       }
@@ -1602,25 +1612,34 @@ defmodule LanguageApp.Content.Pipeline do
   @doc """
   Applies a learner-supplied custom title verbatim to the matching title fields.
 
-  Han-containing titles override `title_zh`; Latin-containing titles override
-  `title_en`. If a title is mixed, both fields get the provided title. When
-  the custom title is nil/blank the sanitized story is returned unchanged.
+  Han-containing titles override `title_zh` (Chinese); Cyrillic-containing
+  titles override `title_zh` for Russian. Latin-containing titles override
+  `title_en`. If a title mixes target-script and Latin text, both fields get the
+  provided title. When the custom title is nil/blank the sanitized story is
+  returned unchanged.
   """
-  @spec apply_custom_title(term(), String.t() | nil) :: term()
-  def apply_custom_title(story, title) when is_map(story) and is_binary(title) do
+  @spec apply_custom_title(term(), String.t() | nil, String.t()) :: term()
+  def apply_custom_title(story, title, language \\ "zh")
+
+  def apply_custom_title(story, title, language) when is_map(story) and is_binary(title) do
     trimmed = String.trim(title)
 
     if trimmed == "" do
       story
     else
-      has_han? = Regex.match?(~r/\p{Han}/u, trimmed)
+      has_target? =
+        case language do
+          "ru" -> Regex.match?(~r/\p{Cyrillic}/u, trimmed)
+          _ -> Regex.match?(~r/\p{Han}/u, trimmed)
+        end
+
       has_latin? = Regex.match?(~r/[A-Za-z]/, trimmed)
 
       cond do
-        has_han? and has_latin? ->
+        has_target? and has_latin? ->
           story |> Map.put("title_zh", trimmed) |> Map.put("title_en", trimmed)
 
-        has_han? ->
+        has_target? ->
           Map.put(story, "title_zh", trimmed)
 
         true ->
@@ -1629,7 +1648,7 @@ defmodule LanguageApp.Content.Pipeline do
     end
   end
 
-  def apply_custom_title(story, _title), do: story
+  def apply_custom_title(story, _title, _language), do: story
 
   @doc """
   Trims string fields and keeps the expected keys in a JSON-friendly shape.

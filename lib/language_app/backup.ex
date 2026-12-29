@@ -62,7 +62,7 @@ defmodule LanguageApp.Backup do
     db_path = database_path()
     escaped = String.replace(path, "'", "''")
 
-    with {:ok, conn} <- Exqlite.Sqlite3.open(db_path) do
+    with {:ok, conn} <- Exqlite.Sqlite3.open(db_path, mode: [:readwrite]) do
       try do
         case Exqlite.Sqlite3.execute(conn, "VACUUM INTO '#{escaped}'") do
           :ok -> :ok
@@ -90,27 +90,5 @@ defmodule LanguageApp.Backup do
   defp database_path do
     Application.get_env(:language_app, LanguageApp.Repo, [])[:database] ||
       System.get_env("DATABASE_PATH") || "unknown"
-  end
-end
-
-defmodule LanguageApp.Backup.Worker do
-  @moduledoc "Scheduled WAL-safe SQLite backup worker."
-  use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 86_400]
-
-  require Logger
-
-  alias LanguageApp.Backup
-
-  @impl Oban.Worker
-  def perform(_job) do
-    case Backup.run() do
-      {:ok, result} ->
-        Logger.info("SQLite backup complete: key=#{result.key} bytes=#{result.bytes}")
-        {:ok, result}
-
-      {:error, reason} ->
-        Logger.error("SQLite backup failed: #{inspect(reason)}")
-        {:error, reason}
-    end
   end
 end

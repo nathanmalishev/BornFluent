@@ -19,7 +19,7 @@
 require Logger
 Logger.configure(level: :warning)
 
-alias LanguageApp.Content.{HskImport, SeedManifest, WordAudio}
+alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest, WordAudio}
 alias LanguageApp.Library
 
 IO.puts("== Seeding HSK 3.0 dictionary ==")
@@ -112,6 +112,11 @@ if File.exists?(russian_manifest) do
         restored sentences:#{stats.sentences}
         restored tokens:   #{stats.tokens}
       """)
+
+      ru_linked =
+        WordAudio.link_seed_audio!(root: SeedAssets.default_root("ru"), prefix: "ru/seed")
+
+      IO.puts("  linked Russian seed word audio: #{ru_linked}")
 
     {:error, reason} ->
       raise "Could not load Russian seed manifest #{russian_manifest}: #{inspect(reason)}"

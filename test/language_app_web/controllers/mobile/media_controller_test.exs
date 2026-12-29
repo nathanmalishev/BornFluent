@@ -27,6 +27,7 @@ defmodule LanguageAppWeb.Mobile.MediaControllerTest do
     end)
 
     write_file(tmp_root, "seed/audio/test.mp3", "0123456789")
+    write_file(tmp_root, "ru/seed/audio/test.mp3", "ru-audio")
     write_file(tmp_root, "seed/covers/test.svg", "<svg></svg>")
     write_file(tmp_root, "seed/image.png", <<137, 80, 78, 71>>)
 
@@ -44,6 +45,14 @@ defmodule LanguageAppWeb.Mobile.MediaControllerTest do
       assert get_resp_header(conn, "content-length") == ["10"]
       assert get_resp_header(conn, "cache-control") == ["public, max-age=31536000, immutable"]
       assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+    end
+
+    test "serves Russian seed media unauthenticated" do
+      conn = get(build_conn(), "/api/v1/media/ru/seed/audio/test.mp3")
+
+      assert conn.status == 200
+      assert conn.resp_body == "ru-audio"
+      assert get_resp_header(conn, "cache-control") == ["public, max-age=31536000, immutable"]
     end
 
     test "supports HEAD with headers and no body" do

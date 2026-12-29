@@ -573,6 +573,43 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
       assert Enum.all?(body["requests"], &(&1["status"] == "queued"))
     end
 
+    test "filters by language before applying limit", %{user: user, token: token} do
+      {:ok, user} = Accounts.update_credits(user, 1000)
+
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "мама",
+        pinyin: "ма́ма",
+        definitions: ["mother"],
+        hsk_level: 1
+      })
+
+      {:ok, ru_request} =
+        CustomStories.create_request(user.id, %{
+          "language_code" => "ru",
+          "word_list" => "мама",
+          "hsk_level" => 1,
+          "max_story_tokens" => 30
+        })
+
+      for word <- ["苹果", "猫"] do
+        {:ok, _} =
+          CustomStories.create_request(user.id, %{
+            "word_list" => word,
+            "hsk_level" => 1,
+            "max_story_tokens" => 30
+          })
+      end
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> get("/api/v1/custom/requests?language=ru&limit=1")
+        |> json_response(200)
+
+      assert Enum.map(body["requests"], & &1["id"]) == [ru_request.id]
+    end
+
     test "clamps limit to 1..50 and defaults to 10 for missing/invalid", %{
       user: user,
       token: token

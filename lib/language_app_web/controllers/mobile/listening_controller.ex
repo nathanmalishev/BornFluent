@@ -57,7 +57,7 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
 
     missed_counts =
       user.id
-      |> ListeningMisses.missed_counts()
+      |> ListeningMisses.missed_counts(language: language)
       |> then(fn counts ->
         Map.new(Languages.levels(language), fn level ->
           {Integer.to_string(level), Map.get(counts, level, 0)}
@@ -67,7 +67,10 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
     focus_sentence_ids =
       Languages.levels(language)
       |> Enum.flat_map(fn level ->
-        ListeningMisses.list_focus_sentence_ids(user.id, level, 10, seed_only: true)
+        ListeningMisses.list_focus_sentence_ids(user.id, level, 10,
+          seed_only: true,
+          language: language
+        )
       end)
       |> Enum.map(&ContentIds.seed_sentence_mobile_id_by_db_id/1)
       |> Enum.reject(&is_nil/1)

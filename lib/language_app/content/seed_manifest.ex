@@ -167,7 +167,8 @@ defmodule LanguageApp.Content.SeedManifest do
 
   def restore!(%{"stories" => stories} = manifest, opts) when is_list(stories) do
     language = manifest_language(manifest, opts)
-    entry_map = Keyword.get_lazy(opts, :entry_map, fn -> dictionary_entry_map(language) end)
+    explicit_entry_map = Keyword.get(opts, :entry_map)
+    entry_maps = entry_maps_for(stories, language, explicit_entry_map)
 
     try do
       {stats, _claimed} =
@@ -175,10 +176,13 @@ defmodule LanguageApp.Content.SeedManifest do
           stories,
           {%{stories: 0, chapters: 0, sentences: 0, tokens: 0}, MapSet.new()},
           fn story, {acc, claimed} ->
+            resolved_language = story_attrs(story, language).language_code || language
+            entry_map = explicit_entry_map || Map.fetch!(entry_maps, resolved_language)
+
             restored =
               restore_story(story,
                 entry_map: entry_map,
-                language: language,
+                language: resolved_language,
                 claimed_story_ids: claimed
               )
 
@@ -236,7 +240,8 @@ defmodule LanguageApp.Content.SeedManifest do
 
   def restore_missing!(%{"stories" => stories} = manifest, opts) when is_list(stories) do
     language = manifest_language(manifest, opts)
-    entry_map = Keyword.get_lazy(opts, :entry_map, fn -> dictionary_entry_map(language) end)
+    explicit_entry_map = Keyword.get(opts, :entry_map)
+    entry_maps = entry_maps_for(stories, language, explicit_entry_map)
 
     initial = %{
       stories: 0,
@@ -251,6 +256,8 @@ defmodule LanguageApp.Content.SeedManifest do
       {stats, _claimed} =
         Enum.reduce(stories, {initial, MapSet.new()}, fn story, {acc, claimed} ->
           attrs = story_attrs(story, language)
+          resolved_language = attrs.language_code || language
+          entry_map = explicit_entry_map || Map.fetch!(entry_maps, resolved_language)
           existing = find_existing_story(attrs, claimed)
 
           if existing do
@@ -262,7 +269,7 @@ defmodule LanguageApp.Content.SeedManifest do
             restored =
               restore_story(story,
                 entry_map: entry_map,
-                language: language,
+                language: resolved_language,
                 claimed_story_ids: claimed
               )
 
@@ -353,8 +360,8 @@ defmodule LanguageApp.Content.SeedManifest do
 
       chapter_attrs = %{
         position: position,
-        title_zh: map_str(chapter, "title_zh") || map_str(chapter, "title_target"),
-        title_en: map_str(chapter, "title_en") || map_str(chapter, "title_translation"),
+        title_zh: blank_or(map_str(chapter, "title_zh"), map_str(chapter, "title_target")),
+        title_en: blank_or(map_str(chapter, "title_en"), map_str(chapter, "title_translation")),
         audio_url: map_nil_str(chapter, "audio_url"),
         audio_duration_ms: map_get(chapter, "audio_duration_ms", nil)
       }
@@ -385,9 +392,9 @@ defmodule LanguageApp.Content.SeedManifest do
         sentence_attrs = %{
           position: sentence_position,
           hsk_level: sentence_hsk_level,
-          zh_text: map_str(sentence, "zh_text") || map_str(sentence, "text"),
-          pinyin: map_str(sentence, "pinyin") || map_str(sentence, "reading"),
-          en_text: map_str(sentence, "en_text") || map_str(sentence, "translation"),
+          zh_text: blank_or(map_str(sentence, "zh_text"), map_str(sentence, "text")),
+          pinyin: blank_or(map_str(sentence, "pinyin"), map_str(sentence, "reading")),
+          en_text: blank_or(map_str(sentence, "en_text"), map_str(sentence, "translation")),
           speaker: speaker_str(sentence),
           audio_url: map_nil_str(sentence, "audio_url"),
           english_audio_url: map_nil_str(sentence, "english_audio_url"),
@@ -419,7 +426,7 @@ defmodule LanguageApp.Content.SeedManifest do
             surface: map_str(token, "surface"),
             lemma: map_get(token, "lemma", nil),
             dictionary_entry_id: dictionary_entry_id,
-            pinyin: map_str(token, "pinyin") || map_str(token, "reading"),
+            pinyin: blank_or(map_str(token, "pinyin"), map_str(token, "reading")),
             hsk_level: map_get(token, "hsk_level", nil) || map_get(token, "level", nil),
             char_start: map_get(token, "char_start", 0),
             char_end: map_get(token, "char_end", 0),
@@ -592,15 +599,40 @@ defmodule LanguageApp.Content.SeedManifest do
         |> Enum.find(&(not MapSet.member?(claimed, &1.id)))
       end
 
+    fallback_query =
+      from s in Story,
+        where:
+          s.source == "seed" and s.language_code == ^language and
+            s.hsk_level == ^attrs.hsk_level and s.title_zh == ^attrs.title_zh,
+        order_by: s.id
+
+    fallback_query =
+      if is_binary(cover) and cover != "" do
+        where(
+          fallback_query,
+          [s],
+          is_nil(s.cover_image_url) or s.cover_image_url == ^cover
+        )
+      else
+        where(fallback_query, [s], is_nil(s.cover_image_url))
+      end
+
     by_cover ||
-      Repo.all(
-        from s in Story,
-          where:
-            s.source == "seed" and s.language_code == ^language and
-              s.hsk_level == ^attrs.hsk_level and s.title_zh == ^attrs.title_zh,
-          order_by: s.id
-      )
+      Repo.all(fallback_query)
       |> Enum.find(&(not MapSet.member?(claimed, &1.id)))
+  end
+
+  defp entry_maps_for(_stories, _fallback_language, explicit_entry_map)
+       when not is_nil(explicit_entry_map),
+       do: %{}
+
+  defp entry_maps_for(stories, fallback_language, nil) do
+    stories
+    |> Enum.map(fn story ->
+      story_attrs(story, fallback_language).language_code || fallback_language
+    end)
+    |> Enum.uniq()
+    |> Map.new(fn language -> {language, dictionary_entry_map(language)} end)
   end
 
   defp non_blank_language(value, fallback) when is_binary(value) do

@@ -124,8 +124,18 @@ defmodule LanguageAppWeb.Router do
       ] do
       live "/", LibraryLive, :index
       live "/car-mode", CarModeLive, :index
-      live "/stories/:id", ReaderLive, :show
       live "/community", CommunityLive, :index
+    end
+
+    # Published story links are indexed in the sitemap and shared publicly;
+    # they must render for cookieless crawlers/social clients without the
+    # onboarding language gate.
+    live_session :public_story,
+      on_mount: [
+        {LanguageAppWeb.LanguageHook, :default_language},
+        {LanguageAppWeb.UserAuth, :mount_current_scope}
+      ] do
+      live "/stories/:id", ReaderLive, :show
     end
   end
 

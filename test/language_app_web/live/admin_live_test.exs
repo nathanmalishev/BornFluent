@@ -81,6 +81,18 @@ defmodule LanguageAppWeb.AdminLiveTest do
       assert has_element?(view, "#admin-shell")
     end
 
+    test "rejects reserved language prefixes for ADMIN_PREFIX" do
+      assert_raise ArgumentError, ~r/reserved language route prefix/, fn ->
+        LanguageAppWeb.AdminRoutes.validate_prefix!("ru")
+      end
+
+      assert_raise ArgumentError, ~r/reserved language route prefix/, fn ->
+        LanguageAppWeb.AdminRoutes.validate_prefix!("zh")
+      end
+
+      assert LanguageAppWeb.AdminRoutes.validate_prefix!("secret-console") == "secret-console"
+    end
+
     test "honors a runtime ADMIN_PREFIX and blocks the internal /admin path", %{conn: _conn} do
       put_admin_env(:admin_prefix, "secret-console")
       conn = build_conn() |> authorize_admin()

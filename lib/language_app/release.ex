@@ -76,21 +76,21 @@ defmodule LanguageApp.Release do
     load_app()
     base_opts = seed_asset_opts(opts)
     summary = SeedAssets.sync!(base_opts)
-    linked = WordAudio.link_seed_audio!(link_opts(opts))
+    linked = WordAudio.link_seed_audio!(link_opts(opts, "zh"))
 
     {summary, linked} =
       if File.dir?(SeedAssets.default_root("ru")) do
+        ru_root = SeedAssets.default_root("ru")
+
         ru_opts =
           base_opts
+          |> Keyword.put(:root, ru_root)
           |> Keyword.put(:language, "ru")
           |> Keyword.put(:key_prefix, "ru/seed")
 
         ru_summary = SeedAssets.sync!(ru_opts)
 
-        ru_linked =
-          WordAudio.link_seed_audio!(
-            Keyword.merge(link_opts(opts), root: SeedAssets.default_root("ru"), prefix: "ru/seed")
-          )
+        ru_linked = WordAudio.link_seed_audio!(root: ru_root, prefix: "ru/seed")
 
         {
           %{
@@ -371,11 +371,11 @@ defmodule LanguageApp.Release do
     end
   end
 
-  defp link_opts(opts) do
-    case Keyword.fetch(opts, :seed_audio_root) do
-      {:ok, root} -> [root: root]
-      :error -> []
-    end
+  defp link_opts(opts, language \\ nil) do
+    language = language || Keyword.get(opts, :language, "zh")
+    prefix = if language in ["ru", :ru], do: "ru/seed", else: "seed"
+    root = Keyword.get(opts, :seed_audio_root) || SeedAssets.default_root(language)
+    [root: root, prefix: prefix]
   end
 
   defp seed_asset_opts(opts) do

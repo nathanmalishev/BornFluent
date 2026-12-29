@@ -12,6 +12,7 @@ defmodule LanguageApp.MobileAPI.SyncRevision do
   import Ecto.Query
 
   alias LanguageApp.Library.{UserListeningMiss, UserStoryProgress}
+  alias LanguageApp.MobileAPI.ListeningClearWatermark
   alias LanguageApp.Repo
   alias LanguageApp.Settings.UserSettings
   alias LanguageApp.Vocabulary.{Category, UserWordProgress}
@@ -81,27 +82,36 @@ defmodule LanguageApp.MobileAPI.SyncRevision do
     fetch_revision(user_id)
   end
 
-  @doc "Returns the global listening clear watermark for `user_id`, or nil."
-  @spec listening_cleared_at(integer()) :: DateTime.t() | nil
-  def listening_cleared_at(user_id) when is_integer(user_id) do
-    ensure_row(user_id)
-
+  @doc "Returns the listening clear watermark for `user_id` and language, or nil."
+  @spec listening_cleared_at(integer(), String.t()) :: DateTime.t() | nil
+  def listening_cleared_at(user_id, language \\ "zh")
+      when is_integer(user_id) and is_binary(language) do
     Repo.one(
-      from r in __MODULE__,
-        where: r.user_id == ^user_id,
-        select: r.listening_cleared_at
+      from w in ListeningClearWatermark,
+        where: w.user_id == ^user_id and w.language_code == ^language,
+        select: w.cleared_at
     )
   end
 
-  @doc "Sets the global listening clear watermark for `user_id` to `cleared_at`."
-  @spec put_listening_cleared_at(integer(), DateTime.t()) :: :ok
-  def put_listening_cleared_at(user_id, %DateTime{} = cleared_at) when is_integer(user_id) do
-    ensure_row(user_id)
+  @doc "Sets the listening clear watermark for `user_id` and language."
+  @spec put_listening_cleared_at(integer(), String.t(), DateTime.t()) :: :ok
+  def put_listening_cleared_at(user_id, language, %DateTime{} = cleared_at)
+      when is_integer(user_id) and is_binary(language) do
     now = now()
 
-    Repo.update_all(
-      from(r in __MODULE__, where: r.user_id == ^user_id),
-      set: [listening_cleared_at: cleared_at, updated_at: now]
+    Repo.insert_all(
+      ListeningClearWatermark,
+      [
+        %{
+          user_id: user_id,
+          language_code: language,
+          cleared_at: cleared_at,
+          inserted_at: now,
+          updated_at: now
+        }
+      ],
+      on_conflict: [set: [cleared_at: cleared_at, updated_at: now]],
+      conflict_target: [:user_id, :language_code]
     )
 
     :ok

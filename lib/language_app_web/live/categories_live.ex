@@ -230,7 +230,12 @@ defmodule LanguageAppWeb.CategoriesLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:vocab}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:vocab}
+    >
       <div id="categories-page" class="space-y-5 py-2">
         <header class="flex items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">

@@ -336,7 +336,7 @@ defmodule LanguageApp.Vocabulary do
     changed = changeset.changes |> Map.keys() |> MapSet.new()
 
     cond do
-      :simplified in changed ->
+      :simplified in changed or :language_code in changed ->
         LanguageApp.MobileAPI.ContentIds.reset()
         LanguageApp.MobileAPI.CatalogCache.reset_catalog()
         LanguageApp.MobileAPI.CatalogCache.reset_dictionary()

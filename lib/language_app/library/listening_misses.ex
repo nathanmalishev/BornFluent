@@ -135,6 +135,12 @@ defmodule LanguageApp.Library.ListeningMisses do
         query
       end
 
+    query =
+      case Keyword.get(opts, :language) do
+        language when language in [nil, :all] -> query
+        language -> where(query, [m, s, c, story], story.language_code == ^language)
+      end
+
     query
     |> Repo.all()
     |> Enum.uniq()
@@ -145,30 +151,36 @@ defmodule LanguageApp.Library.ListeningMisses do
   @doc """
   Returns unresolved miss counts keyed by HSK level 1..9 for `user_id`.
   """
-  @spec missed_counts(integer()) :: %{(1..9) => non_neg_integer()}
-  def missed_counts(user_id) when is_integer(user_id) do
-    counts =
-      Repo.all(
-        from m in UserListeningMiss,
-          join: s in Sentence,
-          on: s.id == m.sentence_id,
-          join: c in Chapter,
-          on: c.id == s.chapter_id,
-          join: story in Story,
-          on: story.id == c.story_id,
-          where: m.user_id == ^user_id,
-          where: story.status == "published" and story.source != "custom",
-          where: not is_nil(s.zh_text) and s.zh_text != "",
-          where: not is_nil(s.en_text) and s.en_text != "",
-          group_by: coalesce(s.hsk_level, story.hsk_level),
-          select: {coalesce(s.hsk_level, story.hsk_level), count(m.id)}
-      )
-      |> Map.new()
+  @spec missed_counts(integer(), keyword()) :: %{(1..9) => non_neg_integer()}
+  def missed_counts(user_id, opts \\ [])
 
+  def missed_counts(user_id, opts) when is_integer(user_id) do
+    query =
+      from m in UserListeningMiss,
+        join: s in Sentence,
+        on: s.id == m.sentence_id,
+        join: c in Chapter,
+        on: c.id == s.chapter_id,
+        join: story in Story,
+        on: story.id == c.story_id,
+        where: m.user_id == ^user_id,
+        where: story.status == "published" and story.source != "custom",
+        where: not is_nil(s.zh_text) and s.zh_text != "",
+        where: not is_nil(s.en_text) and s.en_text != "",
+        group_by: coalesce(s.hsk_level, story.hsk_level),
+        select: {coalesce(s.hsk_level, story.hsk_level), count(m.id)}
+
+    query =
+      case Keyword.get(opts, :language) do
+        language when language in [nil, :all] -> query
+        language -> where(query, [m, s, c, story], story.language_code == ^language)
+      end
+
+    counts = query |> Repo.all() |> Map.new()
     Map.new(@levels, fn level -> {level, Map.get(counts, level, 0)} end)
   end
 
-  def missed_counts(_user_id), do: Map.new(@levels, &{&1, 0})
+  def missed_counts(_user_id, _opts), do: Map.new(@levels, &{&1, 0})
 
   @doc "Records/updates a per-sentence listening clear tombstone."
   @spec put_tombstone(integer(), integer(), DateTime.t()) :: :ok

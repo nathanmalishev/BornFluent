@@ -95,9 +95,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
 
     requests =
       user.id
-      |> CustomStories.list_user_requests(limit: max(limit, 50))
-      |> Enum.filter(&(&1.language_code == language))
-      |> Enum.take(limit)
+      |> CustomStories.list_user_requests(limit: limit, language: language)
       |> Enum.map(&MobileJSON.custom_request/1)
 
     credits =

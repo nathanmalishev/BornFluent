@@ -123,9 +123,7 @@ defmodule LanguageAppWeb.VocabLive do
               put_flash(
                 socket,
                 :error,
-                gettext(
-                  "No words were imported. Make sure each entry contains Chinese characters."
-                )
+                import_copy(socket.assigns.language_code).invalid
               )
 
             true ->
@@ -138,10 +136,7 @@ defmodule LanguageAppWeb.VocabLive do
         {:noreply,
          socket
          |> assign(:import_form, import_form(params))
-         |> put_flash(
-           :error,
-           gettext("Enter at least one Chinese word separated by commas.")
-         )}
+         |> put_flash(:error, import_copy(socket.assigns.language_code).empty)}
 
       {:error, :too_many} ->
         {:noreply,
@@ -427,7 +422,12 @@ defmodule LanguageAppWeb.VocabLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:vocab}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:vocab}
+    >
       <div id="vocab-page" class="space-y-5 py-2">
         <header class="flex items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
@@ -473,7 +473,7 @@ defmodule LanguageAppWeb.VocabLive do
             <div class="min-w-0">
               <h2 class="text-base font-semibold tracking-tight">{gettext("Import words")}</h2>
               <p class="mt-0.5 text-sm text-base-content/65">
-                {gettext("Paste Chinese words separated by commas and choose a category.")}
+                {import_copy(@language_code).instruction}
               </p>
             </div>
           </div>
@@ -489,8 +489,8 @@ defmodule LanguageAppWeb.VocabLive do
               field={@import_form[:words]}
               type="textarea"
               id="vocab-import-words"
-              label={gettext("Chinese words")}
-              placeholder="苹果, 香蕉, 书"
+              label={import_copy(@language_code).label}
+              placeholder={import_copy(@language_code).placeholder}
               rows="3"
               autocomplete="off"
               class="w-full textarea bg-base-100/60"
@@ -794,5 +794,26 @@ defmodule LanguageAppWeb.VocabLive do
       </div>
     </Layouts.app>
     """
+  end
+
+  defp import_copy("ru") do
+    %{
+      instruction: gettext("Paste Russian words separated by commas and choose a category."),
+      label: gettext("Russian words"),
+      placeholder: "мама, папа, книга",
+      invalid: gettext("No words were imported. Make sure each entry contains Cyrillic letters."),
+      empty: gettext("Enter at least one Russian word separated by commas.")
+    }
+  end
+
+  defp import_copy(_language_code) do
+    %{
+      instruction: gettext("Paste Chinese words separated by commas and choose a category."),
+      label: gettext("Chinese words"),
+      placeholder: "苹果, 香蕉, 书",
+      invalid:
+        gettext("No words were imported. Make sure each entry contains Chinese characters."),
+      empty: gettext("Enter at least one Chinese word separated by commas.")
+    }
   end
 end

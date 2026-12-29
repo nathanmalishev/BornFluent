@@ -55,12 +55,9 @@ defmodule LanguageAppWeb.CustomStoryLive do
     defaults = default_params(language_code)
     form = to_form(fresh_changeset(defaults), as: :custom_story)
 
-    requests =
-      CustomStories.list_user_requests(user.id, limit: 50)
-      |> Enum.filter(&(&1.language_code == language_code))
-      |> Enum.take(10)
+    requests = CustomStories.list_user_requests(user.id, limit: 10, language: language_code)
 
-    word_counts = word_counts(user.id)
+    word_counts = word_counts(user.id, language_code)
 
     socket =
       socket
@@ -333,13 +330,11 @@ defmodule LanguageAppWeb.CustomStoryLive do
     language_code = socket.assigns.language_code || "zh"
 
     requests =
-      CustomStories.list_user_requests(user_id, limit: 50)
-      |> Enum.filter(&(&1.language_code == language_code))
-      |> Enum.take(10)
+      CustomStories.list_user_requests(user_id, limit: 10, language: language_code)
 
     socket
     |> assign(:requests_empty?, requests == [])
-    |> assign(:word_counts, word_counts(user_id))
+    |> assign(:word_counts, word_counts(user_id, language_code))
     |> assign(
       :known_word_count,
       length(
@@ -530,8 +525,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
     end)
   end
 
-  defp word_counts(user_id) do
-    words = Vocabulary.list_saved_words(user_id, status: :all)
+  defp word_counts(user_id, language_code) do
+    words = Vocabulary.list_saved_words(user_id, status: :all, language: language_code)
 
     %{
       "my_words" => Enum.count(words, &(&1.status in ["known", "learning", "needs_practice"]))
@@ -597,7 +592,12 @@ defmodule LanguageAppWeb.CustomStoryLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:library}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:library}
+    >
       <div id="custom-story-page" class="space-y-6 py-1">
         <header class="space-y-2">
           <div class="flex items-center justify-between gap-3">

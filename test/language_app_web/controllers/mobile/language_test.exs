@@ -16,6 +16,9 @@ defmodule LanguageAppWeb.Mobile.LanguageTest do
     assert body_contains?(ru_body["entries"], "pinyin", "я́")
     refute body_contains?(ru_body["entries"], "simplified", "你")
 
+    ru_entry = Enum.find(ru_body["entries"], &(&1["simplified"] == "я"))
+    assert ru_entry["audioKey"] =~ ~r/^ru\/seed\/audio\/words\//
+
     bad_conn = get(conn, "/api/v1/dictionary?language=xx")
     assert bad_conn.status == 422
     assert Jason.decode!(bad_conn.resp_body)["error"]["fields"]["language"]

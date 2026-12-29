@@ -142,6 +142,21 @@ defmodule LanguageApp.VocabularyTest do
       assert updated.definitions == ["updated"]
       assert updated.hsk_level == 3
     end
+
+    test "changing language_code invalidates content ID mappings" do
+      entry = dictionary_entry_fixture()
+      LanguageApp.MobileAPI.ContentIds.reset()
+
+      mobile_id = LanguageApp.MobileAPI.ContentIds.db_entry_to_mobile_dict_id(entry)
+      assert LanguageApp.MobileAPI.ContentIds.build_count() == 1
+
+      assert {:ok, updated} =
+               Vocabulary.update_dictionary_entry(entry, %{language_code: "ru"})
+
+      assert updated.language_code == "ru"
+      assert LanguageApp.MobileAPI.ContentIds.build_count() == 0
+      assert :error = LanguageApp.MobileAPI.ContentIds.mobile_dict_to_db_entry(mobile_id)
+    end
   end
 
   describe "list_dictionary_entries/1 and search_dictionary_entries/2" do

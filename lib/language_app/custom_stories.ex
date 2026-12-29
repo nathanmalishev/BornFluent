@@ -191,14 +191,19 @@ defmodule LanguageApp.CustomStories do
   @spec list_user_requests(integer(), keyword()) :: [Request.t()]
   def list_user_requests(user_id, opts \\ []) when is_integer(user_id) do
     limit = Keyword.get(opts, :limit, 10)
+    language = Keyword.get(opts, :language)
 
-    Repo.all(
+    query =
       from r in Request,
         where: r.user_id == ^user_id,
         order_by: [desc: r.inserted_at, desc: r.id],
         limit: ^limit,
         preload: [:story]
-    )
+
+    query =
+      if language in [nil, :all], do: query, else: where(query, [r], r.language_code == ^language)
+
+    Repo.all(query)
   end
 
   @doc "Marks a request as actively processing and clears prior error notes."
@@ -848,11 +853,13 @@ defmodule LanguageApp.CustomStories do
 
   defp discard_unrecognized_words(changeset) do
     if Ecto.Changeset.get_field(changeset, :kind) == "word_list" do
+      language = Ecto.Changeset.get_field(changeset, :language_code) || "zh"
+
       {recognized, _unrecognized} =
         changeset
         |> Ecto.Changeset.get_field(:word_list)
-        |> parse_word_list()
-        |> WordPool.partition_recognized()
+        |> parse_word_list(language: language)
+        |> WordPool.partition_recognized(language: language)
 
       Ecto.Changeset.put_change(changeset, :word_list, recognized)
     else

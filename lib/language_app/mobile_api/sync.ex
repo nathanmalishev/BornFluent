@@ -17,6 +17,7 @@ defmodule LanguageApp.MobileAPI.Sync do
   alias LanguageApp.Library.{
     Chapter,
     Sentence,
+    Story,
     ListeningMisses,
     UserListeningMiss,
     UserStoryProgress
@@ -543,7 +544,8 @@ defmodule LanguageApp.MobileAPI.Sync do
   defp replace_listening_misses(user_id, rows, destructive_authorized?)
        when is_list(rows) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    global_clear = SyncRevision.listening_cleared_at(user_id)
+    language = ContentIds.current_language()
+    global_clear = SyncRevision.listening_cleared_at(user_id, language)
 
     {applied, keep} =
       Enum.reduce(rows, {0, MapSet.new()}, fn row, {count, keep} ->
@@ -565,7 +567,7 @@ defmodule LanguageApp.MobileAPI.Sync do
 
     destructive_changed? =
       if destructive_authorized? and (rows == [] or MapSet.size(keep) > 0) do
-        apply_destructive_listening_snapshot(user_id, rows, keep, now)
+        apply_destructive_listening_snapshot(user_id, language, rows, keep, now)
       else
         false
       end
@@ -635,11 +637,17 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   defp miss_lww_stale?(_existing, _incoming), do: false
 
-  defp apply_destructive_listening_snapshot(user_id, rows, keep, now) do
+  defp apply_destructive_listening_snapshot(user_id, language, rows, keep, now) do
     existing_ids =
       Repo.all(
         from m in UserListeningMiss,
-          where: m.user_id == ^user_id,
+          join: s in Sentence,
+          on: s.id == m.sentence_id,
+          join: c in Chapter,
+          on: c.id == s.chapter_id,
+          join: st in Story,
+          on: st.id == c.story_id,
+          where: m.user_id == ^user_id and st.language_code == ^language,
           select: m.sentence_id
       )
 
@@ -655,7 +663,7 @@ defmodule LanguageApp.MobileAPI.Sync do
     end)
 
     if rows == [] do
-      SyncRevision.put_listening_cleared_at(user_id, now)
+      SyncRevision.put_listening_cleared_at(user_id, language, now)
     end
 
     stale_ids != [] or rows == []

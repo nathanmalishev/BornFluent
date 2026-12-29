@@ -46,6 +46,11 @@ defmodule LanguageAppWeb.CarModeLiveTest do
     {chapter, sentences}
   end
 
+  test "audio hook recognizes language-scoped car-mode paths" do
+    source = File.read!("lib/language_app_web/live/car_mode_live.ex")
+    assert source =~ ~s(["/car-mode", "/zh/car-mode", "/ru/car-mode"])
+  end
+
   describe "car mode (/car-mode)" do
     test "first screen lists HSK categories and official, community, and custom stories", %{
       conn: conn
