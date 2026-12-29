@@ -4,25 +4,29 @@ defmodule LanguageAppWeb.Mobile.CatalogController do
   """
   use LanguageAppWeb, :controller
 
-  alias LanguageApp.MobileAPI.{CatalogCache, MediaManifest, SeedReadiness}
+  alias LanguageApp.MobileAPI.{CatalogCache, ContentIds, MediaManifest, SeedReadiness}
   alias LanguageAppWeb.MobileJSON
 
   @cache_control "public, max-age=300"
 
-  def index(conn, _params) do
+  def index(conn, params) do
+    put_language(params)
     base_url = MobileJSON.base_url(conn)
     payload = CatalogCache.catalog(base_url)
     send_cached_json(conn, payload.version, payload.body)
   end
 
-  def dictionary(conn, _params) do
+  def dictionary(conn, params) do
+    put_language(params)
     payload = CatalogCache.dictionary()
     send_cached_json(conn, payload.version, payload.body)
   end
 
-  def media_manifest(conn, _params) do
+  def media_manifest(conn, params) do
+    put_language(params)
+
     if SeedReadiness.ready?() do
-      payload = MediaManifest.manifest()
+      payload = MediaManifest.manifest(ContentIds.current_language())
       send_cached_json(conn, payload.version, payload.body)
     else
       MobileJSON.error(
@@ -34,6 +38,10 @@ defmodule LanguageAppWeb.Mobile.CatalogController do
         [{"retry-after", "30"}]
       )
     end
+  end
+
+  defp put_language(params) do
+    ContentIds.put_language(params["language"] || "zh")
   end
 
   defp send_cached_json(conn, version, body) do

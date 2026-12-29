@@ -186,6 +186,40 @@ defmodule LanguageApp.CustomStoriesTest do
       assert Map.has_key?(errors_on(changeset), :title)
     end
 
+    test "recognizes Russian multiword and hyphenated dictionary headwords", %{} do
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "до свидания",
+        pinyin: "до свида́ния",
+        definitions: ["goodbye"],
+        hsk_level: 1
+      })
+
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "по-русски",
+        pinyin: "по-ру́сски",
+        definitions: ["in Russian"],
+        hsk_level: 2
+      })
+
+      {recognized, unrecognized} =
+        CustomStories.WordPool.partition_recognized(["до свидания"], language: "ru")
+
+      assert recognized == ["до свидания"]
+      assert unrecognized == []
+
+      assert CustomStories.word_list_breakdown("по-русски", language: "ru") == %{
+               recognized: ["по-русски"],
+               unrecognized: []
+             }
+
+      assert CustomStories.word_list_breakdown(["по-русски"], language: "ru") == %{
+               recognized: ["по-русски"],
+               unrecognized: []
+             }
+    end
+
     test "rejects an empty word list", %{user: user} do
       assert {:error, changeset} =
                CustomStories.create_request(user.id, %{"word_list" => " , ; \n"})
@@ -218,6 +252,26 @@ defmodule LanguageApp.CustomStoriesTest do
                })
 
       assert all_unrecognized.word_list == []
+    end
+
+    test "retains recognized Russian words for Russian requests", %{user: user} do
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "мама",
+        pinyin: "ма́ма",
+        definitions: ["mother"],
+        hsk_level: 1
+      })
+
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "language_code" => "ru",
+                 "word_list" => "мама",
+                 "hsk_level" => 1
+               })
+
+      assert request.language_code == "ru"
+      assert request.word_list == ["мама"]
     end
 
     test "allows words above the selected HSK level and accepts unlimited words", %{
@@ -747,6 +801,31 @@ defmodule LanguageApp.CustomStoriesTest do
 
       requests = CustomStories.list_user_requests(user.id)
       assert Enum.map(requests, & &1.id) == [second.id, first.id]
+    end
+
+    test "filters by language before applying the limit", %{user: user} do
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "мама",
+        pinyin: "ма́ма",
+        definitions: ["mother"],
+        hsk_level: 1
+      })
+
+      {:ok, ru_request} =
+        CustomStories.create_request(user.id, %{
+          "language_code" => "ru",
+          "word_list" => "мама",
+          "hsk_level" => 1
+        })
+
+      for word <- ["学校", "老师"] do
+        {:ok, _} =
+          CustomStories.create_request(user.id, %{"word_list" => word, "hsk_level" => 1})
+      end
+
+      requests = CustomStories.list_user_requests(user.id, language: "ru", limit: 1)
+      assert Enum.map(requests, & &1.id) == [ru_request.id]
     end
   end
 

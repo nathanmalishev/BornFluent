@@ -25,6 +25,7 @@ defmodule LanguageApp.Library.Token do
 
     field :position, :integer
     field :surface, :string
+    field :lemma, :string
     field :pinyin, :string
     field :hsk_level, :integer
     field :char_start, :integer
@@ -39,6 +40,7 @@ defmodule LanguageApp.Library.Token do
     |> cast(attrs, [
       :position,
       :surface,
+      :lemma,
       :dictionary_entry_id,
       :pinyin,
       :hsk_level,

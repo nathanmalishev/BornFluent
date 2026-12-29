@@ -1,0 +1,47 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} hide_nav={false}>
+  <article id="attribution-page" class="space-y-6 py-2">
+    <header class="space-y-1">
+      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        {gettext("Legal")}
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">{gettext("Content Attribution")}</h1>
+      <p class="text-xs text-base-content/55">{gettext("Last updated")}: {@effective_date}</p>
+    </header>
+
+    <section class="space-y-3 text-sm leading-relaxed text-base-content/80">
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Chinese vocabulary and stories")}
+      </h2>
+      <p>
+        {gettext(
+          "HSK 3.0 terms, pinyin, POS, traditional forms, and variants: ivankra/hsk30 (MIT license). English definitions: CC-CEDICT (CC BY-SA 4.0 — attribution, link to license, indication of changes, share-alike). Frequency ranks: drkameleon/complete-hsk-vocabulary (MIT). Full notices live in priv/data/ATTRIBUTION.md and priv/data/README.md."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Russian vocabulary and stories")}
+      </h2>
+      <p>
+        {gettext(
+          "The bundled Russian starter dictionary is an original curated development fixture. Production Russian dictionary data is intended to derive from OpenRussian / Wiktionary / Kaikki (CC BY-SA 4.0) with permissive frequency lists (Leipzig CC BY 4.0, Leeds CC BY 2.5, DetCorpus CC0). Morphology tooling: pymorphy3 and Natasha (MIT); accentuation: RUAccent (MIT). Full notices live in priv/data/ru/ATTRIBUTION.md."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Audio and generation tooling")}
+      </h2>
+      <p>
+        {gettext(
+          "Story and word audio is synthesized with Azure AI Speech neural voices under the app operator's Azure account. Story generation and verification use DeepSeek models. See docs/CONTENT.md for prompt versions and content provenance."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("License links")}</h2>
+      <p>
+        {gettext(
+          "MIT: https://opensource.org/license/mit · CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/ · CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ · CC BY 2.5: https://creativecommons.org/licenses/by/2.5/ · CC0: https://creativecommons.org/publicdomain/zero/1.0/"
+        )}
+      </p>
+    </section>
+  </article>
+</Layouts.app>

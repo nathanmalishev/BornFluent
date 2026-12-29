@@ -36,6 +36,7 @@ defmodule LanguageAppWeb.Admin.ToolsLive do
     <Layouts.app
       flash={@flash}
       current_scope={@current_scope}
+      language={@language}
       admin_nav={@tool.id}
       main_class="flex-1 p-0"
     >

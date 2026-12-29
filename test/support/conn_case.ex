@@ -65,7 +65,21 @@ defmodule LanguageAppWeb.ConnCase do
       restore_public_base_url(original_public_base_url)
     end)
 
-    {:ok, conn: Phoenix.ConnTest.build_conn()}
+    # Most tests exercise the app after onboarding; start with Chinese chosen.
+    # Tests for the first-run chooser should build a fresh conn without a
+    # language session (see `build_conn_without_language/0`).
+    {:ok,
+     conn:
+       build_conn_without_language()
+       |> Phoenix.ConnTest.init_test_session(%{"language_code" => "zh"})}
+  end
+
+  @doc """
+  Builds a fresh test connection with no study language chosen yet (first-run
+  visitor). Mirrors a browser with no session cookie.
+  """
+  def build_conn_without_language do
+    Phoenix.ConnTest.build_conn()
   end
 
   defp restore_public_base_url(nil), do: System.delete_env("MOBILE_PUBLIC_BASE_URL")
@@ -80,8 +94,14 @@ defmodule LanguageAppWeb.ConnCase do
   def log_in_user(conn, user) do
     {token, _token_struct} = LanguageApp.Accounts.generate_user_session_token(user)
 
+    language_code =
+      case LanguageApp.Settings.get_persisted_user_settings(user.id) do
+        %{default_language: code} -> code
+        nil -> "zh"
+      end
+
     conn
-    |> Phoenix.ConnTest.init_test_session(%{})
+    |> Phoenix.ConnTest.init_test_session(%{"language_code" => language_code})
     |> Plug.Conn.put_session(:user_token, token)
   end
 
@@ -102,7 +122,7 @@ defmodule LanguageAppWeb.ConnCase do
   end
 
   def register_and_log_in_user(context) when is_map(context) do
-    register_and_log_in_user(Map.put_new(context, :conn, Phoenix.ConnTest.build_conn()))
+    register_and_log_in_user(Map.put_new(context, :conn, build_conn_without_language()))
   end
 
   @doc """

@@ -26,6 +26,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
 
       assert has_element?(view, "#vocab-page")
+      assert has_element?(view, "#vocab-manage-categories-link[href='/vocab/categories']")
       assert has_element?(view, "#due-count", "0")
       assert has_element?(view, "#start-review-link[disabled]")
       assert has_element?(view, "#vocab-empty")
@@ -537,6 +538,29 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#vocab-import-panel")
       assert render(view) =~ "Enter at least one Chinese word separated by commas."
       assert has_element?(view, "#saved-count", "0")
+    end
+
+    test "shows Russian import instructions and Cyrillic validation feedback", %{
+      conn: conn,
+      user: user
+    } do
+      conn = log_in_user(conn, user)
+
+      {:ok, view, _html} = live(conn, "/ru/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      panel = view |> element("#vocab-import-panel") |> render()
+      assert panel =~ "Russian words"
+      assert panel =~ "мама, папа, книга"
+      refute panel =~ "Chinese words"
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{"words" => "hello", "category_id" => "", "new_category" => ""}
+      })
+      |> render_submit()
+
+      assert render(view) =~ "Cyrillic letters"
     end
 
     test "marks a word as known or needs practice from the list", %{conn: conn, user: user} do

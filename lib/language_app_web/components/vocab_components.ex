@@ -6,6 +6,7 @@ defmodule LanguageAppWeb.VocabComponents do
 
   use LanguageAppWeb, :html
 
+  alias LanguageApp.Languages
   alias LanguageApp.Vocabulary.SRS
 
   @doc """
@@ -40,7 +41,7 @@ defmodule LanguageAppWeb.VocabComponents do
           </p>
         </div>
         <div class="flex shrink-0 flex-col items-end gap-1.5">
-          <.hsk_badge level={@entry.hsk_level} />
+          <.hsk_badge level={@entry.hsk_level} language={Map.get(@entry, :language_code)} />
           <.status_badge status={@progress.status} />
         </div>
       </div>
@@ -95,8 +96,9 @@ defmodule LanguageAppWeb.VocabComponents do
     """
   end
 
-  @doc "Renders a colored HSK level pill. Unranked entries show a muted badge."
+  @doc "Renders a colored level pill (HSK or CEFR). Unranked entries show a muted badge."
   attr :level, :integer, default: nil
+  attr :language, :any, default: nil
 
   def hsk_badge(assigns) do
     ~H"""
@@ -104,7 +106,7 @@ defmodule LanguageAppWeb.VocabComponents do
       "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider",
       hsk_level_class(@level)
     ]}>
-      {hsk_label(@level)}
+      {level_label(@level, @language)}
     </span>
     """
   end
@@ -240,9 +242,13 @@ defmodule LanguageAppWeb.VocabComponents do
 
   defp definition_text(_other), do: ""
 
-  defp hsk_label(nil), do: "HSK –"
-  defp hsk_label(level) when is_integer(level), do: "HSK #{level}"
-  defp hsk_label(level), do: "HSK #{level}"
+  defp level_label(nil, _language), do: "–"
+
+  defp level_label(level, language) when is_integer(level) do
+    Languages.level_label(language || "zh", level)
+  end
+
+  defp level_label(level, _language), do: to_string(level)
 
   defp hsk_level_class(1), do: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
 

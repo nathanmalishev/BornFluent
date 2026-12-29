@@ -39,6 +39,14 @@ defmodule LanguageAppWeb.ToneGuessLive do
   @session_path "/vocab/tone-guess"
 
   @impl true
+  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+    {:ok,
+     socket
+     |> put_flash(:error, gettext("This feature is not available for Russian yet."))
+     |> redirect(to: language_home_path(socket.assigns.language))}
+  end
+
+  @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
@@ -96,7 +104,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
   end
 
   def handle_event("change_set", _params, socket) do
-    {:noreply, push_patch(socket, to: @session_path)}
+    {:noreply, push_patch(socket, to: scoped_path(@session_path))}
   end
 
   def handle_event("answer", %{"side" => side, "question-id" => question_id}, socket)
@@ -230,7 +238,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
           </div>
           <.link
             id="tone-guess-back-link"
-            navigate={~p"/vocab"}
+            navigate={language_path(@language, ~p"/vocab")}
             aria-label={gettext("Back to vocabulary")}
             class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
@@ -377,7 +385,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
                 </button>
                 <.link
                   id="tone-guess-empty-back-link"
-                  navigate={~p"/vocab"}
+                  navigate={language_path(@language, ~p"/vocab")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-base-300 bg-base-100/50 px-5 py-2.5 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
@@ -429,7 +437,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
                 </button>
                 <.link
                   id="tone-guess-summary-back-link"
-                  navigate={~p"/vocab"}
+                  navigate={language_path(@language, ~p"/vocab")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-base-300 bg-base-100/50 px-5 py-2.5 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
@@ -1270,7 +1278,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
     if canonical_params_match?(params, %{}) do
       {:noreply, socket}
     else
-      {:noreply, push_patch(socket, to: @session_path, replace: true)}
+      {:noreply, push_patch(socket, to: scoped_path(@session_path), replace: true)}
     end
   end
 
@@ -1545,10 +1553,13 @@ defmodule LanguageAppWeb.ToneGuessLive do
   defp maybe_put(params, key, value), do: Map.put(params, key, value)
 
   defp tone_guess_path(params) do
-    case URI.encode_query(params) do
-      "" -> @session_path
-      query -> @session_path <> "?" <> query
-    end
+    path =
+      case URI.encode_query(params) do
+        "" -> @session_path
+        query -> @session_path <> "?" <> query
+      end
+
+    scoped_path(path)
   end
 
   defp canonical_params_match?(params, expected) do

@@ -7,10 +7,11 @@ defmodule LanguageApp.SettingsTest do
   describe "defaults/0 and get_user_settings/1" do
     test "defaults/0 returns the documented default map" do
       assert Settings.defaults() == %{
+               default_language: "zh",
                pinyin_mode: "smart",
                show_english: false,
                tone_colors: true,
-               theme: "dark",
+               theme: "light",
                font_size: "medium",
                playback_speed: 1.0,
                auto_scroll: true,
@@ -29,10 +30,11 @@ defmodule LanguageApp.SettingsTest do
       settings = Settings.get_user_settings(user.id)
 
       assert settings.user_id == user.id
+      assert settings.default_language == "zh"
       assert settings.pinyin_mode == "smart"
       assert settings.show_english == false
       assert settings.tone_colors == true
-      assert settings.theme == "dark"
+      assert settings.theme == "light"
       assert settings.font_size == "medium"
       assert settings.playback_speed == 1.0
       assert settings.auto_scroll == true
@@ -211,7 +213,7 @@ defmodule LanguageApp.SettingsTest do
 
       assert {:ok, created} = Settings.ensure_user_settings(user.id)
       assert created.id
-      assert created.theme == "dark"
+      assert created.theme == "light"
       assert created.playback_speed == 1.0
 
       assert {:ok, again} = Settings.ensure_user_settings(user.id)
@@ -241,6 +243,23 @@ defmodule LanguageApp.SettingsTest do
       {:ok, settings} = Settings.ensure_user_settings(user.id)
       Repo.delete!(user)
       assert Repo.get(UserSettings, settings.id) == nil
+    end
+  end
+
+  describe "default_language" do
+    test "persists zh/ru and rejects unsupported languages" do
+      user = user_fixture()
+      assert Settings.get_user_settings(user.id).default_language == "zh"
+
+      assert {:ok, %UserSettings{default_language: "ru"}} =
+               Settings.update_user_settings(user.id, %{default_language: "ru"})
+
+      assert Settings.get_user_settings(user.id).default_language == "ru"
+
+      assert {:error, changeset} =
+               Settings.update_user_settings(user.id, %{default_language: "fr"})
+
+      assert "is invalid" in errors_on(changeset).default_language
     end
   end
 end

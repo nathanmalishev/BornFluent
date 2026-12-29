@@ -24,8 +24,8 @@ defmodule LanguageAppWeb.SettingsComponents do
   attr :swatch, :string, default: nil
   attr :active, :boolean, default: false
 
-  @chip_active_classes "border-primary/60 bg-primary/15 text-primary shadow-sm ring-1 ring-primary/25"
-  @chip_inactive_classes "border-base-300/70 bg-base-100/40 text-base-content/70 hover:border-primary/30 hover:bg-base-200/70 hover:text-base-content"
+  @chip_active_classes "bg-base-100 text-base-content shadow-sm ring-1 ring-base-300/70"
+  @chip_inactive_classes "text-base-content/55 hover:text-base-content"
 
   def option_chip(assigns) do
     ~H"""
@@ -38,18 +38,17 @@ defmodule LanguageAppWeb.SettingsComponents do
       phx-value-setting={@value}
       aria-pressed={to_string(@active)}
       class={[
-        "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border px-3 py-2 text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]",
+        "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-2 text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]",
         if(@active,
-          do: "border-primary/60 bg-primary/15 text-primary shadow-sm ring-1 ring-primary/25",
-          else:
-            "border-base-300/70 bg-base-100/40 text-base-content/70 hover:border-primary/30 hover:bg-base-200/70 hover:text-base-content"
+          do: "bg-base-100 text-base-content shadow-sm ring-1 ring-base-300/70",
+          else: "text-base-content/55 hover:text-base-content"
         )
       ]}
     >
-      <span class="inline-flex items-center gap-1.5">
+      <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
         <span
           :if={@swatch}
-          class={["size-3 rounded-full ring-1 ring-base-content/25", @swatch]}
+          class={["size-3.5 rounded-full ring-1 ring-base-content/20", @swatch]}
           aria-hidden="true"
         ></span>
         <.icon :if={@icon} name={@icon} class="size-4" />
@@ -57,7 +56,10 @@ defmodule LanguageAppWeb.SettingsComponents do
       </span>
       <span
         :if={@subtitle}
-        class="text-[0.68rem] font-normal leading-tight text-base-content/55"
+        class={[
+          "text-[0.65rem] font-normal leading-tight",
+          if(@active, do: "text-base-content/50", else: "text-base-content/40")
+        ]}
       >
         {@subtitle}
       </span>

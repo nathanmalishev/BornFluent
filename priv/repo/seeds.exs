@@ -19,7 +19,7 @@
 require Logger
 Logger.configure(level: :warning)
 
-alias LanguageApp.Content.{HskImport, SeedManifest, WordAudio}
+alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest, WordAudio}
 alias LanguageApp.Library
 
 IO.puts("== Seeding HSK 3.0 dictionary ==")
@@ -80,4 +80,45 @@ case SeedManifest.load(manifest_path) do
 
   {:error, reason} ->
     raise "Could not load seed manifest #{manifest_path}: #{inspect(reason)}"
+end
+
+# Russian seed data (optional starter/full dataset when present).
+russian_dictionary = Path.expand("../data/ru/words.json", __DIR__)
+russian_manifest = Path.expand("../repo/seed_data/ru/stories.json", __DIR__)
+
+if File.exists?(russian_dictionary) do
+  alias LanguageApp.Content.{RussianImport, SeedManifest}
+
+  IO.puts("== Seeding Russian dictionary ==")
+  ru_report = RussianImport.import_file!(russian_dictionary)
+
+  IO.puts("""
+    unique entries:   #{ru_report.unique_entries}
+    forms upserted:   #{ru_report.forms_upserted}
+    database verified:#{ru_report.db_matched}
+  """)
+end
+
+if File.exists?(russian_manifest) do
+  IO.puts("== Seeding Russian stories from #{russian_manifest} ==")
+
+  case LanguageApp.Content.SeedManifest.load(russian_manifest) do
+    {:ok, manifest} ->
+      stats = LanguageApp.Content.SeedManifest.restore!(manifest)
+
+      IO.puts("""
+        restored stories:  #{stats.stories}
+        restored chapters: #{stats.chapters}
+        restored sentences:#{stats.sentences}
+        restored tokens:   #{stats.tokens}
+      """)
+
+      ru_linked =
+        WordAudio.link_seed_audio!(root: SeedAssets.default_root("ru"), prefix: "ru/seed")
+
+      IO.puts("  linked Russian seed word audio: #{ru_linked}")
+
+    {:error, reason} ->
+      raise "Could not load Russian seed manifest #{russian_manifest}: #{inspect(reason)}"
+  end
 end

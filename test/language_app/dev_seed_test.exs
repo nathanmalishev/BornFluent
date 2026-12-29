@@ -125,7 +125,7 @@ defmodule LanguageApp.DevSeedTest do
 
       # Default settings without writing a settings row.
       settings = Settings.get_user_settings(demo.id)
-      assert settings.theme == "dark"
+      assert settings.theme == "light"
       assert settings.pinyin_mode == "smart"
       assert settings.show_english == false
 

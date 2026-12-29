@@ -16,6 +16,16 @@ defmodule LanguageAppWeb.LegalController do
     )
   end
 
+  def attribution(conn, _params) do
+    render(conn, :attribution,
+      page_title: "Content Attribution",
+      page_description:
+        "Third-party data, audio generation tooling, and asset licenses used by BornFluent.",
+      effective_date: effective_date(),
+      canonical_url: url(~p"/attribution")
+    )
+  end
+
   def terms(conn, _params) do
     render(conn, :terms,
       page_title: "Terms of Use",

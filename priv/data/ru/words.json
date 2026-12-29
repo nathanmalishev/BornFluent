@@ -1,0 +1,6380 @@
+[
+  {
+    "simplified": "я",
+    "traditional": null,
+    "pinyin": "я́",
+    "definitions": [
+      "I"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 1,
+    "forms": [
+      "я",
+      "меня",
+      "мне",
+      "мной",
+      "мною"
+    ]
+  },
+  {
+    "simplified": "ты",
+    "traditional": null,
+    "pinyin": "ты́",
+    "definitions": [
+      "you (informal singular)"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 2,
+    "forms": [
+      "ты",
+      "тебя",
+      "тебе",
+      "тобой",
+      "тобою"
+    ]
+  },
+  {
+    "simplified": "он",
+    "traditional": null,
+    "pinyin": "о́н",
+    "definitions": [
+      "he",
+      "it"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 3,
+    "forms": [
+      "он",
+      "его",
+      "ему",
+      "им",
+      "нём",
+      "него",
+      "ним",
+      "нем"
+    ]
+  },
+  {
+    "simplified": "она",
+    "traditional": null,
+    "pinyin": "она́",
+    "definitions": [
+      "she",
+      "it"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 4,
+    "forms": [
+      "она",
+      "её",
+      "ей",
+      "ею",
+      "ней",
+      "нее",
+      "неё"
+    ]
+  },
+  {
+    "simplified": "мы",
+    "traditional": null,
+    "pinyin": "мы́",
+    "definitions": [
+      "we"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 5,
+    "forms": [
+      "мы",
+      "нас",
+      "нам",
+      "нами"
+    ]
+  },
+  {
+    "simplified": "вы",
+    "traditional": null,
+    "pinyin": "вы́",
+    "definitions": [
+      "you (formal or plural)"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 6,
+    "forms": [
+      "вы",
+      "вас",
+      "вам",
+      "вами"
+    ]
+  },
+  {
+    "simplified": "они",
+    "traditional": null,
+    "pinyin": "они́",
+    "definitions": [
+      "they"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 7,
+    "forms": [
+      "они",
+      "их",
+      "им",
+      "ими",
+      "них",
+      "ним",
+      "ними"
+    ]
+  },
+  {
+    "simplified": "мой",
+    "traditional": null,
+    "pinyin": "мо́й",
+    "definitions": [
+      "my"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 8,
+    "forms": [
+      "мой",
+      "моя",
+      "моё",
+      "моего",
+      "моей",
+      "мои",
+      "моих",
+      "моим",
+      "мою"
+    ]
+  },
+  {
+    "simplified": "твой",
+    "traditional": null,
+    "pinyin": "тво́й",
+    "definitions": [
+      "your (informal singular)"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 9,
+    "forms": [
+      "твой",
+      "твоя",
+      "твоё",
+      "твоего",
+      "твоей",
+      "твои",
+      "твоих",
+      "твоим"
+    ]
+  },
+  {
+    "simplified": "наш",
+    "traditional": null,
+    "pinyin": "на́ш",
+    "definitions": [
+      "our"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 10,
+    "forms": [
+      "наш",
+      "наша",
+      "наше",
+      "нашего",
+      "нашей",
+      "наши",
+      "наших",
+      "нашим"
+    ]
+  },
+  {
+    "simplified": "этот",
+    "traditional": null,
+    "pinyin": "э́тот",
+    "definitions": [
+      "this"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 11,
+    "forms": [
+      "этот",
+      "эта",
+      "это",
+      "этого",
+      "этой",
+      "эти",
+      "этих",
+      "этим",
+      "эту",
+      "этими"
+    ]
+  },
+  {
+    "simplified": "тот",
+    "traditional": null,
+    "pinyin": "то́т",
+    "definitions": [
+      "that"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 12,
+    "forms": [
+      "тот",
+      "та",
+      "то",
+      "того",
+      "той",
+      "те",
+      "тех",
+      "тем",
+      "тому",
+      "том",
+      "тою",
+      "теми"
+    ]
+  },
+  {
+    "simplified": "и",
+    "traditional": null,
+    "pinyin": "и́",
+    "definitions": [
+      "and"
+    ],
+    "hsk_level": 1,
+    "pos": "conjunction",
+    "frequency_rank": 13,
+    "forms": [
+      "и"
+    ]
+  },
+  {
+    "simplified": "но",
+    "traditional": null,
+    "pinyin": "но́",
+    "definitions": [
+      "but"
+    ],
+    "hsk_level": 1,
+    "pos": "conjunction",
+    "frequency_rank": 14,
+    "forms": [
+      "но"
+    ]
+  },
+  {
+    "simplified": "а",
+    "traditional": null,
+    "pinyin": "а́",
+    "definitions": [
+      "and",
+      "but (contrast)"
+    ],
+    "hsk_level": 1,
+    "pos": "conjunction",
+    "frequency_rank": 15,
+    "forms": [
+      "а"
+    ]
+  },
+  {
+    "simplified": "да",
+    "traditional": null,
+    "pinyin": "да́",
+    "definitions": [
+      "yes"
+    ],
+    "hsk_level": 1,
+    "pos": "particle",
+    "frequency_rank": 16,
+    "forms": [
+      "да"
+    ]
+  },
+  {
+    "simplified": "нет",
+    "traditional": null,
+    "pinyin": "не́т",
+    "definitions": [
+      "no",
+      "there is not"
+    ],
+    "hsk_level": 1,
+    "pos": "particle",
+    "frequency_rank": 17,
+    "forms": [
+      "нет"
+    ]
+  },
+  {
+    "simplified": "не",
+    "traditional": null,
+    "pinyin": "не́",
+    "definitions": [
+      "not"
+    ],
+    "hsk_level": 1,
+    "pos": "particle",
+    "frequency_rank": 18,
+    "forms": [
+      "не"
+    ]
+  },
+  {
+    "simplified": "что",
+    "traditional": null,
+    "pinyin": "что́",
+    "definitions": [
+      "what",
+      "that"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 19,
+    "forms": [
+      "что",
+      "чего",
+      "чему",
+      "чем"
+    ]
+  },
+  {
+    "simplified": "кто",
+    "traditional": null,
+    "pinyin": "кто́",
+    "definitions": [
+      "who"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 20,
+    "forms": [
+      "кто",
+      "кого",
+      "кому",
+      "кем"
+    ]
+  },
+  {
+    "simplified": "как",
+    "traditional": null,
+    "pinyin": "ка́к",
+    "definitions": [
+      "how",
+      "like"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 21,
+    "forms": [
+      "как"
+    ]
+  },
+  {
+    "simplified": "где",
+    "traditional": null,
+    "pinyin": "где́",
+    "definitions": [
+      "where"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 22,
+    "forms": [
+      "где"
+    ]
+  },
+  {
+    "simplified": "когда",
+    "traditional": null,
+    "pinyin": "когда́",
+    "definitions": [
+      "when"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 23,
+    "forms": [
+      "когда"
+    ]
+  },
+  {
+    "simplified": "почему",
+    "traditional": null,
+    "pinyin": "почему́",
+    "definitions": [
+      "why"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 24,
+    "forms": [
+      "почему"
+    ]
+  },
+  {
+    "simplified": "очень",
+    "traditional": null,
+    "pinyin": "о́чень",
+    "definitions": [
+      "very"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 25,
+    "forms": [
+      "очень"
+    ]
+  },
+  {
+    "simplified": "здесь",
+    "traditional": null,
+    "pinyin": "зде́сь",
+    "definitions": [
+      "here"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 26,
+    "forms": [
+      "здесь"
+    ]
+  },
+  {
+    "simplified": "там",
+    "traditional": null,
+    "pinyin": "та́м",
+    "definitions": [
+      "there"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 27,
+    "forms": [
+      "там"
+    ]
+  },
+  {
+    "simplified": "сейчас",
+    "traditional": null,
+    "pinyin": "сейча́с",
+    "definitions": [
+      "now"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 28,
+    "forms": [
+      "сейчас"
+    ]
+  },
+  {
+    "simplified": "много",
+    "traditional": null,
+    "pinyin": "мно́го",
+    "definitions": [
+      "many",
+      "much"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 29,
+    "forms": [
+      "много"
+    ]
+  },
+  {
+    "simplified": "мало",
+    "traditional": null,
+    "pinyin": "ма́ло",
+    "definitions": [
+      "few",
+      "little"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 30,
+    "forms": [
+      "мало"
+    ]
+  },
+  {
+    "simplified": "один",
+    "traditional": null,
+    "pinyin": "оди́н",
+    "definitions": [
+      "one"
+    ],
+    "hsk_level": 1,
+    "pos": "numeral",
+    "frequency_rank": 31,
+    "forms": [
+      "один",
+      "одна",
+      "одно",
+      "одного",
+      "одной",
+      "одни",
+      "одних"
+    ]
+  },
+  {
+    "simplified": "два",
+    "traditional": null,
+    "pinyin": "два́",
+    "definitions": [
+      "two"
+    ],
+    "hsk_level": 1,
+    "pos": "numeral",
+    "frequency_rank": 32,
+    "forms": [
+      "два",
+      "две",
+      "двух",
+      "двум",
+      "двумя"
+    ]
+  },
+  {
+    "simplified": "три",
+    "traditional": null,
+    "pinyin": "три́",
+    "definitions": [
+      "three"
+    ],
+    "hsk_level": 1,
+    "pos": "numeral",
+    "frequency_rank": 33,
+    "forms": [
+      "три",
+      "трёх",
+      "трём",
+      "тремя"
+    ]
+  },
+  {
+    "simplified": "четыре",
+    "traditional": null,
+    "pinyin": "четы́ре",
+    "definitions": [
+      "four"
+    ],
+    "hsk_level": 1,
+    "pos": "numeral",
+    "frequency_rank": 34,
+    "forms": [
+      "четыре",
+      "четырёх",
+      "четырём",
+      "четырьмя"
+    ]
+  },
+  {
+    "simplified": "пять",
+    "traditional": null,
+    "pinyin": "пя́ть",
+    "definitions": [
+      "five"
+    ],
+    "hsk_level": 1,
+    "pos": "numeral",
+    "frequency_rank": 35,
+    "forms": [
+      "пять",
+      "пяти",
+      "пятью"
+    ]
+  },
+  {
+    "simplified": "хорошо",
+    "traditional": null,
+    "pinyin": "хорошо́",
+    "definitions": [
+      "well",
+      "good"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 36,
+    "forms": [
+      "хорошо"
+    ]
+  },
+  {
+    "simplified": "плохо",
+    "traditional": null,
+    "pinyin": "пло́хо",
+    "definitions": [
+      "badly",
+      "bad"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 37,
+    "forms": [
+      "плохо"
+    ]
+  },
+  {
+    "simplified": "привет",
+    "traditional": null,
+    "pinyin": "приве́т",
+    "definitions": [
+      "hello",
+      "hi"
+    ],
+    "hsk_level": 1,
+    "pos": "interjection",
+    "frequency_rank": 38,
+    "forms": [
+      "привет"
+    ]
+  },
+  {
+    "simplified": "здравствуйте",
+    "traditional": null,
+    "pinyin": "здра́вствуйте",
+    "definitions": [
+      "hello (formal)"
+    ],
+    "hsk_level": 1,
+    "pos": "interjection",
+    "frequency_rank": 39,
+    "forms": [
+      "здравствуйте"
+    ]
+  },
+  {
+    "simplified": "спасибо",
+    "traditional": null,
+    "pinyin": "спаси́бо",
+    "definitions": [
+      "thank you"
+    ],
+    "hsk_level": 1,
+    "pos": "interjection",
+    "frequency_rank": 40,
+    "forms": [
+      "спасибо"
+    ]
+  },
+  {
+    "simplified": "пожалуйста",
+    "traditional": null,
+    "pinyin": "пожа́луйста",
+    "definitions": [
+      "please",
+      "you're welcome"
+    ],
+    "hsk_level": 1,
+    "pos": "particle",
+    "frequency_rank": 41,
+    "forms": [
+      "пожалуйста"
+    ]
+  },
+  {
+    "simplified": "до свидания",
+    "traditional": null,
+    "pinyin": "до свида́ния",
+    "definitions": [
+      "goodbye"
+    ],
+    "hsk_level": 1,
+    "pos": "phrase",
+    "frequency_rank": 42,
+    "forms": [
+      "до свидания",
+      "свидания"
+    ]
+  },
+  {
+    "simplified": "извините",
+    "traditional": null,
+    "pinyin": "извини́те",
+    "definitions": [
+      "excuse me",
+      "sorry"
+    ],
+    "hsk_level": 1,
+    "pos": "interjection",
+    "frequency_rank": 43,
+    "forms": [
+      "извините",
+      "извини"
+    ]
+  },
+  {
+    "simplified": "мама",
+    "traditional": null,
+    "pinyin": "ма́ма",
+    "definitions": [
+      "mother",
+      "mom"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 44,
+    "forms": [
+      "мама",
+      "мамы",
+      "маме",
+      "маму",
+      "мамой",
+      "мам"
+    ]
+  },
+  {
+    "simplified": "папа",
+    "traditional": null,
+    "pinyin": "па́па",
+    "definitions": [
+      "father",
+      "dad"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 45,
+    "forms": [
+      "папа",
+      "папы",
+      "папе",
+      "папу",
+      "папой",
+      "пап"
+    ]
+  },
+  {
+    "simplified": "брат",
+    "traditional": null,
+    "pinyin": "бра́т",
+    "definitions": [
+      "brother"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 46,
+    "forms": [
+      "брат",
+      "брата",
+      "брату",
+      "братом",
+      "брате",
+      "братья",
+      "братьев",
+      "братьям"
+    ]
+  },
+  {
+    "simplified": "сестра",
+    "traditional": null,
+    "pinyin": "сестра́",
+    "definitions": [
+      "sister"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 47,
+    "forms": [
+      "сестра",
+      "сестры",
+      "сестре",
+      "сестру",
+      "сестрой",
+      "сестёр",
+      "сёстрам"
+    ]
+  },
+  {
+    "simplified": "семья",
+    "traditional": null,
+    "pinyin": "семья́",
+    "definitions": [
+      "family"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 48,
+    "forms": [
+      "семья",
+      "семьи",
+      "семье",
+      "семью",
+      "семьёй",
+      "семей",
+      "семьям"
+    ]
+  },
+  {
+    "simplified": "друг",
+    "traditional": null,
+    "pinyin": "дру́г",
+    "definitions": [
+      "friend"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 49,
+    "forms": [
+      "друг",
+      "друга",
+      "другу",
+      "другом",
+      "друге",
+      "друзья",
+      "друзей",
+      "друзьям"
+    ]
+  },
+  {
+    "simplified": "человек",
+    "traditional": null,
+    "pinyin": "челове́к",
+    "definitions": [
+      "person",
+      "human"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 50,
+    "forms": [
+      "человек",
+      "человека",
+      "человеку",
+      "человеком",
+      "человеке",
+      "люди",
+      "людей",
+      "людям"
+    ]
+  },
+  {
+    "simplified": "ребёнок",
+    "traditional": null,
+    "pinyin": "ребёнок",
+    "definitions": [
+      "child"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 51,
+    "forms": [
+      "ребёнок",
+      "ребёнка",
+      "ребёнку",
+      "ребёнком",
+      "ребёнке",
+      "дети",
+      "детей",
+      "детям"
+    ]
+  },
+  {
+    "simplified": "мальчик",
+    "traditional": null,
+    "pinyin": "ма́льчик",
+    "definitions": [
+      "boy"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 52,
+    "forms": [
+      "мальчик",
+      "мальчика",
+      "мальчику",
+      "мальчиком",
+      "мальчике",
+      "мальчики",
+      "мальчиков"
+    ]
+  },
+  {
+    "simplified": "девочка",
+    "traditional": null,
+    "pinyin": "де́вочка",
+    "definitions": [
+      "girl"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 53,
+    "forms": [
+      "девочка",
+      "девочки",
+      "девочке",
+      "девочку",
+      "девочкой",
+      "девочек"
+    ]
+  },
+  {
+    "simplified": "женщина",
+    "traditional": null,
+    "pinyin": "же́нщина",
+    "definitions": [
+      "woman"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 54,
+    "forms": [
+      "женщина",
+      "женщины",
+      "женщине",
+      "женщину",
+      "женщиной",
+      "женщин"
+    ]
+  },
+  {
+    "simplified": "мужчина",
+    "traditional": null,
+    "pinyin": "мужчи́на",
+    "definitions": [
+      "man"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 55,
+    "forms": [
+      "мужчина",
+      "мужчины",
+      "мужчине",
+      "мужчину",
+      "мужчиной",
+      "мужчин"
+    ]
+  },
+  {
+    "simplified": "учитель",
+    "traditional": null,
+    "pinyin": "учи́тель",
+    "definitions": [
+      "teacher (male)"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 56,
+    "forms": [
+      "учитель",
+      "учителя",
+      "учителю",
+      "учителем",
+      "учителе",
+      "учителей"
+    ]
+  },
+  {
+    "simplified": "ученик",
+    "traditional": null,
+    "pinyin": "учени́к",
+    "definitions": [
+      "pupil",
+      "schoolboy"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 57,
+    "forms": [
+      "ученик",
+      "ученика",
+      "ученику",
+      "учеником",
+      "ученике",
+      "ученики",
+      "учеников"
+    ]
+  },
+  {
+    "simplified": "студент",
+    "traditional": null,
+    "pinyin": "студе́нт",
+    "definitions": [
+      "student (university)"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 58,
+    "forms": [
+      "студент",
+      "студента",
+      "студенту",
+      "студентом",
+      "студенте",
+      "студенты",
+      "студентов"
+    ]
+  },
+  {
+    "simplified": "врач",
+    "traditional": null,
+    "pinyin": "вра́ч",
+    "definitions": [
+      "doctor"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 59,
+    "forms": [
+      "врач",
+      "врача",
+      "врачу",
+      "врачом",
+      "враче",
+      "врачи",
+      "врачей"
+    ]
+  },
+  {
+    "simplified": "дом",
+    "traditional": null,
+    "pinyin": "до́м",
+    "definitions": [
+      "house",
+      "home"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 60,
+    "forms": [
+      "дом",
+      "дома",
+      "дому",
+      "домом",
+      "доме",
+      "домов",
+      "домам"
+    ]
+  },
+  {
+    "simplified": "квартира",
+    "traditional": null,
+    "pinyin": "кварти́ра",
+    "definitions": [
+      "apartment",
+      "flat"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 61,
+    "forms": [
+      "квартира",
+      "квартиры",
+      "квартире",
+      "квартиру",
+      "квартирой",
+      "квартир"
+    ]
+  },
+  {
+    "simplified": "школа",
+    "traditional": null,
+    "pinyin": "шко́ла",
+    "definitions": [
+      "school"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 62,
+    "forms": [
+      "школа",
+      "школы",
+      "школе",
+      "школу",
+      "школой",
+      "школ"
+    ]
+  },
+  {
+    "simplified": "класс",
+    "traditional": null,
+    "pinyin": "кла́сс",
+    "definitions": [
+      "class",
+      "classroom"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 63,
+    "forms": [
+      "класс",
+      "класса",
+      "классу",
+      "классом",
+      "классе",
+      "классы",
+      "классов"
+    ]
+  },
+  {
+    "simplified": "книга",
+    "traditional": null,
+    "pinyin": "кни́га",
+    "definitions": [
+      "book"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 64,
+    "forms": [
+      "книга",
+      "книги",
+      "книге",
+      "книгу",
+      "книгой",
+      "книг"
+    ]
+  },
+  {
+    "simplified": "стол",
+    "traditional": null,
+    "pinyin": "сто́л",
+    "definitions": [
+      "table",
+      "desk"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 65,
+    "forms": [
+      "стол",
+      "стола",
+      "столу",
+      "столом",
+      "столе",
+      "столы",
+      "столов"
+    ]
+  },
+  {
+    "simplified": "стул",
+    "traditional": null,
+    "pinyin": "сту́л",
+    "definitions": [
+      "chair"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 66,
+    "forms": [
+      "стул",
+      "стула",
+      "стулу",
+      "стулом",
+      "стуле",
+      "стулья",
+      "стульев"
+    ]
+  },
+  {
+    "simplified": "окно",
+    "traditional": null,
+    "pinyin": "окно́",
+    "definitions": [
+      "window"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 67,
+    "forms": [
+      "окно",
+      "окна",
+      "окну",
+      "окном",
+      "окне",
+      "окон"
+    ]
+  },
+  {
+    "simplified": "дверь",
+    "traditional": null,
+    "pinyin": "две́рь",
+    "definitions": [
+      "door"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 68,
+    "forms": [
+      "дверь",
+      "двери",
+      "дверью",
+      "дверей",
+      "дверям"
+    ]
+  },
+  {
+    "simplified": "комната",
+    "traditional": null,
+    "pinyin": "ко́мната",
+    "definitions": [
+      "room"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 69,
+    "forms": [
+      "комната",
+      "комнаты",
+      "комнате",
+      "комнату",
+      "комнатой",
+      "комнат"
+    ]
+  },
+  {
+    "simplified": "город",
+    "traditional": null,
+    "pinyin": "го́род",
+    "definitions": [
+      "city",
+      "town"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 70,
+    "forms": [
+      "город",
+      "города",
+      "городу",
+      "городом",
+      "городе",
+      "городов"
+    ]
+  },
+  {
+    "simplified": "улица",
+    "traditional": null,
+    "pinyin": "у́лица",
+    "definitions": [
+      "street"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 71,
+    "forms": [
+      "улица",
+      "улицы",
+      "улице",
+      "улицу",
+      "улицей",
+      "улиц"
+    ]
+  },
+  {
+    "simplified": "магазин",
+    "traditional": null,
+    "pinyin": "магази́н",
+    "definitions": [
+      "shop",
+      "store"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 72,
+    "forms": [
+      "магазин",
+      "магазина",
+      "магазину",
+      "магазином",
+      "магазине",
+      "магазины",
+      "магазинов"
+    ]
+  },
+  {
+    "simplified": "машина",
+    "traditional": null,
+    "pinyin": "маши́на",
+    "definitions": [
+      "car"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 73,
+    "forms": [
+      "машина",
+      "машины",
+      "машине",
+      "машину",
+      "машиной",
+      "машин"
+    ]
+  },
+  {
+    "simplified": "работа",
+    "traditional": null,
+    "pinyin": "рабо́та",
+    "definitions": [
+      "work",
+      "job"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 74,
+    "forms": [
+      "работа",
+      "работы",
+      "работе",
+      "работу",
+      "работой",
+      "работ"
+    ]
+  },
+  {
+    "simplified": "вода",
+    "traditional": null,
+    "pinyin": "вода́",
+    "definitions": [
+      "water"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 75,
+    "forms": [
+      "вода",
+      "воды",
+      "воде",
+      "воду",
+      "водой",
+      "вод"
+    ]
+  },
+  {
+    "simplified": "чай",
+    "traditional": null,
+    "pinyin": "ча́й",
+    "definitions": [
+      "tea"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 76,
+    "forms": [
+      "чай",
+      "чая",
+      "чаю",
+      "чаем",
+      "чае",
+      "чаи"
+    ]
+  },
+  {
+    "simplified": "кофе",
+    "traditional": null,
+    "pinyin": "ко́фе",
+    "definitions": [
+      "coffee"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 77,
+    "forms": [
+      "кофе"
+    ]
+  },
+  {
+    "simplified": "хлеб",
+    "traditional": null,
+    "pinyin": "хле́б",
+    "definitions": [
+      "bread"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 78,
+    "forms": [
+      "хлеб",
+      "хлеба",
+      "хлебу",
+      "хлебом",
+      "хлебе"
+    ]
+  },
+  {
+    "simplified": "молоко",
+    "traditional": null,
+    "pinyin": "молоко́",
+    "definitions": [
+      "milk"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 79,
+    "forms": [
+      "молоко",
+      "молока",
+      "молоку",
+      "молоком",
+      "молоке"
+    ]
+  },
+  {
+    "simplified": "яблоко",
+    "traditional": null,
+    "pinyin": "я́блоко",
+    "definitions": [
+      "apple"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 80,
+    "forms": [
+      "яблоко",
+      "яблока",
+      "яблоку",
+      "яблоком",
+      "яблоке",
+      "яблоки",
+      "яблок"
+    ]
+  },
+  {
+    "simplified": "суп",
+    "traditional": null,
+    "pinyin": "су́п",
+    "definitions": [
+      "soup"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 81,
+    "forms": [
+      "суп",
+      "супа",
+      "супу",
+      "супом",
+      "супе",
+      "супы",
+      "супов"
+    ]
+  },
+  {
+    "simplified": "каша",
+    "traditional": null,
+    "pinyin": "ка́ша",
+    "definitions": [
+      "porridge",
+      "oatmeal"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 82,
+    "forms": [
+      "каша",
+      "каши",
+      "каше",
+      "кашу",
+      "кашей",
+      "каш"
+    ]
+  },
+  {
+    "simplified": "еда",
+    "traditional": null,
+    "pinyin": "еда́",
+    "definitions": [
+      "food"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 83,
+    "forms": [
+      "еда",
+      "еды",
+      "еде",
+      "еду",
+      "едой"
+    ]
+  },
+  {
+    "simplified": "время",
+    "traditional": null,
+    "pinyin": "вре́мя",
+    "definitions": [
+      "time"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 84,
+    "forms": [
+      "время",
+      "времени",
+      "временем",
+      "времён",
+      "временам"
+    ]
+  },
+  {
+    "simplified": "день",
+    "traditional": null,
+    "pinyin": "де́нь",
+    "definitions": [
+      "day"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 85,
+    "forms": [
+      "день",
+      "дня",
+      "дню",
+      "днём",
+      "дне",
+      "дни",
+      "дней",
+      "дням"
+    ]
+  },
+  {
+    "simplified": "утро",
+    "traditional": null,
+    "pinyin": "у́тро",
+    "definitions": [
+      "morning"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 86,
+    "forms": [
+      "утро",
+      "утра",
+      "утру",
+      "утром",
+      "утре"
+    ]
+  },
+  {
+    "simplified": "вечер",
+    "traditional": null,
+    "pinyin": "ве́чер",
+    "definitions": [
+      "evening"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 87,
+    "forms": [
+      "вечер",
+      "вечера",
+      "вечеру",
+      "вечером",
+      "вечере",
+      "вечеров"
+    ]
+  },
+  {
+    "simplified": "ночь",
+    "traditional": null,
+    "pinyin": "но́чь",
+    "definitions": [
+      "night"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 88,
+    "forms": [
+      "ночь",
+      "ночи",
+      "ночью",
+      "ночей",
+      "ночам"
+    ]
+  },
+  {
+    "simplified": "сегодня",
+    "traditional": null,
+    "pinyin": "сего́дня",
+    "definitions": [
+      "today"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 89,
+    "forms": [
+      "сегодня"
+    ]
+  },
+  {
+    "simplified": "вчера",
+    "traditional": null,
+    "pinyin": "вчера́",
+    "definitions": [
+      "yesterday"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 90,
+    "forms": [
+      "вчера"
+    ]
+  },
+  {
+    "simplified": "завтра",
+    "traditional": null,
+    "pinyin": "за́втра",
+    "definitions": [
+      "tomorrow"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 91,
+    "forms": [
+      "завтра"
+    ]
+  },
+  {
+    "simplified": "хороший",
+    "traditional": null,
+    "pinyin": "хоро́ший",
+    "definitions": [
+      "good"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 92,
+    "forms": [
+      "хороший",
+      "хорошая",
+      "хорошее",
+      "хорошего",
+      "хорошей",
+      "хорошие",
+      "хороших",
+      "хорошим"
+    ]
+  },
+  {
+    "simplified": "плохой",
+    "traditional": null,
+    "pinyin": "плохо́й",
+    "definitions": [
+      "bad"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 93,
+    "forms": [
+      "плохой",
+      "плохая",
+      "плохое",
+      "плохого",
+      "плохие",
+      "плохих",
+      "плохим"
+    ]
+  },
+  {
+    "simplified": "большой",
+    "traditional": null,
+    "pinyin": "большо́й",
+    "definitions": [
+      "big",
+      "large"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 94,
+    "forms": [
+      "большой",
+      "большая",
+      "большое",
+      "большого",
+      "большие",
+      "больших",
+      "большим",
+      "больше"
+    ]
+  },
+  {
+    "simplified": "маленький",
+    "traditional": null,
+    "pinyin": "ма́ленький",
+    "definitions": [
+      "small",
+      "little"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 95,
+    "forms": [
+      "маленький",
+      "маленькая",
+      "маленькое",
+      "маленького",
+      "маленькой",
+      "маленькие",
+      "маленьких"
+    ]
+  },
+  {
+    "simplified": "новый",
+    "traditional": null,
+    "pinyin": "но́вый",
+    "definitions": [
+      "new"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 96,
+    "forms": [
+      "новый",
+      "новая",
+      "новое",
+      "нового",
+      "новой",
+      "новые",
+      "новых",
+      "новым",
+      "новую",
+      "новому",
+      "новою",
+      "новом",
+      "новыми",
+      "новы"
+    ]
+  },
+  {
+    "simplified": "старый",
+    "traditional": null,
+    "pinyin": "ста́рый",
+    "definitions": [
+      "old"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 97,
+    "forms": [
+      "старый",
+      "старая",
+      "старое",
+      "старого",
+      "старой",
+      "старые",
+      "старых",
+      "старым"
+    ]
+  },
+  {
+    "simplified": "тёплый",
+    "traditional": null,
+    "pinyin": "тёплый",
+    "definitions": [
+      "warm"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 98,
+    "forms": [
+      "тёплый",
+      "тёплая",
+      "тёплое",
+      "тёплого",
+      "тёплой",
+      "тёплые",
+      "тёплых"
+    ]
+  },
+  {
+    "simplified": "холодный",
+    "traditional": null,
+    "pinyin": "холо́дный",
+    "definitions": [
+      "cold"
+    ],
+    "hsk_level": 1,
+    "pos": "adjective",
+    "frequency_rank": 99,
+    "forms": [
+      "холодный",
+      "холодная",
+      "холодное",
+      "холодного",
+      "холодной",
+      "холодные",
+      "холодных"
+    ]
+  },
+  {
+    "simplified": "быть",
+    "traditional": null,
+    "pinyin": "бы́ть",
+    "definitions": [
+      "to be"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 100,
+    "forms": [
+      "быть",
+      "есть",
+      "был",
+      "была",
+      "было",
+      "были",
+      "буду",
+      "будешь",
+      "будет",
+      "будем",
+      "будут"
+    ]
+  },
+  {
+    "simplified": "жить",
+    "traditional": null,
+    "pinyin": "жи́ть",
+    "definitions": [
+      "to live"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 101,
+    "forms": [
+      "жить",
+      "живу",
+      "живёшь",
+      "живёт",
+      "живём",
+      "живёте",
+      "живут",
+      "жил",
+      "жила",
+      "жили"
+    ]
+  },
+  {
+    "simplified": "идти",
+    "traditional": null,
+    "pinyin": "идти́",
+    "definitions": [
+      "to go (on foot)"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 102,
+    "forms": [
+      "идти",
+      "иду",
+      "идёшь",
+      "идёт",
+      "идём",
+      "идёте",
+      "идут",
+      "шёл",
+      "шла",
+      "шли"
+    ]
+  },
+  {
+    "simplified": "ехать",
+    "traditional": null,
+    "pinyin": "е́хать",
+    "definitions": [
+      "to go (by vehicle)"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 103,
+    "forms": [
+      "ехать",
+      "еду",
+      "едешь",
+      "едет",
+      "едем",
+      "едете",
+      "едут",
+      "ехал",
+      "ехала",
+      "ехали"
+    ]
+  },
+  {
+    "simplified": "читать",
+    "traditional": null,
+    "pinyin": "чита́ть",
+    "definitions": [
+      "to read"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 104,
+    "forms": [
+      "читать",
+      "читаю",
+      "читаешь",
+      "читает",
+      "читаем",
+      "читаете",
+      "читают",
+      "читал",
+      "читала",
+      "читали"
+    ]
+  },
+  {
+    "simplified": "писать",
+    "traditional": null,
+    "pinyin": "писа́ть",
+    "definitions": [
+      "to write"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 105,
+    "forms": [
+      "писать",
+      "пишу",
+      "пишешь",
+      "пишет",
+      "пишем",
+      "пишете",
+      "пишут",
+      "писал",
+      "писала",
+      "писали"
+    ]
+  },
+  {
+    "simplified": "говорить",
+    "traditional": null,
+    "pinyin": "говори́ть",
+    "definitions": [
+      "to speak",
+      "to talk"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 106,
+    "forms": [
+      "говорить",
+      "говорю",
+      "говоришь",
+      "говорит",
+      "говорим",
+      "говорите",
+      "говорят",
+      "говорил",
+      "говорила",
+      "говорили"
+    ]
+  },
+  {
+    "simplified": "слушать",
+    "traditional": null,
+    "pinyin": "слу́шать",
+    "definitions": [
+      "to listen"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 107,
+    "forms": [
+      "слушать",
+      "слушаю",
+      "слушаешь",
+      "слушает",
+      "слушаем",
+      "слушаете",
+      "слушают",
+      "слушал",
+      "слушала",
+      "слушали"
+    ]
+  },
+  {
+    "simplified": "смотреть",
+    "traditional": null,
+    "pinyin": "смотре́ть",
+    "definitions": [
+      "to watch",
+      "to look"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 108,
+    "forms": [
+      "смотреть",
+      "смотрю",
+      "смотришь",
+      "смотрит",
+      "смотрим",
+      "смотрите",
+      "смотрят",
+      "смотрел",
+      "смотрела",
+      "смотрели"
+    ]
+  },
+  {
+    "simplified": "видеть",
+    "traditional": null,
+    "pinyin": "ви́деть",
+    "definitions": [
+      "to see"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 109,
+    "forms": [
+      "видеть",
+      "вижу",
+      "видишь",
+      "видит",
+      "видим",
+      "видите",
+      "видят",
+      "видел",
+      "видела",
+      "видели"
+    ]
+  },
+  {
+    "simplified": "знать",
+    "traditional": null,
+    "pinyin": "зна́ть",
+    "definitions": [
+      "to know"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 110,
+    "forms": [
+      "знать",
+      "знаю",
+      "знаешь",
+      "знает",
+      "знаем",
+      "знаете",
+      "знают",
+      "знал",
+      "знала",
+      "знали"
+    ]
+  },
+  {
+    "simplified": "понимать",
+    "traditional": null,
+    "pinyin": "понима́ть",
+    "definitions": [
+      "to understand"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 111,
+    "forms": [
+      "понимать",
+      "понимаю",
+      "понимаешь",
+      "понимает",
+      "понимаем",
+      "понимаете",
+      "понимают",
+      "понимал",
+      "понимала",
+      "понимали",
+      "понял",
+      "поняла",
+      "поняли",
+      "пойму",
+      "поймёшь",
+      "поймёт",
+      "поймём",
+      "поймёте",
+      "поймут"
+    ]
+  },
+  {
+    "simplified": "любить",
+    "traditional": null,
+    "pinyin": "люби́ть",
+    "definitions": [
+      "to love"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 112,
+    "forms": [
+      "любить",
+      "люблю",
+      "любишь",
+      "любит",
+      "любим",
+      "любите",
+      "любят",
+      "любил",
+      "любила",
+      "любили"
+    ]
+  },
+  {
+    "simplified": "хотеть",
+    "traditional": null,
+    "pinyin": "хоте́ть",
+    "definitions": [
+      "to want"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 113,
+    "forms": [
+      "хотеть",
+      "хочу",
+      "хочешь",
+      "хочет",
+      "хотим",
+      "хотите",
+      "хотят",
+      "хотел",
+      "хотела",
+      "хотели"
+    ]
+  },
+  {
+    "simplified": "делать",
+    "traditional": null,
+    "pinyin": "де́лать",
+    "definitions": [
+      "to do",
+      "to make"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 114,
+    "forms": [
+      "делать",
+      "делаю",
+      "делаешь",
+      "делает",
+      "делаем",
+      "делаете",
+      "делают",
+      "делал",
+      "делала",
+      "делали",
+      "сделать",
+      "сделал",
+      "сделала",
+      "сделали"
+    ]
+  },
+  {
+    "simplified": "работать",
+    "traditional": null,
+    "pinyin": "рабо́тать",
+    "definitions": [
+      "to work"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 115,
+    "forms": [
+      "работать",
+      "работаю",
+      "работаешь",
+      "работает",
+      "работаем",
+      "работаете",
+      "работают",
+      "работал",
+      "работала",
+      "работали"
+    ]
+  },
+  {
+    "simplified": "есть",
+    "traditional": null,
+    "pinyin": "е́сть",
+    "definitions": [
+      "to eat"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 116,
+    "forms": [
+      "есть",
+      "ем",
+      "ешь",
+      "ест",
+      "едим",
+      "едите",
+      "едят",
+      "ел",
+      "ела",
+      "ели"
+    ]
+  },
+  {
+    "simplified": "пить",
+    "traditional": null,
+    "pinyin": "пи́ть",
+    "definitions": [
+      "to drink"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 117,
+    "forms": [
+      "пить",
+      "пью",
+      "пьёшь",
+      "пьёт",
+      "пьём",
+      "пьёте",
+      "пьют",
+      "пил",
+      "пила",
+      "пили"
+    ]
+  },
+  {
+    "simplified": "спать",
+    "traditional": null,
+    "pinyin": "спа́ть",
+    "definitions": [
+      "to sleep"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 118,
+    "forms": [
+      "спать",
+      "сплю",
+      "спишь",
+      "спит",
+      "спим",
+      "спите",
+      "спят",
+      "спал",
+      "спала",
+      "спали"
+    ]
+  },
+  {
+    "simplified": "гулять",
+    "traditional": null,
+    "pinyin": "гуля́ть",
+    "definitions": [
+      "to walk",
+      "to stroll"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 119,
+    "forms": [
+      "гулять",
+      "гуляю",
+      "гуляешь",
+      "гуляет",
+      "гуляем",
+      "гуляете",
+      "гуляют",
+      "гулял",
+      "гуляла",
+      "гуляли"
+    ]
+  },
+  {
+    "simplified": "играть",
+    "traditional": null,
+    "pinyin": "игра́ть",
+    "definitions": [
+      "to play"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 120,
+    "forms": [
+      "играть",
+      "играю",
+      "играешь",
+      "играет",
+      "играем",
+      "играете",
+      "играют",
+      "играл",
+      "играла",
+      "играли"
+    ]
+  },
+  {
+    "simplified": "сын",
+    "traditional": null,
+    "pinyin": "сы́н",
+    "definitions": [
+      "son"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 121,
+    "forms": [
+      "сын",
+      "сына",
+      "сыну",
+      "сыном",
+      "сыне",
+      "сыновья",
+      "сыновей"
+    ]
+  },
+  {
+    "simplified": "дочь",
+    "traditional": null,
+    "pinyin": "до́чь",
+    "definitions": [
+      "daughter"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 122,
+    "forms": [
+      "дочь",
+      "дочери",
+      "дочерью",
+      "дочерей",
+      "дочерям"
+    ]
+  },
+  {
+    "simplified": "бабушка",
+    "traditional": null,
+    "pinyin": "ба́бушка",
+    "definitions": [
+      "grandmother"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 123,
+    "forms": [
+      "бабушка",
+      "бабушки",
+      "бабушке",
+      "бабушку",
+      "бабушкой",
+      "бабушек"
+    ]
+  },
+  {
+    "simplified": "дедушка",
+    "traditional": null,
+    "pinyin": "де́душка",
+    "definitions": [
+      "grandfather"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 124,
+    "forms": [
+      "дедушка",
+      "дедушки",
+      "дедушке",
+      "дедушку",
+      "дедушкой",
+      "дедушек"
+    ]
+  },
+  {
+    "simplified": "подруга",
+    "traditional": null,
+    "pinyin": "подру́га",
+    "definitions": [
+      "female friend",
+      "girlfriend"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 125,
+    "forms": [
+      "подруга",
+      "подруги",
+      "подруге",
+      "подругу",
+      "подругой",
+      "подруг"
+    ]
+  },
+  {
+    "simplified": "учительница",
+    "traditional": null,
+    "pinyin": "учи́тельница",
+    "definitions": [
+      "teacher (female)"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 126,
+    "forms": [
+      "учительница",
+      "учительницы",
+      "учительнице",
+      "учительницу",
+      "учительницей",
+      "учительниц"
+    ]
+  },
+  {
+    "simplified": "ученица",
+    "traditional": null,
+    "pinyin": "учени́ца",
+    "definitions": [
+      "pupil (female)"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 127,
+    "forms": [
+      "ученица",
+      "ученицы",
+      "ученице",
+      "ученицу",
+      "ученицей",
+      "учениц"
+    ]
+  },
+  {
+    "simplified": "кухня",
+    "traditional": null,
+    "pinyin": "ку́хня",
+    "definitions": [
+      "kitchen"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 128,
+    "forms": [
+      "кухня",
+      "кухни",
+      "кухне",
+      "кухню",
+      "кухней",
+      "кухонь"
+    ]
+  },
+  {
+    "simplified": "страна",
+    "traditional": null,
+    "pinyin": "страна́",
+    "definitions": [
+      "country"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 129,
+    "forms": [
+      "страна",
+      "страны",
+      "стране",
+      "страну",
+      "страной",
+      "стран"
+    ]
+  },
+  {
+    "simplified": "Россия",
+    "traditional": null,
+    "pinyin": "Росси́я",
+    "definitions": [
+      "Russia"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 130,
+    "forms": [
+      "Россия",
+      "России",
+      "Россию",
+      "Россией"
+    ]
+  },
+  {
+    "simplified": "Москва",
+    "traditional": null,
+    "pinyin": "Москва́",
+    "definitions": [
+      "Moscow"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 131,
+    "forms": [
+      "Москва",
+      "Москвы",
+      "Москве",
+      "Москву",
+      "Москвой"
+    ]
+  },
+  {
+    "simplified": "парк",
+    "traditional": null,
+    "pinyin": "па́рк",
+    "definitions": [
+      "park"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 132,
+    "forms": [
+      "парк",
+      "парка",
+      "парку",
+      "парком",
+      "парке",
+      "парки",
+      "парков"
+    ]
+  },
+  {
+    "simplified": "автобус",
+    "traditional": null,
+    "pinyin": "авто́бус",
+    "definitions": [
+      "bus"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 133,
+    "forms": [
+      "автобус",
+      "автобуса",
+      "автобусу",
+      "автобусом",
+      "автобусе",
+      "автобусы",
+      "автобусов"
+    ]
+  },
+  {
+    "simplified": "телефон",
+    "traditional": null,
+    "pinyin": "телефо́н",
+    "definitions": [
+      "telephone",
+      "phone"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 134,
+    "forms": [
+      "телефон",
+      "телефона",
+      "телефону",
+      "телефоном",
+      "телефоне",
+      "телефоны",
+      "телефонов"
+    ]
+  },
+  {
+    "simplified": "компьютер",
+    "traditional": null,
+    "pinyin": "компью́тер",
+    "definitions": [
+      "computer"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 135,
+    "forms": [
+      "компьютер",
+      "компьютера",
+      "компьютеру",
+      "компьютером",
+      "компьютере",
+      "компьютеры",
+      "компьютеров"
+    ]
+  },
+  {
+    "simplified": "ручка",
+    "traditional": null,
+    "pinyin": "ру́чка",
+    "definitions": [
+      "pen"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 136,
+    "forms": [
+      "ручка",
+      "ручки",
+      "ручке",
+      "ручку",
+      "ручкой",
+      "ручек"
+    ]
+  },
+  {
+    "simplified": "тетрадь",
+    "traditional": null,
+    "pinyin": "тетра́дь",
+    "definitions": [
+      "notebook"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 137,
+    "forms": [
+      "тетрадь",
+      "тетради",
+      "тетрадью",
+      "тетрадей",
+      "тетрадям"
+    ]
+  },
+  {
+    "simplified": "слово",
+    "traditional": null,
+    "pinyin": "сло́во",
+    "definitions": [
+      "word"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 138,
+    "forms": [
+      "слово",
+      "слова",
+      "слову",
+      "словом",
+      "слове",
+      "слов"
+    ]
+  },
+  {
+    "simplified": "письмо",
+    "traditional": null,
+    "pinyin": "письмо́",
+    "definitions": [
+      "letter"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 139,
+    "forms": [
+      "письмо",
+      "письма",
+      "письму",
+      "письмом",
+      "письме",
+      "писем"
+    ]
+  },
+  {
+    "simplified": "деньги",
+    "traditional": null,
+    "pinyin": "де́ньги",
+    "definitions": [
+      "money"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 140,
+    "forms": [
+      "деньги",
+      "денег",
+      "деньгам",
+      "деньгами",
+      "деньгах"
+    ]
+  },
+  {
+    "simplified": "ключ",
+    "traditional": null,
+    "pinyin": "клю́ч",
+    "definitions": [
+      "key"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 141,
+    "forms": [
+      "ключ",
+      "ключа",
+      "ключу",
+      "ключом",
+      "ключе",
+      "ключи",
+      "ключей"
+    ]
+  },
+  {
+    "simplified": "игра",
+    "traditional": null,
+    "pinyin": "игра́",
+    "definitions": [
+      "game"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 142,
+    "forms": [
+      "игра",
+      "игры",
+      "игре",
+      "игру",
+      "игрой",
+      "игр"
+    ]
+  },
+  {
+    "simplified": "музыка",
+    "traditional": null,
+    "pinyin": "му́зыка",
+    "definitions": [
+      "music"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 143,
+    "forms": [
+      "музыка",
+      "музыки",
+      "музыке",
+      "музыку",
+      "музыкой"
+    ]
+  },
+  {
+    "simplified": "песня",
+    "traditional": null,
+    "pinyin": "пе́сня",
+    "definitions": [
+      "song"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 144,
+    "forms": [
+      "песня",
+      "песни",
+      "песне",
+      "песню",
+      "песней",
+      "песен"
+    ]
+  },
+  {
+    "simplified": "фильм",
+    "traditional": null,
+    "pinyin": "фи́льм",
+    "definitions": [
+      "film",
+      "movie"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 145,
+    "forms": [
+      "фильм",
+      "фильма",
+      "фильму",
+      "фильмом",
+      "фильме",
+      "фильмы",
+      "фильмов"
+    ]
+  },
+  {
+    "simplified": "мясо",
+    "traditional": null,
+    "pinyin": "мя́со",
+    "definitions": [
+      "meat"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 146,
+    "forms": [
+      "мясо",
+      "мяса",
+      "мясу",
+      "мясом",
+      "мясе"
+    ]
+  },
+  {
+    "simplified": "рыба",
+    "traditional": null,
+    "pinyin": "ры́ба",
+    "definitions": [
+      "fish"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 147,
+    "forms": [
+      "рыба",
+      "рыбы",
+      "рыбе",
+      "рыбу",
+      "рыбой",
+      "рыб"
+    ]
+  },
+  {
+    "simplified": "сахар",
+    "traditional": null,
+    "pinyin": "са́хар",
+    "definitions": [
+      "sugar"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 148,
+    "forms": [
+      "сахар",
+      "сахара",
+      "сахару",
+      "сахаром",
+      "сахаре"
+    ]
+  },
+  {
+    "simplified": "соль",
+    "traditional": null,
+    "pinyin": "со́ль",
+    "definitions": [
+      "salt"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 149,
+    "forms": [
+      "соль",
+      "соли",
+      "солью",
+      "солей"
+    ]
+  },
+  {
+    "simplified": "яйцо",
+    "traditional": null,
+    "pinyin": "яйцо́",
+    "definitions": [
+      "egg"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 150,
+    "forms": [
+      "яйцо",
+      "яйца",
+      "яйцу",
+      "яйцом",
+      "яйце",
+      "яиц"
+    ]
+  },
+  {
+    "simplified": "завтрак",
+    "traditional": null,
+    "pinyin": "за́втрак",
+    "definitions": [
+      "breakfast"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 151,
+    "forms": [
+      "завтрак",
+      "завтрака",
+      "завтраку",
+      "завтраком",
+      "завтраке",
+      "завтраки",
+      "завтраков"
+    ]
+  },
+  {
+    "simplified": "обед",
+    "traditional": null,
+    "pinyin": "обе́д",
+    "definitions": [
+      "lunch",
+      "dinner"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 152,
+    "forms": [
+      "обед",
+      "обеда",
+      "обеду",
+      "обедом",
+      "обеде",
+      "обеды",
+      "обедов"
+    ]
+  },
+  {
+    "simplified": "ужин",
+    "traditional": null,
+    "pinyin": "у́жин",
+    "definitions": [
+      "supper",
+      "dinner"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 153,
+    "forms": [
+      "ужин",
+      "ужина",
+      "ужину",
+      "ужином",
+      "ужине",
+      "ужины",
+      "ужинов"
+    ]
+  },
+  {
+    "simplified": "картофель",
+    "traditional": null,
+    "pinyin": "карто́фель",
+    "definitions": [
+      "potato"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 154,
+    "forms": [
+      "картофель",
+      "картофеля",
+      "картофелю",
+      "картофелем",
+      "картофеле"
+    ]
+  },
+  {
+    "simplified": "год",
+    "traditional": null,
+    "pinyin": "го́д",
+    "definitions": [
+      "year"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 155,
+    "forms": [
+      "год",
+      "года",
+      "году",
+      "годом",
+      "годе",
+      "годы",
+      "лет",
+      "годам"
+    ]
+  },
+  {
+    "simplified": "неделя",
+    "traditional": null,
+    "pinyin": "неде́ля",
+    "definitions": [
+      "week"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 156,
+    "forms": [
+      "неделя",
+      "недели",
+      "неделе",
+      "неделю",
+      "неделей",
+      "недель"
+    ]
+  },
+  {
+    "simplified": "месяц",
+    "traditional": null,
+    "pinyin": "ме́сяц",
+    "definitions": [
+      "month"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 157,
+    "forms": [
+      "месяц",
+      "месяца",
+      "месяцу",
+      "месяцем",
+      "месяце",
+      "месяцы",
+      "месяцев"
+    ]
+  },
+  {
+    "simplified": "утром",
+    "traditional": null,
+    "pinyin": "у́тром",
+    "definitions": [
+      "in the morning"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 158,
+    "forms": [
+      "утром"
+    ]
+  },
+  {
+    "simplified": "вечером",
+    "traditional": null,
+    "pinyin": "ве́чером",
+    "definitions": [
+      "in the evening"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 159,
+    "forms": [
+      "вечером"
+    ]
+  },
+  {
+    "simplified": "потом",
+    "traditional": null,
+    "pinyin": "пото́м",
+    "definitions": [
+      "then",
+      "later"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 160,
+    "forms": [
+      "потом"
+    ]
+  },
+  {
+    "simplified": "всегда",
+    "traditional": null,
+    "pinyin": "всегда́",
+    "definitions": [
+      "always"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 161,
+    "forms": [
+      "всегда"
+    ]
+  },
+  {
+    "simplified": "часто",
+    "traditional": null,
+    "pinyin": "ча́сто",
+    "definitions": [
+      "often"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 162,
+    "forms": [
+      "часто"
+    ]
+  },
+  {
+    "simplified": "иногда",
+    "traditional": null,
+    "pinyin": "иногда́",
+    "definitions": [
+      "sometimes"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 163,
+    "forms": [
+      "иногда"
+    ]
+  },
+  {
+    "simplified": "никогда",
+    "traditional": null,
+    "pinyin": "никогда́",
+    "definitions": [
+      "never"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 164,
+    "forms": [
+      "никогда"
+    ]
+  },
+  {
+    "simplified": "ещё",
+    "traditional": null,
+    "pinyin": "ещё",
+    "definitions": [
+      "still",
+      "yet",
+      "more"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 165,
+    "forms": [
+      "ещё"
+    ]
+  },
+  {
+    "simplified": "уже",
+    "traditional": null,
+    "pinyin": "уже́",
+    "definitions": [
+      "already"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 166,
+    "forms": [
+      "уже"
+    ]
+  },
+  {
+    "simplified": "тоже",
+    "traditional": null,
+    "pinyin": "то́же",
+    "definitions": [
+      "also",
+      "too"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 167,
+    "forms": [
+      "тоже"
+    ]
+  },
+  {
+    "simplified": "конечно",
+    "traditional": null,
+    "pinyin": "коне́чно",
+    "definitions": [
+      "of course"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 168,
+    "forms": [
+      "конечно"
+    ]
+  },
+  {
+    "simplified": "красивый",
+    "traditional": null,
+    "pinyin": "краси́вый",
+    "definitions": [
+      "beautiful"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 169,
+    "forms": [
+      "красивый",
+      "красивая",
+      "красивое",
+      "красивого",
+      "красивой",
+      "красивые",
+      "красивых"
+    ]
+  },
+  {
+    "simplified": "добрый",
+    "traditional": null,
+    "pinyin": "до́брый",
+    "definitions": [
+      "kind"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 170,
+    "forms": [
+      "добрый",
+      "добрая",
+      "доброе",
+      "доброго",
+      "доброй",
+      "добрые",
+      "добрых"
+    ]
+  },
+  {
+    "simplified": "весёлый",
+    "traditional": null,
+    "pinyin": "весёлый",
+    "definitions": [
+      "cheerful",
+      "merry"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 171,
+    "forms": [
+      "весёлый",
+      "весёлая",
+      "весёлое",
+      "весёлого",
+      "весёлой",
+      "весёлые",
+      "весёлых"
+    ]
+  },
+  {
+    "simplified": "интересный",
+    "traditional": null,
+    "pinyin": "интере́сный",
+    "definitions": [
+      "interesting"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 172,
+    "forms": [
+      "интересный",
+      "интересная",
+      "интересное",
+      "интересного",
+      "интересной",
+      "интересные",
+      "интересных",
+      "интересную"
+    ]
+  },
+  {
+    "simplified": "трудный",
+    "traditional": null,
+    "pinyin": "тру́дный",
+    "definitions": [
+      "difficult"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 173,
+    "forms": [
+      "трудный",
+      "трудная",
+      "трудное",
+      "трудного",
+      "трудной",
+      "трудные",
+      "трудных"
+    ]
+  },
+  {
+    "simplified": "лёгкий",
+    "traditional": null,
+    "pinyin": "лёгкий",
+    "definitions": [
+      "easy",
+      "light"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 174,
+    "forms": [
+      "лёгкий",
+      "лёгкая",
+      "лёгкое",
+      "лёгкого",
+      "лёгкой",
+      "лёгкие",
+      "лёгких"
+    ]
+  },
+  {
+    "simplified": "молодой",
+    "traditional": null,
+    "pinyin": "молодо́й",
+    "definitions": [
+      "young"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 175,
+    "forms": [
+      "молодой",
+      "молодая",
+      "молодое",
+      "молодого",
+      "молодые",
+      "молодых",
+      "молодым"
+    ]
+  },
+  {
+    "simplified": "русский",
+    "traditional": null,
+    "pinyin": "ру́сский",
+    "definitions": [
+      "Russian"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 176,
+    "forms": [
+      "русский",
+      "русская",
+      "русское",
+      "русского",
+      "русской",
+      "русские",
+      "русских"
+    ]
+  },
+  {
+    "simplified": "приходить",
+    "traditional": null,
+    "pinyin": "приходи́ть",
+    "definitions": [
+      "to come",
+      "to arrive"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 177,
+    "forms": [
+      "приходить",
+      "прихожу",
+      "приходишь",
+      "приходит",
+      "приходим",
+      "приходите",
+      "приходят",
+      "приходил",
+      "приходила",
+      "приходили",
+      "прийти",
+      "приду",
+      "придёшь",
+      "пришёл",
+      "пришла",
+      "пришли"
+    ]
+  },
+  {
+    "simplified": "учиться",
+    "traditional": null,
+    "pinyin": "учи́ться",
+    "definitions": [
+      "to study",
+      "to learn"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 178,
+    "forms": [
+      "учиться",
+      "учусь",
+      "учишься",
+      "учится",
+      "учимся",
+      "учитесь",
+      "учатся",
+      "учился",
+      "училась",
+      "учились"
+    ]
+  },
+  {
+    "simplified": "учить",
+    "traditional": null,
+    "pinyin": "учи́ть",
+    "definitions": [
+      "to teach",
+      "to learn by heart"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 179,
+    "forms": [
+      "учить",
+      "учу",
+      "учишь",
+      "учит",
+      "учим",
+      "учите",
+      "учат",
+      "учил",
+      "учила",
+      "учили",
+      "выучить",
+      "выучил"
+    ]
+  },
+  {
+    "simplified": "помогать",
+    "traditional": null,
+    "pinyin": "помога́ть",
+    "definitions": [
+      "to help"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 180,
+    "forms": [
+      "помогать",
+      "помогаю",
+      "помогаешь",
+      "помогает",
+      "помогаем",
+      "помогаете",
+      "помогают",
+      "помогал",
+      "помогала",
+      "помогали",
+      "помочь",
+      "помогу",
+      "поможешь",
+      "помог",
+      "помогла",
+      "помогли"
+    ]
+  },
+  {
+    "simplified": "готовить",
+    "traditional": null,
+    "pinyin": "гото́вить",
+    "definitions": [
+      "to cook",
+      "to prepare"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 181,
+    "forms": [
+      "готовить",
+      "готовлю",
+      "готовишь",
+      "готовит",
+      "готовим",
+      "готовите",
+      "готовят",
+      "готовил",
+      "готовила",
+      "готовили"
+    ]
+  },
+  {
+    "simplified": "покупать",
+    "traditional": null,
+    "pinyin": "покупа́ть",
+    "definitions": [
+      "to buy"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 182,
+    "forms": [
+      "покупать",
+      "покупаю",
+      "покупаешь",
+      "покупает",
+      "покупаем",
+      "покупаете",
+      "покупают",
+      "покупал",
+      "покупала",
+      "покупали",
+      "купить",
+      "куплю",
+      "купишь",
+      "купил",
+      "купила",
+      "купили"
+    ]
+  },
+  {
+    "simplified": "брать",
+    "traditional": null,
+    "pinyin": "бра́ть",
+    "definitions": [
+      "to take"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 183,
+    "forms": [
+      "брать",
+      "беру",
+      "берёшь",
+      "берёт",
+      "берём",
+      "берёте",
+      "берут",
+      "брал",
+      "брала",
+      "брали",
+      "взять",
+      "возьму",
+      "возьмёшь",
+      "взял",
+      "взяла",
+      "взяли"
+    ]
+  },
+  {
+    "simplified": "давать",
+    "traditional": null,
+    "pinyin": "дава́ть",
+    "definitions": [
+      "to give"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 184,
+    "forms": [
+      "давать",
+      "даю",
+      "даёшь",
+      "даёт",
+      "даём",
+      "даёте",
+      "дают",
+      "давал",
+      "давала",
+      "давали",
+      "дать",
+      "дам",
+      "дашь",
+      "даст",
+      "дадим",
+      "дадут",
+      "дал",
+      "дала",
+      "дали",
+      "давай",
+      "давайте",
+      "дадите"
+    ]
+  },
+  {
+    "simplified": "ждать",
+    "traditional": null,
+    "pinyin": "жда́ть",
+    "definitions": [
+      "to wait"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 185,
+    "forms": [
+      "ждать",
+      "жду",
+      "ждёшь",
+      "ждёт",
+      "ждём",
+      "ждёте",
+      "ждут",
+      "ждал",
+      "ждала",
+      "ждали"
+    ]
+  },
+  {
+    "simplified": "думать",
+    "traditional": null,
+    "pinyin": "ду́мать",
+    "definitions": [
+      "to think"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 186,
+    "forms": [
+      "думать",
+      "думаю",
+      "думаешь",
+      "думает",
+      "думаем",
+      "думаете",
+      "думают",
+      "думал",
+      "думала",
+      "думали"
+    ]
+  },
+  {
+    "simplified": "находить",
+    "traditional": null,
+    "pinyin": "находи́ть",
+    "definitions": [
+      "to find"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 187,
+    "forms": [
+      "находить",
+      "нахожу",
+      "находишь",
+      "находит",
+      "находим",
+      "находите",
+      "находят",
+      "находил",
+      "находила",
+      "находили",
+      "найти",
+      "найду",
+      "найдёшь",
+      "нашёл",
+      "нашла",
+      "нашли"
+    ]
+  },
+  {
+    "simplified": "искать",
+    "traditional": null,
+    "pinyin": "иска́ть",
+    "definitions": [
+      "to look for",
+      "to search"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 188,
+    "forms": [
+      "искать",
+      "ищу",
+      "ищешь",
+      "ищет",
+      "ищем",
+      "ищете",
+      "ищут",
+      "искал",
+      "искала",
+      "искали"
+    ]
+  },
+  {
+    "simplified": "начинать",
+    "traditional": null,
+    "pinyin": "начина́ть",
+    "definitions": [
+      "to begin",
+      "to start"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 189,
+    "forms": [
+      "начинать",
+      "начинаю",
+      "начинаешь",
+      "начинает",
+      "начинаем",
+      "начинаете",
+      "начинают",
+      "начинал",
+      "начинала",
+      "начинали",
+      "начать",
+      "начну",
+      "начнёшь",
+      "начал",
+      "начала",
+      "начали"
+    ]
+  },
+  {
+    "simplified": "заканчивать",
+    "traditional": null,
+    "pinyin": "зака́нчивать",
+    "definitions": [
+      "to finish",
+      "to end"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 190,
+    "forms": [
+      "заканчивать",
+      "заканчиваю",
+      "заканчиваешь",
+      "заканчивает",
+      "заканчиваем",
+      "заканчиваете",
+      "заканчивают",
+      "заканчивал",
+      "заканчивала",
+      "заканчивали",
+      "закончить",
+      "закончу",
+      "закончил",
+      "закончила",
+      "закончили"
+    ]
+  },
+  {
+    "simplified": "отдыхать",
+    "traditional": null,
+    "pinyin": "отдыха́ть",
+    "definitions": [
+      "to rest",
+      "to relax"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 191,
+    "forms": [
+      "отдыхать",
+      "отдыхаю",
+      "отдыхаешь",
+      "отдыхает",
+      "отдыхаем",
+      "отдыхаете",
+      "отдыхают",
+      "отдыхал",
+      "отдыхала",
+      "отдыхали",
+      "отдохнуть",
+      "отдохнул"
+    ]
+  },
+  {
+    "simplified": "отвечать",
+    "traditional": null,
+    "pinyin": "отвеча́ть",
+    "definitions": [
+      "to answer"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 192,
+    "forms": [
+      "отвечать",
+      "отвечаю",
+      "отвечаешь",
+      "отвечает",
+      "отвечаем",
+      "отвечаете",
+      "отвечают",
+      "отвечал",
+      "отвечала",
+      "отвечали",
+      "ответить",
+      "отвечу",
+      "ответил",
+      "ответила",
+      "ответили"
+    ]
+  },
+  {
+    "simplified": "спрашивать",
+    "traditional": null,
+    "pinyin": "спра́шивать",
+    "definitions": [
+      "to ask"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 193,
+    "forms": [
+      "спрашивать",
+      "спрашиваю",
+      "спрашиваешь",
+      "спрашивает",
+      "спрашиваем",
+      "спрашиваете",
+      "спрашивают",
+      "спрашивал",
+      "спрашивала",
+      "спрашивали",
+      "спросить",
+      "спрошу",
+      "спросил",
+      "спросила",
+      "спросили"
+    ]
+  },
+  {
+    "simplified": "петь",
+    "traditional": null,
+    "pinyin": "пе́ть",
+    "definitions": [
+      "to sing"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 194,
+    "forms": [
+      "петь",
+      "пою",
+      "поёшь",
+      "поёт",
+      "поём",
+      "поёте",
+      "поют",
+      "пел",
+      "пела",
+      "пели"
+    ]
+  },
+  {
+    "simplified": "танцевать",
+    "traditional": null,
+    "pinyin": "танцева́ть",
+    "definitions": [
+      "to dance"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 195,
+    "forms": [
+      "танцевать",
+      "танцую",
+      "танцуешь",
+      "танцует",
+      "танцуем",
+      "танцуете",
+      "танцуют",
+      "танцевал",
+      "танцевала",
+      "танцевали"
+    ]
+  },
+  {
+    "simplified": "вставать",
+    "traditional": null,
+    "pinyin": "встава́ть",
+    "definitions": [
+      "to get up",
+      "to stand up"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 196,
+    "forms": [
+      "вставать",
+      "встаю",
+      "встаёшь",
+      "встаёт",
+      "встаём",
+      "встаёте",
+      "встают",
+      "вставал",
+      "вставала",
+      "вставали",
+      "встать",
+      "встану",
+      "встанешь",
+      "встал",
+      "встала",
+      "встали"
+    ]
+  },
+  {
+    "simplified": "потому что",
+    "traditional": null,
+    "pinyin": "потому́ что",
+    "definitions": [
+      "because"
+    ],
+    "hsk_level": 2,
+    "pos": "conjunction",
+    "frequency_rank": 197,
+    "forms": [
+      "потому что",
+      "потому"
+    ]
+  },
+  {
+    "simplified": "если",
+    "traditional": null,
+    "pinyin": "е́сли",
+    "definitions": [
+      "if"
+    ],
+    "hsk_level": 2,
+    "pos": "conjunction",
+    "frequency_rank": 198,
+    "forms": [
+      "если"
+    ]
+  },
+  {
+    "simplified": "жизнь",
+    "traditional": null,
+    "pinyin": "жи́знь",
+    "definitions": [
+      "life"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 199,
+    "forms": [
+      "жизнь",
+      "жизни",
+      "жизнью",
+      "жизней"
+    ]
+  },
+  {
+    "simplified": "вопрос",
+    "traditional": null,
+    "pinyin": "вопро́с",
+    "definitions": [
+      "question"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 200,
+    "forms": [
+      "вопрос",
+      "вопроса",
+      "вопросу",
+      "вопросом",
+      "вопросе",
+      "вопросы",
+      "вопросов"
+    ]
+  },
+  {
+    "simplified": "ответ",
+    "traditional": null,
+    "pinyin": "отве́т",
+    "definitions": [
+      "answer"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 201,
+    "forms": [
+      "ответ",
+      "ответа",
+      "ответу",
+      "ответом",
+      "ответе",
+      "ответы",
+      "ответов"
+    ]
+  },
+  {
+    "simplified": "помощь",
+    "traditional": null,
+    "pinyin": "по́мощь",
+    "definitions": [
+      "help",
+      "assistance"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 202,
+    "forms": [
+      "помощь",
+      "помощи",
+      "помощью"
+    ]
+  },
+  {
+    "simplified": "встреча",
+    "traditional": null,
+    "pinyin": "встре́ча",
+    "definitions": [
+      "meeting"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 203,
+    "forms": [
+      "встреча",
+      "встречи",
+      "встрече",
+      "встречу",
+      "встречей",
+      "встреч"
+    ]
+  },
+  {
+    "simplified": "праздник",
+    "traditional": null,
+    "pinyin": "пра́здник",
+    "definitions": [
+      "holiday",
+      "celebration"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 204,
+    "forms": [
+      "праздник",
+      "праздника",
+      "празднику",
+      "праздником",
+      "празднике",
+      "праздники",
+      "праздников"
+    ]
+  },
+  {
+    "simplified": "подарок",
+    "traditional": null,
+    "pinyin": "пода́рок",
+    "definitions": [
+      "gift",
+      "present"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 205,
+    "forms": [
+      "подарок",
+      "подарка",
+      "подарку",
+      "подарком",
+      "подарке",
+      "подарки",
+      "подарков"
+    ]
+  },
+  {
+    "simplified": "новость",
+    "traditional": null,
+    "pinyin": "но́вость",
+    "definitions": [
+      "news item",
+      "piece of news"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 206,
+    "forms": [
+      "новость",
+      "новости",
+      "новостью",
+      "новостей",
+      "новостям"
+    ]
+  },
+  {
+    "simplified": "история",
+    "traditional": null,
+    "pinyin": "исто́рия",
+    "definitions": [
+      "story",
+      "history"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 207,
+    "forms": [
+      "история",
+      "истории",
+      "историю",
+      "историей",
+      "историй"
+    ]
+  },
+  {
+    "simplified": "рассказ",
+    "traditional": null,
+    "pinyin": "расска́з",
+    "definitions": [
+      "story",
+      "tale"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 208,
+    "forms": [
+      "рассказ",
+      "рассказа",
+      "рассказу",
+      "рассказом",
+      "рассказе",
+      "рассказы",
+      "рассказов"
+    ]
+  },
+  {
+    "simplified": "опыт",
+    "traditional": null,
+    "pinyin": "о́пыт",
+    "definitions": [
+      "experience"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 209,
+    "forms": [
+      "опыт",
+      "опыта",
+      "опыту",
+      "опытом",
+      "опыте"
+    ]
+  },
+  {
+    "simplified": "язык",
+    "traditional": null,
+    "pinyin": "язы́к",
+    "definitions": [
+      "language",
+      "tongue"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 210,
+    "forms": [
+      "язык",
+      "языка",
+      "языку",
+      "языком",
+      "языке",
+      "языки",
+      "языков"
+    ]
+  },
+  {
+    "simplified": "культура",
+    "traditional": null,
+    "pinyin": "культу́ра",
+    "definitions": [
+      "culture"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 211,
+    "forms": [
+      "культура",
+      "культуры",
+      "культуре",
+      "культуру",
+      "культурой",
+      "культур"
+    ]
+  },
+  {
+    "simplified": "возможность",
+    "traditional": null,
+    "pinyin": "возмо́жность",
+    "definitions": [
+      "opportunity",
+      "possibility"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 212,
+    "forms": [
+      "возможность",
+      "возможности",
+      "возможностью",
+      "возможностей"
+    ]
+  },
+  {
+    "simplified": "причина",
+    "traditional": null,
+    "pinyin": "причи́на",
+    "definitions": [
+      "reason",
+      "cause"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 213,
+    "forms": [
+      "причина",
+      "причины",
+      "причине",
+      "причину",
+      "причиной",
+      "причин"
+    ]
+  },
+  {
+    "simplified": "цель",
+    "traditional": null,
+    "pinyin": "це́ль",
+    "definitions": [
+      "goal",
+      "aim"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 214,
+    "forms": [
+      "цель",
+      "цели",
+      "целью",
+      "целей",
+      "целям"
+    ]
+  },
+  {
+    "simplified": "мечта",
+    "traditional": null,
+    "pinyin": "мечта́",
+    "definitions": [
+      "dream",
+      "wish"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 215,
+    "forms": [
+      "мечта",
+      "мечты",
+      "мечте",
+      "мечту",
+      "мечтой",
+      "мечт"
+    ]
+  },
+  {
+    "simplified": "внимание",
+    "traditional": null,
+    "pinyin": "внима́ние",
+    "definitions": [
+      "attention"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 216,
+    "forms": [
+      "внимание",
+      "внимания",
+      "вниманию",
+      "вниманием",
+      "внимании"
+    ]
+  },
+  {
+    "simplified": "выбор",
+    "traditional": null,
+    "pinyin": "вы́бор",
+    "definitions": [
+      "choice"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 217,
+    "forms": [
+      "выбор",
+      "выбора",
+      "выбору",
+      "выбором",
+      "выборе",
+      "выборы",
+      "выборов"
+    ]
+  },
+  {
+    "simplified": "решение",
+    "traditional": null,
+    "pinyin": "реше́ние",
+    "definitions": [
+      "decision",
+      "solution"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 218,
+    "forms": [
+      "решение",
+      "решения",
+      "решению",
+      "решением",
+      "решении",
+      "решений"
+    ]
+  },
+  {
+    "simplified": "путешествие",
+    "traditional": null,
+    "pinyin": "путеше́ствие",
+    "definitions": [
+      "journey",
+      "trip"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 219,
+    "forms": [
+      "путешествие",
+      "путешествия",
+      "путешествию",
+      "путешествием",
+      "путешествии",
+      "путешествий"
+    ]
+  },
+  {
+    "simplified": "природа",
+    "traditional": null,
+    "pinyin": "приро́да",
+    "definitions": [
+      "nature"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 220,
+    "forms": [
+      "природа",
+      "природы",
+      "природе",
+      "природу",
+      "природой"
+    ]
+  },
+  {
+    "simplified": "здоровье",
+    "traditional": null,
+    "pinyin": "здоро́вье",
+    "definitions": [
+      "health"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 221,
+    "forms": [
+      "здоровье",
+      "здоровья",
+      "здоровью",
+      "здоровьем"
+    ]
+  },
+  {
+    "simplified": "погода",
+    "traditional": null,
+    "pinyin": "пого́да",
+    "definitions": [
+      "weather"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 222,
+    "forms": [
+      "погода",
+      "погоды",
+      "погоде",
+      "погоду",
+      "погодой"
+    ]
+  },
+  {
+    "simplified": "впечатление",
+    "traditional": null,
+    "pinyin": "впечатле́ние",
+    "definitions": [
+      "impression"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 223,
+    "forms": [
+      "впечатление",
+      "впечатления",
+      "впечатлению",
+      "впечатлением",
+      "впечатлении",
+      "впечатлений"
+    ]
+  },
+  {
+    "simplified": "память",
+    "traditional": null,
+    "pinyin": "па́мять",
+    "definitions": [
+      "memory"
+    ],
+    "hsk_level": 3,
+    "pos": "noun",
+    "frequency_rank": 224,
+    "forms": [
+      "память",
+      "памяти",
+      "памятью"
+    ]
+  },
+  {
+    "simplified": "решать",
+    "traditional": null,
+    "pinyin": "реша́ть",
+    "definitions": [
+      "to decide",
+      "to solve"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 225,
+    "forms": [
+      "решать",
+      "решаю",
+      "решаешь",
+      "решает",
+      "решаем",
+      "решаете",
+      "решают",
+      "решал",
+      "решала",
+      "решали",
+      "решить",
+      "решу",
+      "решил",
+      "решила",
+      "решили"
+    ]
+  },
+  {
+    "simplified": "выбирать",
+    "traditional": null,
+    "pinyin": "выбира́ть",
+    "definitions": [
+      "to choose"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 226,
+    "forms": [
+      "выбирать",
+      "выбираю",
+      "выбираешь",
+      "выбирает",
+      "выбираем",
+      "выбираете",
+      "выбирают",
+      "выбирал",
+      "выбирала",
+      "выбирали",
+      "выбрать",
+      "выберу",
+      "выберешь",
+      "выбрал",
+      "выбрала",
+      "выбрали"
+    ]
+  },
+  {
+    "simplified": "менять",
+    "traditional": null,
+    "pinyin": "меня́ть",
+    "definitions": [
+      "to change",
+      "to exchange"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 227,
+    "forms": [
+      "менять",
+      "меняю",
+      "меняешь",
+      "меняет",
+      "меняем",
+      "меняете",
+      "меняют",
+      "менял",
+      "меняла",
+      "меняли",
+      "поменять",
+      "поменял"
+    ]
+  },
+  {
+    "simplified": "стараться",
+    "traditional": null,
+    "pinyin": "стара́ться",
+    "definitions": [
+      "to try",
+      "to make an effort"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 228,
+    "forms": [
+      "стараться",
+      "стараюсь",
+      "стараешься",
+      "старается",
+      "стараемся",
+      "стараетесь",
+      "стараются",
+      "старался",
+      "старалась",
+      "старались",
+      "постараться",
+      "постарался"
+    ]
+  },
+  {
+    "simplified": "успевать",
+    "traditional": null,
+    "pinyin": "успева́ть",
+    "definitions": [
+      "to manage",
+      "to be on time"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 229,
+    "forms": [
+      "успевать",
+      "успеваю",
+      "успеваешь",
+      "успевает",
+      "успеваем",
+      "успеваете",
+      "успевают",
+      "успевал",
+      "успевала",
+      "успевали",
+      "успеть",
+      "успею",
+      "успел",
+      "успела",
+      "успели"
+    ]
+  },
+  {
+    "simplified": "предлагать",
+    "traditional": null,
+    "pinyin": "предлага́ть",
+    "definitions": [
+      "to offer",
+      "to suggest"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 230,
+    "forms": [
+      "предлагать",
+      "предлагаю",
+      "предлагаешь",
+      "предлагает",
+      "предлагаем",
+      "предлагаете",
+      "предлагают",
+      "предлагал",
+      "предлагала",
+      "предлагали",
+      "предложить",
+      "предложу",
+      "предложил",
+      "предложила",
+      "предложили"
+    ]
+  },
+  {
+    "simplified": "обсуждать",
+    "traditional": null,
+    "pinyin": "обсужда́ть",
+    "definitions": [
+      "to discuss"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 231,
+    "forms": [
+      "обсуждать",
+      "обсуждаю",
+      "обсуждаешь",
+      "обсуждает",
+      "обсуждаем",
+      "обсуждаете",
+      "обсуждают",
+      "обсуждал",
+      "обсуждала",
+      "обсуждали",
+      "обсудить",
+      "обсудим",
+      "обсудил",
+      "обсудила",
+      "обсудили"
+    ]
+  },
+  {
+    "simplified": "рассказывать",
+    "traditional": null,
+    "pinyin": "расска́зывать",
+    "definitions": [
+      "to tell",
+      "to narrate"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 232,
+    "forms": [
+      "рассказывать",
+      "рассказываю",
+      "рассказываешь",
+      "рассказывает",
+      "рассказываем",
+      "рассказываете",
+      "рассказывают",
+      "рассказывал",
+      "рассказывала",
+      "рассказывали",
+      "рассказать",
+      "расскажу",
+      "расскажешь",
+      "рассказал",
+      "рассказала",
+      "рассказали"
+    ]
+  },
+  {
+    "simplified": "показывать",
+    "traditional": null,
+    "pinyin": "пока́зывать",
+    "definitions": [
+      "to show"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 233,
+    "forms": [
+      "показывать",
+      "показываю",
+      "показываешь",
+      "показывает",
+      "показываем",
+      "показываете",
+      "показывают",
+      "показывал",
+      "показывала",
+      "показывали",
+      "показать",
+      "покажу",
+      "покажешь",
+      "показал",
+      "показала",
+      "показали"
+    ]
+  },
+  {
+    "simplified": "объяснять",
+    "traditional": null,
+    "pinyin": "объясня́ть",
+    "definitions": [
+      "to explain"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 234,
+    "forms": [
+      "объяснять",
+      "объясняю",
+      "объясняешь",
+      "объясняет",
+      "объясняем",
+      "объясняете",
+      "объясняют",
+      "объяснял",
+      "объясняла",
+      "объясняли",
+      "объяснить",
+      "объясню",
+      "объяснил",
+      "объяснила",
+      "объяснили"
+    ]
+  },
+  {
+    "simplified": "замечать",
+    "traditional": null,
+    "pinyin": "замеча́ть",
+    "definitions": [
+      "to notice"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 235,
+    "forms": [
+      "замечать",
+      "замечаю",
+      "замечаешь",
+      "замечает",
+      "замечаем",
+      "замечаете",
+      "замечают",
+      "замечал",
+      "замечала",
+      "замечали",
+      "заметить",
+      "замечу",
+      "заметил",
+      "заметила",
+      "заметили"
+    ]
+  },
+  {
+    "simplified": "помнить",
+    "traditional": null,
+    "pinyin": "по́мнить",
+    "definitions": [
+      "to remember"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 236,
+    "forms": [
+      "помнить",
+      "помню",
+      "помнишь",
+      "помнит",
+      "помним",
+      "помните",
+      "помнят",
+      "помнил",
+      "помнила",
+      "помнили"
+    ]
+  },
+  {
+    "simplified": "забывать",
+    "traditional": null,
+    "pinyin": "забыва́ть",
+    "definitions": [
+      "to forget"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 237,
+    "forms": [
+      "забывать",
+      "забываю",
+      "забываешь",
+      "забывает",
+      "забываем",
+      "забываете",
+      "забывают",
+      "забывал",
+      "забывала",
+      "забывали",
+      "забыть",
+      "забуду",
+      "забудешь",
+      "забыл",
+      "забыла",
+      "забыли"
+    ]
+  },
+  {
+    "simplified": "надеяться",
+    "traditional": null,
+    "pinyin": "наде́яться",
+    "definitions": [
+      "to hope"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 238,
+    "forms": [
+      "надеяться",
+      "надеюсь",
+      "надеешься",
+      "надеется",
+      "надеемся",
+      "надеетесь",
+      "надеются",
+      "надеялся",
+      "надеялась",
+      "надеялись"
+    ]
+  },
+  {
+    "simplified": "улыбаться",
+    "traditional": null,
+    "pinyin": "улыба́ться",
+    "definitions": [
+      "to smile"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 239,
+    "forms": [
+      "улыбаться",
+      "улыбаюсь",
+      "улыбаешься",
+      "улыбается",
+      "улыбаемся",
+      "улыбаетесь",
+      "улыбаются",
+      "улыбался",
+      "улыбалась",
+      "улыбались",
+      "улыбнуться",
+      "улыбнулся"
+    ]
+  },
+  {
+    "simplified": "возвращаться",
+    "traditional": null,
+    "pinyin": "возвраща́ться",
+    "definitions": [
+      "to return",
+      "to come back"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 240,
+    "forms": [
+      "возвращаться",
+      "возвращаюсь",
+      "возвращаешься",
+      "возвращается",
+      "возвращаемся",
+      "возвращаетесь",
+      "возвращаются",
+      "возвращался",
+      "возвращалась",
+      "возвращались",
+      "вернуться",
+      "вернусь",
+      "вернёшься",
+      "вернулся",
+      "вернулась",
+      "вернулись"
+    ]
+  },
+  {
+    "simplified": "продолжать",
+    "traditional": null,
+    "pinyin": "продолжа́ть",
+    "definitions": [
+      "to continue"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 241,
+    "forms": [
+      "продолжать",
+      "продолжаю",
+      "продолжаешь",
+      "продолжает",
+      "продолжаем",
+      "продолжаете",
+      "продолжают",
+      "продолжал",
+      "продолжала",
+      "продолжали",
+      "продолжить",
+      "продолжу",
+      "продолжил",
+      "продолжила",
+      "продолжили"
+    ]
+  },
+  {
+    "simplified": "путешествовать",
+    "traditional": null,
+    "pinyin": "путеше́ствовать",
+    "definitions": [
+      "to travel"
+    ],
+    "hsk_level": 3,
+    "pos": "verb",
+    "frequency_rank": 242,
+    "forms": [
+      "путешествовать",
+      "путешествую",
+      "путешествуешь",
+      "путешествует",
+      "путешествуем",
+      "путешествуете",
+      "путешествуют",
+      "путешествовал",
+      "путешествовала",
+      "путешествовали"
+    ]
+  },
+  {
+    "simplified": "важный",
+    "traditional": null,
+    "pinyin": "ва́жный",
+    "definitions": [
+      "important"
+    ],
+    "hsk_level": 3,
+    "pos": "adjective",
+    "frequency_rank": 243,
+    "forms": [
+      "важный",
+      "важная",
+      "важное",
+      "важного",
+      "важной",
+      "важные",
+      "важных"
+    ]
+  },
+  {
+    "simplified": "настоящий",
+    "traditional": null,
+    "pinyin": "настоя́щий",
+    "definitions": [
+      "real",
+      "genuine"
+    ],
+    "hsk_level": 3,
+    "pos": "adjective",
+    "frequency_rank": 244,
+    "forms": [
+      "настоящий",
+      "настоящая",
+      "настоящее",
+      "настоящего",
+      "настоящей",
+      "настоящие",
+      "настоящих"
+    ]
+  },
+  {
+    "simplified": "сложный",
+    "traditional": null,
+    "pinyin": "сло́жный",
+    "definitions": [
+      "complex",
+      "difficult"
+    ],
+    "hsk_level": 3,
+    "pos": "adjective",
+    "frequency_rank": 245,
+    "forms": [
+      "сложный",
+      "сложная",
+      "сложное",
+      "сложного",
+      "сложной",
+      "сложные",
+      "сложных"
+    ]
+  },
+  {
+    "simplified": "уверенный",
+    "traditional": null,
+    "pinyin": "уве́ренный",
+    "definitions": [
+      "confident",
+      "sure"
+    ],
+    "hsk_level": 3,
+    "pos": "adjective",
+    "frequency_rank": 246,
+    "forms": [
+      "уверенный",
+      "уверенная",
+      "уверенное",
+      "уверенного",
+      "уверенной",
+      "уверенные",
+      "уверенных"
+    ]
+  },
+  {
+    "simplified": "спокойный",
+    "traditional": null,
+    "pinyin": "споко́йный",
+    "definitions": [
+      "calm",
+      "quiet"
+    ],
+    "hsk_level": 3,
+    "pos": "adjective",
+    "frequency_rank": 247,
+    "forms": [
+      "спокойный",
+      "спокойная",
+      "спокойное",
+      "спокойного",
+      "спокойной",
+      "спокойные",
+      "спокойных",
+      "спокойно"
+    ]
+  },
+  {
+    "simplified": "особенно",
+    "traditional": null,
+    "pinyin": "осо́бенно",
+    "definitions": [
+      "especially"
+    ],
+    "hsk_level": 3,
+    "pos": "adverb",
+    "frequency_rank": 248,
+    "forms": [
+      "особенно"
+    ]
+  },
+  {
+    "simplified": "наконец",
+    "traditional": null,
+    "pinyin": "наконе́ц",
+    "definitions": [
+      "finally",
+      "at last"
+    ],
+    "hsk_level": 3,
+    "pos": "adverb",
+    "frequency_rank": 249,
+    "forms": [
+      "наконец"
+    ]
+  },
+  {
+    "simplified": "сначала",
+    "traditional": null,
+    "pinyin": "снача́ла",
+    "definitions": [
+      "at first",
+      "first"
+    ],
+    "hsk_level": 3,
+    "pos": "adverb",
+    "frequency_rank": 250,
+    "forms": [
+      "сначала"
+    ]
+  },
+  {
+    "simplified": "в",
+    "traditional": null,
+    "pinyin": "в",
+    "definitions": [
+      "in",
+      "to",
+      "at"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 251,
+    "forms": [
+      "в"
+    ]
+  },
+  {
+    "simplified": "на",
+    "traditional": null,
+    "pinyin": "на́",
+    "definitions": [
+      "on",
+      "at"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 252,
+    "forms": [
+      "на"
+    ]
+  },
+  {
+    "simplified": "с",
+    "traditional": null,
+    "pinyin": "с",
+    "definitions": [
+      "with",
+      "from"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 253,
+    "forms": [
+      "с",
+      "со"
+    ]
+  },
+  {
+    "simplified": "о",
+    "traditional": null,
+    "pinyin": "о́",
+    "definitions": [
+      "about"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 254,
+    "forms": [
+      "о",
+      "об",
+      "обо"
+    ]
+  },
+  {
+    "simplified": "у",
+    "traditional": null,
+    "pinyin": "у́",
+    "definitions": [
+      "at",
+      "by",
+      "have"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 255,
+    "forms": [
+      "у"
+    ]
+  },
+  {
+    "simplified": "после",
+    "traditional": null,
+    "pinyin": "по́сле",
+    "definitions": [
+      "after"
+    ],
+    "hsk_level": 2,
+    "pos": "preposition",
+    "frequency_rank": 256,
+    "forms": [
+      "после"
+    ]
+  },
+  {
+    "simplified": "вместе",
+    "traditional": null,
+    "pinyin": "вме́сте",
+    "definitions": [
+      "together"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 257,
+    "forms": [
+      "вместе"
+    ]
+  },
+  {
+    "simplified": "домой",
+    "traditional": null,
+    "pinyin": "домо́й",
+    "definitions": [
+      "home (direction)"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 258,
+    "forms": [
+      "домой"
+    ]
+  },
+  {
+    "simplified": "теперь",
+    "traditional": null,
+    "pinyin": "тепе́рь",
+    "definitions": [
+      "now"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 259,
+    "forms": [
+      "теперь"
+    ]
+  },
+  {
+    "simplified": "лежать",
+    "traditional": null,
+    "pinyin": "лежа́ть",
+    "definitions": [
+      "to lie",
+      "to be lying"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 260,
+    "forms": [
+      "лежать",
+      "лежу",
+      "лежишь",
+      "лежит",
+      "лежим",
+      "лежите",
+      "лежат",
+      "лежал",
+      "лежала",
+      "лежали"
+    ]
+  },
+  {
+    "simplified": "звать",
+    "traditional": null,
+    "pinyin": "зва́ть",
+    "definitions": [
+      "to call",
+      "to be named"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 261,
+    "forms": [
+      "звать",
+      "зову",
+      "зовёшь",
+      "зовёт",
+      "зовём",
+      "зовёте",
+      "зовут",
+      "звал",
+      "звала",
+      "звали"
+    ]
+  },
+  {
+    "simplified": "сказать",
+    "traditional": null,
+    "pinyin": "сказа́ть",
+    "definitions": [
+      "to say"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 262,
+    "forms": [
+      "сказать",
+      "скажу",
+      "скажешь",
+      "скажет",
+      "скажем",
+      "скажете",
+      "скажут",
+      "сказал",
+      "сказала",
+      "сказали"
+    ]
+  },
+  {
+    "simplified": "увидеть",
+    "traditional": null,
+    "pinyin": "уви́деть",
+    "definitions": [
+      "to see",
+      "to catch sight of"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 263,
+    "forms": [
+      "увидеть",
+      "увижу",
+      "увидишь",
+      "увидит",
+      "увидим",
+      "увидите",
+      "увидят",
+      "увидел",
+      "увидела",
+      "увидели"
+    ]
+  },
+  {
+    "simplified": "по-русски",
+    "traditional": null,
+    "pinyin": "по-ру́сски",
+    "definitions": [
+      "in Russian"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 264,
+    "forms": [
+      "по-русски"
+    ]
+  },
+  {
+    "simplified": "весь",
+    "traditional": null,
+    "pinyin": "ве́сь",
+    "definitions": [
+      "all",
+      "whole",
+      "everything"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 265,
+    "forms": [
+      "весь",
+      "вся",
+      "всё",
+      "все",
+      "всего",
+      "всей",
+      "всему",
+      "всю",
+      "всех",
+      "всем",
+      "всеми"
+    ]
+  },
+  {
+    "simplified": "до",
+    "traditional": null,
+    "pinyin": "до́",
+    "definitions": [
+      "before",
+      "until",
+      "up to"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 266,
+    "forms": [
+      "до"
+    ]
+  },
+  {
+    "simplified": "по",
+    "traditional": null,
+    "pinyin": "по́",
+    "definitions": [
+      "along",
+      "on",
+      "by"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 267,
+    "forms": [
+      "по"
+    ]
+  },
+  {
+    "simplified": "к",
+    "traditional": null,
+    "pinyin": "к",
+    "definitions": [
+      "to",
+      "towards"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 268,
+    "forms": [
+      "к",
+      "ко"
+    ]
+  },
+  {
+    "simplified": "от",
+    "traditional": null,
+    "pinyin": "о́т",
+    "definitions": [
+      "from"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 269,
+    "forms": [
+      "от",
+      "ото"
+    ]
+  },
+  {
+    "simplified": "из",
+    "traditional": null,
+    "pinyin": "и́з",
+    "definitions": [
+      "from",
+      "out of"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 270,
+    "forms": [
+      "из"
+    ]
+  },
+  {
+    "simplified": "для",
+    "traditional": null,
+    "pinyin": "для́",
+    "definitions": [
+      "for"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 271,
+    "forms": [
+      "для"
+    ]
+  },
+  {
+    "simplified": "или",
+    "traditional": null,
+    "pinyin": "и́ли",
+    "definitions": [
+      "or"
+    ],
+    "hsk_level": 1,
+    "pos": "conjunction",
+    "frequency_rank": 272,
+    "forms": [
+      "или"
+    ]
+  },
+  {
+    "simplified": "только",
+    "traditional": null,
+    "pinyin": "то́лько",
+    "definitions": [
+      "only"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 273,
+    "forms": [
+      "только"
+    ]
+  },
+  {
+    "simplified": "так",
+    "traditional": null,
+    "pinyin": "та́к",
+    "definitions": [
+      "so",
+      "like this"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 274,
+    "forms": [
+      "так"
+    ]
+  },
+  {
+    "simplified": "свой",
+    "traditional": null,
+    "pinyin": "сво́й",
+    "definitions": [
+      "one's own"
+    ],
+    "hsk_level": 2,
+    "pos": "pronoun",
+    "frequency_rank": 275,
+    "forms": [
+      "свой",
+      "своя",
+      "своё",
+      "свое",
+      "своего",
+      "своей",
+      "свои",
+      "своих",
+      "своим"
+    ]
+  },
+  {
+    "simplified": "который",
+    "traditional": null,
+    "pinyin": "кото́рый",
+    "definitions": [
+      "which",
+      "who"
+    ],
+    "hsk_level": 2,
+    "pos": "pronoun",
+    "frequency_rank": 276,
+    "forms": [
+      "который",
+      "которая",
+      "которое",
+      "которые",
+      "которого",
+      "которой",
+      "которых",
+      "которым"
+    ]
+  },
+  {
+    "simplified": "рад",
+    "traditional": null,
+    "pinyin": "ра́д",
+    "definitions": [
+      "glad"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 277,
+    "forms": [
+      "рад",
+      "рада",
+      "радо",
+      "рады"
+    ]
+  },
+  {
+    "simplified": "урок",
+    "traditional": null,
+    "pinyin": "уро́к",
+    "definitions": [
+      "lesson"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 278,
+    "forms": [
+      "урок",
+      "урока",
+      "уроку",
+      "уроком",
+      "уроке",
+      "уроки",
+      "уроков",
+      "урокам",
+      "уроками",
+      "уроках"
+    ]
+  },
+  {
+    "simplified": "навстречу",
+    "traditional": null,
+    "pinyin": "навстре́чу",
+    "definitions": [
+      "towards",
+      "to meet"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 279,
+    "forms": [
+      "навстречу"
+    ]
+  },
+  {
+    "simplified": "шаг",
+    "traditional": null,
+    "pinyin": "ша́г",
+    "definitions": [
+      "step"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 280,
+    "forms": [
+      "шаг",
+      "шага",
+      "шагу",
+      "шагом",
+      "шаге",
+      "шаги",
+      "шагов",
+      "шагам",
+      "шагами",
+      "шагах"
+    ]
+  },
+  {
+    "simplified": "начинаться",
+    "traditional": null,
+    "pinyin": "начина́ться",
+    "definitions": [
+      "to begin",
+      "to start"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 281,
+    "forms": [
+      "начинаться",
+      "начинаюсь",
+      "начинаешься",
+      "начинается",
+      "начинаемся",
+      "начинаетесь",
+      "начинаются",
+      "начинался",
+      "начиналась",
+      "начинались"
+    ]
+  },
+  {
+    "simplified": "понять",
+    "traditional": null,
+    "pinyin": "поня́ть",
+    "definitions": [
+      "to understand"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 282,
+    "forms": [
+      "понять",
+      "пойму",
+      "поймёшь",
+      "поймёт",
+      "поймём",
+      "поймёте",
+      "поймут",
+      "понял",
+      "поняла",
+      "поняли"
+    ]
+  },
+  {
+    "simplified": "одинокий",
+    "traditional": null,
+    "pinyin": "одино́кий",
+    "definitions": [
+      "lonely",
+      "alone"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 283,
+    "forms": [
+      "одинокий",
+      "одинокая",
+      "одинокое",
+      "одинокого",
+      "одинокой",
+      "одинокие",
+      "одиноких",
+      "одинокому",
+      "одиноким",
+      "одинока",
+      "одиноко",
+      "одиноки"
+    ]
+  },
+  {
+    "simplified": "случай",
+    "traditional": null,
+    "pinyin": "слу́чай",
+    "definitions": [
+      "case",
+      "occasion",
+      "chance"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 284,
+    "forms": [
+      "случай",
+      "случая",
+      "случаю",
+      "случаем",
+      "случае",
+      "случаи",
+      "случаев",
+      "случаям"
+    ]
+  },
+  {
+    "simplified": "вспоминать",
+    "traditional": null,
+    "pinyin": "вспомина́ть",
+    "definitions": [
+      "to remember",
+      "to recall"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 285,
+    "forms": [
+      "вспоминать",
+      "вспоминаю",
+      "вспоминаешь",
+      "вспоминает",
+      "вспоминаем",
+      "вспоминаете",
+      "вспоминают",
+      "вспоминал",
+      "вспоминала",
+      "вспоминали",
+      "вспоминая"
+    ]
+  },
+  {
+    "simplified": "выход",
+    "traditional": null,
+    "pinyin": "вы́ход",
+    "definitions": [
+      "exit",
+      "way out"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 286,
+    "forms": [
+      "выход",
+      "выхода",
+      "выходу",
+      "выходом",
+      "выходе",
+      "выходы",
+      "выходов",
+      "выходам"
+    ]
+  },
+  {
+    "simplified": "перед",
+    "traditional": null,
+    "pinyin": "пе́ред",
+    "definitions": [
+      "before",
+      "in front of"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 287,
+    "forms": [
+      "перед",
+      "передо"
+    ]
+  },
+  {
+    "simplified": "карман",
+    "traditional": null,
+    "pinyin": "карма́н",
+    "definitions": [
+      "pocket"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 288,
+    "forms": [
+      "карман",
+      "кармана",
+      "карману",
+      "карманом",
+      "кармане",
+      "карманы",
+      "карманов",
+      "карманам"
+    ]
+  },
+  {
+    "simplified": "соглашаться",
+    "traditional": null,
+    "pinyin": "соглаша́ться",
+    "definitions": [
+      "to agree"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 289,
+    "forms": [
+      "соглашаться",
+      "соглашаюсь",
+      "соглашаешься",
+      "соглашается",
+      "соглашаемся",
+      "соглашаетесь",
+      "соглашаются",
+      "соглашался",
+      "соглашалась",
+      "соглашались",
+      "согласиться",
+      "согласился",
+      "согласилась"
+    ]
+  },
+  {
+    "simplified": "проверять",
+    "traditional": null,
+    "pinyin": "проверя́ть",
+    "definitions": [
+      "to check",
+      "to verify"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 290,
+    "forms": [
+      "проверять",
+      "проверяю",
+      "проверяешь",
+      "проверяет",
+      "проверяем",
+      "проверяете",
+      "проверяют",
+      "проверял",
+      "проверяла",
+      "проверяли",
+      "проверить",
+      "проверил",
+      "проверила",
+      "проверили"
+    ]
+  },
+  {
+    "simplified": "вещь",
+    "traditional": null,
+    "pinyin": "ве́щь",
+    "definitions": [
+      "thing",
+      "item"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 291,
+    "forms": [
+      "вещь",
+      "вещи",
+      "вещей",
+      "вещам",
+      "вещью",
+      "вещах"
+    ]
+  },
+  {
+    "simplified": "спешить",
+    "traditional": null,
+    "pinyin": "спеши́ть",
+    "definitions": [
+      "to hurry"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 292,
+    "forms": [
+      "спешить",
+      "спешу",
+      "спешишь",
+      "спешит",
+      "спешим",
+      "спешите",
+      "спешат",
+      "спешил",
+      "спешила",
+      "спешили"
+    ]
+  },
+  {
+    "simplified": "место",
+    "traditional": null,
+    "pinyin": "ме́сто",
+    "definitions": [
+      "place",
+      "seat"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 293,
+    "forms": [
+      "место",
+      "места",
+      "месту",
+      "местом",
+      "месте",
+      "местам",
+      "мест"
+    ]
+  },
+  {
+    "simplified": "пустой",
+    "traditional": null,
+    "pinyin": "пусто́й",
+    "definitions": [
+      "empty"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 294,
+    "forms": [
+      "пустой",
+      "пустая",
+      "пустое",
+      "пустого",
+      "пустой",
+      "пустые",
+      "пустых",
+      "пустому"
+    ]
+  },
+  {
+    "simplified": "уютный",
+    "traditional": null,
+    "pinyin": "ую́тный",
+    "definitions": [
+      "cozy",
+      "comfortable"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 295,
+    "forms": [
+      "уютный",
+      "уютная",
+      "уютное",
+      "уютного",
+      "уютной",
+      "уютные",
+      "уютных",
+      "уютному"
+    ]
+  },
+  {
+    "simplified": "казаться",
+    "traditional": null,
+    "pinyin": "каза́ться",
+    "definitions": [
+      "to seem"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 296,
+    "forms": [
+      "казаться",
+      "кажусь",
+      "кажешься",
+      "кажется",
+      "кажемся",
+      "кажетесь",
+      "кажутся",
+      "казался",
+      "казалась",
+      "казались"
+    ]
+  },
+  {
+    "simplified": "измениться",
+    "traditional": null,
+    "pinyin": "измени́ться",
+    "definitions": [
+      "to change"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 297,
+    "forms": [
+      "измениться",
+      "изменюсь",
+      "изменишься",
+      "изменится",
+      "изменимся",
+      "изменитесь",
+      "изменятся",
+      "изменился",
+      "изменилась",
+      "изменились"
+    ]
+  },
+  {
+    "simplified": "себя",
+    "traditional": null,
+    "pinyin": "себя́",
+    "definitions": [
+      "oneself"
+    ],
+    "hsk_level": 1,
+    "pos": "pronoun",
+    "frequency_rank": 298,
+    "forms": [
+      "себя",
+      "себе",
+      "собой",
+      "собою"
+    ]
+  },
+  {
+    "simplified": "стать",
+    "traditional": null,
+    "pinyin": "ста́ть",
+    "definitions": [
+      "to become",
+      "to start"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 299,
+    "forms": [
+      "стать",
+      "стану",
+      "станешь",
+      "станет",
+      "станем",
+      "станете",
+      "станут",
+      "стал",
+      "стала",
+      "стало",
+      "стали"
+    ]
+  },
+  {
+    "simplified": "другой",
+    "traditional": null,
+    "pinyin": "друго́й",
+    "definitions": [
+      "other",
+      "another"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 300,
+    "forms": [
+      "другой",
+      "другая",
+      "другое",
+      "другого",
+      "другой",
+      "другие",
+      "других",
+      "другим"
+    ]
+  },
+  {
+    "simplified": "важно",
+    "traditional": null,
+    "pinyin": "ва́жно",
+    "definitions": [
+      "important",
+      "it is important"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 301,
+    "forms": [
+      "важно"
+    ]
+  },
+  {
+    "simplified": "уверенно",
+    "traditional": null,
+    "pinyin": "уве́ренно",
+    "definitions": [
+      "confidently",
+      "with confidence"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 302,
+    "forms": [
+      "уверенно"
+    ]
+  },
+  {
+    "simplified": "чувствовать",
+    "traditional": null,
+    "pinyin": "чу́вствовать",
+    "definitions": [
+      "to feel"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 303,
+    "forms": [
+      "чувствовать",
+      "чувствую",
+      "чувствуешь",
+      "чувствует",
+      "чувствуем",
+      "чувствуете",
+      "чувствуют",
+      "чувствовал",
+      "чувствовала",
+      "чувствуя"
+    ]
+  },
+  {
+    "simplified": "пойти",
+    "traditional": null,
+    "pinyin": "пойти́",
+    "definitions": [
+      "to go",
+      "to leave"
+    ],
+    "hsk_level": 1,
+    "pos": "verb",
+    "frequency_rank": 304,
+    "forms": [
+      "пойти",
+      "пойду",
+      "пойдёшь",
+      "пойдёт",
+      "пойдём",
+      "пойдёте",
+      "пойдут",
+      "пошёл",
+      "пошла",
+      "пошло",
+      "пошли"
+    ]
+  },
+  {
+    "simplified": "положить",
+    "traditional": null,
+    "pinyin": "положи́ть",
+    "definitions": [
+      "to put",
+      "to place"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 305,
+    "forms": [
+      "положить",
+      "положу",
+      "положишь",
+      "положит",
+      "положим",
+      "положите",
+      "положат",
+      "положил",
+      "положила",
+      "положили"
+    ]
+  },
+  {
+    "simplified": "войти",
+    "traditional": null,
+    "pinyin": "войти́",
+    "definitions": [
+      "to enter"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 306,
+    "forms": [
+      "войти",
+      "войду",
+      "войдёшь",
+      "войдёт",
+      "войдём",
+      "войдёте",
+      "войдут",
+      "вошёл",
+      "вошла",
+      "вошли"
+    ]
+  },
+  {
+    "simplified": "оставить",
+    "traditional": null,
+    "pinyin": "оста́вить",
+    "definitions": [
+      "to leave",
+      "to leave behind"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 307,
+    "forms": [
+      "оставить",
+      "оставлю",
+      "оставишь",
+      "оставит",
+      "оставим",
+      "оставите",
+      "оставят",
+      "оставил",
+      "оставила",
+      "оставили"
+    ]
+  },
+  {
+    "simplified": "навсегда",
+    "traditional": null,
+    "pinyin": "навсегда́",
+    "definitions": [
+      "forever"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 308,
+    "forms": [
+      "навсегда"
+    ]
+  },
+  {
+    "simplified": "запомнить",
+    "traditional": null,
+    "pinyin": "запо́мнить",
+    "definitions": [
+      "to remember",
+      "to memorize"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 309,
+    "forms": [
+      "запомнить",
+      "запомню",
+      "запомнишь",
+      "запомнит",
+      "запомним",
+      "запомните",
+      "запомнят",
+      "запомнил",
+      "запомнила",
+      "запомнили"
+    ]
+  },
+  {
+    "simplified": "подарить",
+    "traditional": null,
+    "pinyin": "подари́ть",
+    "definitions": [
+      "to give (as a gift)"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 310,
+    "forms": [
+      "подарить",
+      "подарю",
+      "подаришь",
+      "подарит",
+      "подарим",
+      "подарите",
+      "подарят",
+      "подарил",
+      "подарила",
+      "подарили"
+    ]
+  },
+  {
+    "simplified": "научить",
+    "traditional": null,
+    "pinyin": "научи́ть",
+    "definitions": [
+      "to teach"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 311,
+    "forms": [
+      "научить",
+      "научу",
+      "научишь",
+      "научит",
+      "научим",
+      "научите",
+      "научат",
+      "научил",
+      "научила",
+      "научили"
+    ]
+  },
+  {
+    "simplified": "закончиться",
+    "traditional": null,
+    "pinyin": "зако́нчиться",
+    "definitions": [
+      "to end",
+      "to finish"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 312,
+    "forms": [
+      "закончиться",
+      "закончусь",
+      "закончишься",
+      "закончится",
+      "закончимся",
+      "закончитесь",
+      "закончатся",
+      "закончился",
+      "закончилась",
+      "закончилось",
+      "закончились"
+    ]
+  },
+  {
+    "simplified": "просто",
+    "traditional": null,
+    "pinyin": "про́сто",
+    "definitions": [
+      "simply",
+      "just"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 313,
+    "forms": [
+      "просто"
+    ]
+  },
+  {
+    "simplified": "готовый",
+    "traditional": null,
+    "pinyin": "гото́вый",
+    "definitions": [
+      "ready",
+      "prepared"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 314,
+    "forms": [
+      "готовый",
+      "готовая",
+      "готовое",
+      "готового",
+      "готовой",
+      "готовые",
+      "готовых",
+      "готовы",
+      "готов",
+      "готова",
+      "готово"
+    ]
+  },
+  {
+    "simplified": "рядом",
+    "traditional": null,
+    "pinyin": "ря́дом",
+    "definitions": [
+      "nearby",
+      "next to"
+    ],
+    "hsk_level": 1,
+    "pos": "adverb",
+    "frequency_rank": 315,
+    "forms": [
+      "рядом"
+    ]
+  },
+  {
+    "simplified": "оставаться",
+    "traditional": null,
+    "pinyin": "остава́ться",
+    "definitions": [
+      "to remain",
+      "to stay"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 316,
+    "forms": [
+      "оставаться",
+      "остаюсь",
+      "остаёшься",
+      "остаётся",
+      "остаёмся",
+      "остаётесь",
+      "остаются",
+      "оставался",
+      "оставалась",
+      "оставались"
+    ]
+  },
+  {
+    "simplified": "внимательный",
+    "traditional": null,
+    "pinyin": "внима́тельный",
+    "definitions": [
+      "attentive",
+      "careful"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 317,
+    "forms": [
+      "внимательный",
+      "внимательнее",
+      "внимательно"
+    ]
+  }
+]

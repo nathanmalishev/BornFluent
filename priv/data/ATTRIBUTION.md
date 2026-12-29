@@ -132,3 +132,7 @@ The discrete `hsk_level` values 7, 8, and 9 in `hsk_words.json` are a
 deterministic approximation produced for this app by splitting that list by
 frequency rank; they are not official HSK classifications. See `README.md` for
 the exact algorithm.
+
+## Russian starter dictionary
+
+`priv/data/ru/words.json` is an original curated development fixture. Production Russian dictionary data should derive from OpenRussian / Wiktionary / Kaikki (CC BY-SA 4.0) and permissive frequency lists (Leipzig CC BY 4.0, Leeds CC BY 2.5, DetCorpus CC0); see `priv/data/ru/ATTRIBUTION.md` and the in-app `/attribution` page.

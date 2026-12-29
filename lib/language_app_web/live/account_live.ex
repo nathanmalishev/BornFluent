@@ -53,7 +53,12 @@ defmodule LanguageAppWeb.AccountLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:account}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:account}
+    >
       <div id="account-page" class="space-y-6 py-2">
         <header class="space-y-1">
           <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary">
@@ -127,7 +132,7 @@ defmodule LanguageAppWeb.AccountLive do
           <div class="grid gap-2 sm:grid-cols-2">
             <.link
               id="account-vocab-link"
-              navigate={~p"/vocab"}
+              navigate={language_path(@language, ~p"/vocab")}
               class="flex min-h-14 items-center gap-3 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 transition-colors hover:border-primary/35 hover:bg-base-200/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -144,7 +149,7 @@ defmodule LanguageAppWeb.AccountLive do
 
             <.link
               id="account-settings-link"
-              navigate={~p"/settings"}
+              navigate={language_path(@language, ~p"/settings")}
               class="flex min-h-14 items-center gap-3 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 transition-colors hover:border-primary/35 hover:bg-base-200/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">

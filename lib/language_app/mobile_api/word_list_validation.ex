@@ -12,29 +12,31 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
   alias LanguageApp.CustomStories.WordPool
 
   @han_only ~r/^\p{Han}+$/u
+  @cyrillic_only ~r/^[\p{Cyrillic}Ёё]+(?:[ -][\p{Cyrillic}Ёё]+)*$/u
 
   @doc """
   Validates `params` (with `text` / `word_list_text` / `word_list` / `wordList`
-  and optional selected HSK aliases) and returns the response map.
+  and optional selected level aliases) and returns the response map.
   """
-  def validate(params) when is_map(params) do
+  def validate(params, opts \\ []) when is_map(params) do
+    language = LanguageApp.Languages.code_or_default(Keyword.get(opts, :language, "zh"))
     input = extract_input(params)
-    selected = extract_selected(params)
+    selected = extract_selected(params, language)
 
     if blank_input?(input) do
       %{recognized: [], unrecognized: [], hsk_level_hint: nil}
     else
-      breakdown = CustomStories.word_list_breakdown(input)
+      breakdown = CustomStories.word_list_breakdown(input, language: language)
       recognized = breakdown.recognized
 
-      non_han_unrecognized = non_han_tokens(input)
+      non_target_unrecognized = non_target_tokens(input, language)
 
       unrecognized =
-        (breakdown.unrecognized ++ non_han_unrecognized)
+        (breakdown.unrecognized ++ non_target_unrecognized)
         |> Enum.reject(&(&1 in recognized))
         |> Enum.uniq()
 
-      levels = WordPool.levels_by_word(recognized)
+      levels = WordPool.levels_by_word(recognized, language: language)
 
       words =
         Enum.map(recognized, fn word ->
@@ -86,7 +88,9 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
     ) || ""
   end
 
-  defp extract_selected(params) do
+  defp extract_selected(params, language) do
+    max_level = LanguageApp.Languages.max_level(language)
+
     value =
       Enum.find_value(
         ["selected_level", "selectedLevel", "hsk_level", "hskLevel", "level"],
@@ -99,12 +103,12 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
       )
 
     case value do
-      int when is_integer(int) and int in 1..9 ->
+      int when is_integer(int) and int >= 1 and int <= max_level ->
         int
 
       binary when is_binary(binary) ->
         case Integer.parse(String.trim(binary)) do
-          {int, ""} when int in 1..9 -> int
+          {int, ""} when int >= 1 and int <= max_level -> int
           _ -> nil
         end
 
@@ -123,21 +127,23 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
 
   defp blank_input?(_), do: true
 
-  defp non_han_tokens(input) when is_binary(input) do
+  defp non_target_tokens(input, language) when is_binary(input) do
+    regex = if language == "ru", do: @cyrillic_only, else: @han_only
+
     input
     |> String.split(~r/[\s,，、;；!?！？.。:：()（）\[\]【】"'\x{201c}\x{201d}]+/u, trim: true)
     |> Enum.map(&String.trim/1)
     |> Enum.reject(&(&1 == ""))
-    |> Enum.reject(&Regex.match?(@han_only, &1))
+    |> Enum.reject(&Regex.match?(regex, &1))
     |> Enum.uniq()
   end
 
-  defp non_han_tokens(input) when is_list(input) do
+  defp non_target_tokens(input, language) when is_list(input) do
     input
     |> Enum.filter(&is_binary/1)
-    |> Enum.flat_map(&non_han_tokens/1)
+    |> Enum.flat_map(&non_target_tokens(&1, language))
     |> Enum.uniq()
   end
 
-  defp non_han_tokens(_), do: []
+  defp non_target_tokens(_, _language), do: []
 end

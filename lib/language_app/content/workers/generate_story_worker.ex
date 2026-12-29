@@ -34,12 +34,16 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
   use Oban.Worker,
     queue: :content,
     max_attempts: 3,
-    unique: [period: 86_400, keys: [:hsk_level, :slug, :regeneration_attempt, :request_id]]
+    unique: [
+      period: 86_400,
+      keys: [:language, :hsk_level, :slug, :regeneration_attempt, :request_id]
+    ]
 
   require Logger
 
-  alias LanguageApp.Content.{Pipeline, StoryLength, Workers}
+  alias LanguageApp.Content.{Pipeline, Speech, StoryLength, Workers}
   alias LanguageApp.CustomStories
+  alias LanguageApp.Languages
   alias LanguageApp.CustomStories.Request
   alias LanguageApp.Library
 
@@ -56,16 +60,18 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
   end
 
   defp perform_standard(args) do
+    language = args["language"] || "zh"
     level = parse_level(args["hsk_level"])
-    slug = args["slug"] || "hsk#{level}-#{System.unique_integer([:positive])}"
+    slug = args["slug"] || default_slug(language, level)
 
-    if level in 1..9 do
-      key_prefix = args["key_prefix"] || "seed"
+    if level_valid?(language, level) do
+      key_prefix = args["key_prefix"] || Languages.data(language)[:storage_prefix]
       regeneration_attempt = parse_non_neg_int(args["regeneration_attempt"])
       base_slug = args["base_slug"] || slug
 
       opts = [
         slug: slug,
+        language: language,
         source: "generated",
         key_prefix: key_prefix,
         feedback: normalize_feedback(args["feedback"]),
@@ -76,6 +82,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         Keyword.put(opts, :after_persist, fn story ->
           with :ok <- enqueue_audio(story.id, slug, args) do
             enqueue_verification(story.id, %{
+              "language" => language,
               "slug" => slug,
               "base_slug" => base_slug,
               "key_prefix" => key_prefix,
@@ -101,13 +108,17 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
             {:error, reason} ->
               failure_notes = "Persisting draft failed: #{inspect(reason)}"
-              record_failed_draft(level, slug, failure_notes, regeneration_attempt)
+
+              record_failed_draft(level, slug, failure_notes, regeneration_attempt,
+                language: language
+              )
+
               {:cancel, failure_notes}
           end
 
         {:error, failure} ->
-          notes = failure_notes(level, failure)
-          record_failed_draft(level, slug, notes, regeneration_attempt)
+          notes = failure_notes(level, failure, language)
+          record_failed_draft(level, slug, notes, regeneration_attempt, language: language)
           {:cancel, notes}
       end
     else
@@ -131,9 +142,10 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
   end
 
   defp perform_custom_request(%Request{} = request, args) do
+    language = request.language_code || "zh"
     level = request.hsk_level
 
-    if level in 1..9 do
+    if level_valid?(language, level) do
       _ = CustomStories.mark_processing(request)
 
       regeneration_attempt = parse_non_neg_int(args["regeneration_attempt"])
@@ -146,13 +158,16 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
             else: base_slug
           )
 
-      key_prefix = args["key_prefix"] || "custom"
+      key_prefix =
+        args["key_prefix"] ||
+          if(language == "ru", do: "ru/custom", else: "custom")
 
-      case custom_generation_inputs(request, level) do
+      case custom_generation_inputs(request, level, language) do
         {:ok, {target_words, preferred_words, story_prompt}} ->
           opts =
             [
               slug: slug,
+              language: language,
               source: "custom",
               author_id: request.user_id,
               key_prefix: key_prefix,
@@ -184,35 +199,40 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
           {:cancel, notes}
       end
     else
-      notes = "invalid hsk_level: #{inspect(request.hsk_level)}"
+      notes = "invalid level: #{inspect(request.hsk_level)}"
       _ = CustomStories.mark_failed(request, notes)
       {:cancel, notes}
     end
   end
 
-  defp custom_generation_inputs(%Request{kind: "prompt"} = request, level) do
+  defp custom_generation_inputs(%Request{kind: "prompt"} = request, level, language) do
     preferred_words =
-      CustomStories.preferred_words(request.user_id, request.vocab_preference, level)
+      CustomStories.preferred_words(request.user_id, request.vocab_preference, level,
+        language: language
+      )
 
     {:ok, {[], preferred_words, request.prompt}}
   end
 
-  defp custom_generation_inputs(%Request{kind: "known_words"} = request, level) do
-    case CustomStories.known_words(request.user_id, level) do
+  defp custom_generation_inputs(%Request{kind: "known_words"} = request, level, language) do
+    case CustomStories.known_words(request.user_id, level, language: language) do
       [] ->
-        {:error, "No words in the word list at or below HSK #{level}; save some words first."}
+        label = Languages.level_label(language, level)
+        {:error, "No words in the word list at or below #{label}; save some words first."}
 
       words ->
         {:ok, {words, [], nil}}
     end
   end
 
-  defp custom_generation_inputs(%Request{} = request, level) do
+  defp custom_generation_inputs(%Request{} = request, level, language) do
     preferred_words =
       if request.vocab_preference == "level" do
         []
       else
-        CustomStories.preferred_words(request.user_id, request.vocab_preference, level)
+        CustomStories.preferred_words(request.user_id, request.vocab_preference, level,
+          language: language
+        )
       end
 
     {:ok, {request.word_list || [], preferred_words, nil}}
@@ -227,6 +247,8 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
          base_slug,
          regeneration_attempt
        ) do
+    language = request.language_code || "zh"
+
     case Pipeline.generate_draft(level, opts) do
       {:ok, draft} ->
         persist_custom_draft(
@@ -241,9 +263,10 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         )
 
       {:error, failure} ->
-        notes = failure_notes(level, failure)
+        notes = failure_notes(level, failure, language)
 
         record_failed_draft(level, slug, notes, regeneration_attempt,
+          language: language,
           source: "custom",
           author_id: request.user_id
         )
@@ -263,7 +286,8 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
          base_slug,
          regeneration_attempt
        ) do
-    voice = CustomStories.resolve_voice(request.voice)
+    language = request.language_code || "zh"
+    voice = Speech.resolve_voice(request.voice, language)
 
     total_tokens = get_in(draft.validation.stats, [:total_tokens]) || 0
 
@@ -281,6 +305,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
           verify_args = %{
             "story_id" => story.id,
+            "language" => language,
             "slug" => slug,
             "base_slug" => base_slug,
             "key_prefix" => key_prefix,
@@ -330,6 +355,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         notes = "Not enough credits to fund the regenerated story."
 
         record_failed_draft(level, slug, notes, regeneration_attempt,
+          language: language,
           source: "custom",
           author_id: request.user_id
         )
@@ -344,6 +370,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         notes = "Persisting draft failed: #{inspect(reason)}"
 
         record_failed_draft(level, slug, notes, regeneration_attempt,
+          language: language,
           source: "custom",
           author_id: request.user_id
         )
@@ -371,9 +398,14 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
   defp insert_job(worker, args), do: Workers.JobEnqueuer.insert(worker, args)
 
-  defp record_failed_draft(level, slug, notes, regeneration_attempt, extra \\ []) do
-    title_zh = "未完成的故事（HSK #{level}）"
-    title_en = "Unfinished Story (HSK #{level})"
+  defp record_failed_draft(level, slug, notes, regeneration_attempt, extra) do
+    language = Keyword.get(extra, :language, "zh")
+    label = Languages.level_label(language, level)
+
+    title_zh =
+      if language == "ru", do: "Незавершённая история (#{label})", else: "未完成的故事（#{label}）"
+
+    title_en = "Unfinished Story (#{label})"
 
     attempts_note =
       if regeneration_attempt > 0,
@@ -381,6 +413,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         else: ""
 
     attrs = %{
+      language_code: language,
       title_zh: title_zh,
       title_en: title_en,
       description: "Automatic generation failed and was kept as a failed draft for inspection.",
@@ -405,15 +438,25 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
     :ok
   end
 
-  defp failure_notes(level, failure) do
+  defp failure_notes(level, failure, language) do
     errors_text =
       case Map.get(failure, :errors) do
         errors when is_list(errors) -> LanguageApp.Content.Validator.build_feedback(errors)
         _ -> ""
       end
 
+    label = Languages.level_label(language, level)
     message = "#{failure.stage}: #{inspect(Map.get(failure, :reason))}"
-    String.slice("HSK #{level} generation failed. #{message}\n#{errors_text}", 0, 1800)
+    String.slice("#{label} generation failed. #{message}\n#{errors_text}", 0, 1800)
+  end
+
+  defp level_valid?(language, level) do
+    is_integer(level) and level in Languages.levels(language)
+  end
+
+  defp default_slug(language, level) do
+    prefix = if language == "ru", do: "ru", else: "hsk"
+    "#{prefix}#{level}-#{System.unique_integer([:positive])}"
   end
 
   defp normalize_feedback(feedback) when is_binary(feedback) do

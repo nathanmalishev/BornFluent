@@ -29,6 +29,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   import Ecto.Query
 
   alias LanguageApp.Content.{SeedManifest, WordAudio}
+  alias LanguageApp.Languages
   alias LanguageApp.Library.{Chapter, Sentence, Story}
   alias LanguageApp.MobileAPI.CacheLock
   alias LanguageApp.Repo
@@ -38,19 +39,53 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   @build_count_key {__MODULE__, :builds}
   @hsk_priv_relative "data/hsk_words.json"
   @manifest_priv_relative "repo/seed_data/stories.json"
+  @ru_hsk_priv_relative "data/ru/words.json"
+  @ru_manifest_priv_relative "repo/seed_data/ru/stories.json"
   @hsk_fallback_path "priv/data/hsk_words.json"
   @manifest_fallback_path "priv/repo/seed_data/stories.json"
+  @ru_hsk_fallback_path "priv/data/ru/words.json"
+  @ru_manifest_fallback_path "priv/repo/seed_data/ru/stories.json"
+  @cache_languages ["zh", "ru"]
 
   @story_offset 1_000_000
   @dictionary_offset 1_000_000
   @chapter_offset 10_000_000
   @sentence_offset 100_000_000
 
-  @doc "Default HSK dataset path (resolved inside the application priv directory)."
-  def hsk_path, do: resolve_priv_path(@hsk_priv_relative, @hsk_fallback_path)
+  @doc "Sets the language scope for content ID translation in this process."
+  @spec put_language(String.t()) :: String.t()
+  def put_language(code) do
+    normalized = Languages.code_or_default(code)
+    Process.put(:language_app_content_language, normalized)
+    normalized
+  end
 
-  @doc "Default story manifest path (resolved inside the application priv directory)."
-  def manifest_path, do: resolve_priv_path(@manifest_priv_relative, @manifest_fallback_path)
+  @doc "Returns the active language scope for this process (default Chinese)."
+  @spec current_language() :: String.t()
+  def current_language do
+    Process.get(:language_app_content_language, "zh")
+  end
+
+  @doc "Default dictionary dataset path for a language."
+  def hsk_path(language \\ nil) do
+    if language_code(language) == "ru" do
+      resolve_priv_path(@ru_hsk_priv_relative, @ru_hsk_fallback_path)
+    else
+      resolve_priv_path(@hsk_priv_relative, @hsk_fallback_path)
+    end
+  end
+
+  @doc "Default story manifest path for a language."
+  def manifest_path(language \\ nil) do
+    if language_code(language) == "ru" do
+      resolve_priv_path(@ru_manifest_priv_relative, @ru_manifest_fallback_path)
+    else
+      resolve_priv_path(@manifest_priv_relative, @manifest_fallback_path)
+    end
+  end
+
+  defp language_code(nil), do: current_language()
+  defp language_code(code), do: Languages.code_or_default(code)
 
   defp resolve_priv_path(priv_relative, fallback) do
     case :code.priv_dir(:language_app) do
@@ -60,10 +95,13 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     end
   end
 
-  @doc "Clears the cached ID maps and build counter."
+  @doc "Clears the cached ID maps and build counter for all languages."
   @spec reset() :: :ok
   def reset do
-    :persistent_term.erase(@cache_key)
+    Enum.each(@cache_languages, fn language ->
+      :persistent_term.erase({@cache_key, language})
+    end)
+
     :persistent_term.erase(@build_count_key)
     :ok
   end
@@ -152,7 +190,8 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   """
   @spec word_audio_key(String.t(), String.t() | nil) :: String.t()
   def word_audio_key(simplified, pinyin) do
-    WordAudio.key(simplified, pinyin, "seed")
+    prefix = if current_language() == "ru", do: "ru/seed", else: "seed"
+    WordAudio.key(simplified, pinyin, prefix)
   end
 
   @doc """
@@ -470,48 +509,49 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   ## Cache
 
   defp cache do
-    fingerprint = fingerprint()
+    language = current_language()
+    fingerprint = fingerprint(language)
 
-    case :persistent_term.get(@cache_key, nil) do
+    case :persistent_term.get({@cache_key, language}, nil) do
       %{fingerprint: ^fingerprint} = cache ->
         cache
 
       _ ->
         CacheLock.run(fn ->
-          fresh_fingerprint = fingerprint()
+          fresh_fingerprint = fingerprint(language)
 
-          case :persistent_term.get(@cache_key, nil) do
+          case :persistent_term.get({@cache_key, language}, nil) do
             %{fingerprint: ^fresh_fingerprint} = cache ->
               cache
 
             _ ->
-              build_cache(fresh_fingerprint)
+              build_cache(fresh_fingerprint, language)
           end
         end)
     end
   end
 
-  defp build_cache(fingerprint) do
+  defp build_cache(fingerprint, language) do
     cache =
       %{}
       |> Map.put(:fingerprint, fingerprint)
+      |> Map.put(:language, language)
       |> Map.put(:generation, System.unique_integer([:positive]))
-      |> load_dictionary()
-
-    # Release decoded JSON garbage before decoding/building the next dataset.
-    :erlang.garbage_collect()
-
-    cache =
-      cache
-      |> load_manifest()
+      |> load_dictionary(language)
 
     :erlang.garbage_collect()
 
     cache =
       cache
-      |> load_db_maps()
+      |> load_manifest(language)
 
-    :persistent_term.put(@cache_key, cache)
+    :erlang.garbage_collect()
+
+    cache =
+      cache
+      |> load_db_maps(language)
+
+    :persistent_term.put({@cache_key, language}, cache)
     :persistent_term.put(@build_count_key, build_count() + 1)
     cache
   end
@@ -575,44 +615,55 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     end
   end
 
-  defp current_db_count(:dict) do
-    {count, max_id} =
-      Repo.one(
-        from d in DictionaryEntry,
-          select: {count(d.id), max(d.id)}
-      )
+  defp current_db_count(kind) do
+    language = current_language()
 
-    {count, max_id || 0}
+    case kind do
+      :dict ->
+        {count, max_id} =
+          Repo.one(
+            from d in DictionaryEntry,
+              where: d.language_code == ^language,
+              select: {count(d.id), max(d.id)}
+          )
+
+        {count, max_id || 0}
+
+      :seed_story ->
+        Repo.aggregate(
+          from(s in Story, where: s.source == "seed" and s.language_code == ^language),
+          :count,
+          :id
+        )
+
+      :seed_chapter ->
+        Repo.aggregate(
+          from(c in Chapter,
+            join: s in Story,
+            on: s.id == c.story_id,
+            where: s.source == "seed" and s.language_code == ^language
+          ),
+          :count,
+          :id
+        )
+
+      :seed_sentence ->
+        Repo.aggregate(
+          from(s in Sentence,
+            join: c in Chapter,
+            on: c.id == s.chapter_id,
+            join: st in Story,
+            on: st.id == c.story_id,
+            where: st.source == "seed" and st.language_code == ^language
+          ),
+          :count,
+          :id
+        )
+    end
   end
 
-  defp current_db_count(:seed_story) do
-    Repo.aggregate(from(s in Story, where: s.source == "seed"), :count, :id)
-  end
-
-  defp current_db_count(:seed_chapter) do
-    Repo.aggregate(
-      from(c in Chapter, join: s in Story, on: s.id == c.story_id, where: s.source == "seed"),
-      :count,
-      :id
-    )
-  end
-
-  defp current_db_count(:seed_sentence) do
-    Repo.aggregate(
-      from(s in Sentence,
-        join: c in Chapter,
-        on: c.id == s.chapter_id,
-        join: st in Story,
-        on: st.id == c.story_id,
-        where: st.source == "seed"
-      ),
-      :count,
-      :id
-    )
-  end
-
-  defp load_dictionary(cache) do
-    rows = Jason.decode!(File.read!(hsk_path()))
+  defp load_dictionary(cache, language) do
+    rows = Jason.decode!(File.read!(hsk_path(language)))
 
     {by_id, dict, by_simplified, _count} =
       Enum.reduce(rows, {%{}, %{}, %{}, 0}, fn row, {by_id, dict, by_simplified, count} ->
@@ -654,8 +705,8 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   defp normalize_definitions(value) when is_binary(value), do: [value]
   defp normalize_definitions(_), do: []
 
-  defp load_manifest(cache) do
-    manifest = SeedManifest.load!(manifest_path())
+  defp load_manifest(cache, language) do
+    manifest = SeedManifest.load!(manifest_path(language))
     stories = Map.get(manifest, "stories", [])
 
     {story_metas, by_mobile_id, cover_to_mobile, title_to_mobile, chapter_specs, sentence_specs} =
@@ -722,14 +773,14 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     |> Map.put(:manifest_slugs, Map.new(by_mobile_id, fn {id, story} -> {id, story["slug"]} end))
   end
 
-  defp load_db_maps(cache) do
-    case Repo.transaction(fn -> do_load_db_maps(cache) end) do
+  defp load_db_maps(cache, language) do
+    case Repo.transaction(fn -> do_load_db_maps(cache, language) end) do
       {:ok, updated_cache} -> updated_cache
       {:error, reason} -> raise "could not build content ID maps: #{inspect(reason)}"
     end
   end
 
-  defp do_load_db_maps(cache) do
+  defp do_load_db_maps(cache, language) do
     # Dictionary DB maps and their fingerprint are read from one database
     # snapshot so a concurrent insertion cannot be recorded as current while
     # being absent from the mappings built beside it. Keep only lightweight
@@ -738,6 +789,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     db_entries =
       Repo.all(
         from d in DictionaryEntry,
+          where: d.language_code == ^language,
           select: {d.id, d.simplified, d.pinyin}
       )
 
@@ -786,7 +838,8 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     mobile_to_db_entry_id = Map.merge(hsk_mobile_to_db, custom_mobile_to_db)
 
     # Seed story/chapter/sentence DB maps
-    seed_stories = Repo.all(from s in Story, where: s.source == "seed")
+    seed_stories =
+      Repo.all(from s in Story, where: s.source == "seed" and s.language_code == ^language)
 
     seed_story_db_to_mobile =
       Enum.reduce(seed_stories, %{}, fn story, acc ->
@@ -805,7 +858,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
         from c in Chapter,
           join: s in Story,
           on: s.id == c.story_id,
-          where: s.source == "seed",
+          where: s.source == "seed" and s.language_code == ^language,
           select: {c.id, c.story_id, c.position}
       )
 
@@ -831,7 +884,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
           on: c.id == s.chapter_id,
           join: st in Story,
           on: st.id == c.story_id,
-          where: st.source == "seed",
+          where: st.source == "seed" and st.language_code == ^language,
           select: {s.id, s.chapter_id, s.position}
       )
 
@@ -905,8 +958,8 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     }
   end
 
-  defp fingerprint do
-    [hsk_path(), manifest_path()]
+  defp fingerprint(language) do
+    [hsk_path(language), manifest_path(language)]
     |> Enum.map(fn path ->
       case File.stat(path) do
         {:ok, %File.Stat{mtime: mtime, size: size}} -> {path, mtime, size}

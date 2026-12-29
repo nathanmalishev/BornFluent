@@ -65,12 +65,13 @@ defmodule LanguageApp.Library do
 
   `level` may be an integer 1..9 or its string form; nil means all levels.
   """
-  @spec list_published_stories(integer() | String.t() | nil) :: [Story.t()]
-  def list_published_stories(level \\ nil) do
+  @spec list_published_stories(integer() | String.t() | nil, keyword()) :: [Story.t()]
+  def list_published_stories(level \\ nil, opts \\ []) do
     chapters_query = from c in Chapter, order_by: c.position
 
     Story
     |> where([s], s.status == "published" and s.source != "custom")
+    |> filter_language(Keyword.get(opts, :language, "zh"))
     |> filter_hsk_level(level)
     |> order_by([s], asc: s.hsk_level, desc_nulls_last: s.published_at, desc: s.id)
     |> preload(chapters: ^chapters_query)
@@ -81,11 +82,14 @@ defmodule LanguageApp.Library do
   Returns the sorted distinct HSK levels (integers 1..9) present among
   published stories. Empty list when there are no published stories.
   """
-  @spec list_hsk_levels() :: [integer()]
-  def list_hsk_levels do
+  @spec list_hsk_levels(keyword()) :: [integer()]
+  def list_hsk_levels(opts \\ []) do
+    language = Keyword.get(opts, :language, "zh")
+
     Repo.all(
       from s in Story,
         where: s.status == "published" and s.source != "custom",
+        where: is_nil(^language) or s.language_code == ^language,
         distinct: true,
         select: s.hsk_level,
         order_by: s.hsk_level
@@ -197,11 +201,20 @@ defmodule LanguageApp.Library do
   Like `get_story_with_content/1` but only returns the story when its status is
   `"published"`; returns nil for drafts/missing stories.
   """
-  @spec get_published_story_with_content(integer() | term()) :: Story.t() | nil
-  def get_published_story_with_content(id) do
+  @spec get_published_story_with_content(integer() | term(), keyword()) :: Story.t() | nil
+  def get_published_story_with_content(id, opts \\ []) do
+    language = Keyword.get(opts, :language)
+
     case get_story_with_content(id) do
-      %Story{status: "published"} = story -> story
-      _ -> nil
+      %Story{status: "published"} = story ->
+        if language in [nil, :all] or story.language_code == language do
+          story
+        else
+          nil
+        end
+
+      _ ->
+        nil
     end
   end
 
@@ -833,6 +846,9 @@ defmodule LanguageApp.Library do
       Map.put(attrs, :last_read_at, DateTime.utc_now())
     end
   end
+
+  defp filter_language(query, language) when language in [nil, :all], do: query
+  defp filter_language(query, language), do: where(query, [s], s.language_code == ^language)
 
   defp filter_hsk_level(query, nil), do: query
 

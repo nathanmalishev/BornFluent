@@ -117,7 +117,7 @@ Open a story from the Library (e.g. HSK 1 "我的家"). Use a story with audio (
 ### Layout and chapter navigation
 
 - [ ] `#reader-page` renders with `#reader-top-bar`, `#reader-back-link[href='/']`, `#reader-progress-label` = `1/3`, `#reader-settings-button` ("Aa"), `#reader-story-title`, `#reader-story-title-en`, and `#reader-story-title` shows the Chinese title.
-- [ ] Default data attributes on `#reader-page`: `data-pinyin-mode="smart"`, `data-show-english="false"`, `data-tone-colors="true"`, `data-theme="dark"`, `data-font-size="medium"`, `data-playback-speed="1.0"`, `data-auto-scroll="true"`, `data-shadow-reading="false"`, `data-shadow-pause-seconds="3.0"`.
+- [ ] Default data attributes on `#reader-page`: `data-pinyin-mode="smart"`, `data-show-english="false"`, `data-tone-colors="true"`, `data-theme="light"`, `data-font-size="medium"`, `data-playback-speed="1.0"`, `data-auto-scroll="true"`, `data-shadow-reading="false"`, `data-shadow-pause-seconds="3.0"`.
 - [ ] `#chapter-tabs` contains 3 tabs `#chapter-tab-<chapter_id>`; the active one has `aria-selected="true"`. `#reader-chapter-position` says `Chapter 1 / 3`; `#reader-chapter-title` shows the chapter title.
 - [ ] `#chapter-tabs` is horizontally scrollable with touch swipe/snap (`touch-pan-x`, `overflow-x-auto`, `snap-x`; tabs have `snap-start`) and uses the `.ChapterTabs` hook so the active tab scrolls into view.
 - [ ] Visible controls `#chapter-prev-button` and `#chapter-next-button` (aria-labels `Previous chapter` / `Next chapter`) sit near the tabs; prev is disabled on chapter 1 and next is disabled on the last chapter.
@@ -228,7 +228,7 @@ Active session:
 
 Requires login. From the bottom nav or `/account` quick link.
 
-- [ ] `#settings-page`, `#settings-form`; saved/default controls render: `#pinyin-mode-off/smart/full` (smart default), `#tone-colors-input` checked by default, `#show-english-input` unchecked by default, `#auto-scroll-input` checked by default, `#shadow-reading-input` unchecked by default, `#theme-dark/warm/light` (dark default), `#font-size-small/medium/large/xlarge` (medium default), speed presets `#playback-speed-preset-0-5`, `-0-75`, `-1-0`, `-1-25`, `-1-5`, `-2-0`, custom `#playback-speed`, shadow pause presets `#shadow-pause-preset-2-0`, `-3-0`, `-5-0`, `-8-0`, custom `#shadow-pause-seconds` (default 3), and `#save-settings-button`.
+- [ ] `#settings-page`, `#settings-form`; saved/default controls render: `#pinyin-mode-off/smart/full` (smart default), `#tone-colors-input` checked by default, `#show-english-input` unchecked by default, `#auto-scroll-input` checked by default, `#shadow-reading-input` unchecked by default, `#theme-dark/warm/light` (light default), `#font-size-small/medium/large/xlarge` (medium default), speed presets `#playback-speed-preset-0-5`, `-0-75`, `-1-0`, `-1-25`, `-1-5`, `-2-0`, custom `#playback-speed`, shadow pause presets `#shadow-pause-preset-2-0`, `-3-0`, `-5-0`, `-8-0`, custom `#shadow-pause-seconds` (default 3), and `#save-settings-button`.
 - [ ] `#traditional-note` shows Traditional Chinese with a "Phase 2" badge and lock icon (not selectable).
 - [ ] Clicking option chips/checkboxes updates selected/`aria-pressed`/checked state; changing theme previews immediately via `set-theme`, but **does not persist** until Save.
 - [ ] Click `#save-settings-button`: flash "Settings saved." (`#flash-info`), theme applies to layout, and reloading `/settings` shows the saved values active.

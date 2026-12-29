@@ -22,7 +22,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
   """
   use LanguageAppWeb, :live_view
 
-  alias LanguageApp.{Accounts, CustomStories, Vocabulary}
+  alias LanguageApp.{Accounts, CustomStories, Languages, Vocabulary}
   alias LanguageApp.Content.{Speech, StoryLength}
   alias LanguageApp.CustomStories.Request
 
@@ -33,8 +33,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
   @vocab_options [
     %{
       value: "level",
-      label: "HSK level vocabulary",
-      description: "Use the standard HSK vocabulary for the chosen level."
+      label: "Level vocabulary",
+      description: "Use the standard vocabulary for the chosen level."
     },
     %{
       value: "my_words",
@@ -47,13 +47,17 @@ defmodule LanguageAppWeb.CustomStoryLive do
   @impl true
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user
+    language_code = socket.assigns.language_code || "zh"
+    language = Languages.get!(language_code)
 
     if connected?(socket), do: CustomStories.subscribe_user(user.id)
 
-    defaults = default_params()
+    defaults = default_params(language_code)
     form = to_form(fresh_changeset(defaults), as: :custom_story)
-    requests = CustomStories.list_user_requests(user.id, limit: 10)
-    word_counts = word_counts(user.id)
+
+    requests = CustomStories.list_user_requests(user.id, limit: 10, language: language_code)
+
+    word_counts = word_counts(user.id, language_code)
 
     socket =
       socket
@@ -65,11 +69,18 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:hsk_hint, nil)
       |> assign(:unrecognized_words, [])
       |> assign(:word_list_text, "")
-      |> assign(:hsk_options, hsk_options())
-      |> assign(:voice_options, Speech.voice_options())
+      |> assign(:hsk_options, hsk_options(language))
+      |> assign(:voice_options, Speech.voice_options(language_code))
       |> assign(:vocab_options, @vocab_options)
       |> assign(:word_counts, word_counts)
-      |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
+      |> assign(
+        :known_word_count,
+        length(
+          CustomStories.known_words(user.id, Languages.max_level(language_code),
+            language: language_code
+          )
+        )
+      )
       |> assign(:known_words_count, 0)
       |> assign(:story_credit_cost, StoryLength.default_tokens())
       |> assign(:requests_empty?, requests == [])
@@ -90,7 +101,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
   end
 
   def handle_params(_params, _uri, %{assigns: %{live_action: :details}} = socket) do
-    {:noreply, push_navigate(socket, to: ~p"/custom")}
+    {:noreply, push_navigate(socket, to: language_path(socket.assigns.language_code, "/custom"))}
   end
 
   def handle_params(_params, _uri, %{assigns: %{live_action: :new}} = socket) do
@@ -132,7 +143,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket =
       socket
       |> assign_step_details(kind, %{})
-      |> push_patch(to: details_path(kind, %{}))
+      |> push_patch(to: details_path(kind, %{}, socket.assigns.language_code))
 
     {:noreply, socket}
   end
@@ -143,7 +154,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket =
       socket
       |> assign_step_choose()
-      |> push_patch(to: ~p"/custom")
+      |> push_patch(to: language_path(socket.assigns.language_code, "/custom"))
 
     {:noreply, socket}
   end
@@ -152,7 +163,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket =
       socket
       |> assign_step_stories()
-      |> push_patch(to: ~p"/custom/stories")
+      |> push_patch(to: language_path(socket.assigns.language_code, "/custom/stories"))
 
     {:noreply, socket}
   end
@@ -161,14 +172,15 @@ defmodule LanguageAppWeb.CustomStoryLive do
     socket =
       socket
       |> assign_step_choose()
-      |> push_patch(to: ~p"/custom")
+      |> push_patch(to: language_path(socket.assigns.language_code, "/custom"))
 
     {:noreply, socket}
   end
 
   def handle_event("validate", %{"custom_story" => params}, socket) do
     kind = socket.assigns.kind || params["kind"] || "word_list"
-    params = Map.put(params, "kind", kind)
+    language_code = socket.assigns.language_code || "zh"
+    params = params |> Map.put("kind", kind) |> Map.put("language_code", language_code)
 
     changeset =
       %Request{}
@@ -179,17 +191,20 @@ defmodule LanguageAppWeb.CustomStoryLive do
       socket
       |> assign(:form, to_form(changeset, as: :custom_story))
       |> assign(:story_credit_cost, story_credit_cost_for(params))
-      |> assign(:hsk_hint, hsk_hint_for(params, kind))
-      |> assign(:unrecognized_words, unrecognized_words_for(params, kind))
+      |> assign(:hsk_hint, hsk_hint_for(params, kind, language_code))
+      |> assign(:unrecognized_words, unrecognized_words_for(params, kind, language_code))
       |> assign(:word_list_text, to_string(params["word_list"] || ""))
       |> assign(
         :known_words_count,
-        known_words_count(socket.assigns.current_user.id, params["hsk_level"])
+        known_words_count(socket.assigns.current_user.id, params["hsk_level"], language_code)
       )
 
     socket =
       if socket.assigns.live_action == :details and kind in @kinds do
-        push_patch(socket, to: details_path(kind, params), replace: true)
+        push_patch(socket,
+          to: details_path(kind, params, socket.assigns.language_code),
+          replace: true
+        )
       else
         socket
       end
@@ -202,7 +217,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
   def handle_event("submit", %{"custom_story" => params}, socket) do
     user = socket.assigns.current_user
     kind = socket.assigns.kind || params["kind"] || "word_list"
-    params = Map.put(params, "kind", kind)
+    language_code = socket.assigns.language_code || "zh"
+    params = params |> Map.put("kind", kind) |> Map.put("language_code", language_code)
 
     if not socket.assigns.terms_accepted? do
       {:noreply,
@@ -221,10 +237,12 @@ defmodule LanguageAppWeb.CustomStoryLive do
   def handle_event("submit", _params, socket), do: {:noreply, socket}
 
   defp submit_custom_story(socket, user, params, kind) do
+    params = Map.put(params, "language_code", socket.assigns.language_code || "zh")
+
     case CustomStories.create_request(user.id, params) do
       {:ok, request} ->
         next_defaults =
-          default_params()
+          default_params(socket.assigns.language_code)
           |> Map.put("hsk_level", request.hsk_level)
           |> Map.put("max_story_tokens", request.max_story_tokens)
           |> Map.put("vocab_preference", request.vocab_preference)
@@ -244,7 +262,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
             gettext("Your story is queued. You can keep browsing while it generates.")
           )
           |> assign_requests(user.id)
-          |> push_patch(to: ~p"/custom/stories")
+          |> push_patch(to: language_path(socket.assigns.language_code, "/custom/stories"))
 
         {:noreply, socket}
 
@@ -259,10 +277,16 @@ defmodule LanguageAppWeb.CustomStoryLive do
         socket =
           socket
           |> assign(:form, to_form(%{changeset | action: :insert}, as: :custom_story))
-          |> assign(:hsk_hint, hsk_hint_for(params, kind))
-          |> assign(:unrecognized_words, unrecognized_words_for(params, kind))
+          |> assign(:hsk_hint, hsk_hint_for(params, kind, socket.assigns.language_code || "zh"))
+          |> assign(
+            :unrecognized_words,
+            unrecognized_words_for(params, kind, socket.assigns.language_code || "zh")
+          )
           |> assign(:word_list_text, to_string(params["word_list"] || ""))
-          |> assign(:known_words_count, known_words_count(user.id, params["hsk_level"]))
+          |> assign(
+            :known_words_count,
+            known_words_count(user.id, params["hsk_level"], socket.assigns.language_code || "zh")
+          )
 
         socket =
           if Keyword.has_key?(changeset.errors, :credits) do
@@ -303,18 +327,29 @@ defmodule LanguageAppWeb.CustomStoryLive do
   end
 
   defp assign_requests(socket, user_id) do
-    requests = CustomStories.list_user_requests(user_id, limit: 10)
+    language_code = socket.assigns.language_code || "zh"
+
+    requests =
+      CustomStories.list_user_requests(user_id, limit: 10, language: language_code)
 
     socket
     |> assign(:requests_empty?, requests == [])
-    |> assign(:word_counts, word_counts(user_id))
-    |> assign(:known_word_count, length(CustomStories.known_words(user_id, 9)))
+    |> assign(:word_counts, word_counts(user_id, language_code))
+    |> assign(
+      :known_word_count,
+      length(
+        CustomStories.known_words(user_id, Languages.max_level(language_code),
+          language: language_code
+        )
+      )
+    )
     |> stream(:requests, requests, reset: true)
   end
 
   defp assign_step_choose(socket) do
     user = socket.assigns.current_user
-    defaults = default_params()
+    language_code = socket.assigns.language_code || "zh"
+    defaults = default_params(language_code)
 
     socket
     |> assign(:kind, nil)
@@ -323,26 +358,38 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> assign(:hsk_hint, nil)
     |> assign(:unrecognized_words, [])
     |> assign(:word_list_text, "")
-    |> assign(:known_word_count, length(CustomStories.known_words(user.id, 9)))
+    |> assign(
+      :known_word_count,
+      length(
+        CustomStories.known_words(user.id, Languages.max_level(language_code),
+          language: language_code
+        )
+      )
+    )
   end
 
   defp assign_step_details(socket, kind, params) do
     user = socket.assigns.current_user
-    draft = details_params(kind, params)
+    language_code = socket.assigns.language_code || "zh"
+    draft = details_params(kind, params, language_code)
+    draft = Map.put(draft, "language_code", language_code)
 
     socket
     |> assign(:kind, kind)
     |> assign(:form, to_form(fresh_changeset(draft), as: :custom_story))
     |> assign(:story_credit_cost, story_credit_cost_for(draft))
-    |> assign(:hsk_hint, hsk_hint_for(draft, kind))
-    |> assign(:unrecognized_words, unrecognized_words_for(draft, kind))
+    |> assign(:hsk_hint, hsk_hint_for(draft, kind, language_code))
+    |> assign(:unrecognized_words, unrecognized_words_for(draft, kind, language_code))
     |> assign(:word_list_text, to_string(draft["word_list"] || ""))
-    |> assign(:known_words_count, known_words_count(user.id, draft["hsk_level"]))
+    |> assign(
+      :known_words_count,
+      known_words_count(user.id, draft["hsk_level"], language_code)
+    )
   end
 
   defp assign_step_stories(socket) do
     user = socket.assigns.current_user
-    defaults = default_params()
+    defaults = default_params(socket.assigns.language_code || "zh")
 
     socket
     |> assign(:kind, nil)
@@ -354,8 +401,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> assign_requests(user.id)
   end
 
-  defp details_params(kind, params) do
-    default_params(kind)
+  defp details_params(kind, params, language_code) do
+    default_params(language_code, kind)
     |> Map.merge(Map.take(params, @form_keys))
     |> normalize_form_types()
   end
@@ -377,9 +424,9 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
   defp parse_form_int(value), do: value
 
-  defp details_path(kind, params) do
+  defp details_path(kind, params, language_code) do
     query = draft_query(params)
-    path = ~p"/custom/new/#{kind}"
+    path = language_path(language_code, "/custom/new/#{kind}")
     if query == "", do: path, else: path <> "?" <> query
   end
 
@@ -391,23 +438,29 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> URI.encode_query()
   end
 
-  defp default_params(kind \\ "word_list") do
+  defp default_params(language_code, kind \\ "word_list") do
+    language = Languages.get!(language_code)
+    speech = language.speech()
+    default_level = if language_code == "ru", do: 1, else: 3
+
     %{
+      "language_code" => language_code,
       "kind" => kind,
       "format" => "story",
       "prompt" => "",
       "title" => "",
       "word_list" => "",
-      "hsk_level" => 3,
+      "hsk_level" => default_level,
       "max_story_tokens" => StoryLength.default_tokens(),
       "vocab_preference" => "level",
-      "voice" => Speech.voice([])
+      "voice" => speech[:default_word_voice] || Speech.voice([])
     }
   end
 
   defp fresh_changeset(params) do
     %Request{}
     |> Ecto.Changeset.change(%{
+      language_code: params["language_code"] || "zh",
       kind: params["kind"] || "word_list",
       format: params["format"] || "story",
       prompt: params["prompt"],
@@ -416,27 +469,32 @@ defmodule LanguageAppWeb.CustomStoryLive do
       max_story_tokens: params["max_story_tokens"],
       vocab_preference: params["vocab_preference"],
       voice: params["voice"],
-      word_list: CustomStories.parse_word_list(params["word_list"])
+      word_list:
+        CustomStories.parse_word_list(params["word_list"],
+          language: params["language_code"] || "zh"
+        )
     })
     |> Map.put(:action, :ignore)
   end
 
-  defp hsk_hint_for(params, "word_list") do
-    CustomStories.hsk_level_hint(params["word_list"], params["hsk_level"])
+  defp hsk_hint_for(params, "word_list", language_code) do
+    CustomStories.hsk_level_hint(params["word_list"], params["hsk_level"],
+      language: language_code
+    )
   end
 
-  defp hsk_hint_for(_params, _kind), do: nil
+  defp hsk_hint_for(_params, _kind, _language_code), do: nil
 
-  defp unrecognized_words_for(params, "word_list") do
-    CustomStories.unrecognized_words(Map.get(params, "word_list"))
+  defp unrecognized_words_for(params, "word_list", language_code) do
+    CustomStories.unrecognized_words(Map.get(params, "word_list"), language: language_code)
   end
 
-  defp unrecognized_words_for(_params, _kind), do: []
+  defp unrecognized_words_for(_params, _kind, _language_code), do: []
 
-  defp known_words_count(user_id, level) do
+  defp known_words_count(user_id, level, language_code) do
     case parse_level(level) do
       nil -> 0
-      parsed -> length(CustomStories.known_words(user_id, parsed))
+      parsed -> length(CustomStories.known_words(user_id, parsed, language: language_code))
     end
   end
 
@@ -461,12 +519,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
   defp parse_level(_level), do: nil
 
-  defp hsk_options do
-    Enum.map(1..9, fn level -> {gettext("HSK %{level}", level: level), level} end)
+  defp hsk_options(language) do
+    Enum.map(Languages.levels(language), fn level ->
+      {Languages.level_label(language, level), level}
+    end)
   end
 
-  defp word_counts(user_id) do
-    words = Vocabulary.list_saved_words(user_id, status: :all)
+  defp word_counts(user_id, language_code) do
+    words = Vocabulary.list_saved_words(user_id, status: :all, language: language_code)
 
     %{
       "my_words" => Enum.count(words, &(&1.status in ["known", "learning", "needs_practice"]))
@@ -487,11 +547,17 @@ defmodule LanguageAppWeb.CustomStoryLive do
   defp details_heading("known_words"), do: gettext("Use your word list")
   defp details_heading(_), do: gettext("Story details")
 
-  defp vocab_label("level"), do: gettext("HSK level vocabulary")
+  defp level_preference_label(language) do
+    if Languages.code(language) == "ru",
+      do: gettext("CEFR level"),
+      else: gettext("HSK level preference")
+  end
+
+  defp vocab_label("level"), do: gettext("Level vocabulary")
   defp vocab_label("my_words"), do: gettext("Prefers my word list")
   defp vocab_label("known"), do: gettext("Prefers my word list")
   defp vocab_label("learning"), do: gettext("Prefers my word list")
-  defp vocab_label(_), do: gettext("HSK level vocabulary")
+  defp vocab_label(_), do: gettext("Level vocabulary")
 
   defp status_label("queued"), do: gettext("Queued")
   defp status_label("processing"), do: gettext("Generating")
@@ -526,13 +592,22 @@ defmodule LanguageAppWeb.CustomStoryLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:library}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:library}
+    >
       <div id="custom-story-page" class="space-y-6 py-1">
         <header class="space-y-2">
           <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <Layouts.brand id="custom-brand" size={:sm} navigate={~p"/"} />
+                <Layouts.brand
+                  id="custom-brand"
+                  size={:sm}
+                  navigate={language_path(@language, ~p"/")}
+                />
                 <span class="h-3.5 w-px shrink-0 bg-base-content/20"></span>
                 <p class="truncate text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
                   {gettext("Custom stories")}
@@ -552,7 +627,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
               </span>
               <.link
                 id="custom-community-link"
-                navigate={~p"/community"}
+                navigate={language_path(@language, ~p"/community")}
                 class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-200/60 px-3 py-2 text-xs font-semibold text-base-content/75 transition-colors hover:bg-base-200"
               >
                 <.icon name="hero-users" class="size-4" />
@@ -598,7 +673,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
                   <div class="mt-4 grid gap-3 sm:grid-cols-3">
                     <.link
-                      patch={~p"/custom/new/prompt"}
+                      patch={language_path(@language, ~p"/custom/new/prompt")}
                       id="custom-kind-prompt"
                       class="group flex min-h-32 flex-col items-start gap-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-4 text-left transition-all duration-150 hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98]"
                     >
@@ -614,7 +689,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     </.link>
 
                     <.link
-                      patch={~p"/custom/new/word_list"}
+                      patch={language_path(@language, ~p"/custom/new/word_list")}
                       id="custom-kind-word_list"
                       class="group flex min-h-32 flex-col items-start gap-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-4 text-left transition-all duration-150 hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98]"
                     >
@@ -630,7 +705,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     </.link>
 
                     <.link
-                      patch={~p"/custom/new/known_words"}
+                      patch={language_path(@language, ~p"/custom/new/known_words")}
                       id="custom-kind-known_words"
                       class="group flex min-h-32 flex-col items-start gap-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-4 text-left transition-all duration-150 hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98]"
                     >
@@ -652,7 +727,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
                 <div :if={not @requests_empty?}>
                   <.link
-                    patch={~p"/custom/stories"}
+                    patch={language_path(@language, ~p"/custom/stories")}
                     id="custom-view-stories"
                     class="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-base-300/70 bg-base-200/40 px-4 py-3 text-left transition-colors hover:border-primary/35 hover:bg-base-200/70"
                   >
@@ -675,7 +750,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
               >
                 <div class="flex items-center justify-between gap-3">
                   <.link
-                    patch={~p"/custom"}
+                    patch={language_path(@language, ~p"/custom")}
                     id="custom-details-back"
                     class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-100/50 px-3.5 py-2 text-xs font-semibold text-base-content/70 transition-colors hover:bg-base-200"
                   >
@@ -719,14 +794,21 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       rows="4"
                       maxlength="2000"
                       placeholder={
-                        gettext(
-                          "A story about a student who gets lost in Beijing and makes a new friend."
+                        if(Languages.code(@language) == "ru",
+                          do:
+                            gettext(
+                              "A story about a student who gets lost in Moscow and makes a new friend."
+                            ),
+                          else:
+                            gettext(
+                              "A story about a student who gets lost in Beijing and makes a new friend."
+                            )
                         )
                       }
                     />
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
                       {gettext(
-                        "Describe the characters, setting, or situation. We'll keep the language within your chosen HSK level."
+                        "Describe the characters, setting, or situation. We'll keep the language within your chosen level."
                       )}
                     </p>
                   <% end %>
@@ -739,12 +821,23 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       label={gettext("Word list")}
                       value={@word_list_text}
                       rows="3"
-                      placeholder="你好，学习，朋友"
+                      placeholder={
+                        if(Languages.code(@language) == "ru",
+                          do: "привет, мама, папа",
+                          else: "你好，学习，朋友"
+                        )
+                      }
                     />
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
-                      {gettext(
-                        "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
-                      )}
+                      <%= if Languages.code(@language) == "ru" do %>
+                        {gettext(
+                          "Separate Russian words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Russian dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
+                        )}
+                      <% else %>
+                        {gettext(
+                          "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
+                        )}
+                      <% end %>
                     </p>
                   <% end %>
 
@@ -757,14 +850,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       <span>
                         <%= if @known_words_count > 0 do %>
                           {gettext(
-                            "Using %{count} word(s) from your word list at HSK %{level} or below. The story will draw from these words.",
+                            "Using %{count} word(s) from your word list at %{level} or below. The story will draw from these words.",
                             count: @known_words_count,
-                            level: @form[:hsk_level].value
+                            level: Languages.level_label(@language, @form[:hsk_level].value)
                           )}
                         <% else %>
                           {gettext(
-                            "You don't have any words in your word list at HSK %{level} or below yet. Save words from the reader or vocabulary list, or choose a higher HSK level.",
-                            level: @form[:hsk_level].value
+                            "You don't have any words in your word list at %{level} or below yet. Save words from the reader or vocabulary list, or choose a higher level.",
+                            level: Languages.level_label(@language, @form[:hsk_level].value)
                           )}
                         <% end %>
                       </span>
@@ -846,7 +939,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       type="select"
                       field={@form[:hsk_level]}
                       id="custom-hsk-level"
-                      label={gettext("HSK level preference")}
+                      label={level_preference_label(@language)}
                       options={@hsk_options}
                     />
 
@@ -877,7 +970,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     />
                     <p class="text-xs leading-relaxed text-base-content/55">
                       {gettext(
-                        "Choose %{min}-%{max} Chinese word tokens. Higher values create longer stories and take longer to generate. Credits cost 1 per word — this selection reserves %{cost} credits and unused credits are refunded once the story is generated.",
+                        "Choose %{min}-%{max} word tokens. Higher values create longer stories and take longer to generate. Credits cost 1 per word — this selection reserves %{cost} credits and unused credits are refunded once the story is generated.",
                         min: StoryLength.min_tokens(),
                         max: StoryLength.max_tokens(),
                         cost: @story_credit_cost
@@ -893,10 +986,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     <.icon name="hero-light-bulb" class="mt-0.5 size-4 shrink-0" />
                     <span>
                       {gettext(
-                        "Your word list includes words above HSK %{selected} (e.g. %{examples}). Consider choosing HSK %{suggested} or higher — at HSK %{selected} the story will still generate, but it will use fewer of the words you provided.",
-                        selected: @hsk_hint.selected_level,
-                        suggested: @hsk_hint.suggested_level,
-                        examples: Enum.join(Enum.take(@hsk_hint.above_words, 4), "、")
+                        "Your word list includes words above %{selected} (e.g. %{examples}). Consider choosing %{suggested} or higher — at %{selected} the story will still generate, but it will use fewer of the words you provided.",
+                        selected: Languages.level_label(@language, @hsk_hint.selected_level),
+                        suggested: Languages.level_label(@language, @hsk_hint.suggested_level),
+                        examples:
+                          Enum.join(
+                            Enum.take(@hsk_hint.above_words, 4),
+                            if(Languages.code(@language) == "ru", do: ", ", else: "、")
+                          )
                       )}
                     </span>
                   </div>
@@ -970,9 +1067,15 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       </span>
                     </div>
                     <p class="mt-1.5 text-[0.7rem] text-base-content/50">
-                      {gettext(
-                        "These words aren't in the HSK dictionary and will be discarded when you generate the story."
-                      )}
+                      <%= if Languages.code(@language) == "ru" do %>
+                        {gettext(
+                          "These words aren't in the Russian dictionary and will be discarded when you generate the story."
+                        )}
+                      <% else %>
+                        {gettext(
+                          "These words aren't in the HSK dictionary and will be discarded when you generate the story."
+                        )}
+                      <% end %>
                     </p>
                   </div>
 
@@ -1016,7 +1119,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     </p>
                   </div>
                   <.link
-                    patch={~p"/custom"}
+                    patch={language_path(@language, ~p"/custom")}
                     id="custom-create-another"
                     class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
                   >
@@ -1031,7 +1134,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                   </h3>
                   <.link
                     :if={not @requests_empty?}
-                    navigate={~p"/community"}
+                    navigate={language_path(@language, ~p"/community")}
                     class="text-xs font-medium text-primary hover:underline"
                   >
                     {gettext("Community gallery")}
@@ -1061,7 +1164,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                             {format_label(request.format)}
                           </span>
                           <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
-                            HSK {request.hsk_level}
+                            {Languages.level_label(@language, request.hsk_level)}
                           </span>
                           <span class="rounded-full bg-base-200 px-2 py-0.5 text-[0.68rem] font-semibold text-base-content/60">
                             {gettext("≤ %{tokens} tokens", tokens: request.max_story_tokens)}
@@ -1123,7 +1226,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       <%= if request.status == "published" && request.story_id do %>
                         <.link
                           id={"custom-request-link-#{request.id}"}
-                          navigate={~p"/stories/#{request.story_id}"}
+                          navigate={language_path(@language, ~p"/stories/#{request.story_id}")}
                           class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-primary-content shadow-sm transition-transform hover:brightness-105 active:scale-95"
                         >
                           {story_title(request) || gettext("Read story")}

@@ -103,6 +103,10 @@
 - Unknown query params should be ignored; never 500 on bad input.
 - Request body size limits: JSON ≤ ~1 MB; multipart audio ≤ 8 MB.
 
+### 2.1.1 Study language parameter
+
+All `/api/v1` endpoints accept an optional `language` query parameter (`zh` default, `ru` supported). Chinese requests without the parameter remain byte-for-byte compatible with the existing contract and deterministic IDs. Russian requests return Russian catalog/dictionary/community/custom content with its own deterministic ID namespace; unknown languages return `422 validation_error` with `fields.language`. Practice assessment is disabled for Russian (`enabled: false`, `503` on assess) in v1. Media manifest requests accept `language` and return only that language's keys (`seed/...` vs `ru/seed/...`).
+
 ### 2.2 Error envelope and status codes
 
 Every non-2xx response (API routes) must be:
@@ -247,7 +251,7 @@ Bearer. `200`:
   "user": {"id": 12, "username": "demo", "credits": 150,
            "termsAcceptedAt": "2026-01-01T00:00:00Z", "createdAt": "2026-01-01T00:00:03Z"},
   "settings": {
-    "pinyinMode": "smart", "showEnglish": false, "toneColors": true, "theme": "dark",
+    "pinyinMode": "smart", "showEnglish": false, "toneColors": true, "theme": "light",
     "fontSize": "medium", "playbackSpeed": 1.0, "autoScroll": true,
     "continuousReading": true, "flashcardMode": "read", "shadowReading": false,
     "shadowPauseSeconds": 3.0, "repeatSentence": false, "repeatPauseSeconds": 3.0
@@ -599,7 +603,7 @@ Response:
      "knownStreak": 0, "lastReviewedAt": null, "categoryId": null,
      "referenceSentenceId": null, "updatedAt": "2026-12-23T23:00:00Z"}
   ],
-  "categories": [{"id": 1, "name": "Animals", "createdAt": "2026-01-01T00:00:00Z"}],
+  "categories": [{"id": 1, "name": "Animals", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z"}],
   "storyProgress": [
     {"storyId": 1, "chapterId": 101, "sentenceId": 101001, "percentComplete": 35.0,
      "completedAt": null, "lastReadAt": "2026-01-01T00:00:00Z",
@@ -618,7 +622,7 @@ Response:
   ID; `referenceSentenceId` mobile sentence ID or null.
 - `storyProgress` maps `user_story_progress` rows; `storyId`/`chapterId`/
   `sentenceId` are **mobile IDs** (seed or offset custom IDs, §4).
-- `categories` are the user's vocab categories (`id`, `name`, `createdAt`).
+- `categories` are the user's vocab categories (`id`, `name`, `createdAt`, `updatedAt`).
 - `listeningMisses` from `user_listening_misses` with **mobile sentence IDs**.
 - `settings` from `Settings.get_user_settings(user.id)` in camelCase.
 - `revision` is a durable monotonically increasing per-user integer. The app
@@ -633,7 +637,7 @@ Request from the app:
   "baseRevision": 13,
   "settings": { /* camelCase settings */ },
   "wordProgress": [ /* same shape as GET */ ],
-  "categories": [{"id": 1, "name": "Animals", "createdAt": "..."}],
+  "categories": [{"id": 1, "name": "Animals", "createdAt": "...", "updatedAt": "..."}],
   "storyProgress": [ /* same shape */ ],
   "listeningMisses": [{"sentenceId": 101001, "missCount": 1, "lastScore": 40, "lastMissedAt": "..."}]
 }
@@ -847,7 +851,7 @@ one published community story. Add this **only in dev/test** (e.g., extend
 `demo` (password `password1234`, terms accepted, 150 credits initially—unless a
 contract test creates requests and consumes credits; keep default settings):
 - Settings: defaults (`pinyinMode "smart"`, `showEnglish false`, `toneColors
-  true`, `theme "dark"`, `fontSize "medium"`, `playbackSpeed 1.0`, `autoScroll
+  true`, `theme "light"`, `fontSize "medium"`, `playbackSpeed 1.0`, `autoScroll
   true`, `continuousReading true`, `flashcardMode "read"`, `shadowReading
   false`, `shadowPauseSeconds 3.0`, `repeatSentence false`,
   `repeatPauseSeconds 3.0`).
@@ -1108,7 +1112,7 @@ echoing allowed origins, include all of the above.)
   per user: find existing `(user_id, name)` or create new; maintain a
   client-id → server-id map for the response and for word progress category
   references in the same request. The app will hydrate server category IDs on
-  next GET sync. Return canonical categories with DB ids and `createdAt`.
+  next GET sync. Return canonical categories with DB ids, `createdAt`, and `updatedAt`.
   (The mock simply reuses IDs; in Phoenix, name-based per-user mapping is
   ownership-safe. Document this to the app side if IDs change; the app
   refreshes/stores them.)
@@ -1342,7 +1346,7 @@ from those exact files; the real API should produce the same shape via DB +
 | `pinyinMode` | `pinyin_mode` | `"smart"` | `off` \| `smart` \| `full` |
 | `showEnglish` | `show_english` | `false` | boolean |
 | `toneColors` | `tone_colors` | `true` | boolean |
-| `theme` | `theme` | `"dark"` | `dark` \| `light` \| `warm` |
+| `theme` | `theme` | `"light"` | `dark` \| `light` \| `warm` |
 | `fontSize` | `font_size` | `"medium"` | `small` \| `medium` \| `large` \| `xlarge` |
 | `playbackSpeed` | `playback_speed` | `1.0` | `0.25 < x <= 3.0` (app presets 0.5..2.0) |
 | `autoScroll` | `auto_scroll` | `true` | boolean |
@@ -1358,7 +1362,7 @@ from those exact files; the real API should produce the same shape via DB +
 ```json
 {
   "revision": 0,
-  "settings": {"pinyinMode":"smart","showEnglish":false,"toneColors":true,"theme":"dark","fontSize":"medium","playbackSpeed":1,"autoScroll":true,"continuousReading":true,"flashcardMode":"read","shadowReading":false,"shadowPauseSeconds":3,"repeatSentence":false,"repeatPauseSeconds":3},
+  "settings": {"pinyinMode":"smart","showEnglish":false,"toneColors":true,"theme":"light","fontSize":"medium","playbackSpeed":1,"autoScroll":true,"continuousReading":true,"flashcardMode":"read","shadowReading":false,"shadowPauseSeconds":3,"repeatSentence":false,"repeatPauseSeconds":3},
   "wordProgress": [
     {"dictionaryEntryId":410,"status":"known","dueAt":null,"intervalDays":0,"easeFactor":2.5,"reps":0,"lapses":0,"knownStreak":0,"lastReviewedAt":null,"categoryId":null,"referenceSentenceId":null},
     {"dictionaryEntryId":381,"status":"learning","dueAt":"2026-12-23T23:00:00Z","intervalDays":0,"easeFactor":2.5,"reps":0,"lapses":0,"knownStreak":0,"lastReviewedAt":null,"categoryId":null,"referenceSentenceId":null},

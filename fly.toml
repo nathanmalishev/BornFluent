@@ -37,6 +37,9 @@ kill_timeout = 30
     path = "/health"
     timeout = "5s"
 
+# Volume holds SQLite only (media is in private R2). Recommended 2 GB; extend
+# with `fly volumes extend <id> --size 2` and retain snapshots 14-30 days.
+# Daily offsite SQLite backups are uploaded by LanguageApp.Backup.Worker.
 [[mounts]]
   source = "data"
   destination = "/data"

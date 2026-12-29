@@ -13,6 +13,127 @@ defmodule LanguageApp.Content.SeedManifestTest do
     :ok
   end
 
+  test "restore! resolves dictionary entries per record language without top-level language",
+       %{} do
+    ru_entry =
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "мама",
+        pinyin: "ма́ма",
+        definitions: ["mother"],
+        hsk_level: 1
+      })
+
+    ru_story =
+      sample_record()
+      |> Map.put("language", "ru")
+      |> Map.put("title_zh", "Моя семья")
+      |> Map.put("cover_image_url", nil)
+      |> put_in(
+        ["chapters", Access.at(0), "sentences", Access.at(0), "tokens"],
+        [
+          %{
+            "position" => 0,
+            "surface" => "мама",
+            "pinyin" => "ма́ма",
+            "hsk_level" => 1,
+            "char_start" => 0,
+            "char_end" => 4,
+            "dictionary_simplified" => "мама",
+            "dictionary_pinyin" => "ма́ма"
+          }
+        ]
+      )
+
+    stats = SeedManifest.restore!(%{"stories" => [ru_story]})
+    assert stats.stories == 1
+
+    story = Repo.get_by!(Story, title_zh: "Моя семья")
+    assert story.language_code == "ru"
+
+    [chapter] = Library.get_story_with_content(story.id).chapters
+    [sentence] = chapter.sentences
+    [token] = sentence.tokens
+    assert token.dictionary_entry_id == ru_entry.id
+  end
+
+  test "coverless title fallback does not claim a differently-covered story", %{} do
+    covered =
+      sample_record()
+      |> Map.put("slug", "covered")
+      |> Map.put("title_zh", "Мой день")
+      |> Map.put("cover_image_url", "seed/covers/covered.svg")
+
+    SeedManifest.restore_missing!(%{"stories" => [covered]})
+    existing = Repo.get_by!(Story, cover_image_url: "seed/covers/covered.svg")
+
+    coverless =
+      sample_record()
+      |> Map.put("slug", "coverless")
+      |> Map.put("title_zh", "Мой день")
+      |> Map.put("cover_image_url", nil)
+
+    stats = SeedManifest.restore_missing!(%{"stories" => [coverless, covered]})
+    assert stats.stories == 1
+    assert stats.skipped == 1
+    assert Repo.aggregate(Story, :count) == 2
+    assert Repo.get!(Story, existing.id).cover_image_url == "seed/covers/covered.svg"
+
+    assert Repo.one!(
+             from s in Story,
+               where: s.title_zh == "Мой день" and is_nil(s.cover_image_url)
+           )
+  end
+
+  test "restore! falls back from blank legacy fields to text/reading/translation aliases", %{} do
+    sentence =
+      sample_record()
+      |> get_in(["chapters", Access.at(0), "sentences", Access.at(0)])
+      |> Map.put("zh_text", "")
+      |> Map.put("text", "今天。")
+      |> Map.put("pinyin", "")
+      |> Map.put("reading", "Jīntiān.")
+      |> Map.put("en_text", "")
+      |> Map.put("translation", "Today.")
+      |> Map.put("tokens", [
+        %{
+          "position" => 0,
+          "surface" => "今天",
+          "pinyin" => "",
+          "reading" => "jīntiān",
+          "hsk_level" => 1,
+          "char_start" => 0,
+          "char_end" => 2,
+          "dictionary_simplified" => "今天",
+          "dictionary_pinyin" => "jīntiān"
+        }
+      ])
+
+    chapter =
+      sample_record()
+      |> get_in(["chapters", Access.at(0)])
+      |> Map.put("title_zh", "")
+      |> Map.put("title_target", "第一章")
+      |> Map.put("sentences", [sentence])
+
+    record =
+      sample_record()
+      |> Map.put("chapters", [chapter])
+
+    SeedManifest.restore!(%{"stories" => [record]})
+    story = Repo.get_by!(Story, title_zh: "今天的故事")
+    full = Library.get_story_with_content(story.id)
+    restored_chapter = hd(full.chapters)
+    restored_sentence = hd(restored_chapter.sentences)
+    restored_token = hd(restored_sentence.tokens)
+
+    assert restored_chapter.title_zh == "第一章"
+    assert restored_sentence.zh_text == "今天。"
+    assert restored_sentence.pinyin == "Jīntiān."
+    assert restored_sentence.en_text == "Today."
+    assert restored_token.pinyin == "jīntiān"
+  end
+
   defp sample_record do
     %{
       "slug" => "manifest-test",
@@ -441,26 +562,26 @@ defmodule LanguageApp.Content.SeedManifestTest do
       assert Library.get_user_story_progress(user.id, existing.id).percent_complete == 42.5
     end
 
-    test "skips an existing story matched by hsk_level and title_zh when cover key differs" do
+    test "does not claim a covered story by title fallback when cover keys differ" do
       manifest_one = sample_manifest()
       SeedManifest.restore_missing!(manifest_one)
       existing = Repo.get_by!(Story, title_zh: "今天的故事")
-      before_ids = content_ids(existing.id)
 
       renamed_cover =
         update_in(sample_manifest(), ["stories", Access.at(0), "cover_image_url"], fn _ ->
           "seed/covers/renamed-cover.svg"
         end)
 
-      assert %{stories: 0, chapters: 0, sentences: 0, tokens: 0, skipped: 1, existing: 1} =
+      assert %{stories: 1, skipped: 0, existing: 0} =
                SeedManifest.restore_missing!(renamed_cover)
 
-      assert Repo.aggregate(Story, :count) == 1
+      assert Repo.aggregate(Story, :count) == 2
+      assert Repo.get!(Story, existing.id).cover_image_url == "seed/covers/manifest-test.svg"
 
-      assert Repo.get_by!(Story, title_zh: "今天的故事").cover_image_url ==
-               "seed/covers/manifest-test.svg"
+      renamed =
+        Repo.get_by!(Story, cover_image_url: "seed/covers/renamed-cover.svg")
 
-      assert content_ids(existing.id) == before_ids
+      assert renamed.title_zh == "今天的故事"
     end
 
     test "rolls back a failing new story without touching existing content or progress" do

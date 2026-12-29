@@ -14,6 +14,7 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
   import Ecto.Query
 
   alias LanguageApp.Content.ListeningGrader
+  alias LanguageApp.Languages
   alias LanguageApp.Library.{Chapter, ListeningHistory, ListeningMisses, Sentence, Story}
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.RateLimiter
@@ -52,18 +53,24 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
 
   def misses(conn, _params) do
     user = conn.assigns.current_user
+    language = ContentIds.current_language()
 
     missed_counts =
       user.id
-      |> ListeningMisses.missed_counts()
+      |> ListeningMisses.missed_counts(language: language)
       |> then(fn counts ->
-        Map.new(1..9, fn level -> {Integer.to_string(level), Map.get(counts, level, 0)} end)
+        Map.new(Languages.levels(language), fn level ->
+          {Integer.to_string(level), Map.get(counts, level, 0)}
+        end)
       end)
 
     focus_sentence_ids =
-      1..9
+      Languages.levels(language)
       |> Enum.flat_map(fn level ->
-        ListeningMisses.list_focus_sentence_ids(user.id, level, 10, seed_only: true)
+        ListeningMisses.list_focus_sentence_ids(user.id, level, 10,
+          seed_only: true,
+          language: language
+        )
       end)
       |> Enum.map(&ContentIds.seed_sentence_mobile_id_by_db_id/1)
       |> Enum.reject(&is_nil/1)
@@ -86,7 +93,8 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
 
     case ListeningGrader.grade(payload, normalized_answer,
            receive_timeout: 30_000,
-           max_retries: 1
+           max_retries: 1,
+           language: ContentIds.current_language()
          ) do
       {:ok, %{score: score, passed: passed}} ->
         case ListeningMisses.record_result(user.id, sentence.id, score,
@@ -126,15 +134,16 @@ defmodule LanguageAppWeb.Mobile.ListeningController do
   defp fetch_official_sentence(mobile_sentence_id) do
     with {:ok, %Sentence{} = sentence} <-
            ContentIds.mobile_sentence_to_db_sentence(mobile_sentence_id),
-         %{status: "published", source: source} <-
+         %{status: "published", source: source, language_code: story_language} <-
            Repo.one(
              from s in Story,
                join: c in Chapter,
                on: c.story_id == s.id,
                where: c.id == ^sentence.chapter_id,
-               select: %{status: s.status, source: s.source}
+               select: %{status: s.status, source: s.source, language_code: s.language_code}
            ),
-         true <- source != "custom" do
+         true <- source != "custom",
+         true <- story_language == ContentIds.current_language() do
       {:ok, sentence}
     else
       _ -> {:error, :not_found}

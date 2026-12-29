@@ -51,6 +51,48 @@ defmodule LanguageApp.Content.SpeechTest do
       assert length(Enum.uniq(draws)) > 1
     end
 
+    test "accepts the configured Chinese pin even outside AZURE_SPEECH_VOICES, scoped to Chinese" do
+      with_env(
+        %{
+          "AZURE_SPEECH_VOICE" => "zh-CN-YunyangNeural",
+          "AZURE_SPEECH_VOICES" => "zh-CN-XiaoyiNeural"
+        },
+        fn ->
+          assert Speech.valid_voice?("zh-CN-YunyangNeural", "zh")
+          assert Speech.valid_voice?("zh-CN-YunyangNeural", nil)
+          refute Speech.valid_voice?("zh-CN-YunyangNeural", "ru")
+          assert Speech.resolve_voice("zh-CN-YunyangNeural", "zh") == "zh-CN-YunyangNeural"
+          assert Speech.default_voice("zh") == "zh-CN-XiaoxiaoNeural"
+        end
+      )
+    end
+
+    test "voices/1 with gender strings filters the configured pool" do
+      with_env(
+        %{
+          "AZURE_SPEECH_VOICE" => "",
+          "AZURE_SPEECH_VOICES" => "zh-CN-YunxiNeural, zh-CN-XiaoyiNeural"
+        },
+        fn ->
+          assert Speech.voices("female") == ["zh-CN-XiaoyiNeural"]
+          assert Speech.voices("male") == ["zh-CN-YunxiNeural"]
+        end
+      )
+    end
+
+    test "voices/1 with no gender match falls back to the configured pool" do
+      with_env(
+        %{
+          "AZURE_SPEECH_VOICE" => "",
+          "AZURE_SPEECH_VOICES" => "zh-CN-XiaoyiNeural"
+        },
+        fn ->
+          assert Speech.voices(:male) == ["zh-CN-XiaoyiNeural"]
+          assert Speech.voices(:female) == ["zh-CN-XiaoyiNeural"]
+        end
+      )
+    end
+
     test "AZURE_SPEECH_VOICE pins a voice and AZURE_SPEECH_VOICES overrides the pool" do
       with_env(
         %{

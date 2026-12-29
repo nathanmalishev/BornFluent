@@ -13,7 +13,7 @@ defmodule LanguageAppWeb.SettingsLive do
 
   import LanguageAppWeb.SettingsComponents
 
-  alias LanguageApp.Settings
+  alias LanguageApp.{Languages, Settings}
   alias LanguageAppWeb.ReaderHelpers
 
   @themes ~w(dark light warm)
@@ -30,6 +30,7 @@ defmodule LanguageAppWeb.SettingsLive do
      |> assign(:settings, settings)
      |> assign(:pending, settings_params(settings))
      |> assign(:form, to_form(Settings.change_user_settings(settings)))
+     |> assign(:language_options, language_options())
      |> assign(:pinyin_options, pinyin_options())
      |> assign(:theme_options, theme_options())
      |> assign(:font_size_options, font_size_options())
@@ -45,6 +46,45 @@ defmodule LanguageAppWeb.SettingsLive do
      |> assign(:shadow_pause_presets, shadow_pause_presets())
      |> assign(:repeat_pause_presets, repeat_pause_presets())}
   end
+
+  def handle_event("set_language", %{"language" => code}, socket) do
+    case Languages.get(code) do
+      nil ->
+        {:noreply, socket}
+
+      language ->
+        user = socket.assigns.current_user
+
+        case Settings.update_user_settings(user.id, %{default_language: language.code()}) do
+          {:ok, settings} ->
+            session_language =
+              socket.assigns[:session_language_code] || socket.assigns.language_code || "zh"
+
+            if language.code() == (socket.assigns.language_code || "zh") and
+                 language.code() == session_language do
+              {:noreply,
+               socket
+               |> assign(:settings, settings)
+               |> assign(
+                 :pending,
+                 Map.put(socket.assigns.pending, "default_language", language.code())
+               )
+               |> put_flash(:info, gettext("Study language updated."))}
+            else
+              # Always use the literal language-prefixed settings route so the
+              # router's PutLanguageSession plug runs (including `zh`, whose
+              # canonical routes are unprefixed) before the LiveView mounts.
+              {:noreply, push_navigate(socket, to: "/#{language.code()}/settings", replace: true)}
+            end
+
+          {:error, _changeset} ->
+            {:noreply,
+             put_flash(socket, :error, gettext("Could not update your study language."))}
+        end
+    end
+  end
+
+  def handle_event("set_language", _params, socket), do: {:noreply, socket}
 
   def handle_event("validate", %{"user_settings" => params}, socket) do
     previous_theme = socket.assigns.pending["theme"]
@@ -194,6 +234,7 @@ defmodule LanguageAppWeb.SettingsLive do
 
   defp settings_params(settings) do
     %{
+      "default_language" => settings.default_language,
       "pinyin_mode" => settings.pinyin_mode,
       "show_english" => settings.show_english,
       "tone_colors" => settings.tone_colors,
@@ -207,6 +248,26 @@ defmodule LanguageAppWeb.SettingsLive do
       "repeat_sentence" => settings.repeat_sentence,
       "repeat_pause_seconds" => settings.repeat_pause_seconds
     }
+  end
+
+  defp language_options do
+    [
+      %{
+        code: "zh",
+        label: "中文",
+        name:
+          Languages.level_label("zh", 1)
+          |> String.replace(~r/\s*\d+$/, "")
+          |> then(fn _ -> "Chinese" end),
+        detail: gettext("HSK 1–9 · Pinyin, tones, tone guesser, numbers")
+      },
+      %{
+        code: "ru",
+        label: "Русский",
+        name: "Russian",
+        detail: gettext("CEFR A1–C2 · Stress marks, Russian audio")
+      }
+    ]
   end
 
   defp pinyin_options do
@@ -235,10 +296,10 @@ defmodule LanguageAppWeb.SettingsLive do
   defp theme_options do
     [
       %{
-        value: "dark",
-        label: gettext("Dark"),
-        subtitle: gettext("Low light"),
-        swatch: "bg-neutral-800"
+        value: "light",
+        label: gettext("White"),
+        subtitle: gettext("Blush"),
+        swatch: "bg-rose-100"
       },
       %{
         value: "warm",
@@ -247,10 +308,10 @@ defmodule LanguageAppWeb.SettingsLive do
         swatch: "bg-amber-200"
       },
       %{
-        value: "light",
-        label: gettext("Light"),
-        subtitle: gettext("Daylight"),
-        swatch: "bg-stone-100"
+        value: "dark",
+        label: gettext("Dark"),
+        subtitle: gettext("Low light"),
+        swatch: "bg-neutral-800"
       }
     ]
   end
@@ -296,44 +357,113 @@ defmodule LanguageAppWeb.SettingsLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:settings}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:settings}
+    >
       <div id="settings-page" class="space-y-6 py-2">
-        <header class="space-y-1">
-          <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary">
+        <header class="space-y-1 px-1">
+          <p class="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
             {gettext("Preferences")}
           </p>
           <h1 class="text-2xl font-semibold tracking-tight">{gettext("Settings")}</h1>
-          <p class="text-sm text-base-content/70">
-            {gettext("Tune how stories look and play while you read.")}
+          <p class="text-sm leading-relaxed text-base-content/55">
+            {gettext("Reading, audio and display preferences.")}
           </p>
         </header>
+
+        <section id="settings-language-section" class="space-y-2.5">
+          <div class="space-y-0.5 px-1">
+            <h2 class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+              {gettext("Study language")}
+            </h2>
+            <p class="text-xs leading-relaxed text-base-content/50">
+              {gettext(
+                "Choose what you are learning. This switches the app and saves your default language."
+              )}
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label={gettext("Study language")}
+            class="grid grid-cols-2 gap-2"
+          >
+            <button
+              :for={option <- @language_options}
+              type="button"
+              id={"settings-language-#{option.code}"}
+              phx-click="set_language"
+              phx-value-language={option.code}
+              aria-pressed={to_string(@language_code == option.code)}
+              class={[
+                "group flex min-h-20 flex-col justify-between rounded-2xl border p-3.5 text-left transition-all duration-150 active:scale-[0.99]",
+                if(@language_code == option.code,
+                  do: "border-primary/60 bg-primary/10 shadow-sm",
+                  else: "border-base-300/60 bg-base-200/45 hover:border-primary/35 hover:bg-base-200"
+                )
+              ]}
+            >
+              <div class="flex w-full items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-base font-semibold leading-tight text-base-content">
+                    {option.label}
+                  </p>
+                  <p class="mt-0.5 text-[0.7rem] font-medium uppercase tracking-[0.12em] text-base-content/45">
+                    {option.name}
+                  </p>
+                </div>
+                <span class={[
+                  "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                  if(@language_code == option.code,
+                    do: "border-primary bg-primary text-primary-content",
+                    else: "border-base-300 bg-base-100 text-transparent"
+                  )
+                ]}>
+                  <.icon name="hero-check" class="size-3" />
+                </span>
+              </div>
+              <p class="mt-2 text-[0.7rem] leading-snug text-base-content/55">
+                {option.detail}
+              </p>
+            </button>
+          </div>
+        </section>
 
         <.form
           for={@form}
           id="settings-form"
           phx-change="validate"
           phx-submit="save"
-          class="space-y-5"
+          class="space-y-6 pb-4"
         >
           <section class="space-y-2.5">
-            <div class="space-y-0.5">
-              <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-base-content/60">
-                {gettext("Display")}
+            <div class="space-y-0.5 px-1">
+              <h2 class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+                {gettext("Reading")}
               </h2>
-              <p class="text-xs text-base-content/55">
-                {gettext("How Chinese text and translations appear in the reader.")}
+              <p class="text-xs leading-relaxed text-base-content/50">
+                {gettext("How target-language text and translations appear in the reader.")}
               </p>
             </div>
 
-            <div class="space-y-4 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 shadow-sm">
-              <div class="space-y-2">
-                <p id="pinyin-mode-label" class="text-sm font-medium">
-                  {gettext("Pinyin mode")}
-                </p>
+            <div class="divide-y divide-base-300/45 overflow-hidden rounded-3xl border border-base-300/55 bg-base-200/45 shadow-[0_1px_0_0_rgb(255_255_255/0.03)_inset,0_10px_30px_-24px_rgb(0_0_0/0.7)]">
+              <div class="space-y-3 px-4 py-3.5">
+                <div class="space-y-0.5">
+                  <p id="pinyin-mode-label" class="text-[0.95rem] font-medium leading-snug">
+                    {gettext("%{aid} mode",
+                      aid: @language_features[:reading_aid_label] || "Reading aid"
+                    )}
+                  </p>
+                  <p class="text-xs leading-relaxed text-base-content/50">
+                    {gettext("Show pronunciation above characters as you read.")}
+                  </p>
+                </div>
                 <div
                   role="group"
                   aria-labelledby="pinyin-mode-label"
-                  class="flex gap-2"
+                  class="flex w-full gap-1 rounded-2xl bg-base-300/55 p-1"
                 >
                   <.option_chip
                     :for={option <- @pinyin_options}
@@ -348,58 +478,50 @@ defmodule LanguageAppWeb.SettingsLive do
                 </div>
               </div>
 
-              <div class="grid gap-2 sm:grid-cols-2">
-                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
-                  <.input
-                    field={@form[:show_english]}
-                    type="checkbox"
-                    id="show-english-input"
-                    label={gettext("Show English by default")}
-                    class="toggle toggle-primary"
-                  />
-                  <p class="text-xs leading-relaxed text-base-content/55">
-                    {gettext("Display English translations beneath each sentence.")}
-                  </p>
-                </div>
-                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
-                  <.input
-                    field={@form[:tone_colors]}
-                    type="checkbox"
-                    id="tone-colors-input"
-                    label={gettext("Tone colors")}
-                    class="toggle toggle-primary"
-                  />
-                  <p class="text-xs leading-relaxed text-base-content/55">
-                    {gettext("Color pinyin syllables by tone (mā, má, mǎ, mà).")}
-                  </p>
-                </div>
-                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
-                  <.input
-                    field={@form[:auto_scroll]}
-                    type="checkbox"
-                    id="auto-scroll-input"
-                    label={gettext("Auto-scroll while playing")}
-                    class="toggle toggle-primary"
-                  />
-                  <p class="text-xs leading-relaxed text-base-content/55">
-                    {gettext("Scroll the page to follow the highlighted word.")}
-                  </p>
-                </div>
-                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3 sm:col-span-2">
-                  <.input
-                    field={@form[:continuous_reading]}
-                    type="checkbox"
-                    id="continuous-reading-input"
-                    label={gettext("Read the whole story on one page")}
-                    class="toggle toggle-primary"
-                  />
-                  <p class="text-xs leading-relaxed text-base-content/55">
-                    {gettext(
-                      "Show all chapters together instead of one chapter at a time, and play the audio straight through."
-                    )}
-                  </p>
-                </div>
-              </div>
+              <.input
+                field={@form[:show_english]}
+                type="switch"
+                id="show-english-input"
+                label={gettext("Show English by default")}
+                description={gettext("Display English translations beneath each sentence.")}
+                icon="hero-document-text"
+                tone="bg-sky-500/15 text-sky-500"
+              />
+
+              <.input
+                :if={@language_features[:tones]}
+                field={@form[:tone_colors]}
+                type="switch"
+                id="tone-colors-input"
+                label={gettext("Tone colors")}
+                description={gettext("Color pinyin syllables by tone (mā, má, mǎ, mà).")}
+                icon="hero-swatch"
+                tone="bg-violet-500/15 text-violet-500"
+              />
+
+              <.input
+                field={@form[:auto_scroll]}
+                type="switch"
+                id="auto-scroll-input"
+                label={gettext("Auto-scroll while playing")}
+                description={gettext("Scroll the page to follow the highlighted word.")}
+                icon="hero-arrow-path"
+                tone="bg-emerald-500/15 text-emerald-500"
+              />
+
+              <.input
+                field={@form[:continuous_reading]}
+                type="switch"
+                id="continuous-reading-input"
+                label={gettext("Read the whole story on one page")}
+                description={
+                  gettext(
+                    "Show all chapters together instead of one at a time, and play the audio straight through."
+                  )
+                }
+                icon="hero-book-open"
+                tone="bg-amber-500/15 text-amber-500"
+              />
 
               <div class="hidden">
                 <.input
@@ -417,19 +539,25 @@ defmodule LanguageAppWeb.SettingsLive do
           </section>
 
           <section class="space-y-2.5">
-            <div class="space-y-0.5">
-              <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-base-content/60">
+            <div class="space-y-0.5 px-1">
+              <h2 class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
                 {gettext("Appearance")}
               </h2>
-              <p class="text-xs text-base-content/55">
+              <p class="text-xs leading-relaxed text-base-content/50">
                 {gettext("Choose a reading surface and text size that feels comfortable.")}
               </p>
             </div>
 
-            <div class="space-y-4 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 shadow-sm">
-              <div class="space-y-2">
-                <p id="theme-label" class="text-sm font-medium">{gettext("Theme")}</p>
-                <div role="group" aria-labelledby="theme-label" class="flex gap-2">
+            <div class="divide-y divide-base-300/45 overflow-hidden rounded-3xl border border-base-300/55 bg-base-200/45 shadow-[0_1px_0_0_rgb(255_255_255/0.03)_inset,0_10px_30px_-24px_rgb(0_0_0/0.7)]">
+              <div class="space-y-3 px-4 py-3.5">
+                <p id="theme-label" class="text-[0.95rem] font-medium leading-snug">
+                  {gettext("Theme")}
+                </p>
+                <div
+                  role="group"
+                  aria-labelledby="theme-label"
+                  class="grid w-full grid-cols-3 gap-1 rounded-2xl bg-base-300/55 p-1"
+                >
                   <.option_chip
                     :for={option <- @theme_options}
                     id={"theme-#{option.value}"}
@@ -443,11 +571,15 @@ defmodule LanguageAppWeb.SettingsLive do
                 </div>
               </div>
 
-              <div class="space-y-2">
-                <p id="font-size-label" class="text-sm font-medium">
+              <div class="space-y-3 px-4 py-3.5">
+                <p id="font-size-label" class="text-[0.95rem] font-medium leading-snug">
                   {gettext("Font size")}
                 </p>
-                <div role="group" aria-labelledby="font-size-label" class="flex gap-2">
+                <div
+                  role="group"
+                  aria-labelledby="font-size-label"
+                  class="flex w-full gap-1 rounded-2xl bg-base-300/55 p-1"
+                >
                   <.option_chip
                     :for={option <- @font_size_options}
                     id={"font-size-#{option.value}"}
@@ -466,9 +598,9 @@ defmodule LanguageAppWeb.SettingsLive do
                   type="select"
                   id="theme-select"
                   options={[
-                    {gettext("Dark"), "dark"},
+                    {gettext("White"), "light"},
                     {gettext("Warm"), "warm"},
-                    {gettext("Light"), "light"}
+                    {gettext("Dark"), "dark"}
                   ]}
                 />
               </div>
@@ -486,232 +618,237 @@ defmodule LanguageAppWeb.SettingsLive do
                 />
               </div>
 
-              <div
-                id="traditional-note"
-                class="flex items-center justify-between gap-3 rounded-xl border border-dashed border-base-300/80 bg-base-100/30 p-3"
-              >
-                <div class="min-w-0">
-                  <p class="flex flex-wrap items-center gap-2 text-sm font-medium text-base-content/75">
+              <div id="traditional-note" class="flex items-center gap-3 px-4 py-3.5 opacity-75">
+                <span
+                  class="flex size-9 shrink-0 items-center justify-center rounded-[0.7rem] bg-base-300/70 text-base-content/50"
+                  aria-hidden="true"
+                >
+                  <.icon name="hero-language" class="size-[1.15rem]" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="flex flex-wrap items-center gap-2 text-[0.95rem] font-medium leading-snug">
                     {gettext("Traditional Chinese")}
-                    <span class="inline-flex items-center rounded-full bg-base-300/60 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-base-content/60">
+                    <span class="inline-flex items-center rounded-full bg-base-300/70 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wider text-base-content/50">
                       {gettext("Phase 2")}
                     </span>
                   </p>
-                  <p class="mt-0.5 text-xs leading-relaxed text-base-content/55">
+                  <p class="mt-0.5 text-xs leading-relaxed text-base-content/45">
                     {gettext(
                       "Simplified Chinese only for now. Traditional character display is coming later."
                     )}
                   </p>
                 </div>
-                <span
-                  class="flex size-9 shrink-0 items-center justify-center rounded-full bg-base-300/50 text-base-content/40"
-                  aria-hidden="true"
-                >
-                  <.icon name="hero-lock-closed" class="size-4" />
-                </span>
+                <.icon name="hero-lock-closed" class="size-4 shrink-0 text-base-content/35" />
               </div>
             </div>
           </section>
 
           <section class="space-y-2.5">
-            <div class="space-y-0.5">
-              <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-base-content/60">
+            <div class="space-y-0.5 px-1">
+              <h2 class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
                 {gettext("Playback")}
               </h2>
-              <p class="text-xs text-base-content/55">
+              <p class="text-xs leading-relaxed text-base-content/50">
                 {gettext("Control narration speed and shadow-reading pauses in the story reader.")}
               </p>
             </div>
 
-            <div class="space-y-4 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 shadow-sm">
-              <div class="flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                  <p class="text-sm font-medium">{gettext("Audio speed")}</p>
-                  <p class="text-xs text-base-content/55">
-                    {gettext("Presets cover the most common listening speeds.")}
-                  </p>
+            <div class="divide-y divide-base-300/45 overflow-hidden rounded-3xl border border-base-300/55 bg-base-200/45 shadow-[0_1px_0_0_rgb(255_255_255/0.03)_inset,0_10px_30px_-24px_rgb(0_0_0/0.7)]">
+              <div class="space-y-3 px-4 py-3.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="text-[0.95rem] font-medium leading-snug">{gettext("Audio speed")}</p>
+                    <p class="mt-0.5 text-xs leading-relaxed text-base-content/50">
+                      {gettext("Presets cover the most common listening speeds.")}
+                    </p>
+                  </div>
+                  <span class="inline-flex shrink-0 items-center rounded-full bg-primary/15 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
+                    {speed_label(@form[:playback_speed].value)}
+                  </span>
                 </div>
-                <span class="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
-                  {speed_label(@form[:playback_speed].value)}
-                </span>
-              </div>
 
-              <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                <.option_chip
-                  :for={preset <- @speed_presets}
-                  id={preset.id}
-                  field="playback_speed"
-                  value={preset.value}
-                  label={preset.label}
-                  active={speed_active?(@form[:playback_speed].value, preset.value)}
+                <div
+                  role="presentation"
+                  class="grid w-full grid-cols-3 gap-1 rounded-2xl bg-base-300/55 p-1 sm:grid-cols-6"
+                >
+                  <.option_chip
+                    :for={preset <- @speed_presets}
+                    id={preset.id}
+                    field="playback_speed"
+                    value={preset.value}
+                    label={preset.label}
+                    active={speed_active?(@form[:playback_speed].value, preset.value)}
+                  />
+                </div>
+
+                <.input
+                  field={@form[:playback_speed]}
+                  type="number"
+                  id="playback-speed"
+                  label={gettext("Custom speed (0.5–2.0)")}
+                  min="0.5"
+                  max="2"
+                  step="0.25"
+                  inputmode="decimal"
+                  class="w-full input bg-base-100/60 font-medium tabular-nums"
                 />
               </div>
 
               <.input
-                field={@form[:playback_speed]}
-                type="number"
-                id="playback-speed"
-                label={gettext("Custom speed (0.5–2.0)")}
-                min="0.5"
-                max="2"
-                step="0.25"
-                inputmode="decimal"
-                class="w-full input bg-base-100/60 font-medium tabular-nums"
+                field={@form[:shadow_reading]}
+                type="switch"
+                id="shadow-reading-input"
+                label={gettext("Shadow reading")}
+                description={gettext("Pause after each sentence so you can read it aloud.")}
+                icon="hero-speaker-wave"
+                tone="bg-primary/15 text-primary"
               />
 
-              <div class="space-y-3 border-t border-base-300/60 pt-4">
-                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
-                  <.input
-                    field={@form[:shadow_reading]}
-                    type="checkbox"
-                    id="shadow-reading-input"
-                    label={gettext("Shadow reading")}
-                    class="toggle toggle-primary"
-                  />
-                  <p class="text-xs leading-relaxed text-base-content/55">
-                    {gettext("Pause after each sentence so you can read it aloud.")}
-                  </p>
+              <.input
+                field={@form[:repeat_sentence]}
+                type="switch"
+                id="repeat-sentence-input"
+                label={gettext("Repeat sentence")}
+                description={gettext("Play each sentence twice before moving on.")}
+                icon="hero-forward"
+                tone="bg-sky-500/15 text-sky-500"
+              />
+
+              <div class="space-y-3 px-4 py-3.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="text-[0.95rem] font-medium leading-snug">
+                      {gettext("Pause before repeating")}
+                    </p>
+                    <p class="mt-0.5 text-xs leading-relaxed text-base-content/50">
+                      {gettext("How long the player waits before replaying the sentence.")}
+                    </p>
+                  </div>
+                  <span class="inline-flex shrink-0 items-center rounded-full bg-primary/15 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
+                    {pause_label(@form[:repeat_pause_seconds].value)}
+                  </span>
                 </div>
 
-                <div class="rounded-xl border border-base-300/60 bg-base-100/40 p-3">
-                  <.input
-                    field={@form[:repeat_sentence]}
-                    type="checkbox"
-                    id="repeat-sentence-input"
-                    label={gettext("Repeat sentence")}
-                    class="toggle toggle-primary"
+                <div
+                  role="presentation"
+                  class="grid w-full grid-cols-3 gap-1 rounded-2xl bg-base-300/55 p-1 sm:grid-cols-5"
+                >
+                  <.option_chip
+                    :for={preset <- @repeat_pause_presets}
+                    id={preset.id}
+                    field="repeat_pause_seconds"
+                    value={preset.value}
+                    label={preset.label}
+                    active={
+                      not @repeat_pause_custom? and
+                        pause_active?(@form[:repeat_pause_seconds].value, preset.value)
+                    }
                   />
-                  <p class="text-xs leading-relaxed text-base-content/55">
-                    {gettext("Play each sentence twice before moving on.")}
-                  </p>
-                </div>
-
-                <div class="space-y-2">
-                  <div class="flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                      <p class="text-sm font-medium">{gettext("Pause before repeating")}</p>
-                      <p class="text-xs text-base-content/55">
-                        {gettext("How long the player waits before replaying the sentence.")}
-                      </p>
-                    </div>
-                    <span class="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
-                      {pause_label(@form[:repeat_pause_seconds].value)}
-                    </span>
-                  </div>
-
-                  <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                    <.option_chip
-                      :for={preset <- @repeat_pause_presets}
-                      id={preset.id}
-                      field="repeat_pause_seconds"
-                      value={preset.value}
-                      label={preset.label}
-                      active={
-                        not @repeat_pause_custom? and
-                          pause_active?(@form[:repeat_pause_seconds].value, preset.value)
-                      }
-                    />
-                    <.option_chip
-                      id="repeat-pause-preset-custom"
-                      field="repeat_pause_seconds"
-                      value="custom"
-                      label={gettext("Custom")}
-                      active={@repeat_pause_custom?}
-                    />
-                  </div>
-
-                  <input
-                    :if={not @repeat_pause_custom?}
-                    type="hidden"
-                    id="repeat-pause-hidden"
-                    name="user_settings[repeat_pause_seconds]"
-                    value={@form[:repeat_pause_seconds].value}
-                  />
-
-                  <.input
-                    :if={@repeat_pause_custom?}
-                    field={@form[:repeat_pause_seconds]}
-                    type="number"
-                    id="repeat-pause-seconds"
-                    label={gettext("Custom pause (1–30 seconds)")}
-                    min="1"
-                    max="30"
-                    step="any"
-                    inputmode="decimal"
-                    class="w-full input bg-base-100/60 font-medium tabular-nums"
+                  <.option_chip
+                    id="repeat-pause-preset-custom"
+                    field="repeat_pause_seconds"
+                    value="custom"
+                    label={gettext("Custom")}
+                    active={@repeat_pause_custom?}
                   />
                 </div>
 
-                <div class="space-y-2">
-                  <div class="flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                      <p class="text-sm font-medium">{gettext("Pause after each sentence")}</p>
-                      <p class="text-xs text-base-content/55">
-                        {gettext("How long the player waits before continuing.")}
-                      </p>
-                    </div>
-                    <span class="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
-                      {pause_label(@form[:shadow_pause_seconds].value)}
-                    </span>
-                  </div>
+                <input
+                  :if={not @repeat_pause_custom?}
+                  type="hidden"
+                  id="repeat-pause-hidden"
+                  name="user_settings[repeat_pause_seconds]"
+                  value={@form[:repeat_pause_seconds].value}
+                />
 
-                  <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                    <.option_chip
-                      :for={preset <- @shadow_pause_presets}
-                      id={preset.id}
-                      field="shadow_pause_seconds"
-                      value={preset.value}
-                      label={preset.label}
-                      active={
-                        not @shadow_pause_custom? and
-                          pause_active?(@form[:shadow_pause_seconds].value, preset.value)
-                      }
-                    />
-                    <.option_chip
-                      id="shadow-pause-preset-custom"
-                      field="shadow_pause_seconds"
-                      value="custom"
-                      label={gettext("Custom")}
-                      active={@shadow_pause_custom?}
-                    />
-                  </div>
+                <.input
+                  :if={@repeat_pause_custom?}
+                  field={@form[:repeat_pause_seconds]}
+                  type="number"
+                  id="repeat-pause-seconds"
+                  label={gettext("Custom pause (1–30 seconds)")}
+                  min="1"
+                  max="30"
+                  step="any"
+                  inputmode="decimal"
+                  class="w-full input bg-base-100/60 font-medium tabular-nums"
+                />
+              </div>
 
-                  <input
-                    :if={not @shadow_pause_custom?}
-                    type="hidden"
-                    id="shadow-pause-hidden"
-                    name="user_settings[shadow_pause_seconds]"
-                    value={@form[:shadow_pause_seconds].value}
+              <div class="space-y-3 px-4 py-3.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="text-[0.95rem] font-medium leading-snug">
+                      {gettext("Pause after each sentence")}
+                    </p>
+                    <p class="mt-0.5 text-xs leading-relaxed text-base-content/50">
+                      {gettext("How long the player waits before continuing.")}
+                    </p>
+                  </div>
+                  <span class="inline-flex shrink-0 items-center rounded-full bg-primary/15 px-2.5 py-1 text-sm font-semibold tabular-nums text-primary">
+                    {pause_label(@form[:shadow_pause_seconds].value)}
+                  </span>
+                </div>
+
+                <div
+                  role="presentation"
+                  class="grid w-full grid-cols-3 gap-1 rounded-2xl bg-base-300/55 p-1 sm:grid-cols-5"
+                >
+                  <.option_chip
+                    :for={preset <- @shadow_pause_presets}
+                    id={preset.id}
+                    field="shadow_pause_seconds"
+                    value={preset.value}
+                    label={preset.label}
+                    active={
+                      not @shadow_pause_custom? and
+                        pause_active?(@form[:shadow_pause_seconds].value, preset.value)
+                    }
                   />
-
-                  <.input
-                    :if={@shadow_pause_custom?}
-                    field={@form[:shadow_pause_seconds]}
-                    type="number"
-                    id="shadow-pause-seconds"
-                    label={gettext("Custom pause (1–30 seconds)")}
-                    min="1"
-                    max="30"
-                    step="any"
-                    inputmode="decimal"
-                    class="w-full input bg-base-100/60 font-medium tabular-nums"
+                  <.option_chip
+                    id="shadow-pause-preset-custom"
+                    field="shadow_pause_seconds"
+                    value="custom"
+                    label={gettext("Custom")}
+                    active={@shadow_pause_custom?}
                   />
                 </div>
+
+                <input
+                  :if={not @shadow_pause_custom?}
+                  type="hidden"
+                  id="shadow-pause-hidden"
+                  name="user_settings[shadow_pause_seconds]"
+                  value={@form[:shadow_pause_seconds].value}
+                />
+
+                <.input
+                  :if={@shadow_pause_custom?}
+                  field={@form[:shadow_pause_seconds]}
+                  type="number"
+                  id="shadow-pause-seconds"
+                  label={gettext("Custom pause (1–30 seconds)")}
+                  min="1"
+                  max="30"
+                  step="any"
+                  inputmode="decimal"
+                  class="w-full input bg-base-100/60 font-medium tabular-nums"
+                />
               </div>
             </div>
           </section>
 
-          <div id="settings-save" class="space-y-2 pt-1">
+          <div id="settings-save" class="space-y-2 px-1 pt-0.5">
             <button
               type="submit"
               id="save-settings-button"
               phx-disable-with={gettext("Saving...")}
-              class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-[0.95rem] font-semibold text-primary-content shadow-lg shadow-primary/20 transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
             >
               <.icon name="hero-check" class="size-5" />
               {gettext("Save settings")}
             </button>
-            <p class="text-center text-xs text-base-content/50">
+            <p class="text-center text-[0.7rem] text-base-content/45">
               {gettext("Saving applies your theme and reader preferences right away.")}
             </p>
           </div>

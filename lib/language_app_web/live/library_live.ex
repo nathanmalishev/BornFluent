@@ -22,7 +22,7 @@ defmodule LanguageAppWeb.LibraryLive do
 
   import LanguageAppWeb.LibraryComponents
 
-  alias LanguageApp.{CustomStories, Library, Storage}
+  alias LanguageApp.{CustomStories, Languages, Library, Settings, Storage}
 
   @per_page 12
   @param_keys ~w(q level category page)
@@ -30,16 +30,22 @@ defmodule LanguageAppWeb.LibraryLive do
   @impl true
   def mount(_params, _session, socket) do
     user = socket.assigns[:current_user]
+    language_code = socket.assigns.language_code || "zh"
     viewer_id = user && user.id
-    official_stories = Library.list_published_stories(nil)
-    community_entries = CustomStories.list_community_stories(nil, viewer_id: viewer_id)
-    progress_records = load_progress_records(user)
+    official_stories = Library.list_published_stories(nil, language: language_code)
+
+    community_entries =
+      CustomStories.list_community_stories(nil, viewer_id: viewer_id, language: language_code)
+
+    progress_records = load_progress_records(user, language_code)
     progress_by_story = Map.new(progress_records, &{&1.story_id, &1})
     all_stories = official_stories ++ Enum.map(community_entries, & &1.story)
     known_word_stats = load_known_word_stats(user, all_stories)
 
     official_cards =
-      build_cards(official_stories, progress_by_story, known_word_stats, :official, %{})
+      build_cards(official_stories, progress_by_story, known_word_stats, :official, %{
+        language: language_code
+      })
 
     community_cards =
       Enum.map(community_entries, fn entry ->
@@ -51,7 +57,8 @@ defmodule LanguageAppWeb.LibraryLive do
           %{
             author_username: entry.author_username,
             upvotes_count: entry.upvotes_count,
-            is_mine?: not is_nil(viewer_id) and entry.story.author_id == viewer_id
+            is_mine?: not is_nil(viewer_id) and entry.story.author_id == viewer_id,
+            language: language_code
           }
         )
         |> List.first()
@@ -70,7 +77,7 @@ defmodule LanguageAppWeb.LibraryLive do
 
     target_level = target_level(progress_records)
     new_shelf_level = new_shelf_level(target_level, official_cards)
-    new_shelf_title = new_shelf_title(target_level, official_cards)
+    new_shelf_title = new_shelf_title(target_level, official_cards, language_code)
     new_shelf_cards = new_shelf_cards(official_cards, target_level, new_shelf_title)
 
     community_shelf_cards =
@@ -81,7 +88,8 @@ defmodule LanguageAppWeb.LibraryLive do
       |> Enum.take(6)
 
     levels =
-      (Library.list_hsk_levels() ++ CustomStories.list_community_hsk_levels())
+      (Library.list_hsk_levels(language: language_code) ++
+         CustomStories.list_community_hsk_levels(language: language_code))
       |> Enum.uniq()
       |> Enum.sort()
 
@@ -90,9 +98,9 @@ defmodule LanguageAppWeb.LibraryLive do
       |> assign(:page_title, gettext("Library"))
       |> assign(
         :page_description,
-        "BornFluent helps you read Mandarin Chinese with free stories graded HSK 1–9, synchronized audio, pinyin, tap-to-look-up words, and spaced-repetition vocabulary review."
+        "BornFluent helps you read with graded stories, synchronized audio, tap-to-look-up words, and spaced-repetition vocabulary review."
       )
-      |> assign(:canonical_url, url(~p"/"))
+      |> assign(:canonical_url, absolute_language_url(socket.assigns.language, "/"))
       |> assign(:levels, levels)
       |> assign(:official_count, length(official_cards))
       |> assign(:community_count, length(community_cards))
@@ -119,6 +127,7 @@ defmodule LanguageAppWeb.LibraryLive do
       |> assign(:empty?, true)
       |> assign(:filtering?, false)
       |> assign(:signed_in?, not is_nil(user))
+      |> assign(:library_base_path, language_path(socket.assigns.language, "/"))
       |> stream_configure(:stories, dom_id: &"story-card-#{&1.id}")
       |> stream(:stories, [], reset: true)
 
@@ -126,7 +135,41 @@ defmodule LanguageAppWeb.LibraryLive do
   end
 
   @impl true
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
+    path = URI.parse(uri).path || "/"
+    session_language = socket.assigns[:session_language_code] || "zh"
+
+    default_language =
+      case socket.assigns[:current_user] do
+        %{id: user_id} ->
+          case Settings.get_persisted_user_settings(user_id) do
+            %{default_language: code} when is_binary(code) -> code
+            _ -> session_language
+          end
+
+        _ ->
+          session_language
+      end
+
+    if path == "/" and default_language == "ru" do
+      canonical =
+        canonical_params_map(
+          normalize_query(params["q"]),
+          parse_level(params["level"]),
+          parse_category(params["category"], socket.assigns.signed_in?),
+          parse_page(params["page"])
+        )
+
+      {:noreply, push_navigate(socket, to: path_from_params(canonical, "/ru"))}
+    else
+      socket =
+        assign(socket, :library_base_path, library_base_path(path, socket.assigns.language_code))
+
+      do_handle_params(params, uri, socket)
+    end
+  end
+
+  defp do_handle_params(params, uri, socket) do
     signed_in? = socket.assigns.signed_in?
     query = normalize_query(params["q"])
     level = parse_level(params["level"])
@@ -156,12 +199,16 @@ defmodule LanguageAppWeb.LibraryLive do
 
     canonical_params = canonical_params_map(query, level, category, page)
     incoming_params = incoming_params_map(params)
-    unknown_params? = Enum.any?(Map.keys(params), &(&1 not in @param_keys))
+    unknown_params? = Enum.any?(Map.keys(params), &(&1 not in ["language" | @param_keys]))
 
     if canonical_params != incoming_params or unknown_params? or requested_page != page do
-      {:noreply, push_patch(socket, to: path_from_params(canonical_params), replace: true)}
+      {:noreply,
+       push_patch(socket,
+         to: path_from_params(canonical_params, socket.assigns.library_base_path),
+         replace: true
+       )}
     else
-      {:noreply, socket}
+      {:noreply, assign(socket, :current_path, URI.parse(uri).path || "/")}
     end
   end
 
@@ -179,7 +226,8 @@ defmodule LanguageAppWeb.LibraryLive do
            socket.assigns.query,
            level,
            socket.assigns.selected_category,
-           1
+           1,
+           socket.assigns.library_base_path
          )
      )}
   end
@@ -195,7 +243,8 @@ defmodule LanguageAppWeb.LibraryLive do
            socket.assigns.query,
            socket.assigns.selected_level,
            category,
-           1
+           1,
+           socket.assigns.library_base_path
          )
      )}
   end
@@ -211,7 +260,8 @@ defmodule LanguageAppWeb.LibraryLive do
             socket.assigns.query,
             socket.assigns.selected_level,
             category,
-            1
+            1,
+            socket.assigns.library_base_path
           )
       )
       |> push_event("scroll-to-browse", %{})
@@ -224,7 +274,7 @@ defmodule LanguageAppWeb.LibraryLive do
 
     socket =
       socket
-      |> push_patch(to: browse_path("", level, "official", 1))
+      |> push_patch(to: browse_path("", level, "official", 1, socket.assigns.library_base_path))
       |> push_event("scroll-to-browse", %{})
 
     {:noreply, socket}
@@ -241,7 +291,8 @@ defmodule LanguageAppWeb.LibraryLive do
            query,
            socket.assigns.selected_level,
            socket.assigns.selected_category,
-           1
+           1,
+           socket.assigns.library_base_path
          )
      )}
   end
@@ -259,20 +310,28 @@ defmodule LanguageAppWeb.LibraryLive do
            "",
            socket.assigns.selected_level,
            socket.assigns.selected_category,
-           1
+           1,
+           socket.assigns.library_base_path
          )
      )}
   end
 
   def handle_event("clear_filters", _params, socket) do
-    {:noreply, push_patch(socket, to: "/")}
+    {:noreply, push_patch(socket, to: socket.assigns.library_base_path)}
   end
 
   def handle_event("filter_hsk", _params, socket) do
     {:noreply,
      push_patch(
        socket,
-       to: browse_path(socket.assigns.query, nil, socket.assigns.selected_category, 1)
+       to:
+         browse_path(
+           socket.assigns.query,
+           nil,
+           socket.assigns.selected_category,
+           1,
+           socket.assigns.library_base_path
+         )
      )}
   end
 
@@ -280,10 +339,14 @@ defmodule LanguageAppWeb.LibraryLive do
 
   ## Data helpers
 
-  defp load_progress_records(nil), do: []
+  defp load_progress_records(nil, _language_code), do: []
 
-  defp load_progress_records(%{id: user_id}) do
+  defp load_progress_records(%{id: user_id}, language_code) do
     Library.list_user_story_progress(user_id)
+    |> Enum.filter(fn
+      %{story: %{language_code: story_language}} -> story_language == language_code
+      _ -> false
+    end)
   end
 
   defp load_known_word_stats(nil, _stories), do: %{}
@@ -320,6 +383,8 @@ defmodule LanguageAppWeb.LibraryLive do
         title_en: story.title_en,
         description: story.description,
         hsk_level: story.hsk_level,
+        level_label: Languages.level_label(Map.get(extra, :language, "zh"), story.hsk_level),
+        language_code: story.language_code,
         chapter_count: chapter_count,
         cover_url: resolve_cover_url(story.cover_image_url),
         continue?: not is_nil(progress),
@@ -399,10 +464,10 @@ defmodule LanguageAppWeb.LibraryLive do
     if is_integer(level) and Enum.any?(official_cards, &(&1.hsk_level == level)), do: level
   end
 
-  defp new_shelf_title(level, official_cards) do
+  defp new_shelf_title(level, official_cards, language_code) do
     cond do
       is_integer(level) and Enum.any?(official_cards, &(&1.hsk_level == level)) ->
-        gettext("New at HSK %{level}", level: level)
+        gettext("New at %{level}", level: Languages.level_label(language_code, level))
 
       true ->
         gettext("New stories")
@@ -547,17 +612,25 @@ defmodule LanguageAppWeb.LibraryLive do
     |> URI.encode_query()
   end
 
-  defp path_from_params(params) do
-    case canonical_query(params) do
-      "" -> "/"
-      query -> "/?" <> query
+  defp library_base_path(path, language_code) do
+    cond do
+      path == "/zh" or String.starts_with?(path, "/zh/") -> "/zh"
+      path == "/ru" or String.starts_with?(path, "/ru/") -> "/ru"
+      true -> language_path(language_code, "/")
     end
   end
 
-  defp browse_path(query, level, category, page) do
+  defp path_from_params(params, base) do
+    case canonical_query(params) do
+      "" -> base
+      query -> base <> "?" <> query
+    end
+  end
+
+  defp browse_path(query, level, category, page, base) do
     query
     |> canonical_params_map(level, category, page)
-    |> path_from_params()
+    |> path_from_params(base)
   end
 
   ## Presentation helpers
@@ -620,6 +693,10 @@ defmodule LanguageAppWeb.LibraryLive do
   defp level_gradient(9), do: "from-red-500/80 to-orange-500/70"
   defp level_gradient(_), do: "from-primary/80 to-accent/70"
 
+  defp greeting(language) do
+    if Languages.code(language) == "ru", do: "Привет", else: gettext("你好")
+  end
+
   ## Render
 
   @impl true
@@ -628,6 +705,7 @@ defmodule LanguageAppWeb.LibraryLive do
     <Layouts.app
       flash={@flash}
       current_scope={@current_scope}
+      language={@language}
       active_nav={:library}
       main_class="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 sm:px-6"
     >
@@ -642,36 +720,38 @@ defmodule LanguageAppWeb.LibraryLive do
               </p>
             </div>
 
-            <%= if @current_user do %>
-              <.link
-                id="library-account-link"
-                navigate={~p"/account"}
-                aria-label={gettext("Account")}
-                class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-primary transition-colors hover:bg-base-300"
-              >
-                <.icon name="hero-user-circle" class="size-6" />
-              </.link>
-            <% else %>
-              <.link
-                id="library-sign-in"
-                navigate={~p"/users/log-in"}
-                class="flex min-h-11 shrink-0 items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
-              >
-                {gettext("Sign in")}
-              </.link>
-            <% end %>
+            <div class="flex shrink-0 items-center gap-2">
+              <%= if @current_user do %>
+                <.link
+                  id="library-account-link"
+                  navigate={language_path(@language, "/account")}
+                  aria-label={gettext("Account")}
+                  class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-primary transition-colors hover:bg-base-300"
+                >
+                  <.icon name="hero-user-circle" class="size-6" />
+                </.link>
+              <% else %>
+                <.link
+                  id="library-sign-in"
+                  navigate={~p"/users/log-in"}
+                  class="flex min-h-11 shrink-0 items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
+                >
+                  {gettext("Sign in")}
+                </.link>
+              <% end %>
+            </div>
           </div>
 
           <div class="flex flex-col gap-1">
             <h1 class="truncate text-2xl font-semibold tracking-tight sm:text-3xl">
               <%= if @current_user do %>
-                <span id="library-greeting">{gettext("你好")}，{@current_user.username}</span>
+                <span id="library-greeting" class="font-cjk">{greeting(@language)}，{@current_user.username}</span>
               <% else %>
-                <span id="library-greeting">{gettext("你好")}，reader</span>
+                <span id="library-greeting" class="font-cjk">{greeting(@language)}，reader</span>
               <% end %>
             </h1>
             <p class="text-sm text-base-content/60">
-              {gettext("Pick up where you left off, or find your next Mandarin story.")}
+              {gettext("Pick up where you left off, or find your next story.")}
             </p>
           </div>
         </header>
@@ -697,7 +777,7 @@ defmodule LanguageAppWeb.LibraryLive do
           >
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
               <.link
-                navigate={~p"/stories/#{@continue_hero.id}"}
+                navigate={language_path(@language, "/stories/#{@continue_hero.id}")}
                 id={"continue-hero-link-#{@continue_hero.id}"}
                 class="block w-full shrink-0 overflow-hidden rounded-2xl border border-base-300/50 bg-base-200 shadow-sm sm:w-56"
               >
@@ -724,7 +804,7 @@ defmodule LanguageAppWeb.LibraryLive do
               <div class="min-w-0 flex-1 space-y-3">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="rounded-full bg-base-100/75 px-2 py-0.5 text-[0.65rem] font-semibold text-base-content/65">
-                    HSK {@continue_hero.hsk_level}
+                    {Languages.level_label(@language, @continue_hero.hsk_level)}
                   </span>
                   <span
                     :if={@continue_hero.source != :official}
@@ -778,7 +858,7 @@ defmodule LanguageAppWeb.LibraryLive do
                 </div>
 
                 <.link
-                  navigate={~p"/stories/#{@continue_hero.id}"}
+                  navigate={language_path(@language, "/stories/#{@continue_hero.id}")}
                   id={"continue-hero-resume-#{@continue_hero.id}"}
                   class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95 sm:w-auto"
                 >
@@ -796,6 +876,7 @@ defmodule LanguageAppWeb.LibraryLive do
             <.story_card
               :for={card <- @continue_rest}
               card={card}
+              language={@language}
               dom_id={"continue-story-card-#{card.id}"}
               prefix="continue-story"
               variant="shelf"
@@ -829,7 +910,7 @@ defmodule LanguageAppWeb.LibraryLive do
               <span class="min-w-0">
                 <span class="block text-sm font-semibold">{gettext("Library")}</span>
                 <span class="mt-0.5 block text-xs text-base-content/55">
-                  {gettext("HSK 1–9 graded stories")}
+                  {gettext("Graded stories by level")}
                 </span>
               </span>
               <span class="mt-auto block text-xs font-semibold tabular-nums text-base-content/65">
@@ -885,36 +966,44 @@ defmodule LanguageAppWeb.LibraryLive do
         </section>
 
         <div id="library-actions" class="flex flex-wrap gap-2">
-          <.link id="library-community-link" navigate={~p"/community"} class={library_action_class()}>
+          <.link
+            id="library-community-link"
+            navigate={language_path(@language, "/community")}
+            class={library_action_class()}
+          >
             <.icon name="hero-users" class="size-4 shrink-0 text-primary" />
             {gettext("Community")}
           </.link>
           <.link
             :if={@current_user}
             id="library-custom-link"
-            navigate={~p"/custom"}
+            navigate={language_path(@language, "/custom")}
             class={library_action_class()}
           >
             <.icon name="hero-sparkles" class="size-4 shrink-0 text-primary" />
             {gettext("Create story")}
           </.link>
-          <.link id="library-car-mode-link" navigate={~p"/car-mode"} class={library_action_class()}>
+          <.link
+            id="library-car-mode-link"
+            navigate={language_path(@language, "/car-mode")}
+            class={library_action_class()}
+          >
             <.icon name="hero-truck" class="size-4 shrink-0 text-primary" />
             {gettext("Car mode")}
           </.link>
           <.link
-            :if={@current_user}
+            :if={not is_nil(@current_user) and @language_features[:tone_guesser]}
             id="library-tone-guess-link"
-            navigate={~p"/vocab/tone-guess"}
+            navigate={language_path(@language, "/vocab/tone-guess")}
             class={library_action_class()}
           >
             <.icon name="hero-speaker-wave" class="size-4 shrink-0 text-primary" />
             {gettext("Tone guesser")}
           </.link>
           <.link
-            :if={@current_user}
+            :if={not is_nil(@current_user) and @language_features[:listening_game]}
             id="library-listening-game-link"
-            navigate={~p"/vocab/listen"}
+            navigate={language_path(@language, "/vocab/listen")}
             class={library_action_class()}
           >
             <.icon name="hero-language" class="size-4 shrink-0 text-primary" />
@@ -947,6 +1036,7 @@ defmodule LanguageAppWeb.LibraryLive do
             <.story_card
               :for={card <- @new_shelf_cards}
               card={card}
+              language={@language}
               dom_id={"new-shelf-card-#{card.id}"}
               prefix="new-shelf-story"
               variant="shelf"
@@ -970,7 +1060,7 @@ defmodule LanguageAppWeb.LibraryLive do
             </div>
             <.link
               id="library-community-shelf-see-all"
-              navigate={~p"/community"}
+              navigate={language_path(@language, "/community")}
               class="shrink-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
             >
               {gettext("Explore")} →
@@ -981,6 +1071,7 @@ defmodule LanguageAppWeb.LibraryLive do
             <.story_card
               :for={card <- @community_shelf_cards}
               card={card}
+              language={@language}
               dom_id={"community-shelf-card-#{card.id}"}
               prefix="community-shelf-story"
               variant="shelf"
@@ -1122,7 +1213,7 @@ defmodule LanguageAppWeb.LibraryLive do
 
           <nav
             id="hsk-filters"
-            aria-label={gettext("Filter by HSK level")}
+            aria-label={gettext("Filter by level")}
             class="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <button
@@ -1144,7 +1235,10 @@ defmodule LanguageAppWeb.LibraryLive do
               aria-pressed={to_string(@selected_level == level)}
               class={filter_pill_class(@selected_level == level)}
             >
-              <span class={["size-2 rounded-full", level_dot_class(level)]}></span> HSK {level}
+              <span class={["size-2 rounded-full", level_dot_class(level)]}></span> {Languages.level_label(
+                @language,
+                level
+              )}
             </button>
           </nav>
 
@@ -1157,6 +1251,7 @@ defmodule LanguageAppWeb.LibraryLive do
               :for={{dom_id, card} <- @streams.stories}
               dom_id={dom_id}
               card={card}
+              language={@language}
               prefix="story"
               variant="grid"
             />
@@ -1170,7 +1265,8 @@ defmodule LanguageAppWeb.LibraryLive do
                   @query,
                   @selected_level,
                   @selected_category,
-                  @page + 1
+                  @page + 1,
+                  @library_base_path
                 )
               }
               class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-base-300/70 bg-base-200/60 px-5 py-2.5 text-sm font-semibold text-base-content/75 transition-all duration-150 hover:border-primary/35 hover:bg-base-200 hover:text-base-content active:scale-95"
@@ -1195,9 +1291,9 @@ defmodule LanguageAppWeb.LibraryLive do
             </p>
             <p class="mt-1 text-xs leading-relaxed text-base-content/50">
               <%= if @filtering? do %>
-                {gettext("Try another HSK level, category, or search term.")}
+                {gettext("Try another level, category, or search term.")}
               <% else %>
-                {gettext("Published stories graded by HSK level will appear here.")}
+                {gettext("Published stories graded by level will appear here.")}
               <% end %>
             </p>
             <button

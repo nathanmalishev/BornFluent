@@ -14,6 +14,45 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       %{user: user_fixture()}
     end
 
+    test "Russian review excludes Chinese due cards and passes Russian locale metadata", %{
+      conn: conn,
+      user: user
+    } do
+      ru_entry =
+        dictionary_entry_fixture(%{
+          language_code: "ru",
+          simplified: "привет",
+          pinyin: "приве́т",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      zh_entry =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, ru_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, zh_entry.id, "needs_practice")
+
+      conn = log_in_user(conn, user)
+      {:ok, view, _html} = live(conn, "/ru/vocab/review")
+
+      assert has_element?(view, "#flashcard-study[data-text='привет']")
+      refute render(view) =~ "你好"
+
+      {:ok, retry_view, _html} =
+        live(
+          conn,
+          "/ru/vocab/review?requeue=#{zh_entry.id}&order=#{zh_entry.id}&completed=0&total=1&seed=42"
+        )
+
+      refute render(retry_view) =~ "你好"
+    end
+
     test "shows the empty state when there are no due words", %{conn: conn, user: user} do
       known = dictionary_entry_fixture(%{simplified: "知道"})
       {:ok, _} = Vocabulary.mark_word(user.id, known.id, "known")

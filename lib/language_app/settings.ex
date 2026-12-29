@@ -9,7 +9,7 @@ defmodule LanguageApp.Settings do
   ## Examples
 
       settings = Settings.get_user_settings(user.id)
-      settings.theme #=> "dark"
+      settings.theme #=> "light"
       {:ok, settings} = Settings.update_user_settings(user.id, %{theme: "warm", font_size: "large"})
   """
 
@@ -21,7 +21,7 @@ defmodule LanguageApp.Settings do
   Returns a map of default preference values:
 
   `%{pinyin_mode: "smart", show_english: false, tone_colors: true,
-  theme: "dark", font_size: "medium", playback_speed: 1.0, auto_scroll: true,
+  theme: "light", font_size: "medium", playback_speed: 1.0, auto_scroll: true,
   continuous_reading: true, flashcard_mode: "read", shadow_reading: false,
   shadow_pause_seconds: 3.0, repeat_sentence: false, repeat_pause_seconds: 3.0}`.
   """
@@ -35,6 +35,16 @@ defmodule LanguageApp.Settings do
   @spec get_user_settings(integer()) :: UserSettings.t()
   def get_user_settings(user_id) when is_integer(user_id) do
     Repo.get_by(UserSettings, user_id: user_id) || UserSettings.default_for(user_id)
+  end
+
+  @doc """
+  Gets the persisted `%UserSettings{}` row for the user, or `nil` when the user
+  has never saved settings. Useful when distinguishing an explicit choice from
+  defaults.
+  """
+  @spec get_persisted_user_settings(integer()) :: UserSettings.t() | nil
+  def get_persisted_user_settings(user_id) when is_integer(user_id) do
+    Repo.get_by(UserSettings, user_id: user_id)
   end
 
   @doc """

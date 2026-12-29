@@ -2,6 +2,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
   alias LanguageApp.{Accounts, CustomStories, Library, Repo, Settings, Vocabulary}
+  alias LanguageApp.Content.{WordLookup, Workers.LookupWordDefinitionsWorker}
   alias LanguageApp.Settings.UserSettings
 
   defp published_story(attrs \\ %{}) do
@@ -372,7 +373,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='dark'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0'][data-repeat-sentence='false']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0'][data-repeat-sentence='false']"
              )
 
       assert has_element?(view, "#audio-player[data-auto-scroll='true']")
@@ -530,7 +531,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       # Theme update pushes set-theme to the layout hook and persists.
       view |> element("#theme-warm") |> render_click()
-      assert has_element?(view, "#reader-page[data-theme='warm']")
+      refute has_element?(view, "#reader-page[data-theme]")
       assert_push_event(view, "set-theme", %{theme: "warm"})
       assert Settings.get_user_settings(user.id).theme == "warm"
 
@@ -577,7 +578,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#reader-settings-guest-note")
 
       view |> element("#theme-light") |> render_click()
-      assert has_element?(view, "#reader-page[data-theme='light']")
+      refute has_element?(view, "#reader-page[data-theme]")
       assert_push_event(view, "set-theme", %{theme: "light"})
 
       view |> element("#pinyin-mode-off") |> render_click()
@@ -700,6 +701,109 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert view |> element("#word-sheet-definitions") |> render() =~ "world"
       assert view |> element("#word-sheet-status") |> render() =~ "Not saved yet"
       assert has_element?(view, "#mark-known-button")
+    end
+
+    test "queues a definition lookup when opening an undefined word and refreshes when it arrives",
+         %{
+           conn: conn
+         } do
+      %{story: story, entry1: entry1, token1: token1} = basic_story()
+      {:ok, _} = Vocabulary.update_dictionary_entry(entry1, %{definitions: []})
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      view |> element("#token-#{token1.id}") |> render_click()
+
+      assert has_element?(view, "#word-sheet-no-definition")
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [entry1.id]
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(Vocabulary.get_dictionary_entry!(entry1.id), %{
+          definitions: ["hello", "hi"],
+          pinyin: "nǐ hǎo",
+          hsk_level: 1
+        })
+
+      assert :ok = WordLookup.broadcast_updated([entry1.id])
+      _ = :sys.get_state(view.pid)
+
+      assert view |> element("#word-sheet-definitions") |> render() =~ "hello"
+      refute has_element?(view, "#word-sheet-no-definition")
+    end
+
+    test "refreshes cached tokens after close/broadcast while preserving token pronunciation", %{
+      conn: conn
+    } do
+      %{story: story, entry1: entry1, token1: token1} = basic_story()
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(entry1, %{
+          definitions: [],
+          pinyin: "entry-headword-reading"
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      view |> element("#token-#{token1.id}") |> render_click()
+      assert has_element?(view, "#word-sheet-no-definition")
+      assert view |> element("#word-sheet-pinyin") |> render() =~ "nǐ hǎo"
+
+      view |> element("#word-sheet-close") |> render_click()
+      refute has_element?(view, "#word-sheet")
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(Vocabulary.get_dictionary_entry!(entry1.id), %{
+          definitions: ["hello", "hi"],
+          pinyin: "updated-entry-reading"
+        })
+
+      assert :ok = WordLookup.broadcast_updated([entry1.id])
+      _ = :sys.get_state(view.pid)
+
+      view |> element("#token-#{token1.id}") |> render_click()
+      assert view |> element("#word-sheet-definitions") |> render() =~ "hello"
+      assert view |> element("#word-sheet-pinyin") |> render() =~ "nǐ hǎo"
+
+      assert view |> element("#token-#{token1.id}-pinyin") |> render() =~ "nǐ hǎo"
+      refute view |> element("#token-#{token1.id}-pinyin") |> render() =~ "updated-entry-reading"
+    end
+
+    test "rebuilds inline pronunciation segments when a blank token reading is filled", %{
+      conn: conn
+    } do
+      story = published_story()
+      chapter = chapter_fixture(story)
+
+      entry =
+        dictionary_entry_fixture(%{simplified: "苹果", pinyin: "", definitions: [], hsk_level: 1})
+
+      sentence = sentence_fixture(chapter, %{zh_text: "苹果"})
+
+      token =
+        token_fixture(sentence, %{
+          position: 0,
+          surface: "苹果",
+          pinyin: "",
+          dictionary_entry_id: entry.id,
+          hsk_level: 1,
+          char_start: 0,
+          char_end: 2
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      view |> element("#token-#{token.id}") |> render_click()
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(Vocabulary.get_dictionary_entry!(entry.id), %{
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1
+        })
+
+      assert :ok = WordLookup.broadcast_updated([entry.id])
+      _ = :sys.get_state(view.pid)
+
+      assert view |> element("#word-sheet-pinyin") |> render() =~ "píng guǒ"
+      assert view |> element("#token-#{token.id}-pinyin") |> render() =~ "píng guǒ"
     end
 
     test "handles a token with no dictionary entry rendering no definition", %{conn: conn} do
@@ -1942,6 +2046,21 @@ defmodule LanguageAppWeb.ReaderLiveTest do
                view,
                "#audio-player[data-chapter-id='#{chapter_one.id}'][data-chapter-index='0']"
              )
+    end
+  end
+
+  describe "theme scope" do
+    test "reader page does not override the root html theme with a nested data-theme", %{
+      conn: conn
+    } do
+      %{story: story} = basic_story()
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-page")
+      refute has_element?(view, "#reader-page[data-theme]")
+      refute render(view) =~ ~s(data-theme="light")
+      refute render(view) =~ ~s(data-theme="dark")
+      refute render(view) =~ ~s(data-theme="warm")
     end
   end
 end

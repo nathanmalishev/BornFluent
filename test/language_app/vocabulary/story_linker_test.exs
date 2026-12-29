@@ -301,6 +301,63 @@ defmodule LanguageApp.Vocabulary.StoryLinkerTest do
              perform_job(LinkVocabToStoriesWorker, %{"batch_size" => "bogus"})
   end
 
+  test "links saved words only to same-language stories in mixed batches" do
+    user = user_fixture()
+
+    zh_entry =
+      dictionary_entry_fixture(%{
+        language_code: "zh",
+        simplified: "苹果",
+        pinyin: "píng guǒ"
+      })
+
+    ru_entry =
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "яблоко",
+        pinyin: "я́блоко"
+      })
+
+    zh_story = story_fixture(%{status: "published", language_code: "zh"})
+    zh_chapter = chapter_fixture(zh_story)
+    zh_sentence = sentence_fixture(zh_chapter, %{zh_text: "我吃苹果。"})
+
+    token_fixture(zh_sentence, %{
+      surface: "苹果",
+      pinyin: "píng guǒ",
+      dictionary_entry_id: zh_entry.id
+    })
+
+    token_fixture(zh_sentence, %{
+      surface: "яблоко",
+      pinyin: "я́блоко",
+      dictionary_entry_id: ru_entry.id
+    })
+
+    ru_story = story_fixture(%{status: "published", language_code: "ru"})
+    ru_chapter = chapter_fixture(ru_story)
+    ru_sentence = sentence_fixture(ru_chapter, %{zh_text: "Я ем яблоко."})
+
+    token_fixture(ru_sentence, %{
+      surface: "яблоко",
+      pinyin: "я́блоко",
+      dictionary_entry_id: ru_entry.id
+    })
+
+    token_fixture(ru_sentence, %{
+      surface: "苹果",
+      pinyin: "píng guǒ",
+      dictionary_entry_id: zh_entry.id
+    })
+
+    {:ok, _} = Vocabulary.mark_word(user.id, zh_entry.id, "learning")
+    {:ok, _} = Vocabulary.mark_word(user.id, ru_entry.id, "learning")
+
+    assert %{linked: 2} = StoryLinker.link_missing()
+    assert progress_for(user, zh_entry).reference_sentence_id == zh_sentence.id
+    assert progress_for(user, ru_entry).reference_sentence_id == ru_sentence.id
+  end
+
   test "cron schedules the worker every 15 minutes" do
     oban_config = Application.fetch_env!(:language_app, Oban)
     plugins = Keyword.get(oban_config, :plugins, [])

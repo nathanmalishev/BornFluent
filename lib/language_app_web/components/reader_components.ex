@@ -13,6 +13,7 @@ defmodule LanguageAppWeb.ReaderComponents do
   alias LanguageAppWeb.ReaderHelpers
 
   @doc "Top reader bar with back link, chapter position, and settings button."
+  attr :language, :any, default: nil
   attr :chapter_index, :integer, default: 0
   attr :chapter_count, :integer, default: 0
   attr :show_chapter_nav, :boolean, default: true
@@ -25,7 +26,7 @@ defmodule LanguageAppWeb.ReaderComponents do
     >
       <.link
         id="reader-back-link"
-        navigate={~p"/"}
+        navigate={language_path(@language, ~p"/")}
         aria-label={gettext("Back to Library")}
         class="flex size-9 shrink-0 items-center justify-center rounded-full text-base-content/70 transition-colors hover:bg-base-200/70 hover:text-base-content"
       >
@@ -384,7 +385,8 @@ defmodule LanguageAppWeb.ReaderComponents do
     """
   end
 
-  @doc "Bottom sheet with a word's pinyin, HSK level, definitions, and mark actions."
+  @doc "Bottom sheet with a word's reading, level, definitions, and mark actions."
+  attr :language, :any, default: nil
   attr :word_sheet, :map, required: true
   attr :signed_in?, :boolean, default: false
 
@@ -425,7 +427,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 id="word-sheet-hsk"
                 class="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary"
               >
-                HSK {@word_sheet.hsk_level}
+                {LanguageApp.Languages.level_label(@language || "zh", @word_sheet.hsk_level)}
               </span>
             </div>
           </div>
@@ -667,6 +669,7 @@ defmodule LanguageAppWeb.ReaderComponents do
 
   @doc "Reader settings bottom sheet."
   attr :settings, :map, required: true
+  attr :language, :any, default: nil
   attr :signed_in?, :boolean, default: false
   attr :shadow_pause_custom?, :boolean, default: false
   attr :repeat_pause_custom?, :boolean, default: false
@@ -707,13 +710,15 @@ defmodule LanguageAppWeb.ReaderComponents do
         <div class="mt-4 space-y-5">
           <section class="space-y-2">
             <div class="flex items-center justify-between">
-              <h3 class="text-sm font-medium">{gettext("Pinyin")}</h3>
-              <span class="text-xs text-base-content/50">{pinyin_mode_label(@settings.pinyin_mode)}</span>
+              <h3 class="text-sm font-medium">{reading_aid_label(@language)}</h3>
+              <span class="text-xs text-base-content/50">
+                {pinyin_mode_label(@settings.pinyin_mode, @language)}
+              </span>
             </div>
             <div
               class="grid grid-cols-3 gap-1 rounded-xl bg-base-200/70 p-1"
               role="group"
-              aria-label={gettext("Pinyin mode")}
+              aria-label={"#{reading_aid_label(@language)} mode"}
             >
               <button
                 type="button"
@@ -751,7 +756,10 @@ defmodule LanguageAppWeb.ReaderComponents do
             </div>
           </section>
 
-          <section class="flex items-center justify-between gap-4">
+          <section
+            :if={LanguageApp.Languages.tones?(@language || "zh")}
+            class="flex items-center justify-between gap-4"
+          >
             <div>
               <h3 class="text-sm font-medium">{gettext("Tone colors")}</h3>
               <p class="text-xs text-base-content/50">{gettext("Color words by tone")}</p>
@@ -912,7 +920,7 @@ defmodule LanguageAppWeb.ReaderComponents do
                 aria-pressed={to_string(@settings.theme == "light")}
                 class={segment_class(@settings.theme == "light")}
               >
-                {gettext("Light")}
+                {gettext("White")}
               </button>
               <button
                 type="button"
@@ -2425,10 +2433,22 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp status_label("needs_practice"), do: "Needs practice"
   defp status_label(_), do: "Not saved yet"
 
-  defp pinyin_mode_label("off"), do: "No pinyin"
-  defp pinyin_mode_label("smart"), do: "Smart"
-  defp pinyin_mode_label("full"), do: "Full pinyin"
-  defp pinyin_mode_label(_), do: "Smart"
+  defp reading_aid_label(language) do
+    if LanguageApp.Languages.code(language || "zh") == "ru", do: "Stress marks", else: "Pinyin"
+  end
+
+  defp pinyin_mode_label("off", language),
+    do: "No #{String.downcase(reading_aid_label(language))}"
+
+  defp pinyin_mode_label("smart", _language), do: "Smart"
+
+  defp pinyin_mode_label("full", language) do
+    if LanguageApp.Languages.code(language || "zh") == "ru",
+      do: "Full stress marks",
+      else: "Full pinyin"
+  end
+
+  defp pinyin_mode_label(_, _language), do: "Smart"
 
   defp font_size_label("small"), do: "Small"
   defp font_size_label("medium"), do: "Medium"
@@ -2436,10 +2456,10 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp font_size_label("xlarge"), do: "Extra large"
   defp font_size_label(_), do: "Medium"
 
-  defp theme_label("light"), do: "Light"
+  defp theme_label("light"), do: "White"
   defp theme_label("warm"), do: "Warm"
   defp theme_label("dark"), do: "Dark"
-  defp theme_label(_), do: "Dark"
+  defp theme_label(_), do: "White"
 
   @segment_active_classes "bg-base-100 font-semibold text-base-content shadow-sm transition-all duration-150"
   @segment_inactive_classes "font-medium text-base-content/60 transition-colors hover:text-base-content"

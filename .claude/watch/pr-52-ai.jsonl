@@ -1,0 +1,7 @@
+{"ts":"2026-12-29T22:34:54Z","kind":"check","conclusion":"success","summary":"pending=0 failure=0 total=0"}
+{"ts":"2026-12-29T22:36:48Z","kind":"check","conclusion":"success","summary":"pending=0 failure=0 total=3"}
+{"ts":"2026-12-29T22:42:16Z","kind":"review","id":"PRR_kwDOWW0Hzs8AAAABho4dHg","author":"coderabbitai","is_bot":true,"state":"COMMENTED","body":""}
+{"ts":"2026-12-29T22:42:22Z","kind":"review","id":"PRR_kwDOWW0Hzs8AAAABho4hYQ","author":"coderabbitai","is_bot":true,"state":"COMMENTED","body":""}
+{"ts":"2026-12-29T22:42:15Z","kind":"review_comment","id":"5091977592","author":"coderabbitai[bot]","is_bot":true,"path":"lib/language_app_web/live/settings_live.ex","line":69,"body":"<!-- coderabbit-ai-generated:v1 -->  <details> <summary>Analysis chain</summary> <dl> <dd> <br>  Script executed:  ```shell #!/bin/bash printf '%s\\\\n' '--- revision ---' git rev-parse --short HEAD printf '%s\\\\n' '--- applicable instruction fi"}
+{"ts":"2026-12-29T22:42:22Z","kind":"review_comment","id":"5091978595","author":"coderabbitai[bot]","is_bot":true,"path":"lib/language_app_web/live/flashcards_live.ex","line":861,"body":"<!-- coderabbit-ai-generated:v1 -->  <details> <summary>Analysis chain</summary> <dl> <dd> <br>  Script executed:  ```shell #!/bin/bash set -u printf '%s\\\\n' '--- revision and commit ---' git log -1 --format='%h %s' git log --oneline --all -"}
+{"ts":"2026-12-29T22:43:35Z","kind":"review_settled","summary":"quiet for 45s after review activity"}

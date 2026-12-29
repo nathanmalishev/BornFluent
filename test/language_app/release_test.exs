@@ -79,6 +79,37 @@ defmodule LanguageApp.ReleaseTest do
     path
   end
 
+  test "Russian sync links custom-root clips using the ru/seed prefix", %{} do
+    dir = temp_dir()
+    manifest_path = save_manifest!(dir, "ru-empty.json", [])
+    ru_root = Path.join(dir, "ru-root")
+
+    entry =
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "мама",
+        pinyin: "ма́ма",
+        definitions: ["mother"],
+        hsk_level: 1
+      })
+
+    clip_key = WordAudio.key("мама", "ма́ма", "ru/seed")
+    clip_path = Path.join(ru_root, String.replace_prefix(clip_key, "ru/seed/", ""))
+    File.mkdir_p!(Path.dirname(clip_path))
+    File.write!(clip_path, "mp3")
+
+    synced =
+      Release.sync(
+        language: "ru",
+        manifest_path: manifest_path,
+        dictionary_path: "/nonexistent/ru.json",
+        seed_audio_root: ru_root
+      )
+
+    assert synced.word_audio_linked >= 1
+    assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == clip_key
+  end
+
   test "skips word audio linking during Release.sync on R2 until seed asset sync succeeds" do
     dir = temp_dir()
     manifest_path = save_manifest!(dir, "empty.json", [])

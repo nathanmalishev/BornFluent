@@ -22,6 +22,7 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
   @type t :: %__MODULE__{}
 
   schema "dictionary_entries" do
+    field :language_code, :string, default: "zh"
     field :simplified, :string
     field :traditional, :string
     field :pinyin, :string, default: ""
@@ -43,6 +44,7 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
   def changeset(entry, attrs) do
     entry
     |> cast(attrs, [
+      :language_code,
       :simplified,
       :traditional,
       :pinyin,
@@ -60,7 +62,10 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
     |> validate_length(:pos, max: 32)
     |> validate_number(:hsk_level, greater_than_or_equal_to: 1, less_than_or_equal_to: 9)
     |> validate_number(:frequency_rank, greater_than_or_equal_to: 1)
-    |> unique_constraint(:simplified, name: :dictionary_entries_simplified_pinyin_index)
+    |> validate_inclusion(:language_code, ~w(zh ru))
+    |> unique_constraint(:simplified,
+      name: :dictionary_entries_language_code_simplified_pinyin_index
+    )
   end
 
   defp ensure_pinyin(changeset) do

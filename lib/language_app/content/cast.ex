@@ -202,6 +202,7 @@ defmodule LanguageApp.Content.Cast do
   @spec assign_voices(map(), keyword()) :: %{String.t() => term()}
   def assign_voices(cast, opts \\ []) do
     cast = normalize(cast)
+    language = Keyword.get(opts, :language, "zh")
     needed = speakers(cast)
     existing = Map.take(cast["voices"], needed)
 
@@ -211,20 +212,20 @@ defmodule LanguageApp.Content.Cast do
           Map.new(needed, fn speaker -> {speaker, pinned} end)
 
         main_voice = main_voice(opts) ->
-          assign_with_main_voice(cast, needed, existing, main_voice)
+          assign_with_main_voice(cast, needed, existing, main_voice, language)
 
         pinned = Speech.pinned_voice(opts) ->
           Map.new(needed, fn speaker -> {speaker, pinned} end)
 
         true ->
-          assign_gender_aware(cast, needed, existing)
+          assign_gender_aware(cast, needed, existing, language)
       end
 
     result = Map.put(cast, "voices", voices)
     if Map.has_key?(cast, "genders"), do: result, else: Map.delete(result, "genders")
   end
 
-  defp assign_gender_aware(cast, needed, existing) do
+  defp assign_gender_aware(cast, needed, existing, language) do
     expected = Map.new(needed, fn speaker -> {speaker, gender(cast, speaker)} end)
 
     existing =
@@ -237,12 +238,12 @@ defmodule LanguageApp.Content.Cast do
       end)
 
     missing = Enum.reject(needed, &Map.has_key?(existing, &1))
-    assigned = assign_missing(missing, expected, Map.values(existing), Speech.voices())
+    assigned = assign_missing(missing, expected, Map.values(existing), Speech.voices(language))
 
     Map.merge(existing, assigned)
   end
 
-  defp assign_with_main_voice(cast, needed, existing, main_voice) do
+  defp assign_with_main_voice(cast, needed, existing, main_voice, language) do
     expected = Map.new(needed, fn speaker -> {speaker, gender(cast, speaker)} end)
 
     kept_characters =
@@ -261,7 +262,7 @@ defmodule LanguageApp.Content.Cast do
       |> Enum.reject(&(&1 == @narrator or Map.has_key?(kept_characters, &1)))
 
     used_voices = [main_voice | Map.values(kept_characters)]
-    assigned = assign_missing(missing, expected, used_voices, Speech.voices())
+    assigned = assign_missing(missing, expected, used_voices, Speech.voices(language))
 
     kept_characters
     |> Map.merge(assigned)
@@ -277,8 +278,11 @@ defmodule LanguageApp.Content.Cast do
 
   defp main_voice(opts) do
     case Keyword.get(opts, :main_voice) do
-      voice when is_binary(voice) and voice != "" -> Speech.resolve_voice(voice)
-      _ -> nil
+      voice when is_binary(voice) and voice != "" ->
+        Speech.resolve_voice(voice, Keyword.get(opts, :language, "zh"))
+
+      _ ->
+        nil
     end
   end
 

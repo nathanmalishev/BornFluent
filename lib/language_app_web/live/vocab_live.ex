@@ -91,13 +91,13 @@ defmodule LanguageAppWeb.VocabLive do
       category_id: category_id,
       category_name: new_category,
       status: status,
-      fill_category_first: fill_category_first
+      fill_category_first: fill_category_first,
+      language: socket.assigns.language_code
     ]
 
     case Vocabulary.import_words(user.id, words, opts) do
       {:ok, %{imported: imported} = report} ->
         _ = enqueue_missing_word_audio(report)
-        _ = WordLookup.enqueue_entries(report.entry_ids)
 
         socket =
           socket
@@ -122,9 +122,7 @@ defmodule LanguageAppWeb.VocabLive do
               put_flash(
                 socket,
                 :error,
-                gettext(
-                  "No words were imported. Make sure each entry contains Chinese characters."
-                )
+                import_copy(socket.assigns.language_code).invalid
               )
 
             true ->
@@ -137,10 +135,7 @@ defmodule LanguageAppWeb.VocabLive do
         {:noreply,
          socket
          |> assign(:import_form, import_form(params))
-         |> put_flash(
-           :error,
-           gettext("Enter at least one Chinese word separated by commas.")
-         )}
+         |> put_flash(:error, import_copy(socket.assigns.language_code).empty)}
 
       {:error, :too_many} ->
         {:noreply,
@@ -193,7 +188,8 @@ defmodule LanguageAppWeb.VocabLive do
       |> Keyword.get(:category_filter, Map.get(socket.assigns, :category_filter, "all"))
       |> normalize_category_filter()
 
-    all = Vocabulary.list_saved_words(user.id, status: :all)
+    language_code = socket.assigns.language_code
+    all = Vocabulary.list_saved_words(user.id, status: :all, language: language_code)
     categories = Vocabulary.list_categories(user.id)
 
     counts = %{
@@ -216,8 +212,8 @@ defmodule LanguageAppWeb.VocabLive do
     |> assign(:categories, categories)
     |> assign(:search_form, to_form(%{"query" => query}))
     |> assign(:category_filter_form, to_form(%{"value" => category_filter}, as: :category_filter))
-    |> assign(:due_count, due_count_for(user.id, category_filter))
-    |> assign(:review_path, review_path(category_filter))
+    |> assign(:due_count, due_count_for(user.id, category_filter, language_code))
+    |> assign(:review_path, review_path(category_filter, socket.assigns.language_code))
     |> assign(:counts, counts)
     |> assign(:words_empty?, words == [])
     |> assign(:has_saved_words?, counts.all > 0)
@@ -352,20 +348,26 @@ defmodule LanguageAppWeb.VocabLive do
     end
   end
 
-  defp due_count_for(user_id, "all"), do: Vocabulary.count_due_words(user_id)
+  defp due_count_for(user_id, "all", language),
+    do: Vocabulary.count_due_words(user_id, language: language)
 
-  defp due_count_for(user_id, "uncategorized"),
-    do: Vocabulary.count_due_words(user_id, category: :uncategorized)
+  defp due_count_for(user_id, "uncategorized", language),
+    do: Vocabulary.count_due_words(user_id, category: :uncategorized, language: language)
 
-  defp due_count_for(user_id, category_filter) do
+  defp due_count_for(user_id, category_filter, language) do
     case Integer.parse(category_filter) do
-      {category_id, ""} -> Vocabulary.count_due_words(user_id, category: category_id)
-      _ -> Vocabulary.count_due_words(user_id)
+      {category_id, ""} ->
+        Vocabulary.count_due_words(user_id, category: category_id, language: language)
+
+      _ ->
+        Vocabulary.count_due_words(user_id, language: language)
     end
   end
 
-  defp review_path("all"), do: ~p"/vocab/review"
-  defp review_path(category_filter), do: ~p"/vocab/review?category=#{category_filter}"
+  defp review_path("all", language_code), do: language_path(language_code, "/vocab/review")
+
+  defp review_path(category_filter, language_code),
+    do: language_path(language_code, "/vocab/review?category=#{category_filter}")
 
   defp category_options(categories) do
     Enum.map(categories, &{&1.name, to_string(&1.id)})
@@ -419,7 +421,12 @@ defmodule LanguageAppWeb.VocabLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:vocab}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:vocab}
+    >
       <div id="vocab-page" class="space-y-5 py-2">
         <header class="flex items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
@@ -431,16 +438,26 @@ defmodule LanguageAppWeb.VocabLive do
               {gettext("Words you've saved and marked while reading. Review them before they slip.")}
             </p>
           </div>
-          <button
-            id="vocab-import-toggle"
-            type="button"
-            phx-click="toggle_import"
-            aria-expanded={to_string(@import_open?)}
-            class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <.icon name={if @import_open?, do: "hero-x-mark", else: "hero-plus"} class="size-4" />
-            {if @import_open?, do: gettext("Close"), else: gettext("Import")}
-          </button>
+          <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <.link
+              id="vocab-manage-categories-link"
+              navigate={language_path(@language, ~p"/vocab/categories")}
+              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-200/60 px-3.5 py-2 text-sm font-semibold text-base-content/80 transition-all duration-150 hover:border-primary/40 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <.icon name="hero-folder" class="size-4" />
+              {gettext("Categories")}
+            </.link>
+            <button
+              id="vocab-import-toggle"
+              type="button"
+              phx-click="toggle_import"
+              aria-expanded={to_string(@import_open?)}
+              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <.icon name={if @import_open?, do: "hero-x-mark", else: "hero-plus"} class="size-4" />
+              {if @import_open?, do: gettext("Close"), else: gettext("Import")}
+            </button>
+          </div>
         </header>
 
         <section
@@ -455,7 +472,7 @@ defmodule LanguageAppWeb.VocabLive do
             <div class="min-w-0">
               <h2 class="text-base font-semibold tracking-tight">{gettext("Import words")}</h2>
               <p class="mt-0.5 text-sm text-base-content/65">
-                {gettext("Paste Chinese words separated by commas and choose a category.")}
+                {import_copy(@language_code).instruction}
               </p>
             </div>
           </div>
@@ -471,8 +488,8 @@ defmodule LanguageAppWeb.VocabLive do
               field={@import_form[:words]}
               type="textarea"
               id="vocab-import-words"
-              label={gettext("Chinese words")}
-              placeholder="苹果, 香蕉, 书"
+              label={import_copy(@language_code).label}
+              placeholder={import_copy(@language_code).placeholder}
               rows="3"
               autocomplete="off"
               class="w-full textarea bg-base-100/60"
@@ -579,8 +596,9 @@ defmodule LanguageAppWeb.VocabLive do
         </section>
 
         <.link
+          :if={@language_features[:tone_guesser]}
           id="tone-guess-link"
-          navigate={~p"/vocab/tone-guess"}
+          navigate={language_path(@language, ~p"/vocab/tone-guess")}
           class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 shadow-sm transition-all duration-150 hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div class="flex min-w-0 items-center gap-3">
@@ -598,8 +616,9 @@ defmodule LanguageAppWeb.VocabLive do
         </.link>
 
         <.link
+          :if={@language_features[:listening_game]}
           id="listening-game-link"
-          navigate={~p"/vocab/listen"}
+          navigate={language_path(@language, ~p"/vocab/listen")}
           class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 shadow-sm transition-all duration-150 hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div class="flex min-w-0 items-center gap-3">
@@ -774,5 +793,26 @@ defmodule LanguageAppWeb.VocabLive do
       </div>
     </Layouts.app>
     """
+  end
+
+  defp import_copy("ru") do
+    %{
+      instruction: gettext("Paste Russian words separated by commas and choose a category."),
+      label: gettext("Russian words"),
+      placeholder: "мама, папа, книга",
+      invalid: gettext("No words were imported. Make sure each entry contains Cyrillic letters."),
+      empty: gettext("Enter at least one Russian word separated by commas.")
+    }
+  end
+
+  defp import_copy(_language_code) do
+    %{
+      instruction: gettext("Paste Chinese words separated by commas and choose a category."),
+      label: gettext("Chinese words"),
+      placeholder: "苹果, 香蕉, 书",
+      invalid:
+        gettext("No words were imported. Make sure each entry contains Chinese characters."),
+      empty: gettext("Enter at least one Chinese word separated by commas.")
+    }
   end
 end

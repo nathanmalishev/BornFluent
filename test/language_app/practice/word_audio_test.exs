@@ -196,6 +196,66 @@ defmodule LanguageApp.Practice.WordAudioTest do
       assert_receive {:azure_request, "POST", _, _, _, _}
     end
 
+    test "uses the Russian default voice and ru-RU locale for Russian entries", %{
+      prefix: prefix
+    } do
+      entry =
+        word_entry(%{
+          language_code: "ru",
+          simplified: "привет",
+          pinyin: "приве́т"
+        })
+
+      parent = self()
+      opts = synth_opts(prefix, entry, audio_plug(parent))
+
+      assert {:ok, result} = WordAudio.ensure_audio(entry, opts)
+      assert result.voice == "ru-RU-SvetlanaNeural"
+      assert_receive {:azure_request, "POST", _, _, _, body}
+      assert body == WordAudio.build_ssml("привет", "ru-RU-SvetlanaNeural")
+      assert body =~ "xml:lang='ru-RU'"
+    end
+
+    test "regenerates a cached contour whose voice does not match the entry language", %{
+      prefix: prefix
+    } do
+      entry =
+        word_entry(%{
+          language_code: "ru",
+          simplified: "пока",
+          pinyin: "пока́"
+        })
+
+      parent = self()
+      opts = synth_opts(prefix, entry, audio_plug(parent))
+      assert {:ok, _result} = WordAudio.ensure_audio(entry, opts)
+      assert_receive {:azure_request, "POST", _, _, _, _}
+
+      contour = Practice.get_reference_contour("word", "dictionary_entry:#{entry.id}")
+
+      contour
+      |> Ecto.Changeset.change(
+        voice: "zh-CN-XiaoxiaoNeural",
+        contour: [%{"f0" => [120, 130]}]
+      )
+      |> Repo.update!()
+
+      assert {:ok, refreshed} =
+               WordAudio.ensure_audio(
+                 entry,
+                 Keyword.put(opts, :req_options, plug: audio_plug(parent))
+               )
+
+      assert refreshed.voice == "ru-RU-SvetlanaNeural"
+      assert_receive {:azure_request, "POST", _, _, _, _}
+
+      refreshed_contour =
+        Practice.get_reference_contour("word", "dictionary_entry:#{entry.id}")
+
+      assert refreshed_contour.voice == "ru-RU-SvetlanaNeural"
+      assert refreshed_contour.contour == nil
+    end
+
     test "always uses the default female voice even when another voice is configured", %{
       prefix: prefix
     } do

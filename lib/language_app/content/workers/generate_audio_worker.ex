@@ -39,7 +39,8 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
         {:cancel, "story not found: #{inspect(args["story_id"])}"}
 
       story ->
-        key_prefix = args["key_prefix"] || "seed"
+        language = story.language_code || "zh"
+        key_prefix = args["key_prefix"] || default_key_prefix(story, language)
         record = Pipeline.story_to_record(story)
 
         if Pipeline.audio_complete?(record) do
@@ -50,7 +51,7 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
           {:ok, %{story_id: story.id, skipped: true}}
         else
           record = ensure_cover(story, record, key_prefix)
-          speech_opts = speech_opts(args)
+          speech_opts = speech_opts(args, language)
 
           case attach_audio_with_fallback(record, key_prefix, speech_opts) do
             {:ok, updated, used_fallback?} ->
@@ -78,19 +79,19 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
 
   ## Internal
 
-  defp speech_opts(args) do
+  defp speech_opts(args, language) do
     case args["voice"] do
       voice when is_binary(voice) and voice != "" ->
-        resolved = Speech.resolve_voice(voice)
+        resolved = Speech.resolve_voice(voice, language)
 
         if args["request_id"] do
-          [main_voice: resolved]
+          [main_voice: resolved, language: language]
         else
-          [voice: resolved]
+          [voice: resolved, language: language]
         end
 
       _ ->
-        []
+        [language: language]
     end
   end
 
@@ -101,7 +102,13 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
   end
 
   defp attach_with_voice_fallbacks(record, key_prefix, speech_opts, fallbacks) do
-    case Pipeline.attach_audio(record, key_prefix: key_prefix, speech_opts: speech_opts) do
+    language = speech_opts[:language] || record["language"] || "zh"
+
+    case Pipeline.attach_audio(record,
+           key_prefix: key_prefix,
+           speech_opts: speech_opts,
+           language: language
+         ) do
       {:ok, updated} ->
         {:ok, updated, fallbacks > 0}
 
@@ -180,7 +187,7 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
   defp fallback_chinese_speech_opts(speech_opts) do
     key = speech_voice_key(speech_opts)
     current = if key, do: Keyword.get(speech_opts, key)
-    default = Speech.voice([])
+    default = Speech.default_voice(Keyword.get(speech_opts, :language, "zh"))
 
     if is_binary(current) and current != default do
       {:ok, Keyword.put(speech_opts, key, default), current, default}
@@ -207,6 +214,11 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
       true -> nil
     end
   end
+
+  defp default_key_prefix(%{source: "custom"}, "ru"), do: "ru/custom"
+  defp default_key_prefix(%{source: "custom"}, _), do: "custom"
+  defp default_key_prefix(_story, "ru"), do: "ru/seed"
+  defp default_key_prefix(_story, _), do: "seed"
 
   defp ensure_cover(story, record, key_prefix) do
     if is_binary(story.cover_image_url) and story.cover_image_url != "" do

@@ -1,4 +1,6 @@
 defmodule LanguageApp.Content.SeedGenerator do
+  import Ecto.Query
+
   @moduledoc """
   Batch orchestrator behind `mix content.generate_stories`.
 
@@ -37,7 +39,8 @@ defmodule LanguageApp.Content.SeedGenerator do
       (e.g. test adapters, concurrency)
   """
 
-  alias LanguageApp.Content.{HskImport, Pipeline, SeedManifest, Tokenizer}
+  alias LanguageApp.Content.{HskImport, Pipeline, RussianImport, SeedManifest}
+  alias LanguageApp.Languages
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
 
@@ -53,19 +56,22 @@ defmodule LanguageApp.Content.SeedGenerator do
   @doc "Runs batch generation and returns a summary."
   @spec generate(keyword()) :: result()
   def generate(opts \\ []) do
-    levels = Keyword.get(opts, :levels, Enum.to_list(1..9))
+    language = Keyword.get(opts, :language, "zh")
+    levels = Keyword.get(opts, :levels, Languages.levels(language))
     count = Keyword.get(opts, :count, 1)
     force = Keyword.get(opts, :force, false)
     add = normalize_add!(Keyword.get(opts, :add))
-    manifest_path = Keyword.get(opts, :manifest_path, SeedManifest.default_path())
+    manifest_path = Keyword.get(opts, :manifest_path, SeedManifest.default_path(language))
     progress = Keyword.get(opts, :progress, fn _ -> :ok end)
-    pipeline_opts = Keyword.get(opts, :pipeline_opts, [])
+    pipeline_opts = Keyword.get(opts, :pipeline_opts, []) |> Keyword.put_new(:language, language)
+    opts = Keyword.put(opts, :language, language)
 
     ensure_dictionary!(opts, progress)
-
-    index = Keyword.get_lazy(pipeline_opts, :dictionary_index, &Tokenizer.load_index/0)
-    entry_map = SeedManifest.dictionary_entry_map()
+    tokenizer = Languages.tokenizer(language)
+    index = Keyword.get_lazy(pipeline_opts, :dictionary_index, fn -> tokenizer.load_index() end)
+    entry_map = SeedManifest.dictionary_entry_map(language)
     manifest = load_manifest!(manifest_path)
+    manifest = Map.put_new(manifest, "language", language)
 
     initial_stories = manifest["stories"] || []
 
@@ -108,8 +114,9 @@ defmodule LanguageApp.Content.SeedGenerator do
   stories list or manifest map (0 when none exist).
   """
   @spec next_index([map()] | map(), 1..9) :: non_neg_integer()
-  def next_index(manifest_or_stories, level) when level in 1..9 do
-    regex = ~r/^hsk#{level}-(\d+)$/
+  def next_index(manifest_or_stories, level, language \\ "zh") when is_integer(level) do
+    prefix = slug_prefix(language)
+    regex = ~r/^#{prefix}#{level}-(\d+)$/
 
     manifest_or_stories
     |> stories_list()
@@ -139,14 +146,15 @@ defmodule LanguageApp.Content.SeedGenerator do
   highest existing slot index for `level` in the stories list or manifest map.
   """
   @spec next_slot_slugs([map()] | map(), 1..9, non_neg_integer()) :: [String.t()]
-  def next_slot_slugs(manifest_or_stories, level, add)
-      when level in 1..9 and is_integer(add) and add >= 0 do
-    start = next_index(manifest_or_stories, level) + 1
+  def next_slot_slugs(manifest_or_stories, level, add, language \\ "zh")
+      when is_integer(level) and is_integer(add) and add >= 0 do
+    start = next_index(manifest_or_stories, level, language) + 1
 
     if add == 0 do
       []
     else
-      for index <- start..(start + add - 1), do: "hsk#{level}-#{index}"
+      prefix = slug_prefix(language)
+      for index <- start..(start + add - 1), do: "#{prefix}#{level}-#{index}"
     end
   end
 
@@ -176,6 +184,7 @@ defmodule LanguageApp.Content.SeedGenerator do
          opts,
          progress
        ) do
+    language = Keyword.get(opts, :language, "zh")
     existing = Enum.filter(stories_acc, &(story_int(&1, "hsk_level") == level))
     existing_slugs = MapSet.new(existing, &story_str(&1, "slug"))
 
@@ -184,7 +193,7 @@ defmodule LanguageApp.Content.SeedGenerator do
         is_integer(add) ->
           tasks =
             stories_acc
-            |> next_slot_slugs(level, add)
+            |> next_slot_slugs(level, add, language)
             |> Enum.reject(&MapSet.member?(existing_slugs, &1))
             |> Enum.map(fn slug -> %{level: level, slug: slug} end)
 
@@ -196,7 +205,11 @@ defmodule LanguageApp.Content.SeedGenerator do
             |> Enum.sort_by(&story_str(&1, "slug"))
             |> Enum.map(fn story ->
               slug = story_str(story, "slug")
-              progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+
+              progress.(
+                "#{LanguageApp.Languages.level_label(language, level)}: skipping #{slug} (already in manifest)"
+              )
+
               %{level: level, slug: slug, status: :skipped}
             end)
 
@@ -206,10 +219,13 @@ defmodule LanguageApp.Content.SeedGenerator do
           Enum.reduce(Enum.to_list(1..count), {stories_acc, results_acc, []}, fn index,
                                                                                  {stories,
                                                                                   results, tasks} ->
-            slug = "hsk#{level}-#{index}"
+            slug = "#{slug_prefix(language)}#{level}-#{index}"
 
             if not force and MapSet.member?(existing_slugs, slug) do
-              progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+              progress.(
+                "#{LanguageApp.Languages.level_label(language, level)}: skipping #{slug} (already in manifest)"
+              )
+
               {stories, results ++ [%{level: level, slug: slug, status: :skipped}], tasks}
             else
               {stories, results, tasks ++ [%{level: level, slug: slug}]}
@@ -237,12 +253,15 @@ defmodule LanguageApp.Content.SeedGenerator do
         tasks
         |> Task.async_stream(
           fn %{level: task_level, slug: slug} ->
-            progress.("HSK #{task_level}: generating #{slug} ...")
+            progress.(
+              "#{LanguageApp.Languages.level_label(language, task_level)}: generating #{slug} ..."
+            )
 
             story_opts =
               task_opts
               |> Keyword.put(:slug, slug)
               |> Keyword.put(:dictionary_index, index)
+              |> Keyword.put(:language, language)
 
             Pipeline.generate_story(task_level, story_opts)
           end,
@@ -281,7 +300,7 @@ defmodule LanguageApp.Content.SeedGenerator do
                 end
 
                 progress.(
-                  "HSK #{level}: generated #{slug} — \"#{record["title_zh"]}\" " <>
+                  "#{LanguageApp.Languages.level_label(language, level)}: generated #{slug} — \"#{record["title_zh"]}\" " <>
                     "(#{length(record["chapters"])} chapters, score #{get_in(record, ["verification", "score"])})"
                 )
 
@@ -299,7 +318,9 @@ defmodule LanguageApp.Content.SeedGenerator do
                    ]}
 
               {:error, reason} ->
-                progress.("HSK #{level}: FAILED to persist #{slug}: #{inspect(reason)}")
+                progress.(
+                  "#{LanguageApp.Languages.level_label(language, level)}: FAILED to persist #{slug}: #{inspect(reason)}"
+                )
 
                 {stories,
                  results ++
@@ -308,7 +329,7 @@ defmodule LanguageApp.Content.SeedGenerator do
 
           {:error, failure} ->
             progress.(
-              "HSK #{level}: FAILED #{slug} at #{failure.stage}: #{format_failure(failure)}"
+              "#{LanguageApp.Languages.level_label(language, level)}: FAILED #{slug} at #{failure.stage}: #{format_failure(failure)}"
             )
 
             {stories, results ++ [%{level: level, slug: slug, status: :failed, failure: failure}]}
@@ -320,7 +341,11 @@ defmodule LanguageApp.Content.SeedGenerator do
   defp persist_story(record, entry_map, opts) do
     if Keyword.get(opts, :persist_db, true) do
       try do
-        SeedManifest.restore_story(record, entry_map: entry_map)
+        SeedManifest.restore_story(record,
+          entry_map: entry_map,
+          language: Keyword.get(opts, :language, "zh")
+        )
+
         :ok
       rescue
         error -> {:error, {:restore_failed, Exception.message(error)}}
@@ -343,19 +368,32 @@ defmodule LanguageApp.Content.SeedGenerator do
   end
 
   defp ensure_dictionary!(opts, progress) do
-    count = Repo.aggregate(DictionaryEntry, :count)
+    language = Keyword.get(opts, :language, "zh")
+
+    count =
+      Repo.aggregate(from(d in DictionaryEntry, where: d.language_code == ^language), :count, :id)
 
     if count == 0 and Keyword.get(opts, :auto_import_hsk, true) do
-      progress.("Dictionary is empty; importing HSK vocabulary first ...")
-      report = HskImport.import_file!()
+      title = if language == "ru", do: "Russian", else: "HSK"
+      progress.("Dictionary is empty; importing #{title} vocabulary first ...")
+
+      report =
+        if language == "ru" do
+          RussianImport.import_file!()
+        else
+          HskImport.import_file!()
+        end
 
       progress.(
-        "Imported #{report.unique_entries} unique HSK entries from #{report.source_records} records."
+        "Imported #{report.unique_entries} unique #{title} entries from #{report.source_records} records."
       )
     end
 
     :ok
   end
+
+  defp slug_prefix("ru"), do: "ru"
+  defp slug_prefix(_), do: "hsk"
 
   defp load_manifest!(path) do
     case SeedManifest.load_or_empty(path) do

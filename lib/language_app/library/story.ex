@@ -35,6 +35,7 @@ defmodule LanguageApp.Library.Story do
   schema "stories" do
     belongs_to :author, User
 
+    field :language_code, :string, default: "zh"
     field :title_zh, :string
     field :title_en, :string
     field :description, :string
@@ -62,7 +63,14 @@ defmodule LanguageApp.Library.Story do
   @doc "Allowed verification statuses."
   def verification_statuses, do: @verification_statuses
 
-  @content_fields [:title_zh, :title_en, :description, :hsk_level, :cover_image_url]
+  @content_fields [
+    :language_code,
+    :title_zh,
+    :title_en,
+    :description,
+    :hsk_level,
+    :cover_image_url
+  ]
   @privileged_fields [
     :author_id,
     :status,
@@ -136,6 +144,7 @@ defmodule LanguageApp.Library.Story do
     |> validate_number(:hsk_level, greater_than_or_equal_to: 1, less_than_or_equal_to: 9)
     |> validate_inclusion(:status, @statuses)
     |> validate_inclusion(:source, @sources)
+    |> validate_inclusion(:language_code, ~w(zh ru))
     |> validate_inclusion(:verification_status, @verification_statuses)
     |> validate_cast()
   end

@@ -27,6 +27,21 @@ defmodule Mix.Tasks.ContentTasksTest do
       assert Mix.Tasks.Content.GenerateStories.parse_levels("1-3,7-9,2") == [1, 2, 3, 7, 8, 9]
     end
 
+    test "parses Russian levels and labels" do
+      assert Mix.Tasks.Content.GenerateStories.parse_levels("1-6", "ru") == [1, 2, 3, 4, 5, 6]
+      assert Mix.Tasks.Content.GenerateStories.parse_levels("A1,B2,a2", "ru") == [1, 2, 4]
+      assert Mix.Tasks.Content.GenerateStories.parse_levels("1-2,5", "ru") == [1, 2, 5]
+
+      assert_raise ArgumentError, fn ->
+        Mix.Tasks.Content.GenerateStories.parse_levels("7", "ru")
+      end
+
+      assert SeedGenerator.next_slot_slugs([%{"slug" => "ru1-2"}], 1, 2, "ru") == [
+               "ru1-3",
+               "ru1-4"
+             ]
+    end
+
     test "rejects invalid specifications" do
       for bad <- ["", "0", "10", "9-2", "abc", "1-10", "1,"] do
         assert_raise ArgumentError, fn ->

@@ -12,11 +12,13 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   import Ecto.Query
 
+  alias LanguageApp.Content.WordLookup
   alias LanguageApp.Library
 
   alias LanguageApp.Library.{
     Chapter,
     Sentence,
+    Story,
     ListeningMisses,
     UserListeningMiss,
     UserStoryProgress
@@ -88,8 +90,12 @@ defmodule LanguageApp.MobileAPI.Sync do
           end)
 
         case result do
-          {:ok, state} -> {:ok, state}
-          {:error, reason} -> {:error, reason}
+          {:ok, state} ->
+            _ = WordLookup.enqueue_for_user(user_id)
+            {:ok, state}
+
+          {:error, reason} ->
+            {:error, reason}
         end
     end
   end
@@ -245,15 +251,12 @@ defmodule LanguageApp.MobileAPI.Sync do
         with true <- is_map(raw),
              name when is_binary(name) <- Map.get(raw, "name"),
              trimmed = String.trim(name),
-             true <- trimmed != "" and String.length(trimmed) <= 40,
-             {:ok, category} <- Vocabulary.get_or_create_category(user_id, trimmed) do
-          map =
-            case Map.get(raw, "id") do
-              id when is_integer(id) -> Map.put(map, id, category.id)
-              _ -> map
-            end
-
-          {count + 1, map}
+             true <- trimmed != "" and String.length(trimmed) <= 40 do
+          case apply_sync_category(user_id, trimmed, raw, map) do
+            {:applied, map} -> {count + 1, map}
+            {:skipped, map} -> {count, map}
+            :skip -> {count, map}
+          end
         else
           _ -> {count, map}
         end
@@ -261,6 +264,51 @@ defmodule LanguageApp.MobileAPI.Sync do
 
     {applied, client_map}
   end
+
+  defp apply_sync_category(user_id, name, raw, map) do
+    case Vocabulary.resolve_category_tombstone(user_id, name, category_snapshot_time(raw)) do
+      %{replacement_category_id: replacement_id} ->
+        {:skipped, put_client_category(map, raw, replacement_id)}
+
+      nil ->
+        create_sync_category(user_id, name, raw, map)
+    end
+  end
+
+  defp create_sync_category(user_id, name, raw, map) do
+    case Vocabulary.get_or_create_category(user_id, name) do
+      {:ok, category} -> {:applied, put_client_category(map, raw, category.id)}
+      _ -> :skip
+    end
+  end
+
+  defp put_client_category(map, raw, category_id) do
+    case Map.get(raw, "id") do
+      id when is_integer(id) -> Map.put(map, id, category_id)
+      _ -> map
+    end
+  end
+
+  defp category_snapshot_time(raw) do
+    [Map.get(raw, "updatedAt"), Map.get(raw, "createdAt")]
+    |> Enum.find_value(fn value ->
+      case parse_category_datetime(value) do
+        {:ok, %DateTime{} = dt} -> dt
+        _ -> nil
+      end
+    end)
+  end
+
+  defp parse_category_datetime(%DateTime{} = dt), do: {:ok, dt}
+
+  defp parse_category_datetime(value) when is_binary(value) do
+    case DateTime.from_iso8601(String.trim(value)) do
+      {:ok, %DateTime{} = dt, _offset} -> {:ok, dt}
+      _ -> :error
+    end
+  end
+
+  defp parse_category_datetime(_), do: :error
 
   ## Word progress
 
@@ -543,7 +591,8 @@ defmodule LanguageApp.MobileAPI.Sync do
   defp replace_listening_misses(user_id, rows, destructive_authorized?)
        when is_list(rows) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    global_clear = SyncRevision.listening_cleared_at(user_id)
+    language = ContentIds.current_language()
+    global_clear = SyncRevision.listening_cleared_at(user_id, language)
 
     {applied, keep} =
       Enum.reduce(rows, {0, MapSet.new()}, fn row, {count, keep} ->
@@ -565,7 +614,7 @@ defmodule LanguageApp.MobileAPI.Sync do
 
     destructive_changed? =
       if destructive_authorized? and (rows == [] or MapSet.size(keep) > 0) do
-        apply_destructive_listening_snapshot(user_id, rows, keep, now)
+        apply_destructive_listening_snapshot(user_id, language, rows, keep, now)
       else
         false
       end
@@ -635,11 +684,17 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   defp miss_lww_stale?(_existing, _incoming), do: false
 
-  defp apply_destructive_listening_snapshot(user_id, rows, keep, now) do
+  defp apply_destructive_listening_snapshot(user_id, language, rows, keep, now) do
     existing_ids =
       Repo.all(
         from m in UserListeningMiss,
-          where: m.user_id == ^user_id,
+          join: s in Sentence,
+          on: s.id == m.sentence_id,
+          join: c in Chapter,
+          on: c.id == s.chapter_id,
+          join: st in Story,
+          on: st.id == c.story_id,
+          where: m.user_id == ^user_id and st.language_code == ^language,
           select: m.sentence_id
       )
 
@@ -655,7 +710,7 @@ defmodule LanguageApp.MobileAPI.Sync do
     end)
 
     if rows == [] do
-      SyncRevision.put_listening_cleared_at(user_id, now)
+      SyncRevision.put_listening_cleared_at(user_id, language, now)
     end
 
     stale_ids != [] or rows == []

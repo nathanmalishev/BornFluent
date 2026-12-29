@@ -33,8 +33,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   Word audio prefers the standalone per-word clip stored on
   `dictionary_entries.audio_url` (`LanguageApp.Library.get_word_audio/1`),
-  falling back to legacy sentence-clip timings and then browser speech
-  synthesis. When the word was saved from a sentence, the card also exposes a
+  falling back to legacy sentence-clip timings. When word audio is unavailable
+  the card leaves audio unavailable rather than substituting a different voice.
+  When the word was saved from a sentence, the card also exposes a
   "play sentence" control that replays the sentence where the learner heard
   the word; imported words without a reference sentence simply omit it.
   """
@@ -88,8 +89,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
     {:ok, socket}
   end
 
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
     user = socket.assigns.current_user
+    language_code = socket.assigns.language_code || "zh"
     settings = Settings.get_user_settings(user.id)
     mode = normalize_mode(params["mode"] || settings.flashcard_mode)
 
@@ -101,8 +103,21 @@ defmodule LanguageAppWeb.FlashcardsLive do
     category_label = category_label(category, selected_category)
     selected_level = normalize_level(params["level"])
     now = DateTime.utc_now()
-    counts = Vocabulary.due_category_counts(user.id, now: now, hsk_level: selected_level)
-    level_counts = Vocabulary.due_level_counts(user.id, now: now, category: category_scope)
+
+    counts =
+      Vocabulary.due_category_counts(user.id,
+        now: now,
+        hsk_level: selected_level,
+        language: language_code
+      )
+
+    level_counts =
+      Vocabulary.due_level_counts(user.id,
+        now: now,
+        category: category_scope,
+        language: language_code
+      )
+
     levels = level_options(level_counts, selected_level)
 
     ratings = parse_rating_counts(params)
@@ -125,10 +140,13 @@ defmodule LanguageAppWeb.FlashcardsLive do
         limit: @session_limit,
         category: category_scope,
         hsk_level: selected_level,
-        now: now
+        now: now,
+        language: language_code
       )
 
-    requeued_entries = load_entries(user.id, requeued_ids, category_scope, selected_level)
+    requeued_entries =
+      load_entries(user.id, requeued_ids, category_scope, selected_level, language_code)
+
     effective_requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
 
     queue_entries =
@@ -141,7 +159,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         completed,
         user.id,
         category_scope,
-        selected_level
+        selected_level,
+        language_code
       )
 
     {queue, card_matched?, finished?} =
@@ -203,14 +222,24 @@ defmodule LanguageAppWeb.FlashcardsLive do
     if canonical_params_match?(params, expected) or not connected?(socket) do
       {:noreply, socket}
     else
-      {:noreply, push_patch(socket, to: review_path(expected), replace: true)}
+      {:noreply,
+       push_patch(
+         socket,
+         to: review_path(expected, route_prefix(URI.parse(uri).path || "/")),
+         replace: true
+       )}
     end
   end
 
   def handle_event("reveal", _params, socket) do
     if socket.assigns.current != nil and not socket.assigns.finished? do
       params = review_params(socket.assigns, revealed?: true)
-      {:noreply, push_patch(socket, to: review_path(params))}
+
+      {:noreply,
+       push_patch(
+         socket,
+         to: review_path(params, route_prefix(socket.assigns[:current_path]))
+       )}
     else
       {:noreply, socket}
     end
@@ -220,7 +249,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
     case Settings.update_user_settings(socket.assigns.current_user.id, %{flashcard_mode: mode}) do
       {:ok, _settings} ->
         params = review_params(socket.assigns, mode: mode)
-        {:noreply, push_patch(socket, to: review_path(params))}
+
+        {:noreply,
+         push_patch(
+           socket,
+           to: review_path(params, route_prefix(socket.assigns[:current_path]))
+         )}
 
       {:error, _changeset} ->
         {:noreply, put_flash(socket, :error, gettext("Could not save your flashcard mode."))}
@@ -358,7 +392,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
            |> assign(:revealed?, false)
            |> assign(:finished?, finished?)
            |> assign_current()
-           |> push_patch(to: review_path(params))}
+           |> push_patch(to: review_path(params, route_prefix(socket.assigns[:current_path])))}
 
         {:error, _changeset} ->
           {:noreply,
@@ -401,7 +435,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         limit: @session_limit,
         category: scope,
         hsk_level: level,
-        now: now
+        now: now,
+        language: socket.assigns.language_code || "zh"
       )
 
     shuffled = shuffle_entries(due, seed)
@@ -427,7 +462,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
         seed
       )
 
-    {:noreply, push_patch(socket, to: review_path(params))}
+    {:noreply,
+     push_patch(
+       socket,
+       to: review_path(params, route_prefix(socket.assigns[:current_path]))
+     )}
   end
 
   defp entry_matches?(value, entry_id) when is_integer(entry_id) do
@@ -445,10 +484,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
          completed,
          user_id,
          scope,
-         level
+         level,
+         language_code
        ) do
     if effective_requeued_ids != [] and order_ids != [] do
-      ordered_entries = load_entries(user_id, order_ids, scope, level)
+      ordered_entries = load_entries(user_id, order_ids, scope, level, language_code)
       ordered_ids = Enum.map(ordered_entries, & &1.dictionary_entry_id)
 
       if ordered_entries != [] and
@@ -508,15 +548,23 @@ defmodule LanguageAppWeb.FlashcardsLive do
     @again_requeue_min_gap + rem(:erlang.phash2({seed, entry_id}), span)
   end
 
-  defp load_entries(_user_id, [], _scope, _level), do: []
+  defp load_entries(_user_id, [], _scope, _level, _language_code), do: []
 
-  defp load_entries(user_id, entry_ids, scope, level) do
+  defp load_entries(user_id, entry_ids, scope, level, language_code) do
     entry_ids
     |> Enum.map(&Vocabulary.get_user_progress(user_id, &1))
     |> Enum.reject(&is_nil/1)
     |> Enum.filter(&in_category_scope?(&1, scope))
     |> Enum.filter(&in_hsk_scope?(&1, level))
+    |> Enum.filter(&in_language_scope?(&1, language_code))
   end
+
+  defp in_language_scope?(_progress, language) when language in [nil, :all], do: true
+
+  defp in_language_scope?(%{dictionary_entry: %{language_code: code}}, language),
+    do: code == language
+
+  defp in_language_scope?(_progress, _language), do: false
 
   defp in_category_scope?(_progress, :all), do: true
   defp in_category_scope?(%{category_id: nil}, :uncategorized), do: true
@@ -628,16 +676,18 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp category_label(_category, %{name: name}), do: name
   defp category_label(_category, _selected), do: nil
 
-  defp empty_state_title(category, category_label, level) do
+  defp empty_state_title(category, category_label, level, language) do
+    level_label = if is_integer(level), do: LanguageApp.Languages.level_label(language, level)
+
     cond do
       is_integer(level) and category != "all" and is_binary(category_label) ->
-        gettext("No HSK %{level} words due in %{category}",
-          level: level,
+        gettext("No %{level} words due in %{category}",
+          level: level_label,
           category: category_label
         )
 
       is_integer(level) ->
-        gettext("No HSK %{level} words due", level: level)
+        gettext("No %{level} words due", level: level_label)
 
       category != "all" and is_binary(category_label) ->
         gettext("No words due in %{category}", category: category_label)
@@ -828,7 +878,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
-  defp review_path(params), do: "/vocab/review?" <> URI.encode_query(params)
+  defp review_path(params, prefix) do
+    prefix <> "/vocab/review?" <> URI.encode_query(params)
+  end
 
   defp canonical_params_match?(params, expected) do
     normalized =
@@ -986,6 +1038,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   attr :levels, :list, required: true
   attr :selected_level, :any, required: true
   attr :level_counts, :map, required: true
+  attr :language, :any, default: nil
   attr :id_prefix, :string, default: "flashcard-"
   attr :stacked?, :boolean, default: false
   attr :category_open?, :boolean, default: false
@@ -1082,11 +1135,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
           "text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45",
           if(@stacked?, do: "", else: "sr-only sm:not-sr-only sm:block")
         ]}>
-          {gettext("HSK level")}
+          {gettext("Level")}
         </p>
         <nav
           id={"#{@id_prefix}level-filters"}
-          aria-label={gettext("Filter by HSK level")}
+          aria-label={gettext("Filter by level")}
           class={[
             "flex gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1.5 sm:pb-0.5",
             @stacked? && "flex-wrap overflow-visible"
@@ -1113,7 +1166,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
             class={level_pill_class(@selected_level == level)}
           >
             <span class={["size-1.5 rounded-full", level_dot_class(level)]}></span>
-            HSK {level}
+            {LanguageApp.Languages.level_label(@language || "zh", level)}
             <span class="tabular-nums opacity-70">
               {Map.get(@level_counts.levels, level, 0)}
             </span>
@@ -1158,7 +1211,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} active_nav={:vocab}>
+    <Layouts.app
+      flash={@flash}
+      current_scope={@current_scope}
+      language={@language}
+      active_nav={:vocab}
+    >
       <div id="flashcards-page" class="space-y-5 py-2">
         <header class="flex items-start justify-between gap-3">
           <div class="space-y-1">
@@ -1180,7 +1238,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 id="flashcard-level-label"
                 class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300"
               >
-                <.icon name="hero-academic-cap" class="size-3.5" /> HSK {@selected_level}
+                <.icon name="hero-academic-cap" class="size-3.5" /> {LanguageApp.Languages.level_label(
+                  @language,
+                  @selected_level
+                )}
               </span>
             </div>
           </div>
@@ -1204,7 +1265,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
             </button>
             <.link
               id="flashcards-back-link"
-              navigate={~p"/vocab"}
+              navigate={language_path(@language, ~p"/vocab")}
               aria-label={gettext("Back to vocabulary")}
               class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -1228,7 +1289,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   {gettext("Deck filters")}
                 </p>
                 <p class="hidden truncate text-xs text-base-content/60 sm:block">
-                  {gettext("Focus your review by category and HSK level")}
+                  {gettext("Focus your review by category and level")}
                 </p>
               </div>
             </div>
@@ -1253,6 +1314,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
               levels={@levels}
               selected_level={@selected_level}
               level_counts={@level_counts}
+              language={@language}
               id_prefix="flashcard-"
             />
           </div>
@@ -1295,14 +1357,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
               <div class="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
                 <.link
                   id="flashcards-summary-back-link"
-                  navigate={~p"/vocab"}
+                  navigate={language_path(@language, ~p"/vocab")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
                   {gettext("Back to vocabulary")}
                 </.link>
                 <.link
-                  navigate={~p"/"}
+                  navigate={language_path(@language, ~p"/")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-base-300 bg-base-100/50 px-5 py-2.5 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-book-open" class="size-4" />
@@ -1319,7 +1381,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <.icon name="hero-check-circle" class="size-7" />
               </div>
               <h2 class="mt-4 text-lg font-semibold">
-                {empty_state_title(@category, @category_label, @selected_level)}
+                {empty_state_title(@category, @category_label, @selected_level, @language)}
               </h2>
               <p class="mt-1 text-sm text-base-content/65">
                 {gettext("You're all caught up. Save new words while reading or come back later.")}
@@ -1328,7 +1390,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <.link
                   :if={@category != "all"}
                   id="review-all-categories"
-                  navigate={~p"/vocab/review"}
+                  navigate={language_path(@language, ~p"/vocab/review")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
@@ -1336,14 +1398,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 </.link>
                 <.link
                   id="flashcards-empty-back-link"
-                  navigate={~p"/vocab"}
+                  navigate={language_path(@language, ~p"/vocab")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
                   {gettext("Back to vocabulary")}
                 </.link>
                 <.link
-                  navigate={~p"/"}
+                  navigate={language_path(@language, ~p"/")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-base-300 bg-base-100/50 px-5 py-2.5 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-book-open" class="size-4" />
@@ -1410,7 +1472,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
               >
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-2">
-                    <.hsk_badge level={@current_entry.hsk_level} />
+                    <.hsk_badge
+                      level={@current_entry.hsk_level}
+                      language={@current_entry.language_code}
+                    />
                     <.status_badge status={@current.status} />
                   </div>
                   <span class="text-xs font-medium tabular-nums text-base-content/45">
@@ -1471,16 +1536,16 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <div
                   :if={@current_sentence_audio}
                   id="flashcard-sentence"
-                  class="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-2.5"
+                  class="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-base-300/60 bg-base-100/40 px-3 py-2.5"
                 >
-                  <div class="min-w-0 space-y-0.5">
+                  <div class="min-w-0 flex-1 space-y-0.5">
                     <p class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-base-content/50">
                       {gettext("From the story")}
                     </p>
                     <p
                       :if={@revealed?}
                       id="flashcard-sentence-text"
-                      class="truncate font-cjk text-sm text-base-content/80"
+                      class="whitespace-normal break-words font-cjk text-sm leading-relaxed text-base-content/80"
                     >
                       {@current_sentence_audio.text}
                     </p>
@@ -1594,7 +1659,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
                     this.audio.removeEventListener("ended", this.onEnded);
                   }
                   this.stopAudio();
-                  this.stopSpeech();
                 },
 
                 sync(initial) {
@@ -1606,7 +1670,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
                   if (!wantsAudio) {
                     this.stopAudio();
-                    this.stopSpeech();
                   } else if (initial || changedCard || (modeChanged && wantsAudio)) {
                     this.playWord(false);
                   } else if (changedCard) {
@@ -1622,11 +1685,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   if (!manual && mode !== "listen" && mode !== "both") return;
 
                   const url = this.el.dataset.audioUrl || "";
-                  const text = this.el.dataset.text || "";
                   const startMs = parseInt(this.el.dataset.audioStartMs || "0", 10) || 0;
                   const endMs = parseInt(this.el.dataset.audioEndMs || "0", 10) || 0;
 
-                  this.playAudio(url, startMs, endMs, text, manual);
+                  this.playAudio(url, startMs, endMs);
                 },
 
                 playSentence() {
@@ -1636,12 +1698,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   const startMs = parseInt(this.el.dataset.sentenceAudioStartMs || "0", 10) || 0;
                   const endMs = parseInt(this.el.dataset.sentenceAudioEndMs || "0", 10) || 0;
 
-                  this.playAudio(url, startMs, endMs, "", true);
+                  this.playAudio(url, startMs, endMs);
                 },
 
-                playAudio(url, startMs, endMs, text, manual) {
+                playAudio(url, startMs, endMs) {
                   this.stopAudio();
-                  this.stopSpeech();
 
                   if (url && this.audio) {
                     let needsLoad = false;
@@ -1662,9 +1723,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
                       const promise = this.audio.play();
                       if (promise && promise.then) {
-                        promise.then(() => this.startSegmentWatch()).catch(() => {
-                          if (manual) this.speak(text);
-                        });
+                        promise.then(() => this.startSegmentWatch()).catch(() => {});
                       } else {
                         this.startSegmentWatch();
                       }
@@ -1679,8 +1738,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
                         this.audio.load();
                       } catch (_e) {}
                     }
-                  } else {
-                    this.speak(text);
                   }
                 },
 
@@ -1717,28 +1774,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   try {
                     this.audio.pause();
                   } catch (_e) {}
-                },
-
-                speak(text) {
-                  if (!text || !("speechSynthesis" in window)) return;
-                  try {
-                    window.speechSynthesis.cancel();
-                    const utterance = new SpeechSynthesisUtterance(text);
-                    utterance.lang = "zh-CN";
-                    utterance.rate = 0.9;
-                    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-                    const zhVoice = voices.find((voice) => (voice.lang || "").toLowerCase().startsWith("zh"));
-                    if (zhVoice) utterance.voice = zhVoice;
-                    window.speechSynthesis.speak(utterance);
-                  } catch (_e) {}
-                },
-
-                stopSpeech() {
-                  if ("speechSynthesis" in window) {
-                    try {
-                      window.speechSynthesis.cancel();
-                    } catch (_e) {}
-                  }
                 }
               };
             </script>
@@ -1817,6 +1852,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   levels={@levels}
                   selected_level={@selected_level}
                   level_counts={@level_counts}
+                  language={@language}
                   id_prefix="flashcard-mobile-"
                   stacked?={true}
                   category_open?={@mobile_category_open?}

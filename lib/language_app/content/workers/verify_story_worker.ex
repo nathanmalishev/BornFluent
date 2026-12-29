@@ -35,9 +35,10 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
 
   require Logger
 
-  alias LanguageApp.Content.{Cast, Pipeline, StoryLength, Tokenizer, Validator, Verifier}
+  alias LanguageApp.Content.{Cast, Pipeline, StoryLength, Verifier}
   alias LanguageApp.Content.Workers.{GenerateStoryWorker, JobEnqueuer}
   alias LanguageApp.CustomStories
+  alias LanguageApp.Languages
   alias LanguageApp.Library
 
   @max_regenerations 2
@@ -54,10 +55,16 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
       story ->
         regeneration_attempt = parse_non_neg_int(args["regeneration_attempt"])
         story_json = story_payload(story)
+        language = story.language_code || "zh"
         level = story.hsk_level
-        index = Tokenizer.load_index()
-        validation_opts = custom_story_validation_opts(story, args)
-        validation = Validator.validate(story_json, level, index, validation_opts)
+        tokenizer = Languages.tokenizer(language)
+        validator = Languages.validator(language)
+        index = tokenizer.load_index()
+
+        validation_opts =
+          custom_story_validation_opts(story, args) ++ [language: language]
+
+        validation = validator.validate(story_json, level, index, validation_opts)
 
         if validation.valid? do
           case Verifier.verify(story_json, level, validation_opts ++ [stats: validation.stats]) do
@@ -147,6 +154,7 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
 
       regen_args =
         %{
+          "language" => story.language_code || "zh",
           "hsk_level" => story.hsk_level,
           "slug" => next_slug,
           "base_slug" => base_slug,
@@ -234,8 +242,16 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
 
   defp custom_story_validation_opts(_story, _args), do: []
 
-  defp default_key_prefix(%{source: "custom"}), do: "custom"
-  defp default_key_prefix(_story), do: "seed"
+  defp default_key_prefix(story) do
+    language = story.language_code || "zh"
+
+    case {story.source, language} do
+      {"custom", "ru"} -> "ru/custom"
+      {"custom", _} -> "custom"
+      {_, "ru"} -> "ru/seed"
+      _ -> "seed"
+    end
+  end
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)

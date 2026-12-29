@@ -83,6 +83,8 @@ defmodule LanguageApp.Content.ListeningGrader do
   """
   @spec grade(map(), term(), keyword() | map()) :: {:ok, result()} | {:error, term()}
   def grade(sentence, answer, opts \\ []) when is_map(sentence) do
+    language = opt(opts, :language) || "zh"
+
     with {:ok, normalized} <- normalize_answer(answer),
          pinyin <- Map.get(sentence, :pinyin) || Map.get(sentence, "pinyin") || "",
          payload <- %{
@@ -90,22 +92,35 @@ defmodule LanguageApp.Content.ListeningGrader do
            pinyin: pinyin,
            en_text: Map.get(sentence, :en_text) || Map.get(sentence, "en_text") || ""
          },
-         {:ok, response} <- DeepSeek.grade_answer(payload, normalized, opts),
+         {:ok, response} <-
+           DeepSeek.grade_answer(payload, normalized, put_opt(opts, :language, language)),
          {:ok, score} <- validate_score(response) do
       zh_text = Map.get(sentence, :zh_text) || Map.get(sentence, "zh_text") || ""
 
       score =
-        score
-        |> apply_exact_homophone_leniency(normalized, zh_text, pinyin)
-        |> apply_pinyin_leniency(normalized, pinyin)
-        |> apply_chinese_minor_typo_leniency(normalized, zh_text, pinyin)
-        |> apply_phonetic_leniency(normalized, zh_text, pinyin)
-        |> apply_script_score_cap(normalized)
+        if language == "ru" do
+          apply_russian_script_score_cap(score, normalized)
+        else
+          score
+          |> apply_exact_homophone_leniency(normalized, zh_text, pinyin)
+          |> apply_pinyin_leniency(normalized, pinyin)
+          |> apply_chinese_minor_typo_leniency(normalized, zh_text, pinyin)
+          |> apply_phonetic_leniency(normalized, zh_text, pinyin)
+          |> apply_script_score_cap(normalized)
+        end
 
       {:ok, %{score: score, passed: score >= @passing_score}}
     else
       {:error, reason} -> {:error, reason}
       _other -> {:error, :invalid_grade}
+    end
+  end
+
+  defp apply_russian_script_score_cap(score, answer) do
+    if Regex.match?(~r/\p{Cyrillic}/u, answer) do
+      score
+    else
+      min(score, @non_character_max_score)
     end
   end
 
@@ -491,4 +506,12 @@ defmodule LanguageApp.Content.ListeningGrader do
   end
 
   defp validate_score(_response), do: {:error, :invalid_grade}
+
+  defp opt(opts, key) when is_list(opts), do: Keyword.get(opts, key)
+  defp opt(opts, key) when is_map(opts), do: Map.get(opts, key, Map.get(opts, to_string(key)))
+  defp opt(_opts, _key), do: nil
+
+  defp put_opt(opts, key, value) when is_list(opts), do: Keyword.put(opts, key, value)
+  defp put_opt(opts, key, value) when is_map(opts), do: Map.put(opts, key, value)
+  defp put_opt(_opts, key, value), do: %{key => value}
 end

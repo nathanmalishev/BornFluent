@@ -13,6 +13,7 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
 
   alias LanguageApp.CustomStories
   alias LanguageApp.CustomStories.Request
+  alias LanguageApp.Languages
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Repo
@@ -24,16 +25,18 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
     viewer_id = viewer && viewer.id
     level = level_param(params)
 
+    language = ContentIds.current_language()
+
     stories =
       level
-      |> CustomStories.list_community_stories(viewer_id: viewer_id)
+      |> CustomStories.list_community_stories(viewer_id: viewer_id, language: language)
       |> enrich_entries()
       |> Enum.map(&MobileJSON.community_entry(&1, conn))
 
     liked =
       if viewer_id do
         viewer_id
-        |> CustomStories.list_liked_community_stories(level)
+        |> CustomStories.list_liked_community_stories(level, language: language)
         |> enrich_entries()
         |> Enum.map(&MobileJSON.community_entry(&1, conn))
       else
@@ -51,7 +54,9 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
 
     stories =
       user.id
-      |> CustomStories.list_liked_community_stories(level)
+      |> CustomStories.list_liked_community_stories(level,
+        language: ContentIds.current_language()
+      )
       |> enrich_entries()
       |> Enum.map(&MobileJSON.community_entry(&1, conn))
 
@@ -61,17 +66,21 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
   end
 
   def levels(conn, _params) do
+    language = ContentIds.current_language()
+
     counts =
       Repo.all(
         from s in Story,
-          where: s.status == "published" and s.source == "custom",
+          where:
+            s.status == "published" and s.source == "custom" and
+              s.language_code == ^language,
           group_by: s.hsk_level,
           select: {s.hsk_level, count(s.id)}
       )
       |> Map.new()
 
     levels =
-      Enum.map(1..9, fn level ->
+      Enum.map(Languages.levels(language), fn level ->
         %{level: level, count: Map.get(counts, level, 0)}
       end)
 

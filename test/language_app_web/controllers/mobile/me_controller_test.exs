@@ -36,7 +36,7 @@ defmodule LanguageAppWeb.Mobile.MeControllerTest do
                "pinyinMode" => "smart",
                "showEnglish" => false,
                "toneColors" => true,
-               "theme" => "dark",
+               "theme" => "light",
                "fontSize" => "medium",
                "playbackSpeed" => 1.0,
                "autoScroll" => true,

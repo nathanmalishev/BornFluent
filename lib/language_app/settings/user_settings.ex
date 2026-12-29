@@ -7,7 +7,7 @@ defmodule LanguageApp.Settings.UserSettings do
     * `pinyin_mode`: `"smart"` (allowed: `"off"`, `"smart"`, `"full"`)
     * `show_english`: `false`
     * `tone_colors`: `true`
-    * `theme`: `"dark"` (allowed: `"dark"`, `"light"`, `"warm"`)
+    * `theme`: `"light"` (allowed: `"dark"`, `"light"`, `"warm"`)
     * `font_size`: `"medium"` (allowed: `"small"`, `"medium"`, `"large"`, `"xlarge"`)
     * `playback_speed`: `1.0` (float, 0.25 < speed <= 3.0)
     * `auto_scroll`: `true` (follows the highlighted word during playback)
@@ -29,10 +29,11 @@ defmodule LanguageApp.Settings.UserSettings do
   @font_sizes ~w(small medium large xlarge)
   @flashcard_modes ~w(read listen both)
   @defaults %{
+    default_language: "zh",
     pinyin_mode: "smart",
     show_english: false,
     tone_colors: true,
-    theme: "dark",
+    theme: "light",
     font_size: "medium",
     playback_speed: 1.0,
     auto_scroll: true,
@@ -49,10 +50,11 @@ defmodule LanguageApp.Settings.UserSettings do
   schema "user_settings" do
     belongs_to :user, LanguageApp.Accounts.User
 
+    field :default_language, :string, default: "zh"
     field :pinyin_mode, :string, default: "smart"
     field :show_english, :boolean, default: false
     field :tone_colors, :boolean, default: true
-    field :theme, :string, default: "dark"
+    field :theme, :string, default: "light"
     field :font_size, :string, default: "medium"
     field :playback_speed, :float, default: 1.0
     field :auto_scroll, :boolean, default: true
@@ -91,6 +93,7 @@ defmodule LanguageApp.Settings.UserSettings do
   def changeset(settings, attrs) do
     settings
     |> cast(attrs, [
+      :default_language,
       :pinyin_mode,
       :show_english,
       :tone_colors,
@@ -106,6 +109,7 @@ defmodule LanguageApp.Settings.UserSettings do
       :repeat_pause_seconds
     ])
     |> validate_required([
+      :default_language,
       :pinyin_mode,
       :show_english,
       :tone_colors,
@@ -120,6 +124,7 @@ defmodule LanguageApp.Settings.UserSettings do
       :repeat_sentence,
       :repeat_pause_seconds
     ])
+    |> validate_inclusion(:default_language, ~w(zh ru))
     |> validate_inclusion(:pinyin_mode, @pinyin_modes)
     |> validate_inclusion(:theme, @themes)
     |> validate_inclusion(:font_size, @font_sizes)

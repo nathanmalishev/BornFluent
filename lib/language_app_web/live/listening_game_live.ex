@@ -49,6 +49,14 @@ defmodule LanguageAppWeb.ListeningGameLive do
   @max_answer_graphemes ListeningGrader.max_answer_graphemes()
 
   @impl true
+  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+    {:ok,
+     socket
+     |> put_flash(:error, gettext("This feature is not available for Russian yet."))
+     |> redirect(to: language_home_path(socket.assigns.language))}
+  end
+
+  @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
@@ -171,7 +179,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
   end
 
   def handle_event("change_level", _params, socket) do
-    {:noreply, push_patch(socket, to: @session_path)}
+    {:noreply, push_patch(socket, to: scoped_path(@session_path))}
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
@@ -246,7 +254,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
           </div>
           <.link
             id="listening-back-link"
-            navigate={~p"/vocab"}
+            navigate={language_path(@language, ~p"/vocab")}
             aria-label={gettext("Back to vocabulary")}
             class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
@@ -322,14 +330,18 @@ defmodule LanguageAppWeb.ListeningGameLive do
                 </div>
               </section>
 
-              <section id="listening-numbers-hub" class="space-y-2">
+              <section
+                :if={@language_features[:number_games]}
+                id="listening-numbers-hub"
+                class="space-y-2"
+              >
                 <h2 class="px-0.5 text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
                   {gettext("Numbers only")}
                 </h2>
                 <div class="grid gap-2 sm:grid-cols-2">
                   <.link
                     id="listening-numbers-practice-link"
-                    navigate={~p"/vocab/listen/numbers"}
+                    navigate={language_path(@language, ~p"/vocab/listen/numbers")}
                     class="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-primary/10"
                   >
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
@@ -346,7 +358,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                   </.link>
                   <.link
                     id="listening-numbers-spot-link"
-                    navigate={~p"/vocab/listen/numbers/spot"}
+                    navigate={language_path(@language, ~p"/vocab/listen/numbers/spot")}
                     class="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-primary/10"
                   >
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
@@ -471,7 +483,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                 </button>
                 <.link
                   id="listening-summary-back-link"
-                  navigate={~p"/vocab"}
+                  navigate={language_path(@language, ~p"/vocab")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-base-300 bg-base-100/50 px-5 py-2.5 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
@@ -898,12 +910,17 @@ defmodule LanguageAppWeb.ListeningGameLive do
       socket
       |> assign_session_defaults()
       |> assign(:available_counts, ListeningRounds.available_counts())
-      |> assign(:missed_counts, ListeningMisses.missed_counts(user_id))
+      |> assign(
+        :missed_counts,
+        ListeningMisses.missed_counts(user_id,
+          language: socket.assigns.language_code || "zh"
+        )
+      )
 
     if canonical_params_match?(params, %{}) do
       {:noreply, socket}
     else
-      {:noreply, push_patch(socket, to: @session_path, replace: true)}
+      {:noreply, push_patch(socket, to: scoped_path(@session_path), replace: true)}
     end
   end
 
@@ -1096,11 +1113,14 @@ defmodule LanguageAppWeb.ListeningGameLive do
                   en_text: sentence.en_text
                 }
 
+                language_code = socket.assigns.language_code || "zh"
+
                 start_async(socket, :grade_answer, fn ->
                   result =
                     ListeningGrader.grade(sentence_payload, answer,
                       receive_timeout: @grade_receive_timeout,
-                      max_retries: @grade_max_retries
+                      max_retries: @grade_max_retries,
+                      language: language_code
                     )
 
                   {key, result}
@@ -1185,14 +1205,17 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp maybe_put(params, key, value), do: Map.put(params, key, value)
 
   defp listening_path(params) do
-    case URI.encode_query(params) do
-      "" -> @session_path
-      query -> @session_path <> "?" <> query
-    end
+    path =
+      case URI.encode_query(params) do
+        "" -> @session_path
+        query -> @session_path <> "?" <> query
+      end
+
+    scoped_path(path)
   end
 
   defp canonical_params_match?(params, expected) do
-    only_allowed_keys? = Enum.all?(Map.keys(params), &(&1 in @url_param_keys))
+    only_allowed_keys? = Enum.all?(Map.keys(params), &(&1 in ["language" | @url_param_keys]))
 
     normalized =
       params
@@ -1266,7 +1289,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp load_all_miss_ids(socket, level) do
     case socket.assigns[:current_user] do
       %{id: user_id} when is_integer(user_id) ->
-        ListeningMisses.list_focus_sentence_ids(user_id, level, 200)
+        ListeningMisses.list_focus_sentence_ids(user_id, level, 200,
+          language: socket.assigns.language_code || "zh"
+        )
 
       _ ->
         []
@@ -1304,7 +1329,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp load_focus_ids(socket, level) do
     case socket.assigns[:current_user] do
       %{id: user_id} when is_integer(user_id) ->
-        ListeningMisses.list_focus_sentence_ids(user_id, level, @max_focus_misses)
+        ListeningMisses.list_focus_sentence_ids(user_id, level, @max_focus_misses,
+          language: socket.assigns.language_code || "zh"
+        )
 
       _ ->
         []

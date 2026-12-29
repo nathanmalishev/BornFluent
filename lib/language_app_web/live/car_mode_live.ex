@@ -27,7 +27,7 @@ defmodule LanguageAppWeb.CarModeLive do
   def mount(_params, _session, socket) do
     user = socket.assigns[:current_user]
     settings = settings_for(user)
-    available_stories = load_available_stories(user)
+    available_stories = load_available_stories(user, socket.assigns.language_code || "zh")
     levels = available_stories |> Enum.map(& &1.hsk_level) |> Enum.uniq() |> Enum.sort()
 
     {:ok,
@@ -85,7 +85,7 @@ defmodule LanguageAppWeb.CarModeLive do
   end
 
   @impl true
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
     params =
       params
       |> Map.take(@car_param_keys)
@@ -110,7 +110,10 @@ defmodule LanguageAppWeb.CarModeLive do
           {:noreply,
            socket
            |> assign(:synced_query, canonical)
-           |> push_patch(to: car_path(canonical), replace: true)}
+           |> push_patch(
+             to: car_path(canonical, route_prefix(URI.parse(uri).path || "/")),
+             replace: true
+           )}
         end
       end
     end
@@ -556,15 +559,15 @@ defmodule LanguageAppWeb.CarModeLive do
   defp settings_for(nil), do: %UserSettings{}
   defp settings_for(%{id: user_id}), do: Settings.get_user_settings(user_id)
 
-  defp load_available_stories(user) do
+  defp load_available_stories(user, language_code) do
     viewer_id = user && user.id
 
     official =
-      Library.list_published_stories()
+      Library.list_published_stories(nil, language: language_code)
       |> Enum.map(&story_card(&1, :official, nil, user))
 
     community =
-      CustomStories.list_community_stories(nil, viewer_id: viewer_id)
+      CustomStories.list_community_stories(nil, viewer_id: viewer_id, language: language_code)
       |> Enum.map(fn %{story: story, author_username: author_username} ->
         story_card(story, :community, author_username, user)
       end)
@@ -580,6 +583,7 @@ defmodule LanguageAppWeb.CarModeLive do
       title_zh: story.title_zh,
       title_en: story.title_en,
       hsk_level: story.hsk_level,
+      level_label: LanguageApp.Languages.level_label(story.language_code, story.hsk_level),
       chapter_count: length(story.chapters || []),
       kind: kind,
       author_username: author_username,
@@ -1023,12 +1027,17 @@ defmodule LanguageAppWeb.CarModeLive do
     else
       socket
       |> assign(:synced_query, query)
-      |> push_patch(to: car_path(query), replace: true)
+      |> push_patch(
+        to: car_path(query, route_prefix(socket.assigns[:current_path])),
+        replace: true
+      )
     end
   end
 
-  defp car_path(""), do: "/car-mode"
-  defp car_path(query), do: "/car-mode?#{query}"
+  defp car_path(query, prefix) do
+    base = prefix <> "/car-mode"
+    if query == "", do: base, else: base <> "?#{query}"
+  end
 
   defp car_params_from_assigns(assigns) do
     params = %{
@@ -1435,6 +1444,7 @@ defmodule LanguageAppWeb.CarModeLive do
             story.title_zh,
             story.author_username,
             story_kind_label(story),
+            story.level_label || "",
             "hsk #{story.hsk_level}"
           ]
           |> Enum.reject(&(&1 in [nil, ""]))
@@ -1521,6 +1531,7 @@ defmodule LanguageAppWeb.CarModeLive do
     <Layouts.app
       flash={@flash}
       current_scope={@current_scope}
+      language={@language}
       active_nav={:library}
       hide_nav={@step == :play}
       hide_footer
@@ -1531,7 +1542,7 @@ defmodule LanguageAppWeb.CarModeLive do
           <div class="flex min-w-0 items-center gap-2">
             <.link
               id="car-mode-home-link"
-              navigate={~p"/"}
+              navigate={language_path(@language, ~p"/")}
               class="flex size-10 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/60 text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content"
               aria-label={gettext("Back to library")}
             >
@@ -1655,9 +1666,7 @@ defmodule LanguageAppWeb.CarModeLive do
             </div>
 
             <p class="text-sm leading-relaxed text-base-content/65">
-              {gettext(
-                "Choose whole HSK categories or pick individual stories to play automatically."
-              )}
+              {gettext("Choose whole levels or pick individual stories to play automatically.")}
             </p>
 
             <section :if={@levels != []} class="space-y-2">
@@ -1695,7 +1704,7 @@ defmodule LanguageAppWeb.CarModeLive do
                     )
                   ]}
                 >
-                  <span>HSK {level}</span>
+                  <span>{LanguageApp.Languages.level_label(@language, level)}</span>
                   <span class="text-[0.68rem] font-medium tabular-nums opacity-70">
                     {length(story_ids_for_level(@available_stories, level))}
                   </span>
@@ -1775,7 +1784,8 @@ defmodule LanguageAppWeb.CarModeLive do
                       {story.title_zh}
                     </span>
                     <span class="mt-1 flex flex-wrap items-center gap-1.5 text-[0.68rem] font-medium text-base-content/55">
-                      <span class="rounded-full bg-base-200/80 px-2 py-0.5">HSK {story.hsk_level}</span>
+                      <span class="rounded-full bg-base-200/80 px-2 py-0.5">{story.level_label ||
+                        "HSK #{story.hsk_level}"}</span>
                       <span>{chapter_count_label(story.chapter_count)}</span>
                       <span class={[
                         "rounded-full px-2 py-0.5",
@@ -2980,7 +2990,8 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              if (url.pathname === "/car-mode" && url.searchParams.get("step") === "play") {
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode"];
+              if (carModePaths.includes(url.pathname) && url.searchParams.get("step") === "play") {
                 const urlT = parseInt(url.searchParams.get("t") || "", 10);
                 if (
                   Number.isFinite(urlT) &&
@@ -3008,7 +3019,8 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              if (url.pathname !== "/car-mode") return;
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode"];
+              if (!carModePaths.includes(url.pathname)) return;
               const t = Math.round(this.currentTimeMs());
               if (t > 0 || url.searchParams.has("t")) url.searchParams.set("t", String(t));
               if (url.searchParams.get("step") === "play") {

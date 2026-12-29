@@ -59,6 +59,27 @@ defmodule LanguageApp.Library.ListeningMissesTest do
       assert counts[3] == 0
     end
 
+    test "scopes miss counts and focus lists by language" do
+      user = user_fixture()
+      zh_sentence = create_sentence(1)
+      ru_sentence = create_sentence(1, language_code: "ru")
+
+      {:ok, _} = ListeningMisses.record_result(user.id, zh_sentence.id, 40)
+      {:ok, _} = ListeningMisses.record_result(user.id, ru_sentence.id, 40)
+
+      assert ListeningMisses.missed_counts(user.id, language: "zh")[1] == 1
+      assert ListeningMisses.missed_counts(user.id, language: "ru")[1] == 1
+      assert ListeningMisses.missed_counts(user.id)[1] == 2
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1, 10, language: "zh") == [
+               zh_sentence.id
+             ]
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1, 10, language: "ru") == [
+               ru_sentence.id
+             ]
+    end
+
     test "overlapping failed grades preserve every increment" do
       user = user_fixture()
       sentence = create_sentence(1)

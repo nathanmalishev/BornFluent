@@ -1,8 +1,9 @@
 defmodule LanguageApp.VocabularyTest do
   use LanguageApp.DataCase
 
+  alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
+  alias LanguageApp.Vocabulary.{Category, DictionaryEntry, UserWordProgress}
 
   describe "dictionary entries" do
     test "creates an entry and round-trips JSON definitions" do
@@ -142,6 +143,21 @@ defmodule LanguageApp.VocabularyTest do
       assert updated.definitions == ["updated"]
       assert updated.hsk_level == 3
     end
+
+    test "changing language_code invalidates content ID mappings" do
+      entry = dictionary_entry_fixture()
+      LanguageApp.MobileAPI.ContentIds.reset()
+
+      mobile_id = LanguageApp.MobileAPI.ContentIds.db_entry_to_mobile_dict_id(entry)
+      assert LanguageApp.MobileAPI.ContentIds.build_count() == 1
+
+      assert {:ok, updated} =
+               Vocabulary.update_dictionary_entry(entry, %{language_code: "ru"})
+
+      assert updated.language_code == "ru"
+      assert LanguageApp.MobileAPI.ContentIds.build_count() == 0
+      assert :error = LanguageApp.MobileAPI.ContentIds.mobile_dict_to_db_entry(mobile_id)
+    end
   end
 
   describe "list_dictionary_entries/1 and search_dictionary_entries/2" do
@@ -239,6 +255,24 @@ defmodule LanguageApp.VocabularyTest do
   describe "mark_word/3 and user progress" do
     setup do
       %{user: user_fixture(), entry: dictionary_entry_fixture()}
+    end
+
+    test "enqueues a definition lookup when marking a word with no definition", %{user: user} do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "缺释义词",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      assert {:ok, _progress} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [entry.id]
+
+      defined = dictionary_entry_fixture(%{simplified: "有释义词", definitions: ["word"]})
+      assert {:ok, _progress} = Vocabulary.mark_word(user.id, defined.id, "learning")
+      assert length(all_enqueued(worker: LookupWordDefinitionsWorker)) == 1
     end
 
     test "creates a learning row with due_at set", %{user: user, entry: entry} do
@@ -850,9 +884,104 @@ defmodule LanguageApp.VocabularyTest do
       assert {:error, changeset} = Vocabulary.create_category(user.id, "   ")
       assert Map.has_key?(errors_on(changeset), :name)
     end
+
+    test "renames a category with trimmed unique names scoped to its owner" do
+      user = user_fixture()
+      other = user_fixture()
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, other_food} = Vocabulary.create_category(other.id, "Food")
+
+      assert {:ok, renamed} = Vocabulary.update_category(user.id, food.id, %{name: "  Meals  "})
+      assert renamed.id == food.id
+      assert renamed.name == "Meals"
+      assert Vocabulary.get_category(user.id, food.id).name == "Meals"
+
+      # Duplicate names are rejected per user, but allowed for another user.
+      assert {:error, changeset} =
+               Vocabulary.update_category(user.id, travel.id, %{name: "Meals"})
+
+      assert "has already been taken" in errors_on(changeset).name
+
+      assert {:ok, other_renamed} =
+               Vocabulary.update_category(other.id, other_food.id, %{name: "Meals"})
+
+      assert other_renamed.name == "Meals"
+
+      # Blank and overly long names are rejected.
+      assert {:error, changeset} = Vocabulary.update_category(user.id, food.id, %{name: "   "})
+      assert Map.has_key?(errors_on(changeset), :name)
+
+      long_name = String.duplicate("a", 41)
+
+      assert {:error, changeset} =
+               Vocabulary.update_category(user.id, food.id, %{name: long_name})
+
+      assert Map.has_key?(errors_on(changeset), :name)
+
+      # Foreign and missing ids are treated as not found.
+      assert {:error, :not_found} =
+               Vocabulary.update_category(user.id, other_food.id, %{name: "X"})
+
+      assert {:error, :not_found} = Vocabulary.update_category(user.id, -1, %{name: "X"})
+      assert {:error, :not_found} = Vocabulary.update_category(user.id, nil, %{name: "X"})
+    end
+
+    test "deletes a category, keeps its words uncategorized, and scopes to its owner" do
+      user = user_fixture()
+      other = user_fixture()
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, other_food} = Vocabulary.create_category(other.id, "Food")
+      entry = dictionary_entry_fixture(%{simplified: "苹果"})
+      other_entry = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(other.id, other_entry.id, "learning")
+
+      for {owner_id, dictionary_entry_id, category_id} <- [
+            {user.id, entry.id, food.id},
+            {other.id, other_entry.id, other_food.id}
+          ] do
+        Vocabulary.get_user_progress(owner_id, dictionary_entry_id)
+        |> Ecto.Changeset.change(category_id: category_id)
+        |> Repo.update!()
+      end
+
+      # Another user cannot delete the category.
+      assert {:error, :not_found} = Vocabulary.delete_category(other.id, food.id)
+      assert Vocabulary.get_category(user.id, food.id)
+
+      assert {:ok, deleted} = Vocabulary.delete_category(user.id, food.id)
+      assert deleted.id == food.id
+      assert Repo.get(Category, food.id) == nil
+
+      # The word row is kept and moved to uncategorized.
+      progress = Vocabulary.get_user_progress(user.id, entry.id)
+      assert progress.status == "learning"
+      assert progress.category_id == nil
+      assert progress.category == nil
+
+      # The other user's category and assignment are untouched.
+      assert Vocabulary.get_category(other.id, other_food.id)
+
+      assert Vocabulary.get_user_progress(other.id, other_entry.id).category_id ==
+               other_food.id
+
+      assert {:error, :not_found} = Vocabulary.delete_category(user.id, food.id)
+      assert {:error, :not_found} = Vocabulary.delete_category(user.id, nil)
+    end
   end
 
   describe "import_words/3" do
+    test "enqueues definition lookups after import for words missing definitions" do
+      user = user_fixture()
+
+      assert {:ok, report} = Vocabulary.import_words(user.id, "新词甲, 新词乙")
+      assert length(report.entry_ids) == 2
+
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert Enum.sort(job.args["entry_ids"]) == Enum.sort(report.entry_ids)
+    end
+
     test "parses comma-separated words, reuses entries, and assigns a new category" do
       user = user_fixture()
 

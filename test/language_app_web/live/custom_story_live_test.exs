@@ -32,6 +32,30 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
   end
 
   describe "signed in" do
+    test "my word list badge counts only saved words in the selected language", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+
+      dictionary_entry_fixture(%{
+        language_code: "ru",
+        simplified: "мама",
+        pinyin: "ма́ма",
+        definitions: ["mother"],
+        hsk_level: 1
+      })
+      |> then(&Vocabulary.mark_word(user.id, &1.id, "known"))
+
+      zh_entry = Vocabulary.get_dictionary_entry_by_simplified("学校", nil, language: "zh")
+      {:ok, _} = Vocabulary.mark_word(user.id, zh_entry.id, "known")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/ru/custom")
+      open_kind(view, "word_list")
+      form_html = view |> element("#custom-story-form") |> render()
+      assert form_html =~ ~r/Prefer my word list\s*<span[^>]*>\s*1\s*<\/span>/
+    end
+
     test "step 1 offers three story kinds and step 2 has word list details", %{
       conn: conn,
       user: user

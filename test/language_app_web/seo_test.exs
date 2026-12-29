@@ -92,6 +92,13 @@ defmodule LanguageAppWeb.SeoTest do
   end
 
   describe "page metadata" do
+    test "root layout defaults to the soft white theme", %{conn: conn} do
+      html = conn |> get(~p"/") |> html_response(200)
+
+      assert meta_content(html, "meta[name='theme-color']") == "#fff8fb"
+      assert html =~ ~s[localStorage.getItem("phx:theme") || "light"]
+    end
+
     test "library has description, canonical, OG tags, and WebSite JSON-LD", %{conn: conn} do
       html = conn |> get(~p"/") |> html_response(200)
 

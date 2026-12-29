@@ -81,9 +81,14 @@ defmodule LanguageApp.Content.WordAudio do
 
   def synthesize_word(simplified, pinyin, opts) when is_binary(simplified) do
     pinyin = to_string(pinyin || "")
+
+    language =
+      Keyword.get(opts, :language) ||
+        Keyword.get(Keyword.get(opts, :speech_opts, []), :language, "zh")
+
     key_prefix = Keyword.get(opts, :key_prefix)
     key = key(simplified, pinyin, key_prefix)
-    speech_opts = build_speech_opts(opts)
+    speech_opts = build_speech_opts(opts, language)
 
     case Speech.synthesize(simplified, speech_opts) do
       {:ok, %{audio: audio}} when is_binary(audio) and audio != "" ->
@@ -114,6 +119,7 @@ defmodule LanguageApp.Content.WordAudio do
   @spec ensure_entry_audio(DictionaryEntry.t(), keyword()) ::
           {:ok, DictionaryEntry.t()} | {:error, term()}
   def ensure_entry_audio(%DictionaryEntry{} = entry, opts \\ []) do
+    opts = Keyword.put_new(opts, :language, Map.get(entry, :language_code) || "zh")
     force? = Keyword.get(opts, :force, false)
     current = entry.audio_url
 
@@ -140,6 +146,7 @@ defmodule LanguageApp.Content.WordAudio do
   """
   @spec ensure_entries_for_record(map(), keyword()) :: {:ok, [word_audio()]} | {:error, term()}
   def ensure_entries_for_record(record, opts \\ []) when is_map(record) do
+    opts = Keyword.put_new(opts, :language, record["language"] || "zh")
     pairs = collect_record_words(record)
     existing = existing_record_audio(record)
     concurrency = max(1, Keyword.get(opts, :tts_concurrency, @default_concurrency))
@@ -365,12 +372,13 @@ defmodule LanguageApp.Content.WordAudio do
     end)
   end
 
-  defp build_speech_opts(opts) do
+  defp build_speech_opts(opts, language) do
     base = Keyword.get(opts, :speech_opts, [])
 
     base
     |> Keyword.delete(:main_voice)
-    |> Keyword.put(:voice, Speech.default_voice())
+    |> Keyword.put(:voice, Speech.default_voice(language))
+    |> Keyword.put(:language, language)
   end
 
   defp normalize_prefix(nil), do: nil

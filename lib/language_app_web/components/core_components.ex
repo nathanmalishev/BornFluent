@@ -63,11 +63,11 @@ defmodule LanguageAppWeb.CoreComponents do
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
-      class="toast toast-top toast-end z-50"
+      class="bf-flash-enter pointer-events-auto w-full max-w-xl"
       {@rest}
     >
       <div class={[
-        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap",
+        "alert w-full text-wrap shadow-lg",
         @kind == :info && "alert-info",
         @kind == :error && "alert-error"
       ]}>
@@ -176,8 +176,15 @@ defmodule LanguageAppWeb.CoreComponents do
 
   attr :type, :string,
     default: "text",
-    values: ~w(checkbox color date datetime-local email file month number password
+    values: ~w(checkbox switch color date datetime-local email file month number password
                search select tel text textarea time url week hidden)
+
+  attr :description, :string, default: nil, doc: "helper text for switch inputs"
+  attr :icon, :string, default: nil, doc: "optional leading icon for switch inputs"
+
+  attr :tone, :string,
+    default: "bg-primary/15 text-primary",
+    doc: "icon tile classes for switch inputs"
 
   attr :field, Phoenix.HTML.FormField,
     doc: "a form field struct retrieved from the form, for example: @form[:email]"
@@ -208,6 +215,66 @@ defmodule LanguageAppWeb.CoreComponents do
   def input(%{type: "hidden"} = assigns) do
     ~H"""
     <input type="hidden" id={@id} name={@name} value={@value} {@rest} />
+    """
+  end
+
+  def input(%{type: "switch"} = assigns) do
+    assigns =
+      assign_new(assigns, :checked, fn ->
+        Phoenix.HTML.Form.normalize_value("checkbox", assigns[:value])
+      end)
+
+    ~H"""
+    <div class="fieldset mb-0">
+      <label
+        for={@id}
+        class="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-base-100/25"
+      >
+        <span
+          :if={@icon}
+          class={["flex size-9 shrink-0 items-center justify-center rounded-[0.7rem]", @tone]}
+          aria-hidden="true"
+        >
+          <.icon name={@icon} class="size-[1.15rem]" />
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-[0.95rem] font-medium leading-snug">{@label}</span>
+          <span
+            :if={@description}
+            class="mt-0.5 block text-xs leading-relaxed text-base-content/50"
+          >
+            {@description}
+          </span>
+        </span>
+        <span class="relative inline-flex shrink-0 items-center">
+          <input
+            type="hidden"
+            name={@name}
+            value="false"
+            disabled={@rest[:disabled]}
+            form={@rest[:form]}
+          />
+          <input
+            type="checkbox"
+            id={@id}
+            name={@name}
+            value="true"
+            checked={@checked}
+            class="peer sr-only"
+            {@rest}
+          />
+          <span
+            aria-hidden="true"
+            class="h-[31px] w-[51px] rounded-full bg-base-300 transition-colors duration-200 peer-checked:bg-emerald-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:opacity-60"
+          ></span>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute left-[2px] top-[2px] size-[27px] rounded-full bg-white shadow-[0_2px_5px_rgb(0_0_0/0.3)] transition-transform duration-200 peer-checked:translate-x-5"
+          ></span>
+        </span>
+      </label>
+      <.error :for={msg <- @errors}>{msg}</.error>
+    </div>
     """
   end
 

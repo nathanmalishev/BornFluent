@@ -52,6 +52,7 @@ defmodule Mix.Tasks.Content.Publish do
   require Logger
 
   alias LanguageApp.Content.{SeedGenerator, SeedManifest}
+  alias LanguageApp.Languages
 
   @default_levels "1-9"
   @default_add 1
@@ -85,6 +86,7 @@ defmodule Mix.Tasks.Content.Publish do
     result =
       generator.(
         levels: config.levels,
+        language: Map.get(config, :language, "zh"),
         add: config.add,
         manifest_path: config.manifest_path,
         progress: progress,
@@ -154,6 +156,7 @@ defmodule Mix.Tasks.Content.Publish do
           story_concurrency: :integer,
           max_attempts: :integer,
           manifest: :string,
+          language: :string,
           deploy: :boolean,
           skip_deploy: :boolean
         ]
@@ -167,9 +170,18 @@ defmodule Mix.Tasks.Content.Publish do
       Mix.raise("unexpected arguments: #{inspect(rest)}")
     end
 
+    language = opts[:language] || "zh"
+
+    unless Languages.get(language) do
+      Mix.raise("unsupported language: #{inspect(language)} (expected zh or ru)")
+    end
+
+    language = Languages.code(language)
+    default_levels = opts[:levels] || if(language == "ru", do: "1-6", else: @default_levels)
+
     levels =
       try do
-        Mix.Tasks.Content.GenerateStories.parse_levels(opts[:levels] || @default_levels)
+        Mix.Tasks.Content.GenerateStories.parse_levels(default_levels, language)
       rescue
         error in ArgumentError -> Mix.raise(Exception.message(error))
       end
@@ -189,12 +201,12 @@ defmodule Mix.Tasks.Content.Publish do
 
     max_attempts = positive_option!(opts, :max_attempts, @default_max_attempts, "--max-attempts")
 
-    manifest_path = opts[:manifest] || SeedManifest.default_path()
+    manifest_path = opts[:manifest] || SeedManifest.default_path(language)
 
     skip_deploy =
       Keyword.get(opts, :skip_deploy, false) or Keyword.get(opts, :deploy, true) == false
 
-    %{
+    config = %{
       levels: levels,
       add: add,
       concurrency: concurrency,
@@ -203,6 +215,8 @@ defmodule Mix.Tasks.Content.Publish do
       manifest_path: manifest_path,
       skip_deploy: skip_deploy
     }
+
+    if language == "zh", do: config, else: Map.put(config, :language, language)
   end
 
   @doc "Returns the arguments passed to the `fly` CLI for deployment."
