@@ -65,7 +65,10 @@ defmodule LanguageAppWeb.SettingsLive do
                |> assign(:form, to_form(Settings.change_user_settings(settings)))
                |> put_flash(:info, gettext("Study language updated."))}
             else
-              {:noreply, push_navigate(socket, to: language_path(language.code(), "/settings"))}
+              # Always use the literal language-prefixed settings route so the
+              # router's PutLanguageSession plug runs (including `zh`, whose
+              # canonical routes are unprefixed) before the LiveView mounts.
+              {:noreply, push_navigate(socket, to: "/#{language.code()}/settings", replace: true)}
             end
 
           {:error, _changeset} ->

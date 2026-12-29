@@ -12,6 +12,21 @@ defmodule LanguageAppWeb.LanguageHook do
 
   alias LanguageApp.Languages
 
+  @doc """
+  Requires a study language to have been chosen for this session. First-time
+  visitors (no valid `language_code` in the session) are sent to the language
+  onboarding screen instead of guessing a default.
+  """
+  def on_mount(:require_language, _params, session, socket) do
+    case Languages.normalize(session["language_code"]) do
+      nil ->
+        {:halt, Phoenix.LiveView.redirect(socket, to: "/welcome")}
+
+      _code ->
+        {:cont, socket}
+    end
+  end
+
   def on_mount(:from_session, _params, session, socket) do
     language = Languages.get(session["language_code"] || "zh") || Languages.default()
 
@@ -26,10 +41,11 @@ defmodule LanguageAppWeb.LanguageHook do
     {:cont, socket}
   end
 
-  def on_mount(:default_language, _params, _session, socket) do
+  def on_mount(:default_language, _params, session, socket) do
     socket =
       socket
       |> assign_language(Languages.default())
+      |> assign(:session_language_code, Languages.normalize(session["language_code"]) || "zh")
       |> assign(:current_path, "/")
       |> attach_hook(:language_current_path, :handle_params, fn _params, uri, socket ->
         {:cont, assign(socket, :current_path, URI.parse(uri).path || "/")}

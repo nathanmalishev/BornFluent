@@ -8,7 +8,7 @@ defmodule LanguageAppWeb.UserRegistrationController do
   """
   use LanguageAppWeb, :controller
 
-  alias LanguageApp.{Accounts, RateLimiter, Turnstile}
+  alias LanguageApp.{Accounts, Languages, RateLimiter, Settings, Turnstile}
   alias LanguageApp.Accounts.User
   alias LanguageAppWeb.UserAuth
 
@@ -82,6 +82,8 @@ defmodule LanguageAppWeb.UserRegistrationController do
   defp do_register(conn, user_params) do
     case Accounts.register_user(user_params) do
       {:ok, user} ->
+        persist_onboarding_language(conn, user)
+
         conn
         |> put_flash(:info, "Welcome, #{user.username}! Your account is ready.")
         |> UserAuth.log_in_user(user)
@@ -90,6 +92,15 @@ defmodule LanguageAppWeb.UserRegistrationController do
         conn
         |> put_flash(:error, "Please fix the errors below.")
         |> render_new(changeset, 422)
+    end
+  end
+
+  # Carry the visitor's onboarding language choice onto the new account so
+  # signing up does not reset them to the default language.
+  defp persist_onboarding_language(conn, user) do
+    case conn |> get_session("language_code") |> Languages.normalize() do
+      nil -> :ok
+      code -> Settings.update_user_settings(user.id, %{default_language: code})
     end
   end
 

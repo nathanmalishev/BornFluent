@@ -29,7 +29,7 @@ defmodule LanguageAppWeb.UserAuth do
   import Plug.Conn
   import Phoenix.Controller
 
-  alias LanguageApp.Accounts
+  alias LanguageApp.{Accounts, Languages, Settings}
   alias LanguageApp.Accounts.Scope
 
   @doc """
@@ -40,11 +40,13 @@ defmodule LanguageAppWeb.UserAuth do
   @spec log_in_user(Plug.Conn.t(), Accounts.User.t(), map()) :: Plug.Conn.t()
   def log_in_user(conn, %Accounts.User{} = user, _params \\ %{}) do
     user_return_to = get_session(conn, :user_return_to)
+    language_code = login_language_code(conn, user)
     Accounts.record_login(user)
     {token, _token_struct} = Accounts.generate_user_session_token(user)
 
     conn
     |> renew_session()
+    |> maybe_put_language_code(language_code)
     |> put_session(:user_token, token)
     |> put_session(:live_socket_id, "users_sessions:#{Base.url_encode64(token)}")
     |> delete_session(:user_return_to)
@@ -65,8 +67,11 @@ defmodule LanguageAppWeb.UserAuth do
       LanguageAppWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
     end
 
+    language_code = session_language_code(conn)
+
     conn
     |> renew_session()
+    |> maybe_put_language_code(language_code)
     |> redirect(to: ~p"/")
   end
 
@@ -162,6 +167,28 @@ defmodule LanguageAppWeb.UserAuth do
     conn
     |> configure_session(renew: true)
     |> clear_session()
+  end
+
+  # A user's persisted settings win on login; otherwise keep the device's
+  # onboarding choice when present. If neither exists, the session has no
+  # language and the first-run chooser will be shown after redirect.
+  defp login_language_code(conn, user) do
+    case Settings.get_persisted_user_settings(user.id) do
+      %{default_language: code} -> Languages.normalize(code)
+      nil -> session_language_code(conn)
+    end
+  end
+
+  defp session_language_code(conn) do
+    conn
+    |> get_session("language_code")
+    |> Languages.normalize()
+  end
+
+  defp maybe_put_language_code(conn, nil), do: conn
+
+  defp maybe_put_language_code(conn, code) do
+    put_session(conn, "language_code", code)
   end
 
   defp maybe_store_return_to(%{method: "GET"} = conn) do

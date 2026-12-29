@@ -38,6 +38,16 @@ defmodule LanguageApp.Settings do
   end
 
   @doc """
+  Gets the persisted `%UserSettings{}` row for the user, or `nil` when the user
+  has never saved settings. Useful when distinguishing an explicit choice from
+  defaults.
+  """
+  @spec get_persisted_user_settings(integer()) :: UserSettings.t() | nil
+  def get_persisted_user_settings(user_id) when is_integer(user_id) do
+    Repo.get_by(UserSettings, user_id: user_id)
+  end
+
+  @doc """
   Returns a changeset for settings (for forms). Accepts a `%UserSettings{}`
   struct or a user id.
   """

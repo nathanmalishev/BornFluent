@@ -1,0 +1,132 @@
+defmodule LanguageAppWeb.LanguageOnboardingTest do
+  use LanguageAppWeb.ConnCase, async: false
+
+  alias LanguageApp.{Accounts, Settings}
+
+  describe "first-run language chooser" do
+    test "visitors without a chosen language are redirected to /welcome" do
+      fresh = build_conn_without_language()
+
+      assert redirected_to(get(fresh, ~p"/")) == "/welcome"
+      assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/")
+      assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/stories/123")
+      assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/community")
+    end
+
+    test "welcome renders the language choices without the app navigation", %{conn: conn} do
+      fresh = build_conn_without_language()
+      response = get(fresh, ~p"/welcome") |> html_response(200)
+      document = LazyHTML.from_fragment(response)
+
+      assert Enum.count(LazyHTML.query(document, "#welcome-page")) == 1
+      assert Enum.count(LazyHTML.query(document, "#welcome-language-form")) == 1
+
+      assert Enum.count(
+               LazyHTML.query(document, "#welcome-language-zh[name='language'][value='zh']")
+             ) == 1
+
+      assert Enum.count(
+               LazyHTML.query(document, "#welcome-language-ru[name='language'][value='ru']")
+             ) == 1
+
+      assert Enum.count(LazyHTML.query(document, "#bottom-nav")) == 0
+
+      # The default seeded test conn already has a language selected, so
+      # /welcome sends it home.
+      assert redirected_to(get(conn, ~p"/welcome")) == "/"
+    end
+
+    test "choosing Russian stores the session language and survives reload" do
+      fresh = build_conn_without_language()
+
+      conn = post(fresh, ~p"/welcome", %{"language" => "ru"})
+      assert redirected_to(conn) == "/ru"
+      assert get_session(conn, "language_code") == "ru"
+
+      conn = recycle(conn)
+      {:ok, view, _html} = live(conn, "/ru")
+      assert has_element?(view, "#library-page")
+      assert has_element?(view, "#library-greeting", "Привет")
+
+      # A hard reload / reconnect keeps the chosen language.
+      {:ok, reloaded, _html} = live(conn, "/ru")
+      assert has_element?(reloaded, "#library-page")
+
+      # Visiting /welcome again with a chosen language goes straight home.
+      assert redirected_to(get(conn, ~p"/welcome")) == "/ru"
+
+      # The unprefixed home redirects to the chosen language home.
+      assert {:error, {:live_redirect, %{to: "/ru"}}} = live(conn, ~p"/")
+    end
+
+    test "choosing Chinese stores the session language and is remembered" do
+      fresh = build_conn_without_language()
+
+      conn = post(fresh, ~p"/welcome", %{"language" => "zh"})
+      assert redirected_to(conn) == "/"
+      assert get_session(conn, "language_code") == "zh"
+
+      conn = recycle(conn)
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert has_element?(view, "#library-page")
+
+      assert redirected_to(get(conn, ~p"/welcome")) == "/"
+    end
+
+    test "invalid or missing language choice re-renders the chooser with an error" do
+      fresh = build_conn_without_language()
+
+      response = post(fresh, ~p"/welcome", %{"language" => "xx"})
+      assert response.status == 422
+      assert Phoenix.Flash.get(response.assigns.flash, :error) =~ "supported language"
+      refute get_session(response, "language_code")
+
+      missing = post(build_conn_without_language(), ~p"/welcome", %{})
+      assert missing.status == 422
+      refute get_session(missing, "language_code")
+    end
+
+    test "a signed-in visitor's choice persists to their account settings" do
+      user = user_fixture()
+      {token, _token_struct} = Accounts.generate_user_session_token(user)
+
+      conn =
+        build_conn_without_language()
+        |> init_test_session(%{})
+        |> put_session(:user_token, token)
+
+      conn = post(conn, ~p"/welcome", %{"language" => "ru"})
+      assert redirected_to(conn) == "/ru"
+      assert get_session(conn, "language_code") == "ru"
+      assert Settings.get_user_settings(user.id).default_language == "ru"
+    end
+
+    test "logging in restores the account language into the session" do
+      user = user_fixture()
+      {:ok, _} = Settings.update_user_settings(user.id, %{default_language: "ru"})
+
+      conn =
+        build_conn_without_language()
+        |> init_test_session(%{})
+        |> post(~p"/users/log-in", %{
+          "user" => %{"username" => user.username, "password" => "password1234"}
+        })
+
+      assert redirected_to(conn) == "/"
+      assert get_session(conn, "language_code") == "ru"
+    end
+
+    test "logout keeps the chosen device language" do
+      user = user_fixture()
+      {:ok, _} = Settings.update_user_settings(user.id, %{default_language: "ru"})
+      conn = log_in_user(build_conn_without_language(), user)
+
+      conn = delete(conn, ~p"/users/log-out")
+      assert redirected_to(conn) == "/"
+      assert get_session(conn, "language_code") == "ru"
+
+      response = get(recycle(conn), ~p"/ru")
+      assert html_response(response, 200) =~ "library-page"
+    end
+  end
+end

@@ -53,19 +53,18 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     {:ok, zh_view, _html} = live(conn, ~p"/")
     assert has_element?(zh_view, "#story-card-#{chinese.id}")
     refute has_element?(zh_view, "#story-card-#{russian.id}")
-    assert has_element?(zh_view, "#language-switch[href='/ru']")
+    refute has_element?(zh_view, "#language-switch")
 
     {:ok, ru_view, _html} = live(conn, "/ru")
     assert has_element?(ru_view, "#story-card-#{russian.id}")
     refute has_element?(ru_view, "#story-card-#{chinese.id}")
-    assert has_element?(ru_view, "#language-switch[href='/']")
+    refute has_element?(ru_view, "#language-switch")
     assert ru_view |> render() =~ "A1"
     refute ru_view |> render() =~ "HSK 1"
 
     # Reload restores the same route + query state.
     {:ok, reloaded, _html} = live(conn, "/ru?q=Русская")
     assert has_element?(reloaded, "#story-card-#{russian.id}")
-    assert has_element?(reloaded, "#language-switch[href='/']")
   end
 
   test "Russian reader renders Russian story and rejects cross-language story IDs", %{conn: conn} do
@@ -133,10 +132,34 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert has_element?(ru_view, "#settings-language-zh[aria-pressed='false']")
   end
 
-  test "library language control is in the header, not a floating overlay", %{conn: conn} do
+  test "switching back to Chinese from settings updates the session language", %{conn: conn} do
+    user = user_fixture()
+    {:ok, _} = LanguageApp.Settings.update_user_settings(user.id, %{default_language: "ru"})
+    conn = log_in_user(conn, user)
+
+    {:ok, view, _html} = live(conn, "/ru/settings")
+    view |> element("#settings-language-zh") |> render_click()
+    assert_redirect(view, "/zh/settings")
+
+    assert LanguageApp.Settings.get_user_settings(user.id).default_language == "zh"
+
+    # The literal /zh route runs the language pipeline on full reload.
+    reloaded = get(conn, "/zh/settings")
+    assert get_session(reloaded, "language_code") == "zh"
+  end
+
+  test "library has no language toggle; study language lives in Settings", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/")
-    assert has_element?(view, "#library-header #language-switch[href='/ru']")
+    assert has_element?(view, "#library-header")
+    refute has_element?(view, "#language-switch")
     refute has_element?(view, "#language-switcher-wrap")
+
+    user = user_fixture()
+    settings_conn = log_in_user(conn, user)
+    {:ok, settings_view, _html} = live(settings_conn, ~p"/settings")
+    assert has_element?(settings_view, "#settings-language-section")
+    assert has_element?(settings_view, "#settings-language-zh")
+    assert has_element?(settings_view, "#settings-language-ru")
   end
 
   test "Russian library and vocab omit unavailable Chinese-only feature links", %{conn: conn} do

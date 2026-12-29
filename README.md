@@ -14,7 +14,7 @@ The repository ships with a complete, self-contained demo: **18 stories** (2 per
 
 ## Highlights
 
-- **Languages (`/zh`, `/ru`, default `/`)**: switch between Mandarin Chinese and Russian study content with a URL-driven language switcher; Chinese-only tools are hidden for Russian, and existing Chinese URLs/content remain unchanged. See [`docs/CONTENT.md`](docs/CONTENT.md) for Russian vocabulary/seed notes (starter Russian seed stories are a curated offline fixture).
+- **Languages (`/zh`, `/ru`, default `/`)**: first-time visitors choose Mandarin Chinese or Russian on a dedicated onboarding screen (`/welcome`); the choice is remembered and can be changed anytime in Settings (`/settings`). Chinese-only tools are hidden for Russian, and existing Chinese URLs/content remain unchanged. See [`docs/CONTENT.md`](docs/CONTENT.md) for Russian vocabulary/seed notes (starter Russian seed stories are a curated offline fixture).
 - **Library (`/`)**: filter stories by discrete HSK level 1–9 (or Russian CEFR A1–C2), browse covers and chapter counts, and resume reading progress.
 - **Immersive reader (`/stories/:id`)**: chapter tabs with prev/next buttons and horizontal swipe; pinyin off/smart/full; English translations; tone colors; adjustable font size; soft white/dark/warm themes; playback speed; tappable words with definitions and HSK badges; whole-chapter audio player with play/pause, 1-word and 10-word stepping arrows, word-based progress seeking, automatic next-chapter playback, and synchronized word highlighting across the chapter.
 - **Vocabulary (`/vocab`)**: saved-word statistics, due-word summaries, status filters, search by Hanzi/pinyin/English, and learning/known/needs-practice tracking.

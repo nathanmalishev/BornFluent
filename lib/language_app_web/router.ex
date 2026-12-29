@@ -64,6 +64,15 @@ defmodule LanguageAppWeb.Router do
     plug :fetch_current_scope_for_user
   end
 
+  # First-run study-language chooser. Available before a language is chosen;
+  # once chosen it redirects to that language's home page.
+  scope "/", LanguageAppWeb do
+    pipe_through :browser
+
+    get "/welcome", WelcomeController, :new
+    post "/welcome", WelcomeController, :create
+  end
+
   # SEO, health, and crawler endpoints.
   scope "/", LanguageAppWeb do
     pipe_through :browser
@@ -109,6 +118,7 @@ defmodule LanguageAppWeb.Router do
 
     live_session :current_user,
       on_mount: [
+        {LanguageAppWeb.LanguageHook, :require_language},
         {LanguageAppWeb.LanguageHook, :default_language},
         {LanguageAppWeb.UserAuth, :mount_current_scope}
       ] do
@@ -125,6 +135,7 @@ defmodule LanguageAppWeb.Router do
 
     live_session :require_authenticated_user,
       on_mount: [
+        {LanguageAppWeb.LanguageHook, :require_language},
         {LanguageAppWeb.LanguageHook, :default_language},
         {LanguageAppWeb.UserAuth, :ensure_authenticated}
       ] do
@@ -161,6 +172,7 @@ defmodule LanguageAppWeb.Router do
 
       live_session String.to_atom("#{lang}_current_user"),
         on_mount: [
+          {LanguageAppWeb.LanguageHook, :require_language},
           {LanguageAppWeb.LanguageHook, :from_session},
           {LanguageAppWeb.UserAuth, :mount_current_scope}
         ] do
@@ -176,6 +188,7 @@ defmodule LanguageAppWeb.Router do
 
       live_session String.to_atom("#{lang}_require_authenticated_user"),
         on_mount: [
+          {LanguageAppWeb.LanguageHook, :require_language},
           {LanguageAppWeb.LanguageHook, :from_session},
           {LanguageAppWeb.UserAuth, :ensure_authenticated}
         ] do

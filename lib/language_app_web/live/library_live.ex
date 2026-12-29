@@ -140,7 +140,7 @@ defmodule LanguageAppWeb.LibraryLive do
     default_language =
       case socket.assigns[:current_user] do
         %{id: user_id} -> Settings.get_user_settings(user_id).default_language
-        _ -> "zh"
+        _ -> socket.assigns[:session_language_code] || "zh"
       end
 
     if path == "/" and default_language == "ru" do
@@ -692,20 +692,6 @@ defmodule LanguageAppWeb.LibraryLive do
             </div>
 
             <div class="flex shrink-0 items-center gap-2">
-              <.link
-                id="language-switch"
-                navigate={language_path(other_language(@language), "/")}
-                aria-label={
-                  gettext("Switch study language to %{language}",
-                    language: other_language(@language).name()
-                  )
-                }
-                class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-base-300/70 bg-base-100/70 px-3 py-2 text-xs font-semibold text-base-content/75 shadow-sm transition-all duration-150 hover:border-primary/40 hover:bg-base-200 hover:text-base-content active:scale-95"
-              >
-                <.icon name="hero-language" class="size-4 text-primary" />
-                <span>{language_switch_label(other_language(@language))}</span>
-              </.link>
-
               <%= if @current_user do %>
                 <.link
                   id="library-account-link"
