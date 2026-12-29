@@ -90,6 +90,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   def handle_params(params, _uri, socket) do
     user = socket.assigns.current_user
+    language_code = socket.assigns.language_code || "zh"
     settings = Settings.get_user_settings(user.id)
     mode = normalize_mode(params["mode"] || settings.flashcard_mode)
 
@@ -101,8 +102,21 @@ defmodule LanguageAppWeb.FlashcardsLive do
     category_label = category_label(category, selected_category)
     selected_level = normalize_level(params["level"])
     now = DateTime.utc_now()
-    counts = Vocabulary.due_category_counts(user.id, now: now, hsk_level: selected_level)
-    level_counts = Vocabulary.due_level_counts(user.id, now: now, category: category_scope)
+
+    counts =
+      Vocabulary.due_category_counts(user.id,
+        now: now,
+        hsk_level: selected_level,
+        language: language_code
+      )
+
+    level_counts =
+      Vocabulary.due_level_counts(user.id,
+        now: now,
+        category: category_scope,
+        language: language_code
+      )
+
     levels = level_options(level_counts, selected_level)
 
     ratings = parse_rating_counts(params)
@@ -125,7 +139,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         limit: @session_limit,
         category: category_scope,
         hsk_level: selected_level,
-        now: now
+        now: now,
+        language: language_code
       )
 
     requeued_entries = load_entries(user.id, requeued_ids, category_scope, selected_level)
@@ -628,16 +643,18 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp category_label(_category, %{name: name}), do: name
   defp category_label(_category, _selected), do: nil
 
-  defp empty_state_title(category, category_label, level) do
+  defp empty_state_title(category, category_label, level, language) do
+    level_label = if is_integer(level), do: LanguageApp.Languages.level_label(language, level)
+
     cond do
       is_integer(level) and category != "all" and is_binary(category_label) ->
-        gettext("No HSK %{level} words due in %{category}",
-          level: level,
+        gettext("No %{level} words due in %{category}",
+          level: level_label,
           category: category_label
         )
 
       is_integer(level) ->
-        gettext("No HSK %{level} words due", level: level)
+        gettext("No %{level} words due", level: level_label)
 
       category != "all" and is_binary(category_label) ->
         gettext("No words due in %{category}", category: category_label)
@@ -828,7 +845,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
-  defp review_path(params), do: "/vocab/review?" <> URI.encode_query(params)
+  defp review_path(params), do: scoped_path("/vocab/review?" <> URI.encode_query(params))
 
   defp canonical_params_match?(params, expected) do
     normalized =
@@ -986,6 +1003,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   attr :levels, :list, required: true
   attr :selected_level, :any, required: true
   attr :level_counts, :map, required: true
+  attr :language, :any, default: nil
   attr :id_prefix, :string, default: "flashcard-"
   attr :stacked?, :boolean, default: false
   attr :category_open?, :boolean, default: false
@@ -1082,11 +1100,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
           "text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45",
           if(@stacked?, do: "", else: "sr-only sm:not-sr-only sm:block")
         ]}>
-          {gettext("HSK level")}
+          {gettext("Level")}
         </p>
         <nav
           id={"#{@id_prefix}level-filters"}
-          aria-label={gettext("Filter by HSK level")}
+          aria-label={gettext("Filter by level")}
           class={[
             "flex gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1.5 sm:pb-0.5",
             @stacked? && "flex-wrap overflow-visible"
@@ -1113,7 +1131,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
             class={level_pill_class(@selected_level == level)}
           >
             <span class={["size-1.5 rounded-full", level_dot_class(level)]}></span>
-            HSK {level}
+            {LanguageApp.Languages.level_label(@language || "zh", level)}
             <span class="tabular-nums opacity-70">
               {Map.get(@level_counts.levels, level, 0)}
             </span>
@@ -1180,7 +1198,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 id="flashcard-level-label"
                 class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300"
               >
-                <.icon name="hero-academic-cap" class="size-3.5" /> HSK {@selected_level}
+                <.icon name="hero-academic-cap" class="size-3.5" /> {LanguageApp.Languages.level_label(
+                  @language,
+                  @selected_level
+                )}
               </span>
             </div>
           </div>
@@ -1204,7 +1225,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
             </button>
             <.link
               id="flashcards-back-link"
-              navigate={~p"/vocab"}
+              navigate={language_path(@language, ~p"/vocab")}
               aria-label={gettext("Back to vocabulary")}
               class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -1228,7 +1249,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   {gettext("Deck filters")}
                 </p>
                 <p class="hidden truncate text-xs text-base-content/60 sm:block">
-                  {gettext("Focus your review by category and HSK level")}
+                  {gettext("Focus your review by category and level")}
                 </p>
               </div>
             </div>
@@ -1253,6 +1274,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
               levels={@levels}
               selected_level={@selected_level}
               level_counts={@level_counts}
+              language={@language}
               id_prefix="flashcard-"
             />
           </div>
@@ -1295,14 +1317,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
               <div class="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
                 <.link
                   id="flashcards-summary-back-link"
-                  navigate={~p"/vocab"}
+                  navigate={language_path(@language, ~p"/vocab")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
                   {gettext("Back to vocabulary")}
                 </.link>
                 <.link
-                  navigate={~p"/"}
+                  navigate={language_path(@language, ~p"/")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-base-300 bg-base-100/50 px-5 py-2.5 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-book-open" class="size-4" />
@@ -1319,7 +1341,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <.icon name="hero-check-circle" class="size-7" />
               </div>
               <h2 class="mt-4 text-lg font-semibold">
-                {empty_state_title(@category, @category_label, @selected_level)}
+                {empty_state_title(@category, @category_label, @selected_level, @language)}
               </h2>
               <p class="mt-1 text-sm text-base-content/65">
                 {gettext("You're all caught up. Save new words while reading or come back later.")}
@@ -1328,7 +1350,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <.link
                   :if={@category != "all"}
                   id="review-all-categories"
-                  navigate={~p"/vocab/review"}
+                  navigate={language_path(@language, ~p"/vocab/review")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
@@ -1336,14 +1358,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 </.link>
                 <.link
                   id="flashcards-empty-back-link"
-                  navigate={~p"/vocab"}
+                  navigate={language_path(@language, ~p"/vocab")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
                   {gettext("Back to vocabulary")}
                 </.link>
                 <.link
-                  navigate={~p"/"}
+                  navigate={language_path(@language, ~p"/")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-base-300 bg-base-100/50 px-5 py-2.5 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-book-open" class="size-4" />
@@ -1410,7 +1432,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
               >
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-2">
-                    <.hsk_badge level={@current_entry.hsk_level} />
+                    <.hsk_badge
+                      level={@current_entry.hsk_level}
+                      language={@current_entry.language_code}
+                    />
                     <.status_badge status={@current.status} />
                   </div>
                   <span class="text-xs font-medium tabular-nums text-base-content/45">
@@ -1817,6 +1842,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   levels={@levels}
                   selected_level={@selected_level}
                   level_counts={@level_counts}
+                  language={@language}
                   id_prefix="flashcard-mobile-"
                   stacked?={true}
                   category_open?={@mobile_category_open?}

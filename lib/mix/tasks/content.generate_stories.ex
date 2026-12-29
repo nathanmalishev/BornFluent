@@ -42,6 +42,7 @@ defmodule Mix.Tasks.Content.GenerateStories do
   require Logger
 
   alias LanguageApp.Content.{SeedGenerator, SeedManifest}
+  alias LanguageApp.Languages
 
   @impl Mix.Task
   def run(args) do
@@ -56,6 +57,7 @@ defmodule Mix.Tasks.Content.GenerateStories do
           add: :integer,
           force: :boolean,
           manifest: :string,
+          language: :string,
           concurrency: :integer,
           story_concurrency: :integer,
           max_attempts: :integer
@@ -70,9 +72,18 @@ defmodule Mix.Tasks.Content.GenerateStories do
       Mix.raise("unexpected arguments: #{inspect(rest)}")
     end
 
+    language = opts[:language] || "zh"
+
+    unless Languages.get(language) do
+      Mix.raise("unsupported language: #{inspect(language)} (expected zh or ru)")
+    end
+
+    language = Languages.code(language)
+    default_levels = if language == "ru", do: "1-6", else: "1-9"
+
     levels =
       try do
-        parse_levels(opts[:levels] || "1-9")
+        parse_levels(opts[:levels] || default_levels, language)
       rescue
         error in ArgumentError -> Mix.raise(Exception.message(error))
       end
@@ -88,7 +99,7 @@ defmodule Mix.Tasks.Content.GenerateStories do
     count = opts[:count] || 1
     if count < 1, do: Mix.raise("--count must be >= 1")
 
-    manifest_path = opts[:manifest] || SeedManifest.default_path()
+    manifest_path = opts[:manifest] || SeedManifest.default_path(language)
     force = Keyword.get(opts, :force, false)
     concurrency = opts[:concurrency] || 4
     story_concurrency = opts[:story_concurrency] || 2
@@ -108,6 +119,7 @@ defmodule Mix.Tasks.Content.GenerateStories do
 
     generate_opts = [
       levels: levels,
+      language: language,
       count: count,
       force: force,
       manifest_path: manifest_path,
@@ -126,7 +138,7 @@ defmodule Mix.Tasks.Content.GenerateStories do
       skipped:   #{result.skipped}
       failed:    #{result.failed}
       manifest:  #{result.manifest_path}
-      stories by level: #{format_counts(result.manifest["stories"] || [])}
+      stories by level: #{format_counts(result.manifest["stories"] || [], language)}
     """)
 
     if result.failed > 0 do
@@ -140,8 +152,11 @@ defmodule Mix.Tasks.Content.GenerateStories do
   Parses a level specification like `"1-9"`, `"1,3,5"` or `"1-3,7-9"` into a
   sorted unique list of integers 1..9. Raises `ArgumentError` on invalid input.
   """
-  @spec parse_levels(String.t()) :: [integer()]
-  def parse_levels(spec) when is_binary(spec) do
+  @spec parse_levels(String.t(), String.t()) :: [integer()]
+  def parse_levels(spec, language \\ "zh") when is_binary(spec) do
+    language = Languages.code_or_default(language)
+    min_level = Languages.min_level(language)
+    max_level = Languages.max_level(language)
     parts = spec |> String.split(",") |> Enum.map(&String.trim/1)
 
     if parts == [] or Enum.any?(parts, &(&1 == "")) do
@@ -151,17 +166,10 @@ defmodule Mix.Tasks.Content.GenerateStories do
     levels =
       Enum.flat_map(parts, fn part ->
         cond do
-          Regex.match?(~r/^\d+$/, part) ->
-            [parse_level(part)]
-
           Regex.match?(~r/^\d+-\d+$/, part) ->
-            [from, to] =
-              part
-              |> String.split("-")
-              |> Enum.map(fn piece ->
-                value = parse_level(piece)
-                value
-              end)
+            [from_str, to_str] = String.split(part, "-", parts: 2)
+            from = parse_level(from_str, language, min_level, max_level)
+            to = parse_level(to_str, language, min_level, max_level)
 
             if from > to do
               raise ArgumentError, "invalid level range #{inspect(part)}"
@@ -170,33 +178,43 @@ defmodule Mix.Tasks.Content.GenerateStories do
             Enum.to_list(from..to)
 
           true ->
-            raise ArgumentError, "invalid level specification #{inspect(part)}"
+            [parse_level(part, language, min_level, max_level)]
         end
       end)
 
     levels = levels |> Enum.uniq() |> Enum.sort()
 
-    if levels == [] or Enum.any?(levels, &(&1 < 1 or &1 > 9)) do
-      raise ArgumentError, "HSK levels must be integers between 1 and 9, got: #{inspect(levels)}"
+    if levels == [] or Enum.any?(levels, &(&1 < min_level or &1 > max_level)) do
+      raise ArgumentError, level_error_message(language, min_level, max_level, levels)
     end
 
     levels
   end
 
-  defp parse_level(piece) do
-    case Integer.parse(piece) do
-      {value, ""} when value in 1..9 ->
+  defp parse_level(piece, language, min_level, max_level) do
+    case Languages.parse_level(language, piece) do
+      value when is_integer(value) and value >= min_level and value <= max_level ->
         value
 
       _ ->
-        raise ArgumentError, "HSK levels must be integers between 1 and 9, got #{inspect(piece)}"
+        raise ArgumentError, level_error_message(language, min_level, max_level, piece)
     end
   end
 
-  defp format_counts(stories) do
+  defp level_error_message("zh", 1, 9, value) do
+    "HSK levels must be integers between 1 and 9, got: #{inspect(value)}"
+  end
+
+  defp level_error_message(language, min_level, max_level, value) do
+    "levels must be between #{min_level} and #{max_level} for #{language}, got: #{inspect(value)}"
+  end
+
+  defp format_counts(stories, language) do
     stories
     |> Enum.frequencies_by(& &1["hsk_level"])
     |> Enum.sort_by(fn {level, _} -> level end)
-    |> Enum.map_join(", ", fn {level, count} -> "HSK #{level}: #{count}" end)
+    |> Enum.map_join(", ", fn {level, count} ->
+      "#{Languages.level_label(language, level)}: #{count}"
+    end)
   end
 end

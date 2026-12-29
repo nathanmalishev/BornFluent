@@ -182,6 +182,7 @@ defmodule LanguageApp.Vocabulary do
   def import_words(user_id, input, opts \\ []) when is_integer(user_id) do
     status = normalize_status(Keyword.get(opts, :status, "learning"))
     fill_category_first = truthy_import_flag(Keyword.get(opts, :fill_category_first, false))
+    language = LanguageApp.Languages.code_or_default(Keyword.get(opts, :language, "zh"))
 
     with {:ok, category} <- resolve_import_category(user_id, opts),
          :ok <- validate_import_status(status),
@@ -207,7 +208,8 @@ defmodule LanguageApp.Vocabulary do
                    token,
                    category,
                    status,
-                   fill_category_first
+                   fill_category_first,
+                   language
                  ) do
               {:ok, _created_entry?, entry_id, true} ->
                 %{
@@ -254,25 +256,33 @@ defmodule LanguageApp.Vocabulary do
   When `pinyin` is nil, the first matching entry for the simplified form is
   returned (ordered by id). Pass pinyin to disambiguate polyphonic words.
   """
-  @spec get_dictionary_entry_by_simplified(String.t(), String.t() | nil) ::
+  @spec get_dictionary_entry_by_simplified(String.t(), String.t() | nil, keyword()) ::
           DictionaryEntry.t() | nil
-  def get_dictionary_entry_by_simplified(simplified, pinyin \\ nil)
+  def get_dictionary_entry_by_simplified(simplified, pinyin \\ nil, opts \\ [])
 
-  def get_dictionary_entry_by_simplified(simplified, nil) when is_binary(simplified) do
-    Repo.one(
-      from d in DictionaryEntry,
-        where: d.simplified == ^simplified,
-        order_by: d.id,
-        limit: 1
-    )
+  def get_dictionary_entry_by_simplified(simplified, nil, opts) when is_binary(simplified) do
+    language = Keyword.get(opts, :language, "zh")
+    query = from d in DictionaryEntry, where: d.simplified == ^simplified
+
+    query =
+      if language in [nil, :all], do: query, else: where(query, [d], d.language_code == ^language)
+
+    Repo.one(query |> order_by([d], d.id) |> limit(1))
   end
 
-  def get_dictionary_entry_by_simplified(simplified, pinyin)
+  def get_dictionary_entry_by_simplified(simplified, pinyin, opts)
       when is_binary(simplified) and is_binary(pinyin) do
-    Repo.get_by(DictionaryEntry, simplified: simplified, pinyin: pinyin)
+    language = Keyword.get(opts, :language, "zh")
+    query = from d in DictionaryEntry, where: d.simplified == ^simplified and d.pinyin == ^pinyin
+
+    query =
+      if language in [nil, :all], do: query, else: where(query, [d], d.language_code == ^language)
+
+    Repo.one(query |> limit(1))
   end
 
   @dictionary_payload_fields [
+    :language_code,
     :simplified,
     :traditional,
     :pinyin,
@@ -361,13 +371,16 @@ defmodule LanguageApp.Vocabulary do
   def get_or_create_dictionary_entry(attrs) when is_map(attrs) do
     simplified = attr(attrs, :simplified)
     pinyin = attr(attrs, :pinyin) || ""
+    language = attr(attrs, :language_code) || "zh"
 
     if is_nil(simplified) do
       create_dictionary_entry(attrs)
     else
       query =
         from d in DictionaryEntry,
-          where: d.simplified == ^simplified and d.pinyin == ^pinyin
+          where:
+            d.language_code == ^language and d.simplified == ^simplified and
+              d.pinyin == ^pinyin
 
       case Repo.one(query) do
         %DictionaryEntry{} = entry ->
@@ -404,6 +417,7 @@ defmodule LanguageApp.Vocabulary do
   @spec list_dictionary_entries(keyword()) :: [DictionaryEntry.t()]
   def list_dictionary_entries(opts \\ []) do
     DictionaryEntry
+    |> filter_dictionary_language(Keyword.get(opts, :language, "zh"))
     |> filter_hsk_level(opts[:hsk_level])
     |> order_by([d], asc_nulls_last: d.frequency_rank, asc: d.simplified, asc: d.id)
     |> apply_limit_offset(opts)
@@ -436,6 +450,7 @@ defmodule LanguageApp.Vocabulary do
       pattern = "%" <> escape_like(trimmed) <> "%"
 
       DictionaryEntry
+      |> filter_dictionary_language(Keyword.get(opts, :language, "zh"))
       |> filter_hsk_level(opts[:hsk_level])
       |> where(
         [d],
@@ -548,6 +563,7 @@ defmodule LanguageApp.Vocabulary do
   def list_saved_words(user_id, opts \\ []) when is_integer(user_id) do
     UserWordProgress
     |> where([p], p.user_id == ^user_id)
+    |> filter_progress_language(opts[:language])
     |> filter_status(opts[:status])
     |> order_by([p], desc: p.updated_at, desc: p.id)
     |> preload([:dictionary_entry, :category, :reference_sentence])
@@ -574,6 +590,7 @@ defmodule LanguageApp.Vocabulary do
       p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
         not is_nil(p.due_at) and p.due_at <= ^now
     )
+    |> filter_due_language(opts[:language])
     |> filter_due_category(opts[:category])
     |> filter_due_hsk_level(opts[:hsk_level])
     |> order_by([p], asc: p.due_at, asc: p.id)
@@ -593,6 +610,7 @@ defmodule LanguageApp.Vocabulary do
       p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
         not is_nil(p.due_at) and p.due_at <= ^now
     )
+    |> filter_due_language(opts[:language])
     |> filter_due_category(opts[:category])
     |> filter_due_hsk_level(opts[:hsk_level])
     |> select([p], count(p.id))
@@ -621,6 +639,7 @@ defmodule LanguageApp.Vocabulary do
         p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
           not is_nil(p.due_at) and p.due_at <= ^now
       )
+      |> filter_due_language(opts[:language])
       |> filter_due_hsk_level(opts[:hsk_level])
       |> group_by([p], p.category_id)
       |> select([p], {p.category_id, count(p.id)})
@@ -658,8 +677,16 @@ defmodule LanguageApp.Vocabulary do
         p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
           not is_nil(p.due_at) and p.due_at <= ^now
       )
+      |> filter_due_language(opts[:language])
       |> filter_due_category(opts[:category])
       |> join(:inner, [p], d in assoc(p, :dictionary_entry))
+      |> then(fn q ->
+        case opts[:language] do
+          nil -> q
+          :all -> q
+          lang -> where(q, [p, d], d.language_code == ^lang)
+        end
+      end)
       |> group_by([p, d], d.hsk_level)
       |> select([p, d], {d.hsk_level, count(p.id)})
       |> Repo.all()
@@ -845,9 +872,9 @@ defmodule LanguageApp.Vocabulary do
     if length(tokens) > @max_import_words, do: {:error, :too_many}, else: :ok
   end
 
-  defp import_single_word(user_id, token, category, status, fill_category_first) do
-    if valid_import_token?(token) do
-      with {:ok, entry, created_entry?} <- find_or_create_import_entry(token) do
+  defp import_single_word(user_id, token, category, status, fill_category_first, language) do
+    if valid_import_token?(token, language) do
+      with {:ok, entry, created_entry?} <- find_or_create_import_entry(token, language) do
         case Repo.get_by(UserWordProgress,
                user_id: user_id,
                dictionary_entry_id: entry.id
@@ -873,18 +900,23 @@ defmodule LanguageApp.Vocabulary do
     end
   end
 
-  defp valid_import_token?(token) do
-    String.length(token) in 1..@max_import_token_length and
-      Regex.match?(~r/\p{Han}/u, token)
+  defp valid_import_token?(token, language) do
+    regex = if language == "ru", do: ~r/\p{Cyrillic}/u, else: ~r/\p{Han}/u
+
+    String.length(token) in 1..@max_import_token_length and Regex.match?(regex, token)
   end
 
-  defp find_or_create_import_entry(token) do
-    case get_dictionary_entry_by_simplified(token) do
+  defp find_or_create_import_entry(token, language) do
+    case get_dictionary_entry_by_simplified(token, nil, language: language) do
       %DictionaryEntry{} = entry ->
         {:ok, entry, false}
 
       nil ->
-        case get_or_create_dictionary_entry(%{simplified: token, pinyin: ""}) do
+        case get_or_create_dictionary_entry(%{
+               simplified: token,
+               pinyin: "",
+               language_code: language
+             }) do
           {:ok, entry} -> {:ok, entry, true}
           {:error, changeset} -> {:error, changeset}
         end
@@ -912,6 +944,11 @@ defmodule LanguageApp.Vocabulary do
     |> Repo.update()
   end
 
+  defp filter_dictionary_language(query, language) when language in [nil, :all], do: query
+
+  defp filter_dictionary_language(query, language),
+    do: where(query, [d], d.language_code == ^language)
+
   defp filter_hsk_level(query, nil), do: query
 
   defp filter_hsk_level(query, level) when is_integer(level),
@@ -935,6 +972,22 @@ defmodule LanguageApp.Vocabulary do
 
   defp maybe_limit(query, nil), do: query
   defp maybe_limit(query, limit) when is_integer(limit) and limit >= 0, do: limit(query, ^limit)
+
+  defp filter_progress_language(query, language) when language in [nil, :all], do: query
+
+  defp filter_progress_language(query, language) do
+    query
+    |> join(:inner, [p], d in assoc(p, :dictionary_entry))
+    |> where([p, d], d.language_code == ^language)
+  end
+
+  defp filter_due_language(query, language) when language in [nil, :all], do: query
+
+  defp filter_due_language(query, language) do
+    query
+    |> join(:inner, [p], d in assoc(p, :dictionary_entry))
+    |> where([p, d], d.language_code == ^language)
+  end
 
   defp filter_due_category(query, category) when category in [nil, :all, "all"], do: query
 

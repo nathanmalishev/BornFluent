@@ -46,6 +46,10 @@ defmodule LanguageAppWeb.Layouts do
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
 
+  attr :language, :any, default: nil, doc: "current study language module"
+
+  attr :current_path, :string, default: "/", doc: "current path for the language switcher"
+
   attr :current_scope, :map,
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
@@ -69,12 +73,25 @@ defmodule LanguageAppWeb.Layouts do
   def app(assigns) do
     user = current_user(assigns)
     active_nav = Map.get(assigns, :active_nav)
+    language = assigns[:language] || LanguageApp.Languages.default()
+    language_features = language.features()
 
     assigns =
       assigns
+      |> assign(:language, language)
+      |> assign(:language_features, language_features)
       |> assign(:signed_in?, not is_nil(user))
-      |> assign(:account_path, if(user, do: ~p"/account", else: ~p"/users/log-in"))
+      |> assign(:home_path, language_path(language, "/"))
+      |> assign(:vocab_path, language_path(language, "/vocab"))
+      |> assign(:practice_path, language_path(language, "/practice"))
+      |> assign(:settings_path, language_path(language, "/settings"))
+      |> assign(
+        :account_path,
+        if(user, do: language_path(language, "/account"), else: ~p"/users/log-in")
+      )
       |> assign(:account_active, active_nav == :account and not is_nil(user))
+      |> assign(:language_name, language.name())
+      |> assign(:language_description, language.locale())
 
     ~H"""
     <div class="app-top-safe min-h-dvh bg-base-100 text-base-content">
@@ -119,8 +136,12 @@ defmodule LanguageAppWeb.Layouts do
                 <.link navigate={~p"/terms"} class="transition-colors hover:text-base-content">
                   {gettext("Terms")}
                 </.link>
+                <span aria-hidden="true">·</span>
+                <.link navigate={~p"/attribution"} class="transition-colors hover:text-base-content">
+                  {gettext("Attribution")}
+                </.link>
               </div>
-              <p>{gettext("BornFluent · Mandarin graded reader")}</p>
+              <p>{gettext("BornFluent · %{language} graded reader", language: @language_name)}</p>
             </footer>
           </main>
 
@@ -134,28 +155,29 @@ defmodule LanguageAppWeb.Layouts do
             <div class="pointer-events-auto flex w-full max-w-md items-stretch gap-1 rounded-[1.75rem] border border-base-300/60 bg-base-100/75 p-1.5 shadow-[0_12px_36px_-12px_rgb(0_0_0/0.55),0_1px_0_0_rgb(255_255_255/0.05)_inset] backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-base-100/60">
               <.nav_link
                 id="nav-library"
-                href={~p"/"}
+                href={@home_path}
                 icon="hero-book-open"
                 label={gettext("Library")}
                 active={@active_nav == :library}
               />
               <.nav_link
                 id="nav-vocab"
-                href={~p"/vocab"}
+                href={@vocab_path}
                 icon="hero-rectangle-stack"
                 label={gettext("Vocab")}
                 active={@active_nav == :vocab}
               />
               <.nav_link
+                :if={@language_features[:assessment]}
                 id="nav-practice"
-                href={~p"/practice"}
+                href={@practice_path}
                 icon="hero-microphone"
                 label={gettext("Practice")}
                 active={@active_nav == :practice}
               />
               <.nav_link
                 id="nav-settings"
-                href={~p"/settings"}
+                href={@settings_path}
                 icon="hero-adjustments-horizontal"
                 label={gettext("Settings")}
                 active={@active_nav == :settings}

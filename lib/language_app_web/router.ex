@@ -18,6 +18,14 @@ defmodule LanguageAppWeb.Router do
     plug :fetch_current_scope_for_user
   end
 
+  pipeline :language_zh do
+    plug LanguageAppWeb.Plugs.PutLanguageSession, "zh"
+  end
+
+  pipeline :language_ru do
+    plug LanguageAppWeb.Plugs.PutLanguageSession, "ru"
+  end
+
   pipeline :api do
     plug :accepts, ["json"]
   end
@@ -30,11 +38,13 @@ defmodule LanguageAppWeb.Router do
 
   pipeline :mobile_api do
     plug LanguageAppWeb.Plugs.MobileCORS
+    plug LanguageAppWeb.Plugs.MobileLanguage
     plug LanguageAppWeb.Plugs.FetchMobileUser
   end
 
   pipeline :mobile_api_auth do
     plug LanguageAppWeb.Plugs.MobileCORS
+    plug LanguageAppWeb.Plugs.MobileLanguage
     plug LanguageAppWeb.Plugs.FetchMobileUser
     plug LanguageAppWeb.Plugs.RequireMobileUser
   end
@@ -64,6 +74,7 @@ defmodule LanguageAppWeb.Router do
     get "/ping", HealthController, :ping
     get "/privacy", LegalController, :privacy
     get "/terms", LegalController, :terms
+    get "/attribution", LegalController, :attribution
     post "/terms/accept", TermsController, :accept
   end
 
@@ -97,7 +108,10 @@ defmodule LanguageAppWeb.Router do
     pipe_through :browser
 
     live_session :current_user,
-      on_mount: [{LanguageAppWeb.UserAuth, :mount_current_scope}] do
+      on_mount: [
+        {LanguageAppWeb.LanguageHook, :default_language},
+        {LanguageAppWeb.UserAuth, :mount_current_scope}
+      ] do
       live "/", LibraryLive, :index
       live "/car-mode", CarModeLive, :index
       live "/stories/:id", ReaderLive, :show
@@ -110,7 +124,10 @@ defmodule LanguageAppWeb.Router do
     pipe_through [:browser, :require_authenticated_user]
 
     live_session :require_authenticated_user,
-      on_mount: [{LanguageAppWeb.UserAuth, :ensure_authenticated}] do
+      on_mount: [
+        {LanguageAppWeb.LanguageHook, :default_language},
+        {LanguageAppWeb.UserAuth, :ensure_authenticated}
+      ] do
       live "/vocab", VocabLive, :index
       live "/vocab/categories", CategoriesLive, :index
       live "/vocab/review", FlashcardsLive, :review
@@ -136,7 +153,51 @@ defmodule LanguageAppWeb.Router do
     post "/practice/assess", PracticeController, :assess
   end
 
-  # Official Oban Web dashboard. Mounted at a static path because Oban Web
+  # Literal language-prefixed aliases (`/zh/...` and `/ru/...`). Literal
+  # segments avoid colliding with the admin `/:admin_prefix` scope.
+  for {lang, pipeline} <- [{"zh", :language_zh}, {"ru", :language_ru}] do
+    scope "/#{lang}", LanguageAppWeb do
+      pipe_through [:browser, pipeline]
+
+      live_session String.to_atom("#{lang}_current_user"),
+        on_mount: [
+          {LanguageAppWeb.LanguageHook, :from_session},
+          {LanguageAppWeb.UserAuth, :mount_current_scope}
+        ] do
+        live "/", LibraryLive, :index
+        live "/car-mode", CarModeLive, :index
+        live "/stories/:id", ReaderLive, :show
+        live "/community", CommunityLive, :index
+      end
+    end
+
+    scope "/#{lang}", LanguageAppWeb do
+      pipe_through [:browser, pipeline, :require_authenticated_user]
+
+      live_session String.to_atom("#{lang}_require_authenticated_user"),
+        on_mount: [
+          {LanguageAppWeb.LanguageHook, :from_session},
+          {LanguageAppWeb.UserAuth, :ensure_authenticated}
+        ] do
+        live "/vocab", VocabLive, :index
+        live "/vocab/categories", CategoriesLive, :index
+        live "/vocab/review", FlashcardsLive, :review
+        live "/vocab/tone-guess", ToneGuessLive, :index
+        live "/vocab/listen", ListeningGameLive, :index
+        live "/vocab/listen/numbers", NumbersListenLive, :index
+        live "/vocab/listen/numbers/spot", NumberSpotLive, :index
+        live "/practice", PracticeLive, :index
+        live "/practice/setup", PracticeSetupLive, :index
+        live "/settings", SettingsLive, :edit
+        live "/account", AccountLive, :index
+        live "/custom", CustomStoryLive, :new
+        live "/custom/new/:kind", CustomStoryLive, :details
+        live "/custom/stories", CustomStoryLive, :stories
+      end
+    end
+  end
+
+  # Official Oban Web dashboard.  # Official Oban Web dashboard. Mounted at a static path because Oban Web
   # bakes its mount path into generated links; the admin portal embeds it at
   # /<ADMIN_PREFIX>/oban. Protected by the same admin gates as the portal.
   scope "/", LanguageAppWeb do
@@ -159,7 +220,10 @@ defmodule LanguageAppWeb.Router do
     ]
 
     live_session :admin,
-      on_mount: [{LanguageAppWeb.AdminAuth, :ensure_admin_prefix}] do
+      on_mount: [
+        {LanguageAppWeb.LanguageHook, :default_language},
+        {LanguageAppWeb.AdminAuth, :ensure_admin_prefix}
+      ] do
       live "/:admin_prefix", DashboardLive, :index
       live "/:admin_prefix/users", UsersLive, :index
       live "/:admin_prefix/users/:id", UserLive, :show

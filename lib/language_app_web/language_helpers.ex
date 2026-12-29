@@ -1,0 +1,116 @@
+defmodule LanguageAppWeb.LanguageHelpers do
+  @moduledoc """
+  Helpers for building language-prefixed URLs.
+
+  Chinese remains unprefixed for backwards compatibility with existing links
+  and tests; Russian routes use the `/ru` prefix. Both `/zh/...` and `/ru/...`
+  routes are accepted by the router.
+  """
+
+  alias LanguageApp.Languages
+
+  @doc "Prefix segment for a language (`\"\"` for Chinese, `\"/ru\"` for Russian)."
+  @spec language_prefix(module() | String.t() | nil) :: String.t()
+  def language_prefix(nil), do: ""
+
+  def language_prefix(language) do
+    case Languages.code(language) do
+      "ru" -> "/ru"
+      _ -> ""
+    end
+  end
+
+  @doc """
+  Prefixes `path` using the current LiveView process language.
+
+  Set by `LanguageHook`; defaults to Chinese when no language is in scope.
+  Used by URL builders in events/path helpers where threading socket/assigns
+  through every helper would be noisy. The process dictionary mirrors the
+  route language only; URL params remain the source of truth.
+  """
+  def scoped_path(path) when is_binary(path) do
+    language_path(Process.get(:language_app_current_language, "zh"), path)
+  end
+
+  @doc "Records the current process language code (called by LanguageHook)."
+  def put_scoped_language(code) when is_binary(code) do
+    Process.put(:language_app_current_language, code)
+    code
+  end
+
+  @doc "Current language module from assigns (defaults to Chinese)."
+  def current_language(assigns) when is_map(assigns) do
+    Map.get(assigns, :language) || Languages.default()
+  end
+
+  @doc "Current language code from assigns (defaults to `zh`)."
+  def current_language_code(assigns) when is_map(assigns) do
+    Languages.code(current_language(assigns))
+  end
+
+  @doc """
+  Prefixes `path` for the given language (or assigns map).
+
+  Accepts query strings and fragments; `"/"` becomes `""` prefix + `"/"` (or
+  `"/ru"` for Russian).
+  """
+  @spec language_path(module() | String.t() | map() | nil, String.t()) :: String.t()
+  def language_path(nil, path) when is_binary(path), do: path
+  def language_path(%{} = assigns, path), do: language_path(current_language(assigns), path)
+
+  def language_path(language, path) when is_binary(path) do
+    code = Languages.code(language)
+    prefix = if code == "zh", do: "", else: "/#{code}"
+
+    cond do
+      prefix == "" -> path
+      path == "/" -> prefix
+      String.starts_with?(path, "/") -> prefix <> path
+      true -> prefix <> "/" <> path
+    end
+  end
+
+  @doc "Path for the language home page."
+  def language_home_path(language_or_assigns), do: language_path(language_or_assigns, "/")
+
+  @doc "Absolute URL for a language-prefixed path."
+  def absolute_language_url(language_or_assigns, path) do
+    LanguageAppWeb.Endpoint.url() <> language_path(language_or_assigns, path)
+  end
+
+  @doc "Path that switches the current screen to `target_language` when possible."
+  @spec language_switch_path(module() | String.t(), String.t() | nil) :: String.t()
+  def language_switch_path(target_language, current_path \\ "/") do
+    code = if is_nil(target_language), do: "zh", else: Languages.code(target_language)
+    path = strip_language_prefix(current_path || "/")
+    if code == "zh", do: path, else: language_path(code, path)
+  end
+
+  @doc "The other supported language module."
+  def other_language(language) do
+    case Languages.code(language) do
+      "zh" -> Languages.get!("ru")
+      _ -> Languages.get!("zh")
+    end
+  end
+
+  @doc "Removes a leading language prefix from a path."
+  def strip_language_prefix(path) when is_binary(path) do
+    cond do
+      path == "/ru" -> "/"
+      String.starts_with?(path, "/ru/") -> String.replace_prefix(path, "/ru", "")
+      path == "/zh" -> "/"
+      String.starts_with?(path, "/zh/") -> String.replace_prefix(path, "/zh", "")
+      true -> path
+    end
+  end
+
+  @doc "Human label for a language switch button."
+  def language_switch_label(language) do
+    case Languages.code(language) do
+      "zh" -> "中文"
+      "ru" -> "Русский"
+      other -> other
+    end
+  end
+end

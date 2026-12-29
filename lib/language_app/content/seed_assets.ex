@@ -43,7 +43,6 @@ defmodule LanguageApp.Content.SeedAssets do
 
   @default_key_prefix "seed"
   @default_concurrency 8
-  @manifest_key "seed/_seed_assets_manifest.json"
   @manifest_version 1
 
   @content_types %{
@@ -90,6 +89,14 @@ defmodule LanguageApp.Content.SeedAssets do
       Path.expand("priv/static/uploads/seed")
   end
 
+  @doc "Default seed asset root directory for a language."
+  @spec default_root(String.t()) :: String.t()
+  def default_root(language) when language in ["ru", :ru] do
+    Path.join([Path.dirname(default_root()), "ru", "seed"])
+  end
+
+  def default_root(_), do: default_root()
+
   @doc """
   Lists all regular files under `root` (default `default_root/0`).
 
@@ -97,14 +104,15 @@ defmodule LanguageApp.Content.SeedAssets do
   `seed/` (`seed/covers/<slug>.svg`, `seed/audio/<slug>/chapter-<n>.mp3`).
   Results are sorted by key for deterministic sync behavior.
   """
-  @spec files(String.t()) :: [entry()]
-  def files(root \\ default_root()) when is_binary(root) do
+  @spec files(String.t(), String.t()) :: [entry()]
+  def files(root \\ default_root(), key_prefix \\ @default_key_prefix)
+      when is_binary(root) do
     root = Path.expand(root)
 
     if File.dir?(root) do
       root
       |> regular_files()
-      |> Enum.map(&entry_for(root, &1))
+      |> Enum.map(&entry_for(root, &1, key_prefix))
       |> Enum.sort_by(& &1.key)
     else
       raise ArgumentError, "seed asset directory not found: #{root}"
@@ -203,9 +211,9 @@ defmodule LanguageApp.Content.SeedAssets do
     end
   end
 
-  defp entry_for(root, path) do
+  defp entry_for(root, path, key_prefix) do
     relative = Path.relative_to(path, root)
-    key = @default_key_prefix <> "/" <> relative
+    key = key_prefix <> "/" <> relative
     stat = File.stat!(path)
 
     %{
@@ -223,12 +231,14 @@ defmodule LanguageApp.Content.SeedAssets do
   end
 
   defp do_sync(opts) do
-    root = Keyword.get(opts, :root, default_root())
-    entries = files(root)
+    language = Keyword.get(opts, :language, "zh")
+    key_prefix = Keyword.get(opts, :key_prefix, @default_key_prefix)
+    root = Keyword.get_lazy(opts, :root, fn -> default_root(language) end)
+    entries = files(root, key_prefix)
     concurrency = max(1, Keyword.get(opts, :concurrency, @default_concurrency))
     head_fun = Keyword.get(opts, :head_fun, &default_head/1)
     put_fun = Keyword.get(opts, :put_fun, &default_put/3)
-    manifest_io = manifest_io(opts)
+    manifest_io = manifest_io(opts, key_prefix)
     manifest = load_manifest(manifest_io)
 
     outcomes =
@@ -393,12 +403,16 @@ defmodule LanguageApp.Content.SeedAssets do
 
   defp etag_md5(_), do: nil
 
-  defp manifest_io(opts) do
+  defp manifest_io(opts, key_prefix) do
+    manifest_key = "#{key_prefix}/_seed_assets_manifest.json"
+
     if Keyword.has_key?(opts, :manifest_get_fun) or
          Keyword.has_key?(opts, :manifest_put_fun) or Storage.adapter() == R2 do
       {
-        Keyword.get(opts, :manifest_get_fun, &default_manifest_get/0),
-        Keyword.get(opts, :manifest_put_fun, &default_manifest_put/1)
+        Keyword.get(opts, :manifest_get_fun, fn -> default_manifest_get(manifest_key) end),
+        Keyword.get(opts, :manifest_put_fun, fn binary ->
+          default_manifest_put(manifest_key, binary)
+        end)
       }
     end
   end
@@ -480,9 +494,9 @@ defmodule LanguageApp.Content.SeedAssets do
     Storage.put(key, binary, content_type)
   end
 
-  defp default_manifest_get, do: R2.get(@manifest_key)
+  defp default_manifest_get(manifest_key), do: R2.get(manifest_key)
 
-  defp default_manifest_put(payload) do
-    Storage.put(@manifest_key, payload, "application/json")
+  defp default_manifest_put(manifest_key, payload) do
+    Storage.put(manifest_key, payload, "application/json")
   end
 end

@@ -19,6 +19,14 @@ defmodule LanguageAppWeb.PracticeSetupLive do
   @url_param_keys ~w(mode level id)
 
   @impl true
+  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+    {:ok,
+     socket
+     |> put_flash(:error, gettext("Pronunciation practice is not available for Russian yet."))
+     |> redirect(to: language_home_path(socket.assigns.language))}
+  end
+
+  @impl true
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user
     settings = Settings.get_user_settings(user.id)
@@ -125,6 +133,7 @@ defmodule LanguageAppWeb.PracticeSetupLive do
     <Layouts.app
       flash={@flash}
       current_scope={@current_scope}
+      language={@language}
       active_nav={:practice}
       hide_footer
       main_class="mx-auto w-full max-w-2xl flex-1 px-3 pb-28 pt-2 sm:px-6 sm:pt-4"
@@ -633,7 +642,7 @@ defmodule LanguageAppWeb.PracticeSetupLive do
       |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
       |> URI.encode_query()
 
-    if query == "", do: "/practice", else: "/practice?" <> query
+    if query == "", do: scoped_path("/practice"), else: scoped_path("/practice?" <> query)
   end
 
   defp setup_path(mode, level, item_id) do
@@ -642,7 +651,9 @@ defmodule LanguageAppWeb.PracticeSetupLive do
       |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
       |> URI.encode_query()
 
-    if query == "", do: "/practice/setup", else: "/practice/setup?" <> query
+    if query == "",
+      do: scoped_path("/practice/setup"),
+      else: scoped_path("/practice/setup?" <> query)
   end
 
   defp canonical_params_match?(params, expected) do
@@ -652,7 +663,8 @@ defmodule LanguageAppWeb.PracticeSetupLive do
       |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
       |> Map.new()
 
-    normalized == expected and map_size(params) == map_size(expected)
+    normalized == expected and
+      Enum.all?(Map.keys(params), &(&1 in ["language" | @url_param_keys]))
   end
 
   defp maybe_put(map, _key, value) when value in [nil, ""], do: map

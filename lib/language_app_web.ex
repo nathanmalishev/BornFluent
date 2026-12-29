@@ -113,6 +113,19 @@ defmodule LanguageAppWeb do
       # Current scope/user helpers (current_scope/1, current_user/1)
       import LanguageAppWeb, only: [current_scope: 1, current_user: 1]
 
+      # Language-aware URL helpers
+      import LanguageAppWeb.LanguageHelpers,
+        only: [
+          current_language: 1,
+          language_path: 2,
+          language_home_path: 1,
+          language_switch_path: 2,
+          language_switch_label: 1,
+          other_language: 1,
+          absolute_language_url: 2,
+          scoped_path: 1
+        ]
+
       # Common modules used in templates
       alias Phoenix.LiveView.JS
       alias LanguageAppWeb.Layouts

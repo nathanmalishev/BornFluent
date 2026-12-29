@@ -91,7 +91,8 @@ defmodule LanguageAppWeb.VocabLive do
       category_id: category_id,
       category_name: new_category,
       status: status,
-      fill_category_first: fill_category_first
+      fill_category_first: fill_category_first,
+      language: socket.assigns.language_code
     ]
 
     case Vocabulary.import_words(user.id, words, opts) do
@@ -193,7 +194,8 @@ defmodule LanguageAppWeb.VocabLive do
       |> Keyword.get(:category_filter, Map.get(socket.assigns, :category_filter, "all"))
       |> normalize_category_filter()
 
-    all = Vocabulary.list_saved_words(user.id, status: :all)
+    language_code = socket.assigns.language_code
+    all = Vocabulary.list_saved_words(user.id, status: :all, language: language_code)
     categories = Vocabulary.list_categories(user.id)
 
     counts = %{
@@ -216,8 +218,8 @@ defmodule LanguageAppWeb.VocabLive do
     |> assign(:categories, categories)
     |> assign(:search_form, to_form(%{"query" => query}))
     |> assign(:category_filter_form, to_form(%{"value" => category_filter}, as: :category_filter))
-    |> assign(:due_count, due_count_for(user.id, category_filter))
-    |> assign(:review_path, review_path(category_filter))
+    |> assign(:due_count, due_count_for(user.id, category_filter, language_code))
+    |> assign(:review_path, review_path(category_filter, socket.assigns.language_code))
     |> assign(:counts, counts)
     |> assign(:words_empty?, words == [])
     |> assign(:has_saved_words?, counts.all > 0)
@@ -352,20 +354,26 @@ defmodule LanguageAppWeb.VocabLive do
     end
   end
 
-  defp due_count_for(user_id, "all"), do: Vocabulary.count_due_words(user_id)
+  defp due_count_for(user_id, "all", language),
+    do: Vocabulary.count_due_words(user_id, language: language)
 
-  defp due_count_for(user_id, "uncategorized"),
-    do: Vocabulary.count_due_words(user_id, category: :uncategorized)
+  defp due_count_for(user_id, "uncategorized", language),
+    do: Vocabulary.count_due_words(user_id, category: :uncategorized, language: language)
 
-  defp due_count_for(user_id, category_filter) do
+  defp due_count_for(user_id, category_filter, language) do
     case Integer.parse(category_filter) do
-      {category_id, ""} -> Vocabulary.count_due_words(user_id, category: category_id)
-      _ -> Vocabulary.count_due_words(user_id)
+      {category_id, ""} ->
+        Vocabulary.count_due_words(user_id, category: category_id, language: language)
+
+      _ ->
+        Vocabulary.count_due_words(user_id, language: language)
     end
   end
 
-  defp review_path("all"), do: ~p"/vocab/review"
-  defp review_path(category_filter), do: ~p"/vocab/review?category=#{category_filter}"
+  defp review_path("all", language_code), do: language_path(language_code, "/vocab/review")
+
+  defp review_path(category_filter, language_code),
+    do: language_path(language_code, "/vocab/review?category=#{category_filter}")
 
   defp category_options(categories) do
     Enum.map(categories, &{&1.name, to_string(&1.id)})
@@ -434,7 +442,7 @@ defmodule LanguageAppWeb.VocabLive do
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <.link
               id="vocab-manage-categories-link"
-              navigate={~p"/vocab/categories"}
+              navigate={language_path(@language, ~p"/vocab/categories")}
               class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-200/60 px-3.5 py-2 text-sm font-semibold text-base-content/80 transition-all duration-150 hover:border-primary/40 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <.icon name="hero-folder" class="size-4" />
@@ -589,8 +597,9 @@ defmodule LanguageAppWeb.VocabLive do
         </section>
 
         <.link
+          :if={@language_features[:tone_guesser]}
           id="tone-guess-link"
-          navigate={~p"/vocab/tone-guess"}
+          navigate={language_path(@language, ~p"/vocab/tone-guess")}
           class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 shadow-sm transition-all duration-150 hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div class="flex min-w-0 items-center gap-3">
@@ -608,8 +617,9 @@ defmodule LanguageAppWeb.VocabLive do
         </.link>
 
         <.link
+          :if={@language_features[:listening_game]}
           id="listening-game-link"
-          navigate={~p"/vocab/listen"}
+          navigate={language_path(@language, ~p"/vocab/listen")}
           class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 shadow-sm transition-all duration-150 hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div class="flex min-w-0 items-center gap-3">

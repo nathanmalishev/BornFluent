@@ -22,10 +22,12 @@ defmodule LanguageApp.CustomStories.WordPool do
   import Ecto.Query
 
   alias LanguageApp.Content.Tokenizer
+  alias LanguageApp.Languages
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @han_word_regex ~r/^\p{Han}+$/u
+  @cyrillic_word_regex ~r/^[\p{Cyrillic}Ёё-]+$/u
 
   @doc """
   Splits `words` into `{recognized, unrecognized}` preserving order.
@@ -35,14 +37,14 @@ defmodule LanguageApp.CustomStories.WordPool do
   completely into HSK dictionary words with HSK levels. Everything else is
   returned in the unrecognized list so callers can discard and report it.
   """
-  @spec partition_recognized([String.t()]) :: {[String.t()], [String.t()]}
-  def partition_recognized(words) when is_list(words) do
+  @spec partition_recognized([String.t()], keyword()) :: {[String.t()], [String.t()]}
+  def partition_recognized(words, opts \\ []) when is_list(words) do
     candidates = Enum.filter(words, &is_binary/1)
-    levels = levels_by_word(candidates)
+    levels = levels_by_word(candidates, opts)
+    regex = word_regex(opts)
 
     Enum.split_with(words, fn word ->
-      is_binary(word) and Regex.match?(@han_word_regex, word) and
-        is_integer(Map.get(levels, word))
+      is_binary(word) and Regex.match?(regex, word) and is_integer(Map.get(levels, word))
     end)
   end
 
@@ -50,16 +52,18 @@ defmodule LanguageApp.CustomStories.WordPool do
   Parses raw word-list input (string separated by whitespace/commas/newlines,
   or a list) into a de-duplicated list of Han-word/phrase strings.
   """
-  @spec parse(term()) :: [String.t()]
-  def parse(input) when is_binary(input) do
+  @spec parse(term(), keyword()) :: [String.t()]
+  def parse(input, opts \\ [])
+
+  def parse(input, opts) when is_binary(input) do
     input
-    |> String.split(~r/[^\p{Han}]+/u, trim: true)
+    |> String.split(split_regex(opts), trim: true)
     |> Enum.map(&String.trim/1)
     |> Enum.reject(&(&1 == ""))
     |> Enum.uniq()
   end
 
-  def parse(words) when is_list(words) do
+  def parse(words, _opts) when is_list(words) do
     words
     |> Enum.filter(&is_binary/1)
     |> Enum.map(&String.trim/1)
@@ -67,41 +71,44 @@ defmodule LanguageApp.CustomStories.WordPool do
     |> Enum.uniq()
   end
 
-  def parse(_), do: []
+  def parse(_, _opts), do: []
 
   @doc """
   Returns a map of `word => hsk_level` for each entry, where `hsk_level` is
   `nil` when the entry is neither a dictionary headword nor a fully tokenizable
   phrase of known words.
   """
-  @spec levels_by_word([String.t()]) :: %{String.t() => integer() | nil}
-  def levels_by_word(words) when is_list(words) do
+  @spec levels_by_word([String.t()], keyword()) :: %{String.t() => integer() | nil}
+  def levels_by_word(words, opts \\ []) when is_list(words) do
     words = Enum.uniq(words)
+    language = LanguageApp.Languages.code_or_default(Keyword.get(opts, :language, "zh"))
+    tokenizer = tokenizer(language)
 
     if words == [] do
       %{}
     else
-      levels = exact_levels(words)
+      levels = exact_levels(words, language)
       unresolved = Enum.filter(words, &(not is_integer(Map.get(levels, &1))))
 
       if unresolved == [] do
         levels
       else
-        index = Tokenizer.load_index()
+        index = tokenizer.load_index()
 
         Enum.reduce(unresolved, levels, fn word, acc ->
-          Map.put(acc, word, phrase_level(word, index))
+          Map.put(acc, word, phrase_level(word, index, language: language))
         end)
       end
     end
   end
 
-  @doc "Returns the max HSK level for the given phrase, or nil if any token is unknown."
-  @spec phrase_level(String.t(), Tokenizer.index() | nil) :: integer() | nil
-  def phrase_level(word, index \\ nil) when is_binary(word) do
-    index = index || Tokenizer.load_index()
-
-    tokens = Tokenizer.tokenize(word, index)
+  @doc "Returns the max level for the given phrase, or nil if any token is unknown."
+  @spec phrase_level(String.t(), term(), keyword()) :: integer() | nil
+  def phrase_level(word, index \\ nil, opts \\ []) when is_binary(word) do
+    language = LanguageApp.Languages.code_or_default(Keyword.get(opts, :language, "zh"))
+    tokenizer = tokenizer(language)
+    index = index || tokenizer.load_index()
+    tokens = tokenizer.tokenize(word, index)
 
     if tokens != [] and
          Enum.all?(tokens, &(&1.dictionary_entry_id != nil and is_integer(&1.hsk_level))) do
@@ -111,13 +118,30 @@ defmodule LanguageApp.CustomStories.WordPool do
     end
   end
 
-  defp exact_levels(words) do
+  defp exact_levels(words, language) do
     Repo.all(
       from d in DictionaryEntry,
-        where: d.simplified in ^words,
+        where: d.simplified in ^words and d.language_code == ^language,
         group_by: d.simplified,
         select: {d.simplified, max(d.hsk_level)}
     )
     |> Map.new()
   end
+
+  defp tokenizer("ru"), do: LanguageApp.Content.Tokenizer.Russian
+  defp tokenizer(_), do: Tokenizer
+
+  defp split_regex(opts),
+    do:
+      if(Languages.code_or_default(Keyword.get(opts, :language, "zh")) == "ru",
+        do: ~r/[^\p{Cyrillic}Ёё]+/u,
+        else: ~r/[^\p{Han}]+/u
+      )
+
+  defp word_regex(opts),
+    do:
+      if(Languages.code_or_default(Keyword.get(opts, :language, "zh")) == "ru",
+        do: @cyrillic_word_regex,
+        else: @han_word_regex
+      )
 end

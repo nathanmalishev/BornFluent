@@ -84,10 +84,16 @@ defmodule LanguageApp.Vocabulary.StoryLinker do
           Repo.all(
             from d in DictionaryEntry,
               where: d.id in ^entry_ids,
-              select: %{id: d.id, simplified: d.simplified}
+              select: %{id: d.id, simplified: d.simplified, language_code: d.language_code}
           )
 
-        sentence_by_entry = best_sentences(entries)
+        sentence_by_entry =
+          entries
+          |> Enum.group_by(& &1.language_code)
+          |> Enum.reduce(%{}, fn {language, language_entries}, acc ->
+            Map.merge(acc, best_sentences(language_entries, language))
+          end)
+
         linked = link_progress(progress, sentence_by_entry)
 
         summary = %{
@@ -121,9 +127,9 @@ defmodule LanguageApp.Vocabulary.StoryLinker do
     end)
   end
 
-  defp best_sentences([]), do: %{}
+  defp best_sentences([], _language), do: %{}
 
-  defp best_sentences(entries) do
+  defp best_sentences(entries, language) do
     entry_ids = Enum.map(entries, & &1.id)
 
     surfaces =
@@ -142,7 +148,7 @@ defmodule LanguageApp.Vocabulary.StoryLinker do
         on: c.id == s.chapter_id,
         join: st in Story,
         on: st.id == c.story_id,
-        where: st.status == "published",
+        where: st.status == "published" and st.language_code == ^language,
         order_by: [
           asc: st.hsk_level,
           asc: st.id,

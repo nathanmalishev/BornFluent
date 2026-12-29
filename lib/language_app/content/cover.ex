@@ -87,24 +87,31 @@ defmodule LanguageApp.Content.Cover do
   """
   @spec svg(map()) :: String.t()
   def svg(story) when is_map(story) do
-    title_zh = fetch(story, :title_zh) || "故事"
-    title_en = fetch(story, :title_en) || "A Mandarin Story"
+    language = fetch(story, :language) || "zh"
+    title_zh = fetch(story, :title_zh) || if(language == "ru", do: "История", else: "故事")
+
+    title_en =
+      fetch(story, :title_en) ||
+        if(language == "ru", do: "A Graded Story", else: "A Mandarin Story")
+
     level = fetch(story, :hsk_level) || 1
+    level_label = LanguageApp.Languages.level_label(language, level)
     slug = fetch(story, :slug) || "#{level}-#{title_zh}"
 
     hash = :erlang.phash2({slug, title_zh, level})
     palette = Enum.at(@palettes, rem(hash, length(@palettes)))
     variant = rem(div(hash, 7), 3)
 
-    title_lines = wrap_zh(title_zh, 7)
-    title_font_size = title_font_size(title_lines)
+    max_title_chars = if language == "ru", do: 18, else: 7
+    title_lines = wrap_title(title_zh, max_title_chars)
+    title_font_size = title_font_size(title_lines, language)
     english = truncate_string(title_en, 42)
     cats = render_cats(hash, palette)
 
     """
     <?xml version="1.0" encoding="UTF-8"?>
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="#{escape(title_zh)} — HSK #{level}">
-      <title>#{escape(title_zh)} — HSK #{level}</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="#{escape(title_zh)} — #{level_label}">
+      <title>#{escape(title_zh)} — #{level_label}</title>
       <defs>
         <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#{palette.sky_top}"/>
@@ -313,7 +320,7 @@ defmodule LanguageApp.Content.Cover do
     end)
   end
 
-  defp wrap_zh(title, max_chars) do
+  defp wrap_title(title, max_chars) do
     graphemes = String.graphemes(String.trim(to_string(title)))
 
     chunked =
@@ -328,8 +335,9 @@ defmodule LanguageApp.Content.Cover do
     end
   end
 
-  defp title_font_size([_single]), do: 70
-  defp title_font_size(_lines), do: 58
+  defp title_font_size([_single], _language), do: 70
+  defp title_font_size(_lines, "ru"), do: 44
+  defp title_font_size(_lines, _language), do: 58
 
   defp truncate_string(value, max) do
     value = String.trim(to_string(value))

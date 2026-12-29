@@ -14,10 +14,11 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
 
   @cache_key {__MODULE__, :cache}
   @build_count_key {__MODULE__, :builds}
+  @languages ["zh", "ru"]
 
-  @doc "Clears the cached manifest and build counter (used by tests/restores)."
+  @doc "Clears the cached manifests and build counter (used by tests/restores)."
   def reset do
-    :persistent_term.erase(@cache_key)
+    Enum.each(@languages, fn language -> :persistent_term.erase({@cache_key, language}) end)
     :persistent_term.erase(@build_count_key)
     :ok
   end
@@ -32,7 +33,7 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
   supervisor is running, otherwise falls back to `Task.start/1`.
   """
   def warm do
-    fun = fn -> manifest() end
+    fun = fn -> manifest("zh") end
 
     case Process.whereis(LanguageApp.TaskSupervisor) do
       pid when is_pid(pid) -> Task.Supervisor.start_child(pid, fun)
@@ -41,7 +42,16 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
   end
 
   @doc "Configured seed root (test override via app env, else committed seed dir)."
-  def root do
+  def root(language \\ "zh")
+
+  def root(language) when language in ["ru", :ru] do
+    case Application.get_env(:language_app, :mobile_media_manifest_root_ru) do
+      path when is_binary(path) and path != "" -> path
+      _ -> SeedAssets.default_root("ru")
+    end
+  end
+
+  def root(_language) do
     case Application.get_env(:language_app, :mobile_media_manifest_root) do
       path when is_binary(path) and path != "" -> path
       _ -> SeedAssets.default_root()
@@ -49,48 +59,49 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
   end
 
   @doc """
-  Returns `%{version, keys, body}` for `GET /api/v1/media-manifest`.
-
-  The first call scans/hashes the seed files; subsequent calls return the
-  cached body until `reset/0` or the root changes.
+  Returns `%{version, keys, body}` for `GET /api/v1/media-manifest?language=`.
+  Defaults to Chinese (`zh`); each language has its own cache and key prefix.
   """
-  def manifest do
-    root = root()
+  def manifest(language \\ "zh") do
+    language = if language in ["ru", :ru], do: "ru", else: "zh"
+    root = root(language)
+    key = {@cache_key, language}
 
-    case :persistent_term.get(@cache_key, nil) do
+    case :persistent_term.get(key, nil) do
       %{root: ^root} = cached ->
         cached
 
       _ ->
         CacheLock.run(fn ->
-          fresh_root = root()
+          fresh_root = root(language)
 
-          case :persistent_term.get(@cache_key, nil) do
+          case :persistent_term.get(key, nil) do
             %{root: ^fresh_root} = cached ->
               cached
 
             _ ->
-              build(fresh_root)
+              build(fresh_root, language)
           end
         end)
     end
   end
 
-  defp build(root) do
-    keys = scan(root)
+  defp build(root, language) do
+    key_prefix = if language == "ru", do: "ru/seed", else: "seed"
+    keys = scan(root, key_prefix)
     version = version_for(keys)
     body = Jason.encode!(%{version: version, keys: keys})
 
-    cached = %{root: root, version: version, keys: keys, body: body}
-    :persistent_term.put(@cache_key, cached)
+    cached = %{root: root, language: language, version: version, keys: keys, body: body}
+    :persistent_term.put({@cache_key, language}, cached)
     :persistent_term.put(@build_count_key, build_count() + 1)
     cached
   end
 
-  defp scan(root) do
+  defp scan(root, key_prefix) do
     if File.dir?(root) do
       root
-      |> SeedAssets.files()
+      |> SeedAssets.files(key_prefix)
       |> Enum.with_index()
       |> Enum.map(fn {entry, index} ->
         if rem(index, 100) == 0, do: :erlang.garbage_collect()

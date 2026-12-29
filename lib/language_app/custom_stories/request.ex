@@ -58,6 +58,7 @@ defmodule LanguageApp.CustomStories.Request do
     belongs_to :user, User
     belongs_to :story, Story
 
+    field :language_code, :string, default: "zh"
     field :title, :string
     field :kind, :string, default: "word_list"
     field :format, :string, default: "story"
@@ -97,6 +98,7 @@ defmodule LanguageApp.CustomStories.Request do
   def changeset(request, attrs) do
     request
     |> cast(attrs, [
+      :language_code,
       :kind,
       :format,
       :prompt,
@@ -117,14 +119,11 @@ defmodule LanguageApp.CustomStories.Request do
     ])
     |> validate_inclusion(:kind, @kinds)
     |> validate_inclusion(:format, @formats)
+    |> validate_inclusion(:language_code, ~w(zh ru))
     |> validate_length(:title, max: 200)
     |> validate_length(:prompt, max: @max_prompt_length)
     |> validate_inclusion(:vocab_preference, @vocab_preferences)
-    |> validate_number(:hsk_level,
-      greater_than_or_equal_to: 1,
-      less_than_or_equal_to: 9,
-      message: "must be between 1 and 9"
-    )
+    |> validate_level_range()
     |> validate_number(:max_story_tokens,
       greater_than_or_equal_to: StoryLength.min_tokens(),
       less_than_or_equal_to: StoryLength.max_tokens(),
@@ -141,6 +140,20 @@ defmodule LanguageApp.CustomStories.Request do
     |> cast(attrs, [:status, :story_id, :error, :credits_charged])
     |> validate_required([:status])
     |> validate_inclusion(:status, @statuses)
+  end
+
+  defp validate_level_range(changeset) do
+    language = get_field(changeset, :language_code) || "zh"
+    lang_module = LanguageApp.Languages.get(language) || LanguageApp.Languages.default()
+    min_level = lang_module.level_range().first
+    max_level = lang_module.level_range().last
+    level = get_field(changeset, :hsk_level)
+
+    if is_nil(level) or (is_integer(level) and level >= min_level and level <= max_level) do
+      changeset
+    else
+      add_error(changeset, :hsk_level, "must be between #{min_level} and #{max_level}")
+    end
   end
 
   defp validate_voice(changeset) do

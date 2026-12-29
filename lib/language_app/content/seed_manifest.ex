@@ -40,8 +40,13 @@ defmodule LanguageApp.Content.SeedManifest do
   @default_path "priv/repo/seed_data/stories.json"
   @schema_version 1
 
-  @doc "Default manifest path relative to the project root."
-  def default_path, do: @default_path
+  @doc "Default manifest path for a language relative to the project root."
+  def default_path(language \\ "zh")
+
+  def default_path(language) when language in ["ru", :ru],
+    do: "priv/repo/seed_data/ru/stories.json"
+
+  def default_path(_), do: @default_path
 
   @doc "Manifest schema version."
   def schema_version, do: @schema_version
@@ -160,12 +165,13 @@ defmodule LanguageApp.Content.SeedManifest do
     restore!(load!(path), opts)
   end
 
-  def restore!(%{"stories" => stories}, opts) when is_list(stories) do
-    entry_map = Keyword.get_lazy(opts, :entry_map, &dictionary_entry_map/0)
+  def restore!(%{"stories" => stories} = manifest, opts) when is_list(stories) do
+    language = manifest_language(manifest, opts)
+    entry_map = Keyword.get_lazy(opts, :entry_map, fn -> dictionary_entry_map(language) end)
 
     try do
       Enum.reduce(stories, %{stories: 0, chapters: 0, sentences: 0, tokens: 0}, fn story, acc ->
-        restored = restore_story(story, entry_map: entry_map)
+        restored = restore_story(story, entry_map: entry_map, language: language)
         counts = content_counts(restored.id)
 
         %{
@@ -215,8 +221,9 @@ defmodule LanguageApp.Content.SeedManifest do
     restore_missing!(load!(path), opts)
   end
 
-  def restore_missing!(%{"stories" => stories}, opts) when is_list(stories) do
-    entry_map = Keyword.get_lazy(opts, :entry_map, &dictionary_entry_map/0)
+  def restore_missing!(%{"stories" => stories} = manifest, opts) when is_list(stories) do
+    language = manifest_language(manifest, opts)
+    entry_map = Keyword.get_lazy(opts, :entry_map, fn -> dictionary_entry_map(language) end)
 
     initial = %{
       stories: 0,
@@ -229,11 +236,13 @@ defmodule LanguageApp.Content.SeedManifest do
 
     try do
       Enum.reduce(stories, initial, fn story, acc ->
-        if find_existing_story(story_attrs(story)) do
+        attrs = story_attrs(story, language)
+
+        if find_existing_story(attrs) do
           restore_word_audio_for_existing!(story, entry_map)
           %{acc | skipped: acc.skipped + 1, existing: acc.existing + 1}
         else
-          restored = restore_story(story, entry_map: entry_map)
+          restored = restore_story(story, entry_map: entry_map, language: language)
           counts = content_counts(restored.id)
 
           %{
@@ -263,9 +272,10 @@ defmodule LanguageApp.Content.SeedManifest do
   """
   @spec restore_story(map(), keyword()) :: Story.t()
   def restore_story(story, opts \\ []) when is_map(story) do
-    entry_map = Keyword.get_lazy(opts, :entry_map, &dictionary_entry_map/0)
+    language = Keyword.get(opts, :language) || map_get(story, "language", nil) || "zh"
+    entry_map = Keyword.get_lazy(opts, :entry_map, fn -> dictionary_entry_map(language) end)
 
-    case Repo.transaction(fn -> do_restore_story(story, entry_map) end) do
+    case Repo.transaction(fn -> do_restore_story(story, entry_map, language) end) do
       {:ok, story_struct} ->
         story_struct
 
@@ -277,8 +287,8 @@ defmodule LanguageApp.Content.SeedManifest do
     end
   end
 
-  defp do_restore_story(story, entry_map) do
-    attrs = story_attrs(story)
+  defp do_restore_story(story, entry_map, language) do
+    attrs = story_attrs(story, language)
     title_zh = attrs.title_zh
     existing = find_existing_story(attrs)
 
@@ -317,8 +327,8 @@ defmodule LanguageApp.Content.SeedManifest do
 
       chapter_attrs = %{
         position: position,
-        title_zh: map_str(chapter, "title_zh"),
-        title_en: map_str(chapter, "title_en"),
+        title_zh: map_str(chapter, "title_zh") || map_str(chapter, "title_target"),
+        title_en: map_str(chapter, "title_en") || map_str(chapter, "title_translation"),
         audio_url: map_nil_str(chapter, "audio_url"),
         audio_duration_ms: map_get(chapter, "audio_duration_ms", nil)
       }
@@ -349,9 +359,9 @@ defmodule LanguageApp.Content.SeedManifest do
         sentence_attrs = %{
           position: sentence_position,
           hsk_level: sentence_hsk_level,
-          zh_text: map_str(sentence, "zh_text"),
-          pinyin: map_str(sentence, "pinyin"),
-          en_text: map_str(sentence, "en_text"),
+          zh_text: map_str(sentence, "zh_text") || map_str(sentence, "text"),
+          pinyin: map_str(sentence, "pinyin") || map_str(sentence, "reading"),
+          en_text: map_str(sentence, "en_text") || map_str(sentence, "translation"),
           speaker: speaker_str(sentence),
           audio_url: map_nil_str(sentence, "audio_url"),
           english_audio_url: map_nil_str(sentence, "english_audio_url"),
@@ -381,9 +391,10 @@ defmodule LanguageApp.Content.SeedManifest do
           token_attrs = %{
             position: token_position,
             surface: map_str(token, "surface"),
+            lemma: map_get(token, "lemma", nil),
             dictionary_entry_id: dictionary_entry_id,
-            pinyin: map_str(token, "pinyin"),
-            hsk_level: map_get(token, "hsk_level", nil),
+            pinyin: map_str(token, "pinyin") || map_str(token, "reading"),
+            hsk_level: map_get(token, "hsk_level", nil) || map_get(token, "level", nil),
             char_start: map_get(token, "char_start", 0),
             char_end: map_get(token, "char_end", 0),
             start_ms: map_get(token, "start_ms", nil),
@@ -463,20 +474,30 @@ defmodule LanguageApp.Content.SeedManifest do
   end
 
   @doc "Builds a `%{ {simplified, pinyin} => id }` lookup from the database."
-  @spec dictionary_entry_map() :: %{{String.t(), String.t()} => integer()}
-  def dictionary_entry_map do
-    Repo.all(from d in DictionaryEntry, select: {d.simplified, d.pinyin, d.id})
+  @spec dictionary_entry_map(String.t()) :: %{{String.t(), String.t()} => integer()}
+  def dictionary_entry_map(language \\ "zh") do
+    Repo.all(
+      from d in DictionaryEntry,
+        where: d.language_code == ^language,
+        select: {d.simplified, d.pinyin, d.id}
+    )
     |> Map.new(fn {simplified, pinyin, id} -> {{simplified, pinyin}, id} end)
+  end
+
+  defp manifest_language(manifest, opts) do
+    Keyword.get(opts, :language) || map_get(manifest, "language", nil) || "zh"
   end
 
   ## Internal
 
-  defp story_attrs(story) do
-    level = story_int(story, "hsk_level", 1)
+  defp story_attrs(story, language) do
+    level = story_int(story, "hsk_level", story_int(story, "level", 1))
     cover_key = story_str(story, "cover_image_url")
+    resolved_language = map_str(story, "language") |> non_blank_language(language)
 
     %{
-      title_zh: story_str(story, "title_zh"),
+      language_code: resolved_language,
+      title_zh: story_str(story, "title_zh") |> blank_or(story_str(story, "title_target")),
       title_en: story_str(story, "title_en"),
       description: story_str(story, "description"),
       hsk_level: level,
@@ -531,19 +552,38 @@ defmodule LanguageApp.Content.SeedManifest do
 
   defp find_existing_story(attrs) do
     cover = attrs.cover_image_url
+    language = attrs.language_code || "zh"
 
     by_cover =
       if is_binary(cover) and cover != "" do
-        Repo.get_by(Story, source: "seed", cover_image_url: cover)
+        Repo.get_by(Story,
+          source: "seed",
+          language_code: language,
+          cover_image_url: cover
+        )
       end
 
     by_cover ||
       Repo.get_by(Story,
         source: "seed",
+        language_code: language,
         hsk_level: attrs.hsk_level,
         title_zh: attrs.title_zh
       )
   end
+
+  defp non_blank_language(value, fallback) when is_binary(value) do
+    case String.trim(value) do
+      "" -> fallback
+      trimmed -> trimmed
+    end
+  end
+
+  defp non_blank_language(_, fallback), do: fallback
+
+  defp blank_or("", fallback), do: fallback
+  defp blank_or(nil, fallback), do: fallback
+  defp blank_or(value, _fallback), do: value
 
   defp resolve_entry_id(token, entry_map) do
     simplified = map_get(token, "dictionary_simplified", nil)

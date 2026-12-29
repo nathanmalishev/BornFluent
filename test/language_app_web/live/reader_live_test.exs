@@ -372,7 +372,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='light'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0'][data-repeat-sentence='false']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-font-size='medium'][data-auto-scroll='true'][data-shadow-reading='false'][data-shadow-pause-seconds='3.0'][data-repeat-sentence='false']"
              )
 
       assert has_element?(view, "#audio-player[data-auto-scroll='true']")
@@ -530,7 +530,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       # Theme update pushes set-theme to the layout hook and persists.
       view |> element("#theme-warm") |> render_click()
-      assert has_element?(view, "#reader-page[data-theme='warm']")
+      refute has_element?(view, "#reader-page[data-theme]")
       assert_push_event(view, "set-theme", %{theme: "warm"})
       assert Settings.get_user_settings(user.id).theme == "warm"
 
@@ -577,7 +577,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#reader-settings-guest-note")
 
       view |> element("#theme-light") |> render_click()
-      assert has_element?(view, "#reader-page[data-theme='light']")
+      refute has_element?(view, "#reader-page[data-theme]")
       assert_push_event(view, "set-theme", %{theme: "light"})
 
       view |> element("#pinyin-mode-off") |> render_click()
@@ -1942,6 +1942,21 @@ defmodule LanguageAppWeb.ReaderLiveTest do
                view,
                "#audio-player[data-chapter-id='#{chapter_one.id}'][data-chapter-index='0']"
              )
+    end
+  end
+
+  describe "theme scope" do
+    test "reader page does not override the root html theme with a nested data-theme", %{
+      conn: conn
+    } do
+      %{story: story} = basic_story()
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-page")
+      refute has_element?(view, "#reader-page[data-theme]")
+      refute render(view) =~ ~s(data-theme="light")
+      refute render(view) =~ ~s(data-theme="dark")
+      refute render(view) =~ ~s(data-theme="warm")
     end
   end
 end

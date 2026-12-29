@@ -54,7 +54,9 @@ config :language_app, Oban,
     {Oban.Plugins.Cron,
      crontab: [
        # Link saved vocabulary to matching published-story sentences.
-       {"*/15 * * * *", LanguageApp.Content.Workers.LinkVocabToStoriesWorker}
+       {"*/15 * * * *", LanguageApp.Content.Workers.LinkVocabToStoriesWorker},
+       # WAL-safe SQLite snapshot uploaded to private object storage.
+       {"0 3 * * *", LanguageApp.Backup.Worker}
      ]}
   ]
 

@@ -91,14 +91,13 @@ defmodule LanguageApp.Content.Pipeline do
     Cast,
     Cover,
     DeepSeek,
-    Prompts,
     Speech,
     Timing,
-    Tokenizer,
-    Validator,
     Verifier,
     WordAudio
   }
+
+  alias LanguageApp.Languages
 
   alias LanguageApp.CustomStories
   alias LanguageApp.Library
@@ -129,9 +128,15 @@ defmodule LanguageApp.Content.Pipeline do
   Returns `{:ok, story_record}` or `{:error, failure}`.
   """
   @spec generate_story(1..9, keyword()) :: {:ok, map()} | {:error, failure()}
-  def generate_story(level, opts \\ []) when level in 1..9 do
+  def generate_story(level, opts \\ []) when is_integer(level) do
+    language = Keyword.get(opts, :language, "zh")
+    opts = Keyword.put_new(opts, :key_prefix, default_key_prefix(language))
+
     with {:ok, text_result} <- generate_text(level, opts) do
-      slug = Keyword.get(opts, :slug) || default_slug(level, text_result.story)
+      slug =
+        Keyword.get(opts, :slug) ||
+          default_slug(level, text_result.story, Keyword.get(opts, :language, "zh"))
+
       opts = Keyword.put(opts, :slug, slug)
       record = build_record(level, text_result, opts)
 
@@ -181,13 +186,16 @@ defmodule LanguageApp.Content.Pipeline do
   `{:error, failure}`.
   """
   @spec generate_text(1..9, keyword()) :: {:ok, map()} | {:error, failure()}
-  def generate_text(level, opts \\ []) when level in 1..9 do
-    index = Keyword.get_lazy(opts, :dictionary_index, &Tokenizer.load_index/0)
+  def generate_text(level, opts \\ []) when is_integer(level) do
+    language = Keyword.get(opts, :language, "zh")
+    tokenizer = Languages.tokenizer(language)
+    index = Keyword.get_lazy(opts, :dictionary_index, fn -> tokenizer.load_index() end)
     max_attempts = Keyword.get(opts, :max_attempts, @default_max_attempts)
-    deepseek_opts = deepseek_opts(opts)
+    deepseek_opts = deepseek_opts(Keyword.put(opts, :language, language))
 
     base_prompt_opts =
       [
+        language: language,
         allowed_words: allowed_words_for(level, index, opts),
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
@@ -207,6 +215,7 @@ defmodule LanguageApp.Content.Pipeline do
     verifier_opts =
       deepseek_opts ++
         [
+          language: language,
           target_words: Keyword.get(opts, :target_words) || [],
           authored: Keyword.get(opts, :authored, false),
           verifier_min_score: Keyword.get(opts, :verifier_min_score, 70)
@@ -228,12 +237,14 @@ defmodule LanguageApp.Content.Pipeline do
         :max_sentences_per_chapter,
         :max_out_of_level_tokens,
         :max_level_delta,
+        :max_unknown_words,
+        :max_missing_level_words,
         :authored_source,
         :allow_unknown_words,
         :allow_custom_characters,
         :max_characters,
         :min_tokens_per_sentence
-      ])
+      ]) ++ [language: language]
 
     attempt_loop(
       level,
@@ -262,13 +273,16 @@ defmodule LanguageApp.Content.Pipeline do
   `{:error, failure}`.
   """
   @spec generate_draft(1..9, keyword()) :: {:ok, map()} | {:error, failure()}
-  def generate_draft(level, opts \\ []) when level in 1..9 do
-    index = Keyword.get_lazy(opts, :dictionary_index, &Tokenizer.load_index/0)
+  def generate_draft(level, opts \\ []) when is_integer(level) do
+    language = Keyword.get(opts, :language, "zh")
+    tokenizer = Languages.tokenizer(language)
+    index = Keyword.get_lazy(opts, :dictionary_index, fn -> tokenizer.load_index() end)
     max_attempts = Keyword.get(opts, :max_attempts, @default_max_attempts)
-    deepseek_opts = deepseek_opts(opts)
+    deepseek_opts = deepseek_opts(Keyword.put(opts, :language, language))
 
     base_prompt_opts =
       [
+        language: language,
         allowed_words: allowed_words_for(level, index, opts),
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
@@ -293,8 +307,10 @@ defmodule LanguageApp.Content.Pipeline do
         :min_sentences_per_chapter,
         :max_sentences_per_chapter,
         :max_out_of_level_tokens,
-        :max_level_delta
-      ])
+        :max_level_delta,
+        :max_unknown_words,
+        :max_missing_level_words
+      ]) ++ [language: language]
 
     draft_loop(
       level,
@@ -325,11 +341,13 @@ defmodule LanguageApp.Content.Pipeline do
   Returns `{:ok, %Story{}}` or `{:error, reason}`.
   """
   @spec persist_draft(1..9, map(), keyword()) :: {:ok, Story.t()} | {:error, term()}
-  def persist_draft(level, draft, opts \\ []) when level in 1..9 do
+  def persist_draft(level, draft, opts \\ []) when is_integer(level) do
+    language = Keyword.get(opts, :language, "zh")
+    opts = Keyword.put_new(opts, :key_prefix, default_key_prefix(language))
     story_json = draft.story
     validation = draft.validation
 
-    cover_story = Map.merge(story_json, %{"hsk_level" => level})
+    cover_story = Map.merge(story_json, %{"hsk_level" => level, "language" => language})
 
     cover_key =
       case Cover.put(cover_story, opts) do
@@ -338,6 +356,7 @@ defmodule LanguageApp.Content.Pipeline do
       end
 
     story_attrs = %{
+      language_code: language,
       title_zh: story_json["title_zh"],
       title_en: story_json["title_en"],
       description: story_json["description"],
@@ -370,7 +389,12 @@ defmodule LanguageApp.Content.Pipeline do
             insert_or_rollback(
               Library.create_chapter(story.id, %{
                 position: chapter_idx,
-                title_zh: chapter["title_zh"] || "第#{chapter_idx + 1}章",
+                title_zh:
+                  chapter["title_zh"] ||
+                    if(language == "ru",
+                      do: "Глава #{chapter_idx + 1}",
+                      else: "第#{chapter_idx + 1}章"
+                    ),
                 title_en: chapter["title_en"]
               }),
               :chapter_create_failed
@@ -407,6 +431,7 @@ defmodule LanguageApp.Content.Pipeline do
                 Library.create_token(sentence_struct.id, %{
                   position: token_idx,
                   surface: token.surface,
+                  lemma: Map.get(token, :lemma),
                   dictionary_entry_id: token.dictionary_entry_id,
                   pinyin: token.pinyin,
                   hsk_level: token.hsk_level,
@@ -493,6 +518,7 @@ defmodule LanguageApp.Content.Pipeline do
                 %{
                   "position" => token.position,
                   "surface" => token.surface,
+                  "lemma" => Map.get(token, :lemma),
                   "pinyin" => token.pinyin,
                   "hsk_level" => token.hsk_level,
                   "char_start" => token.char_start,
@@ -529,6 +555,7 @@ defmodule LanguageApp.Content.Pipeline do
       end)
 
     %{
+      "language" => story.language_code || "zh",
       "slug" => slug_from_cover(story.cover_image_url, story.id),
       "hsk_level" => story.hsk_level,
       "title_zh" => story.title_zh,
@@ -745,10 +772,11 @@ defmodule LanguageApp.Content.Pipeline do
   """
   @spec attach_audio(map(), keyword()) :: {:ok, map()} | {:error, map()}
   def attach_audio(record, opts \\ []) when is_map(record) do
-    slug = record["slug"] || default_slug(record["hsk_level"] || 1, record)
-    prefix = Keyword.get(opts, :key_prefix, @default_key_prefix)
+    language = record["language"] || Keyword.get(opts, :language, "zh")
+    slug = record["slug"] || default_slug(record["hsk_level"] || 1, record, language)
+    prefix = Keyword.get(opts, :key_prefix, default_key_prefix(language))
     concurrency = Keyword.get(opts, :tts_concurrency, @default_tts_concurrency)
-    speech_opts = speech_opts(opts)
+    speech_opts = speech_opts(opts) |> Keyword.put_new(:language, language)
     cast = Cast.assign_voices(record["cast"] || initial_cast(record), speech_opts)
     record = Map.put(record, "cast", cast)
 
@@ -782,6 +810,7 @@ defmodule LanguageApp.Content.Pipeline do
         word_opts = [
           key_prefix: prefix,
           speech_opts: speech_opts,
+          language: language,
           tts_concurrency: concurrency
         ]
 
@@ -989,7 +1018,13 @@ defmodule LanguageApp.Content.Pipeline do
           |> sanitize_story()
           |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
 
-        validation = Validator.validate(story, level, index, validator_opts)
+        validation =
+          LanguageApp.Languages.validator(Keyword.get(validator_opts, :language, "zh")).validate(
+            story,
+            level,
+            index,
+            validator_opts
+          )
 
         if validation.valid? do
           case Verifier.verify(story, level, verifier_opts ++ [stats: validation.stats]) do
@@ -1173,7 +1208,13 @@ defmodule LanguageApp.Content.Pipeline do
           |> sanitize_story()
           |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
 
-        validation = Validator.validate(story, level, index, validator_opts)
+        validation =
+          LanguageApp.Languages.validator(Keyword.get(validator_opts, :language, "zh")).validate(
+            story,
+            level,
+            index,
+            validator_opts
+          )
 
         if validation.valid? do
           case Verifier.verify(story, level, verifier_opts ++ [stats: validation.stats]) do
@@ -1346,7 +1387,13 @@ defmodule LanguageApp.Content.Pipeline do
           |> sanitize_story()
           |> apply_custom_title(Keyword.get(base_prompt_opts, :custom_title))
 
-        validation = Validator.validate(story, level, index, validator_opts)
+        validation =
+          LanguageApp.Languages.validator(Keyword.get(validator_opts, :language, "zh")).validate(
+            story,
+            level,
+            index,
+            validator_opts
+          )
 
         if validation.valid? do
           {:ok,
@@ -1421,11 +1468,13 @@ defmodule LanguageApp.Content.Pipeline do
   ## Record construction
 
   defp build_record(level, text_result, opts) do
+    language = Keyword.get(opts, :language, "zh")
+    prompt_pack = Languages.prompt_pack(language)
     story = text_result.story
     validation = text_result.validation
     verification = text_result.verification
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    slug = opts[:slug] || default_slug(level, story)
+    slug = opts[:slug] || default_slug(level, story, language)
 
     chapters =
       story["chapters"]
@@ -1455,7 +1504,9 @@ defmodule LanguageApp.Content.Pipeline do
 
         %{
           "position" => chapter_idx,
-          "title_zh" => chapter["title_zh"] || "第#{chapter_idx + 1}章",
+          "title_zh" =>
+            chapter["title_zh"] ||
+              if(language == "ru", do: "Глава #{chapter_idx + 1}", else: "第#{chapter_idx + 1}章"),
           "title_en" => chapter["title_en"],
           "audio_url" => nil,
           "audio_duration_ms" => nil,
@@ -1464,6 +1515,7 @@ defmodule LanguageApp.Content.Pipeline do
       end)
 
     %{
+      "language" => language,
       "slug" => slug,
       "hsk_level" => level,
       "title_zh" => story["title_zh"],
@@ -1483,14 +1535,14 @@ defmodule LanguageApp.Content.Pipeline do
         "summary" => verification.summary,
         "issues" => Enum.map(verification.issues, &Map.new/1),
         "model" => DeepSeek.verifier_model(deepseek_opts(opts)),
-        "prompt_version" => Prompts.verify_prompt_version()
+        "prompt_version" => prompt_pack.verify_prompt_version()
       },
       "generation" => %{
         "model" => DeepSeek.model(deepseek_opts(opts)),
         "prompt_version" =>
           if(Keyword.get(opts, :authored_source),
-            do: Prompts.authored_prompt_version(),
-            else: Prompts.story_prompt_version()
+            do: prompt_pack.authored_prompt_version(),
+            else: prompt_pack.story_prompt_version()
           ),
         "attempts" => text_result.attempts,
         "history" => text_result.history,
@@ -1509,11 +1561,13 @@ defmodule LanguageApp.Content.Pipeline do
       %{
         "position" => idx,
         "surface" => token.surface,
+        "lemma" => Map.get(token, :lemma),
         "pinyin" => token.pinyin,
         "hsk_level" => token.hsk_level,
         "char_start" => token.char_start,
         "char_end" => token.char_end,
-        "dictionary_simplified" => if(known?, do: token.surface, else: nil),
+        "dictionary_simplified" =>
+          if(known?, do: Map.get(token, :lemma) || token.surface, else: nil),
         "dictionary_pinyin" => if(known?, do: token.pinyin, else: nil),
         "start_ms" => nil,
         "end_ms" => nil
@@ -1755,6 +1809,7 @@ defmodule LanguageApp.Content.Pipeline do
 
   defp deepseek_opts(opts) do
     base = Keyword.get(opts, :deepseek_opts, [])
+    base = Keyword.put_new(base, :language, Keyword.get(opts, :language, "zh"))
 
     base =
       case Keyword.get(opts, :deepseek) do
@@ -1799,11 +1854,16 @@ defmodule LanguageApp.Content.Pipeline do
 
   defp history_meta(_history), do: %{}
 
-  defp default_slug(level, story_or_record) do
+  defp default_key_prefix(language) do
+    Languages.data(language)[:storage_prefix] || @default_key_prefix
+  end
+
+  defp default_slug(level, story_or_record, language) do
     title_zh = get_any(story_or_record, "title_zh") || "story"
     title_en = get_any(story_or_record, "title_en") || ""
-    hash = :erlang.phash2({level, title_zh, title_en})
-    "hsk#{level}-#{Integer.to_string(hash, 36)}"
+    hash = :erlang.phash2({language, level, title_zh, title_en})
+    prefix = if language == "ru", do: "ru", else: "hsk"
+    "#{prefix}#{level}-#{Integer.to_string(hash, 36)}"
   end
 
   @doc "Sanitizes a slug for use in storage keys."

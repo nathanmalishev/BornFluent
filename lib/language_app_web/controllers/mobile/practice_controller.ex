@@ -62,9 +62,14 @@ defmodule LanguageAppWeb.Mobile.PracticeController do
 
   @doc "GET /api/v1/practice/config"
   def config(conn, _params) do
+    language = ContentIds.current_language()
+
+    enabled =
+      Practice.assessment_enabled?() and LanguageApp.Languages.feature?(language, :assessment)
+
     conn
     |> put_status(:ok)
-    |> json(%{enabled: Practice.assessment_enabled?()})
+    |> json(%{enabled: enabled})
   end
 
   @doc "POST /api/v1/practice/assess"
@@ -225,7 +230,13 @@ defmodule LanguageAppWeb.Mobile.PracticeController do
   end
 
   defp ensure_enabled do
-    if Practice.assessment_enabled?(), do: :ok, else: {:error, :assessment_unavailable}
+    language = ContentIds.current_language()
+
+    if Practice.assessment_enabled?() and LanguageApp.Languages.feature?(language, :assessment) do
+      :ok
+    else
+      {:error, :assessment_unavailable}
+    end
   end
 
   defp check_rate_limit(user_id) do

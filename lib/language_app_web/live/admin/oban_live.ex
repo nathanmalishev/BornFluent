@@ -25,6 +25,7 @@ defmodule LanguageAppWeb.Admin.ObanLive do
     <Layouts.app
       flash={@flash}
       current_scope={@current_scope}
+      language={@language}
       admin_nav={:oban}
       main_class="flex-1 p-0"
     >

@@ -27,6 +27,7 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
   import Ecto.Query
 
   alias LanguageApp.Content.{SeedManifest, WordAudio}
+  alias LanguageApp.Languages
   alias LanguageApp.Library.Token
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
@@ -51,6 +52,7 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
           limit: :integer,
           concurrency: :integer,
           manifest: :string,
+          language: :string,
           update_manifest: :boolean
         ]
       )
@@ -58,16 +60,24 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
     if invalid != [], do: Mix.raise("invalid options: #{inspect(invalid)}")
     if rest != [], do: Mix.raise("unexpected arguments: #{inspect(rest)}")
 
-    prefix = opts[:prefix] || @default_prefix
+    language = opts[:language] || "zh"
+
+    unless Languages.get(language) do
+      Mix.raise("unsupported language: #{inspect(language)} (expected zh or ru)")
+    end
+
+    language = Languages.code(language)
+    default_prefix = Languages.data(language)[:storage_prefix] || @default_prefix
+    prefix = opts[:prefix] || default_prefix
     concurrency = max(1, opts[:concurrency] || @default_concurrency)
     all? = Keyword.get(opts, :all, false)
     force? = Keyword.get(opts, :force, false)
     limit = opts[:limit]
-    manifest_path = opts[:manifest] || SeedManifest.default_path()
+    manifest_path = opts[:manifest] || SeedManifest.default_path(language)
     update_manifest? = Keyword.get(opts, :update_manifest, true)
-    speech_opts = Keyword.get(runtime_opts, :speech_opts, [])
+    speech_opts = Keyword.get(runtime_opts, :speech_opts, []) ++ [language: language]
 
-    entries = candidate_entries(all?, limit)
+    entries = candidate_entries(all?, limit, language)
     total = length(entries)
 
     Mix.shell().info(
@@ -132,15 +142,20 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
     :ok
   end
 
-  defp candidate_entries(all?, limit) do
+  defp candidate_entries(all?, limit, language) do
     entries =
       if all? do
-        Repo.all(from d in DictionaryEntry, order_by: [asc: d.id])
+        Repo.all(
+          from d in DictionaryEntry,
+            where: d.language_code == ^language,
+            order_by: [asc: d.id]
+        )
       else
         Repo.all(
           from d in DictionaryEntry,
             join: t in Token,
             on: t.dictionary_entry_id == d.id,
+            where: d.language_code == ^language,
             distinct: true,
             order_by: [asc: d.id]
         )
@@ -156,6 +171,7 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
       case WordAudio.ensure_entry_audio(entry,
              key_prefix: prefix,
              speech_opts: speech_opts,
+             language: Map.get(entry, :language_code) || "zh",
              force: force?
            ) do
         {:ok, _updated} -> :generated

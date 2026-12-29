@@ -138,7 +138,11 @@ defmodule LanguageApp.Content.HskImport do
     expected_levels = count_levels(rows)
 
     db_pairs =
-      Repo.all(from d in DictionaryEntry, select: {d.simplified, d.pinyin, d.hsk_level})
+      Repo.all(
+        from d in DictionaryEntry,
+          where: d.language_code == "zh",
+          select: {d.simplified, d.pinyin, d.hsk_level}
+      )
 
     db_map =
       Map.new(db_pairs, fn {simplified, pinyin, level} -> {{simplified, pinyin}, level} end)
@@ -241,6 +245,7 @@ defmodule LanguageApp.Content.HskImport do
               end)
 
             %{
+              language_code: "zh",
               simplified: simplified,
               traditional: traditional,
               pinyin: pinyin,
@@ -302,6 +307,7 @@ defmodule LanguageApp.Content.HskImport do
 
         {:ok,
          %{
+           language_code: "zh",
            simplified: String.trim(simplified),
            traditional: trim_or_nil(fetch(record, "traditional")),
            pinyin: String.trim(pinyin),
@@ -325,7 +331,7 @@ defmodule LanguageApp.Content.HskImport do
           on_conflict:
             {:replace,
              [:traditional, :definitions, :hsk_level, :pos, :frequency_rank, :updated_at]},
-          conflict_target: [:simplified, :pinyin]
+          conflict_target: [:language_code, :simplified, :pinyin]
         )
 
         {:cont, :ok}

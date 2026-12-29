@@ -21,10 +21,15 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
   @catalog_builds_key {__MODULE__, :catalog_builds}
   @dictionary_builds_key {__MODULE__, :dictionary_builds}
 
+  @languages ["zh", "ru"]
+
   @doc "Clears cached catalog/dictionary payloads and build counters."
   def reset do
-    :persistent_term.erase(@catalog_cache_key)
-    :persistent_term.erase(@dictionary_cache_key)
+    Enum.each(@languages, fn language ->
+      :persistent_term.erase({@catalog_cache_key, language})
+      :persistent_term.erase({@dictionary_cache_key, language})
+    end)
+
     :persistent_term.erase(@catalog_builds_key)
     :persistent_term.erase(@dictionary_builds_key)
     :ok
@@ -32,34 +37,42 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
 
   @doc "Clears only the catalog payload cache (keeps counters)."
   def reset_catalog do
-    :persistent_term.erase(@catalog_cache_key)
+    Enum.each(@languages, fn language ->
+      :persistent_term.erase({@catalog_cache_key, language})
+    end)
+
     :ok
   end
 
   @doc "Clears only the dictionary payload cache (keeps counters)."
   def reset_dictionary do
-    :persistent_term.erase(@dictionary_cache_key)
+    Enum.each(@languages, fn language ->
+      :persistent_term.erase({@dictionary_cache_key, language})
+    end)
+
     :ok
   end
 
   @doc "Returns `%{version, body}` for `GET /api/v1/catalog`."
   def catalog(base_url) do
-    fingerprint = db_fingerprint()
+    language = ContentIds.current_language()
+    key = {@catalog_cache_key, language}
+    fingerprint = db_fingerprint(language)
 
-    case :persistent_term.get(@catalog_cache_key, nil) do
+    case :persistent_term.get(key, nil) do
       %{fingerprint: ^fingerprint, base_url: ^base_url} = cached ->
         cached
 
       _ ->
         CacheLock.run(fn ->
-          fresh_fingerprint = db_fingerprint()
+          fresh_fingerprint = db_fingerprint(language)
 
-          case :persistent_term.get(@catalog_cache_key, nil) do
+          case :persistent_term.get(key, nil) do
             %{fingerprint: ^fresh_fingerprint, base_url: ^base_url} = cached ->
               cached
 
             _ ->
-              build_catalog(fresh_fingerprint, base_url)
+              build_catalog(fresh_fingerprint, base_url, language)
           end
         end)
     end
@@ -67,22 +80,24 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
 
   @doc "Returns `%{version, body}` for `GET /api/v1/dictionary`."
   def dictionary do
-    fingerprint = dictionary_fingerprint()
+    language = ContentIds.current_language()
+    key = {@dictionary_cache_key, language}
+    fingerprint = dictionary_fingerprint(language)
 
-    case :persistent_term.get(@dictionary_cache_key, nil) do
+    case :persistent_term.get(key, nil) do
       %{fingerprint: ^fingerprint} = cached ->
         cached
 
       _ ->
         CacheLock.run(fn ->
-          fresh_fingerprint = dictionary_fingerprint()
+          fresh_fingerprint = dictionary_fingerprint(language)
 
-          case :persistent_term.get(@dictionary_cache_key, nil) do
+          case :persistent_term.get(key, nil) do
             %{fingerprint: ^fresh_fingerprint} = cached ->
               cached
 
             _ ->
-              build_dictionary(fresh_fingerprint)
+              build_dictionary(fresh_fingerprint, language)
           end
         end)
     end
@@ -91,8 +106,8 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
   def catalog_build_count, do: :persistent_term.get(@catalog_builds_key, 0)
   def dictionary_build_count, do: :persistent_term.get(@dictionary_builds_key, 0)
 
-  defp build_catalog(fingerprint, base_url) do
-    index = load_published_stories_index()
+  defp build_catalog(fingerprint, base_url, language) do
+    index = load_published_stories_index(language)
 
     # Serialize one story at a time and keep only the compact JSON binaries.
     # Encoding a single giant nested list of all story maps spikes heap memory
@@ -130,12 +145,12 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
       body: body
     }
 
-    :persistent_term.put(@catalog_cache_key, cached)
+    :persistent_term.put({@catalog_cache_key, language}, cached)
     increment_counter(@catalog_builds_key)
     cached
   end
 
-  defp build_dictionary(fingerprint) do
+  defp build_dictionary(fingerprint, language) do
     entries =
       ContentIds.dictionary_entries()
       |> Enum.map(&MobileJSON.dictionary_entry/1)
@@ -153,7 +168,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
       ])
 
     cached = %{fingerprint: fingerprint, version: version, body: body}
-    :persistent_term.put(@dictionary_cache_key, cached)
+    :persistent_term.put({@dictionary_cache_key, language}, cached)
     increment_counter(@dictionary_builds_key)
     cached
   end
@@ -167,7 +182,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
       Map.get(index.by_title_level, {level, title_zh})
   end
 
-  defp load_published_stories_index do
+  defp load_published_stories_index(language) do
     tokens_query = from t in Token, order_by: t.position, preload: [:dictionary_entry]
     sentences_query = from s in Sentence, order_by: s.position, preload: [tokens: ^tokens_query]
 
@@ -177,12 +192,15 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
     stories =
       Repo.all(
         from s in Story,
-          where: s.source == "seed" and s.status == "published",
+          where: s.source == "seed" and s.status == "published" and s.language_code == ^language,
           preload: [chapters: ^chapters_query]
       )
 
     %{
-      by_cover: Map.new(stories, &{&1.cover_image_url, &1}),
+      by_cover:
+        stories
+        |> Enum.filter(&(is_binary(&1.cover_image_url) and &1.cover_image_url != ""))
+        |> Map.new(&{&1.cover_image_url, &1}),
       by_title_level:
         stories
         |> Enum.sort_by(& &1.id)
@@ -192,11 +210,11 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
     }
   end
 
-  defp db_fingerprint do
+  defp db_fingerprint(language) do
     stories =
       Repo.one(
         from s in Story,
-          where: s.source == "seed",
+          where: s.source == "seed" and s.language_code == ^language,
           select: {count(s.id), max(s.updated_at)}
       )
 
@@ -205,7 +223,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
         from c in Chapter,
           join: s in Story,
           on: s.id == c.story_id,
-          where: s.source == "seed",
+          where: s.source == "seed" and s.language_code == ^language,
           select: {count(c.id), max(c.updated_at)}
       )
 
@@ -216,7 +234,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
           on: c.id == s.chapter_id,
           join: st in Story,
           on: st.id == c.story_id,
-          where: st.source == "seed",
+          where: st.source == "seed" and st.language_code == ^language,
           select: {count(s.id), max(s.updated_at)}
       )
 
@@ -229,16 +247,16 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
           on: c.id == s.chapter_id,
           join: st in Story,
           on: st.id == c.story_id,
-          where: st.source == "seed",
+          where: st.source == "seed" and st.language_code == ^language,
           select: {count(t.id), max(t.id)}
       )
 
     {stories, chapters, sentences, tokens}
   end
 
-  defp dictionary_fingerprint do
+  defp dictionary_fingerprint(language) do
     file_fingerprint =
-      case File.stat(ContentIds.hsk_path()) do
+      case File.stat(ContentIds.hsk_path(language)) do
         {:ok, %File.Stat{mtime: mtime, size: size}} -> {mtime, size}
         _ -> nil
       end
@@ -246,6 +264,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
     {count, max_id} =
       Repo.one(
         from d in DictionaryEntry,
+          where: d.language_code == ^language,
           select: {count(d.id), max(d.id)}
       )
 

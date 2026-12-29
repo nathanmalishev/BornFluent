@@ -4,7 +4,10 @@ defmodule LanguageAppWeb.LibraryComponents do
   """
   use LanguageAppWeb, :html
 
+  alias LanguageApp.Languages
+
   attr :card, :map, required: true
+  attr :language, :any, default: nil
   attr :dom_id, :string, required: true
   attr :prefix, :string, default: "story"
   attr :variant, :string, default: "grid", values: ["grid", "shelf"]
@@ -19,7 +22,7 @@ defmodule LanguageAppWeb.LibraryComponents do
       ]}
     >
       <.link
-        navigate={~p"/stories/#{@card.id}"}
+        navigate={language_path(@language || Languages.default(), "/stories/#{@card.id}")}
         id={"#{@prefix}-link-#{@card.id}"}
         class="block rounded-2xl outline-none transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.98]"
       >
@@ -61,7 +64,8 @@ defmodule LanguageAppWeb.LibraryComponents do
           </span>
 
           <span class="absolute right-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[0.65rem] font-semibold text-white backdrop-blur-sm">
-            HSK {@card.hsk_level}
+            {@card.level_label ||
+              Languages.level_label(@language || Languages.default(), @card.hsk_level)}
           </span>
 
           <span

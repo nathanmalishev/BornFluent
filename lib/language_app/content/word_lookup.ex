@@ -119,6 +119,13 @@ defmodule LanguageApp.Content.WordLookup do
     if entries == [] do
       {:ok, %{requested: 0, updated: 0, updated_ids: [], unresolved_ids: []}}
     else
+      language =
+        entries
+        |> Enum.map(& &1.language_code)
+        |> Enum.reject(&is_nil/1)
+        |> Enum.uniq()
+        |> List.first() || Keyword.get(opts, :language, "zh")
+
       words =
         entries
         |> Enum.map(& &1.simplified)
@@ -126,6 +133,8 @@ defmodule LanguageApp.Content.WordLookup do
         |> Enum.map(&String.trim/1)
         |> Enum.reject(&(&1 == ""))
         |> Enum.uniq()
+
+      opts = Keyword.put(opts, :language, language)
 
       case DeepSeek.lookup_words(words, opts) do
         {:ok, response} ->

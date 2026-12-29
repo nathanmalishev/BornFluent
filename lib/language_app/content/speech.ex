@@ -34,7 +34,11 @@ defmodule LanguageApp.Content.Speech do
   alias LanguageApp.Content.Speech.Azure
 
   @default_voice "zh-CN-XiaoxiaoNeural"
+  @default_russian_voice "ru-RU-SvetlanaNeural"
   @default_english_voice "en-US-AriaNeural"
+  @russian_female_voices ["ru-RU-SvetlanaNeural", "ru-RU-DariyaNeural"]
+  @russian_male_voices ["ru-RU-DmitryNeural"]
+  @russian_default_voices @russian_female_voices ++ @russian_male_voices
 
   # Curated adult Mandarin voices from Azure AI Speech, kept separate by
   # gender so cast assignment can match roles (for example, 爸爸 must use a
@@ -89,21 +93,25 @@ defmodule LanguageApp.Content.Speech do
   """
   @spec pinned_voice(keyword()) :: String.t() | nil
   def pinned_voice(opts \\ []) do
-    Keyword.get(opts, :voice) || env_voice()
+    Keyword.get(opts, :voice) ||
+      if(language_from_opts(opts) == "zh", do: env_voice(), else: nil)
   end
 
   @doc """
-  Azure voice name: `opts[:voice]`, then `AZURE_SPEECH_VOICE`,
-  otherwise the default `zh-CN-XiaoxiaoNeural`.
+  Azure voice name: `opts[:voice]`, then `AZURE_SPEECH_VOICE` (for Chinese),
+  otherwise the language default (`zh-CN-XiaoxiaoNeural` or Russian
+  `ru-RU-SvetlanaNeural`).
   """
   @spec voice(keyword()) :: String.t()
   def voice(opts \\ []) do
-    pinned_voice(opts) || @default_voice
+    pinned_voice(opts) || default_voice(language_from_opts(opts))
   end
 
-  @doc "Built-in default Mandarin voice."
-  @spec default_voice() :: String.t()
-  def default_voice, do: @default_voice
+  @doc "Built-in default word voice for a language (`zh` by default)."
+  @spec default_voice(String.t()) :: String.t()
+  def default_voice(language \\ "zh")
+  def default_voice(language) when language in ["ru", :ru], do: @default_russian_voice
+  def default_voice(_), do: @default_voice
 
   @doc """
   English narration voice: `opts[:english_voice]`, then
@@ -133,23 +141,37 @@ defmodule LanguageApp.Content.Speech do
   """
   @spec valid_voice?(term()) :: boolean()
   def valid_voice?(voice) when is_binary(voice) do
-    voice in [@default_voice, voice([]) | voices()]
+    valid_voice?(voice, nil)
   end
 
   def valid_voice?(_), do: false
+
+  @doc "True when `voice` is valid for `language` (or any language when nil)."
+  def valid_voice?(voice, nil) when is_binary(voice) do
+    voice in [@default_voice, @default_russian_voice] or
+      Enum.any?(["zh", "ru"], fn lang -> voice in voices(lang) end)
+  end
+
+  def valid_voice?(voice, language) when is_binary(voice) do
+    voice == default_voice(language) or voice in voices(language)
+  end
+
+  def valid_voice?(_, _), do: false
 
   @doc """
   Resolves a requested voice, falling back to the default voice when the
   value is blank or not available.
   """
-  @spec resolve_voice(term()) :: String.t()
-  def resolve_voice(voice) when is_binary(voice) do
+  @spec resolve_voice(term(), String.t() | nil) :: String.t()
+  def resolve_voice(voice, language \\ nil)
+
+  def resolve_voice(voice, language) when is_binary(voice) do
     trimmed = String.trim(voice)
 
-    if valid_voice?(trimmed), do: trimmed, else: voice([])
+    if valid_voice?(trimmed, language), do: trimmed, else: default_voice(language || "zh")
   end
 
-  def resolve_voice(_), do: voice([])
+  def resolve_voice(_, language), do: default_voice(language || "zh")
 
   @doc "Human-friendly label for a voice id."
   @spec voice_label(String.t()) :: String.t()
@@ -167,7 +189,10 @@ defmodule LanguageApp.Content.Speech do
         "zh-CN-XiaozhenNeural" => "Xiaozhen · friendly female",
         "zh-CN-YunxiNeural" => "Yunxi · warm male",
         "zh-CN-YunjianNeural" => "Yunjian · strong male",
-        "zh-CN-YunyangNeural" => "Yunyang · professional male"
+        "zh-CN-YunyangNeural" => "Yunyang · professional male",
+        "ru-RU-SvetlanaNeural" => "Svetlana · warm female",
+        "ru-RU-DariyaNeural" => "Dariya · clear female",
+        "ru-RU-DmitryNeural" => "Dmitry · male"
       },
       voice,
       voice
@@ -175,20 +200,21 @@ defmodule LanguageApp.Content.Speech do
   end
 
   @doc "Select-friendly `{label, voice}` options for all available voices."
-  @spec voice_options() :: [{String.t(), String.t()}]
-  def voice_options do
-    voices()
+  @spec voice_options(String.t()) :: [{String.t(), String.t()}]
+  def voice_options(language \\ "zh") do
+    voices(language)
     |> then(fn list ->
-      if voice([]) in list, do: list, else: [voice([]) | list]
+      default = default_voice(language)
+      if default in list, do: list, else: [default | list]
     end)
     |> Enum.uniq()
     |> Enum.map(fn voice -> {voice_label(voice), voice} end)
   end
 
   @doc "Available voices for a gender, preserving voice list order."
-  @spec voices_for_gender(:female | :male) :: [String.t()]
-  def voices_for_gender(gender) when gender in [:female, :male] do
-    Enum.filter(voices(), &(voice_gender(&1) == gender))
+  @spec voices_for_gender(:female | :male, String.t()) :: [String.t()]
+  def voices_for_gender(gender, language \\ "zh") when gender in [:female, :male] do
+    Enum.filter(voices(language), &(voice_gender(&1) == gender))
   end
 
   @doc """
@@ -199,29 +225,56 @@ defmodule LanguageApp.Content.Speech do
   `opts[:voice]` to opt out of randomization.
   """
   @spec voices() :: [String.t()]
-  def voices do
+  def voices, do: voices("zh")
+
+  @doc """
+  Candidate voices for a language (`zh` or `ru`), or for a gender when given
+  `:male`/`:female` (defaults to the Chinese pool).
+  """
+  def voices(language) when language in ["ru", :ru], do: @russian_default_voices
+
+  def voices(language) when language in ["zh", :zh], do: chinese_default_voices()
+
+  def voices(language) when is_binary(language), do: chinese_default_voices()
+
+  def voices(gender)
+      when gender in [
+             :female,
+             :male,
+             "female",
+             "male",
+             "Female",
+             "Male",
+             "FEMALE",
+             "MALE",
+             "f",
+             "F",
+             "m",
+             "M"
+           ] do
+    filter_voices_by_gender(voices(), gender)
+  end
+
+  def voices(nil), do: voices()
+
+  defp chinese_default_voices do
     case parse_voice_list(System.get_env("AZURE_SPEECH_VOICES")) do
       [] -> @default_voices
       voices -> voices
     end
   end
 
-  @doc """
-  Candidate voices filtered by gender (`:male`, `:female`, `"male"`,
-  `"female"`). Returns all voices when `gender` is nil/unknown or when the
-  configured pool contains no voice of that gender.
-  """
-  @spec voices(atom() | String.t() | nil) :: [String.t()]
-  def voices(gender) do
-    all = voices()
+  @doc "Candidate voices for a language filtered by gender."
+  @spec voices(String.t(), atom() | String.t() | nil) :: [String.t()]
+  def voices(language, gender) do
+    filtered = filter_voices_by_gender(voices(language), gender)
+    if filtered == [], do: voices(language), else: filtered
+  end
 
+  defp filter_voices_by_gender(all, gender) do
     case normalize_gender(gender) do
-      nil ->
-        all
-
-      normalized ->
-        matching = Enum.filter(all, &(voice_gender(&1) == normalized))
-        if matching == [], do: all, else: matching
+      nil -> all
+      normalized -> Enum.filter(all, &(voice_gender(&1) == normalized))
     end
   end
 
@@ -231,6 +284,8 @@ defmodule LanguageApp.Content.Speech do
     cond do
       voice in @female_voices -> :female
       voice in @male_voices -> :male
+      voice in @russian_female_voices -> :female
+      voice in @russian_male_voices -> :male
       # Azure zh-CN naming convention: Xiao* voices are female, Yun* are male.
       String.contains?(voice, "-Xiao") -> :female
       String.contains?(voice, "-Yun") -> :male
@@ -259,7 +314,8 @@ defmodule LanguageApp.Content.Speech do
   """
   @spec story_voice(keyword()) :: String.t()
   def story_voice(opts \\ []) do
-    pinned_voice(opts) || Enum.random(voices())
+    language = language_from_opts(opts)
+    pinned_voice(opts) || Enum.random(voices(language))
   end
 
   @doc """
@@ -297,6 +353,15 @@ defmodule LanguageApp.Content.Speech do
   def config do
     Application.get_env(:language_app, __MODULE__, [])
   end
+
+  defp language_from_opts(opts) when is_list(opts) do
+    opts |> Keyword.get(:language, "zh") |> normalize_language()
+  end
+
+  defp language_from_opts(_), do: "zh"
+
+  defp normalize_language(lang) when lang in ["ru", :ru, "ru-RU", "ru-ru"], do: "ru"
+  defp normalize_language(_), do: "zh"
 
   defp env_voice do
     env_trimmed("AZURE_SPEECH_VOICE")

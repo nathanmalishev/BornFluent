@@ -103,6 +103,10 @@
 - Unknown query params should be ignored; never 500 on bad input.
 - Request body size limits: JSON ≤ ~1 MB; multipart audio ≤ 8 MB.
 
+### 2.1.1 Study language parameter
+
+All `/api/v1` endpoints accept an optional `language` query parameter (`zh` default, `ru` supported). Chinese requests without the parameter remain byte-for-byte compatible with the existing contract and deterministic IDs. Russian requests return Russian catalog/dictionary/community/custom content with its own deterministic ID namespace; unknown languages return `422 validation_error` with `fields.language`. Practice assessment is disabled for Russian (`enabled: false`, `503` on assess) in v1. Media manifest requests accept `language` and return only that language's keys (`seed/...` vs `ru/seed/...`).
+
 ### 2.2 Error envelope and status codes
 
 Every non-2xx response (API routes) must be:

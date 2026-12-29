@@ -122,7 +122,7 @@ defmodule LanguageAppWeb.CategoriesLive do
                 :info,
                 gettext("Renamed category to \"%{name}\".", name: category.name)
               )
-              |> push_patch(to: categories_path())
+              |> push_patch(to: categories_path(socket.assigns.language_code))
 
             {:noreply, socket}
 
@@ -138,7 +138,7 @@ defmodule LanguageAppWeb.CategoriesLive do
              |> assign(:edit_id, nil)
              |> assign(:edit_form, nil)
              |> put_flash(:error, gettext("That category is no longer available."))
-             |> push_patch(to: categories_path())}
+             |> push_patch(to: categories_path(socket.assigns.language_code))}
         end
 
       _ ->
@@ -161,7 +161,7 @@ defmodule LanguageAppWeb.CategoriesLive do
           socket
           |> assign(:edit_id, nil)
           |> assign(:edit_form, nil)
-          |> push_patch(to: categories_path())
+          |> push_patch(to: categories_path(socket.assigns.language_code))
         else
           socket
         end
@@ -182,13 +182,13 @@ defmodule LanguageAppWeb.CategoriesLive do
 
   def handle_event("delete_category", _params, socket), do: {:noreply, socket}
 
-  defp categories_path, do: ~p"/vocab/categories"
+  defp categories_path(language_code), do: language_path(language_code, "/vocab/categories")
 
   defp canonicalize(socket) do
     socket
     |> assign(:edit_id, nil)
     |> assign(:edit_form, nil)
-    |> push_patch(to: categories_path(), replace: true)
+    |> push_patch(to: categories_path(socket.assigns.language_code), replace: true)
   end
 
   defp load_category_data(socket) do
@@ -244,7 +244,7 @@ defmodule LanguageAppWeb.CategoriesLive do
           </div>
           <.link
             id="categories-back-link"
-            navigate={~p"/vocab"}
+            navigate={language_path(@language, ~p"/vocab")}
             class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-200/60 px-3.5 py-2 text-sm font-semibold text-base-content/80 transition-all duration-150 hover:border-primary/40 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <.icon name="hero-arrow-left" class="size-4" />
@@ -361,7 +361,7 @@ defmodule LanguageAppWeb.CategoriesLive do
                       </button>
                       <.link
                         id={"category-cancel-#{category.id}"}
-                        patch={categories_path()}
+                        patch={categories_path(@language_code)}
                         class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-base-300 bg-base-100/60 px-4 py-2 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         {gettext("Cancel")}
@@ -403,7 +403,7 @@ defmodule LanguageAppWeb.CategoriesLive do
                     <div class="flex shrink-0 items-center gap-1.5">
                       <.link
                         id={"category-edit-#{category.id}"}
-                        patch={~p"/vocab/categories?edit=#{category.id}"}
+                        patch={language_path(@language, ~p"/vocab/categories?edit=#{category.id}")}
                         aria-label={gettext("Rename %{name}", name: category.name)}
                         class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >

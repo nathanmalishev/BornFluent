@@ -349,7 +349,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       # --- Reader: toggling display settings updates UI and persists ---
       assert has_element?(
                reader,
-               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-theme='light'][data-font-size='medium'][data-auto-scroll='true']"
+               "#reader-page[data-pinyin-mode='smart'][data-show-english='false'][data-tone-colors='true'][data-font-size='medium'][data-auto-scroll='true']"
              )
 
       # Smart pinyin shows pinyin for unknown words, English hidden, tone colors on.
@@ -392,7 +392,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert Settings.get_user_settings(user.id).auto_scroll == false
 
       reader |> element("#theme-warm") |> render_click()
-      assert has_element?(reader, "#reader-page[data-theme='warm']")
+      refute has_element?(reader, "#reader-page[data-theme]")
       assert_push_event(reader, "set-theme", %{theme: "warm"})
       assert Settings.get_user_settings(user.id).theme == "warm"
 
@@ -664,7 +664,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
 
       assert has_element?(
                reader_again,
-               "#reader-page[data-pinyin-mode='full'][data-show-english='false'][data-tone-colors='true'][data-theme='light'][data-font-size='xlarge'][data-playback-speed='1.25'][data-auto-scroll='true']"
+               "#reader-page[data-pinyin-mode='full'][data-show-english='false'][data-tone-colors='true'][data-font-size='xlarge'][data-playback-speed='1.25'][data-auto-scroll='true']"
              )
 
       assert has_element?(reader_again, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
@@ -789,7 +789,7 @@ defmodule LanguageAppWeb.E2EJourneyTest do
       assert reader |> element("#sentence-#{sentence_one.id}-en") |> render() =~ "Hello, world!"
 
       reader |> element("#theme-light") |> render_click()
-      assert has_element?(reader, "#reader-page[data-theme='light']")
+      refute has_element?(reader, "#reader-page[data-theme]")
       assert_push_event(reader, "set-theme", %{theme: "light"})
       reader |> element("#reader-settings-close") |> render_click()
 

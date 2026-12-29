@@ -24,7 +24,17 @@ defmodule LanguageAppWeb.ReaderLive do
   """
   use LanguageAppWeb, :live_view
 
-  alias LanguageApp.{Accounts, CustomStories, Library, Settings, Storage, Terms, Vocabulary}
+  alias LanguageApp.{
+    Accounts,
+    CustomStories,
+    Languages,
+    Library,
+    Settings,
+    Storage,
+    Terms,
+    Vocabulary
+  }
+
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Settings.UserSettings
   alias LanguageAppWeb.{ReaderComponents, ReaderHelpers}
@@ -48,7 +58,9 @@ defmodule LanguageAppWeb.ReaderLive do
         redirect_missing(socket)
 
       story_id ->
-        case Library.get_published_story_with_content(story_id) do
+        case Library.get_published_story_with_content(story_id,
+               language: socket.assigns.language_code
+             ) do
           nil -> redirect_missing(socket)
           story -> mount_story(story, socket, session)
         end
@@ -62,7 +74,7 @@ defmodule LanguageAppWeb.ReaderLive do
       |> Enum.join(" · ")
 
     base = if base == "", do: gettext("Reader"), else: base
-    "#{base} · HSK #{story.hsk_level}"
+    "#{base} · #{Languages.level_label(story.language_code, story.hsk_level)}"
   end
 
   defp story_page_description(story) do
@@ -75,9 +87,10 @@ defmodule LanguageAppWeb.ReaderLive do
     if description != "" do
       String.slice(description, 0, 160)
     else
-      title = story.title_en || story.title_zh || gettext("Mandarin story")
+      title = story.title_en || story.title_zh || gettext("Graded story")
+      language = Languages.get!(story.language_code)
 
-      "Read #{title} — a graded Mandarin story at HSK level #{story.hsk_level} with synchronized audio, pinyin, and tap-to-look-up vocabulary."
+      "Read #{title} — #{language.name()} graded story at #{Languages.level_label(language, story.hsk_level)} with synchronized audio and tap-to-lookup vocabulary."
     end
   end
 
@@ -87,17 +100,21 @@ defmodule LanguageAppWeb.ReaderLive do
       "@type" => "LearningResource",
       "name" => story.title_en || story.title_zh,
       "description" => description,
-      "inLanguage" => "zh-CN",
+      "inLanguage" => Languages.get!(story.language_code).locale(),
       "learningResourceType" => "Graded reader",
-      "educationalLevel" => "HSK #{story.hsk_level}",
+      "educationalLevel" => Languages.level_label(story.language_code, story.hsk_level),
       "url" => canonical_url,
       "mainEntityOfPage" => canonical_url,
       "image" => url(~p"/images/og-image.png"),
-      "isPartOf" => %{"@type" => "WebSite", "name" => "BornFluent", "url" => url(~p"/")},
+      "isPartOf" => %{
+        "@type" => "WebSite",
+        "name" => "BornFluent",
+        "url" => absolute_language_url(story.language_code, "/")
+      },
       "publisher" => %{
         "@type" => "Organization",
         "name" => "BornFluent",
-        "url" => url(~p"/")
+        "url" => absolute_language_url(story.language_code, "/")
       }
     }
 
@@ -121,7 +138,7 @@ defmodule LanguageAppWeb.ReaderLive do
     socket =
       socket
       |> put_flash(:error, gettext("Story not found."))
-      |> redirect(to: ~p"/")
+      |> redirect(to: language_home_path(socket.assigns.language))
 
     {:ok, socket}
   end
@@ -142,7 +159,7 @@ defmodule LanguageAppWeb.ReaderLive do
     chapter_data = Enum.at(chapter_sections, chapter_index) || build_chapter_data(nil)
     sentence_index = initial_sentence_index(chapter_data.sentences, progress)
 
-    canonical_url = url(~p"/stories/#{story.id}")
+    canonical_url = absolute_language_url(socket.assigns.language, "/stories/#{story.id}")
     description = story_page_description(story)
 
     socket =
@@ -157,7 +174,7 @@ defmodule LanguageAppWeb.ReaderLive do
       |> assign(:terms_accepted?, terms_accepted?)
       |> assign(:upvotes_count, upvotes_count)
       |> assign(:upvoted?, upvoted?)
-      |> assign(:terms_return_to, ~p"/stories/#{story.id}")
+      |> assign(:terms_return_to, language_path(socket.assigns.language, "/stories/#{story.id}"))
       |> assign(:chapters, chapters)
       |> assign(:chapter_sections, chapter_sections)
       |> assign(:chapter, chapter)
@@ -1245,6 +1262,7 @@ defmodule LanguageAppWeb.ReaderLive do
     <Layouts.app
       flash={@flash}
       current_scope={@current_scope}
+      language={@language}
       active_nav={:library}
       hide_nav
       hide_footer
@@ -1256,7 +1274,6 @@ defmodule LanguageAppWeb.ReaderLive do
         data-pinyin-mode={@settings.pinyin_mode}
         data-show-english={to_string(@settings.show_english)}
         data-tone-colors={to_string(@settings.tone_colors)}
-        data-theme={@settings.theme}
         data-font-size={@settings.font_size}
         data-playback-speed={@settings.playback_speed}
         data-auto-scroll={to_string(@settings.auto_scroll)}
@@ -1269,6 +1286,7 @@ defmodule LanguageAppWeb.ReaderLive do
         data-sentence-id={@current_sentence && @current_sentence.id}
       >
         <ReaderComponents.reader_top_bar
+          language={@language}
           chapter_index={@chapter_index}
           chapter_count={@chapter_count}
           show_chapter_nav={not @settings.continuous_reading}
@@ -1311,7 +1329,7 @@ defmodule LanguageAppWeb.ReaderLive do
                 </p>
                 <.link
                   id="reader-empty-back-link"
-                  navigate={~p"/"}
+                  navigate={language_path(@language, "/")}
                   class="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-content"
                 >
                   {gettext("Back to Library")}
@@ -1565,12 +1583,14 @@ defmodule LanguageAppWeb.ReaderLive do
 
       <ReaderComponents.word_sheet
         :if={@word_sheet}
+        language={@language}
         word_sheet={@word_sheet}
         signed_in?={@signed_in?}
       />
 
       <ReaderComponents.settings_sheet
         :if={@settings_open?}
+        language={@language}
         settings={@settings}
         signed_in?={@signed_in?}
         shadow_pause_custom?={@shadow_pause_custom?}

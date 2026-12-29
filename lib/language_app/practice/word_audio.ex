@@ -47,14 +47,16 @@ defmodule LanguageApp.Practice.WordAudio do
           voice: String.t() | nil
         }
 
-  @doc "Voice used for every practice/model word clip."
-  @spec word_voice() :: String.t()
-  def word_voice, do: Speech.default_voice()
+  @doc "Voice used for every practice/model word clip for a language."
+  @spec word_voice(String.t()) :: String.t()
+  def word_voice(language \\ "zh"), do: Speech.default_voice(language)
 
   @doc "Builds the Azure SSML request body with XML-escaped text."
   @spec build_ssml(String.t(), String.t()) :: String.t()
   def build_ssml(text, voice) when is_binary(text) and is_binary(voice) do
-    "<speak version='1.0' xml:lang='zh-CN'><voice name='#{escape_xml(voice)}'>#{escape_xml(text)}</voice></speak>"
+    locale = if String.starts_with?(voice, "ru-"), do: "ru-RU", else: "zh-CN"
+
+    "<speak version='1.0' xml:lang='#{locale}'><voice name='#{escape_xml(voice)}'>#{escape_xml(text)}</voice></speak>"
   end
 
   @doc "Escapes XML special characters for SSML text/attributes."

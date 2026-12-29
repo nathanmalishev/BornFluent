@@ -137,14 +137,18 @@ defmodule LanguageApp.CustomStories do
           | {:error, {:enqueue_failed, term()}}
   def create_request(user_id, attrs, opts \\ [])
       when is_integer(user_id) and is_map(attrs) do
+    attrs = normalize_attrs(attrs)
+    language = attrs["language_code"] || "zh"
+    default_voice = LanguageApp.Languages.speech(language)[:default_word_voice]
+
     attrs =
       attrs
-      |> normalize_attrs()
+      |> Map.put_new("language_code", language)
       |> Map.put_new("kind", "word_list")
       |> Map.put_new("format", "story")
       |> Map.put_new("max_story_tokens", StoryLength.default_tokens())
       |> Map.put_new("vocab_preference", @default_vocab_preference)
-      |> Map.put_new("voice", Speech.voice([]))
+      |> Map.put_new("voice", default_voice)
       |> Map.put_new("word_list", [])
 
     changeset =
@@ -309,8 +313,8 @@ defmodule LanguageApp.CustomStories do
   Parses raw word-list input (string separated by whitespace/commas/newlines,
   or a list) into a de-duplicated list of Han-word strings.
   """
-  @spec parse_word_list(term()) :: [String.t()]
-  def parse_word_list(input), do: WordPool.parse(input)
+  @spec parse_word_list(term(), keyword()) :: [String.t()]
+  def parse_word_list(input, opts \\ []), do: WordPool.parse(input, opts)
 
   @doc """
   Parses raw word-list input and splits it into recognized and unrecognized
@@ -322,15 +326,15 @@ defmodule LanguageApp.CustomStories do
 
   Returns `%{recognized: [String.t()], unrecognized: [String.t()]}`.
   """
-  @spec word_list_breakdown(term()) :: %{
+  @spec word_list_breakdown(term(), keyword()) :: %{
           recognized: [String.t()],
           unrecognized: [String.t()]
         }
-  def word_list_breakdown(input) do
+  def word_list_breakdown(input, opts \\ []) do
     {recognized, unrecognized} =
       input
-      |> parse_word_list()
-      |> WordPool.partition_recognized()
+      |> parse_word_list(opts)
+      |> WordPool.partition_recognized(opts)
 
     %{recognized: recognized, unrecognized: unrecognized}
   end
@@ -339,8 +343,8 @@ defmodule LanguageApp.CustomStories do
   Returns the parsed words from raw word-list input that are not recognized in
   the HSK dictionary (or tokenizable entirely into HSK words).
   """
-  @spec unrecognized_words(term()) :: [String.t()]
-  def unrecognized_words(input), do: word_list_breakdown(input).unrecognized
+  @spec unrecognized_words(term(), keyword()) :: [String.t()]
+  def unrecognized_words(input, opts \\ []), do: word_list_breakdown(input, opts).unrecognized
 
   @doc """
   Returns a non-blocking suggestion when a submitted word list contains words
@@ -355,15 +359,15 @@ defmodule LanguageApp.CustomStories do
         above_count: 1
       }
   """
-  @spec hsk_level_hint(term(), term()) :: map() | nil
-  def hsk_level_hint(word_list, selected_level) do
-    words = parse_word_list(word_list)
+  @spec hsk_level_hint(term(), term(), keyword()) :: map() | nil
+  def hsk_level_hint(word_list, selected_level, opts \\ []) do
+    words = parse_word_list(word_list, opts)
     selected_level = parse_hsk_level(selected_level)
 
     if words == [] or is_nil(selected_level) do
       nil
     else
-      levels = WordPool.levels_by_word(words)
+      levels = WordPool.levels_by_word(words, opts)
 
       above_words =
         Enum.filter(words, fn word ->
@@ -393,15 +397,18 @@ defmodule LanguageApp.CustomStories do
   below `level`, ordered by frequency then form. Used by `kind: "known_words"`
   custom stories.
   """
-  @spec known_words(integer(), 1..9) :: [String.t()]
-  def known_words(user_id, level) when is_integer(user_id) and level in 1..9 do
+  @spec known_words(integer(), 1..9, keyword()) :: [String.t()]
+  def known_words(user_id, level, opts \\ [])
+      when is_integer(user_id) and level in 1..9 do
+    language = Keyword.get(opts, :language, "zh")
+
     Repo.all(
       from p in UserWordProgress,
         join: d in DictionaryEntry,
         on: d.id == p.dictionary_entry_id,
         where:
           p.user_id == ^user_id and p.status != "new" and not is_nil(d.hsk_level) and
-            d.hsk_level <= ^level,
+            d.hsk_level <= ^level and d.language_code == ^language,
         distinct: true,
         order_by: [asc_nulls_last: d.frequency_rank, asc: d.simplified],
         select: d.simplified
@@ -419,9 +426,11 @@ defmodule LanguageApp.CustomStories do
   Legacy `"known"`/`"learning"` values from older requests are treated like
   `"my_words"`.
   """
-  @spec preferred_words(integer(), term(), 1..9) :: [String.t()]
-  def preferred_words(user_id, preference, level)
+  @spec preferred_words(integer(), term(), 1..9, keyword()) :: [String.t()]
+  def preferred_words(user_id, preference, level, opts \\ [])
       when is_integer(user_id) and level in 1..9 do
+    language = Keyword.get(opts, :language, "zh")
+
     statuses =
       case preference do
         value when value in ["my_words", "known", "learning"] ->
@@ -442,7 +451,7 @@ defmodule LanguageApp.CustomStories do
             on: d.id == p.dictionary_entry_id,
             where:
               p.user_id == ^user_id and p.status in ^statuses and not is_nil(d.hsk_level) and
-                d.hsk_level <= ^level,
+                d.hsk_level <= ^level and d.language_code == ^language,
             distinct: true,
             order_by: [desc: p.updated_at, desc: p.id],
             limit: ^@max_preferred_words,
@@ -468,9 +477,11 @@ defmodule LanguageApp.CustomStories do
   @spec list_community_stories(integer() | String.t() | nil, keyword()) :: [community_story()]
   def list_community_stories(level \\ nil, opts \\ []) do
     chapters_query = from c in Chapter, order_by: c.position
+    language = Keyword.get(opts, :language, "zh")
 
     Story
     |> where([s], s.status == "published" and s.source == "custom")
+    |> filter_language(language)
     |> filter_hsk_level(level)
     |> order_by([s], desc_nulls_last: s.published_at, desc: s.id)
     |> preload([:author, chapters: ^chapters_query])
@@ -485,14 +496,17 @@ defmodule LanguageApp.CustomStories do
   Entries use the same shape as `list_community_stories/2` with `upvoted?`
   always true.
   """
-  @spec list_liked_community_stories(integer(), integer() | String.t() | nil) ::
+  @spec list_liked_community_stories(integer(), integer() | String.t() | nil, keyword()) ::
           [community_story()]
-  def list_liked_community_stories(user_id, level \\ nil) when is_integer(user_id) do
+  def list_liked_community_stories(user_id, level \\ nil, opts \\ [])
+      when is_integer(user_id) do
     chapters_query = from c in Chapter, order_by: c.position
+    language = Keyword.get(opts, :language, "zh")
 
     Story
     |> join(:inner, [s], v in Vote, on: v.story_id == s.id and v.user_id == ^user_id)
     |> where([s], s.status == "published" and s.source == "custom")
+    |> filter_language(language)
     |> filter_hsk_level(level)
     |> order_by([s, v], desc: v.inserted_at, desc: s.id)
     |> preload([:author, chapters: ^chapters_query])
@@ -522,11 +536,13 @@ defmodule LanguageApp.CustomStories do
   @doc """
   Returns sorted distinct HSK levels present among published community stories.
   """
-  @spec list_community_hsk_levels() :: [integer()]
-  def list_community_hsk_levels do
+  @spec list_community_hsk_levels(keyword()) :: [integer()]
+  def list_community_hsk_levels(opts \\ []) do
+    language = Keyword.get(opts, :language, "zh")
+
     Repo.all(
       from s in Story,
-        where: s.status == "published" and s.source == "custom",
+        where: s.status == "published" and s.source == "custom" and s.language_code == ^language,
         distinct: true,
         select: s.hsk_level,
         order_by: s.hsk_level
@@ -845,26 +861,44 @@ defmodule LanguageApp.CustomStories do
   end
 
   defp normalize_attrs(attrs) when is_map(attrs) do
-    [
-      "kind",
-      "format",
-      "prompt",
-      "title",
-      "hsk_level",
-      "max_story_tokens",
-      "vocab_preference",
-      "voice",
-      "word_list"
-    ]
-    |> Enum.reduce(%{}, fn key, acc ->
-      case fetch_attr(attrs, key) do
-        {:ok, value} -> Map.put(acc, key, normalize_attr(key, value))
-        :error -> acc
-      end
-    end)
+    normalized =
+      [
+        "language_code",
+        "kind",
+        "format",
+        "prompt",
+        "title",
+        "hsk_level",
+        "max_story_tokens",
+        "vocab_preference",
+        "voice",
+        "word_list"
+      ]
+      |> Enum.reduce(%{}, fn key, acc ->
+        case fetch_attr(attrs, key) do
+          {:ok, value} -> Map.put(acc, key, normalize_attr(key, value))
+          :error -> acc
+        end
+      end)
+
+    case Map.fetch(normalized, "word_list") do
+      {:ok, value} ->
+        language = normalized["language_code"] || "zh"
+        Map.put(normalized, "word_list", parse_word_list(value, language: language))
+
+      :error ->
+        normalized
+    end
   end
 
   defp normalize_attrs(_), do: %{}
+
+  defp normalize_attr("language_code", value) do
+    case trim_blank(value) do
+      nil -> "zh"
+      trimmed -> LanguageApp.Languages.code_or_default(trimmed)
+    end
+  end
 
   defp normalize_attr("title", value), do: trim_blank(value)
 
@@ -874,7 +908,7 @@ defmodule LanguageApp.CustomStories do
 
   defp normalize_attr("format", value), do: trim_blank(value) || "story"
 
-  defp normalize_attr("word_list", value), do: parse_word_list(value)
+  defp normalize_attr("word_list", value), do: value
 
   defp normalize_attr("vocab_preference", value) do
     case trim_blank(value) do
@@ -914,6 +948,7 @@ defmodule LanguageApp.CustomStories do
     end
   end
 
+  defp attr_atom("language_code"), do: :language_code
   defp attr_atom("kind"), do: :kind
   defp attr_atom("format"), do: :format
   defp attr_atom("prompt"), do: :prompt
@@ -973,20 +1008,25 @@ defmodule LanguageApp.CustomStories do
   defp ensure_known_words_available(changeset, user_id) do
     if Ecto.Changeset.get_field(changeset, :kind) == "known_words" do
       level = Ecto.Changeset.get_field(changeset, :hsk_level)
+      language = Ecto.Changeset.get_field(changeset, :language_code) || "zh"
+      label = LanguageApp.Languages.level_label(language, level)
 
-      if is_integer(level) and known_words(user_id, level) != [] do
+      if is_integer(level) and known_words(user_id, level, language: language) != [] do
         changeset
       else
         Ecto.Changeset.add_error(
           changeset,
           :kind,
-          "you need at least one word in your word list at or below HSK #{level} — save some words first"
+          "you need at least one word in your word list at or below #{label} — save some words first"
         )
       end
     else
       changeset
     end
   end
+
+  defp filter_language(query, language) when language in [nil, :all], do: query
+  defp filter_language(query, language), do: where(query, [s], s.language_code == ^language)
 
   defp filter_hsk_level(query, nil), do: query
 

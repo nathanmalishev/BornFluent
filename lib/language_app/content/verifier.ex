@@ -47,6 +47,7 @@ defmodule LanguageApp.Content.Verifier do
   def verify(story, level, opts \\ []) when is_map(story) and level in 1..9 do
     prompt_opts =
       Keyword.take(opts, [
+        :language,
         :stats,
         :target_words,
         :chapter_count,

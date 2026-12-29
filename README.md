@@ -14,7 +14,8 @@ The repository ships with a complete, self-contained demo: **18 stories** (2 per
 
 ## Highlights
 
-- **Library (`/`)**: filter stories by discrete HSK level 1–9, browse covers and chapter counts, and resume reading progress.
+- **Languages (`/zh`, `/ru`, default `/`)**: switch between Mandarin Chinese and Russian study content with a URL-driven language switcher; Chinese-only tools are hidden for Russian, and existing Chinese URLs/content remain unchanged. See [`docs/CONTENT.md`](docs/CONTENT.md) for Russian vocabulary/seed notes (starter Russian seed stories are a curated offline fixture).
+- **Library (`/`)**: filter stories by discrete HSK level 1–9 (or Russian CEFR A1–C2), browse covers and chapter counts, and resume reading progress.
 - **Immersive reader (`/stories/:id`)**: chapter tabs with prev/next buttons and horizontal swipe; pinyin off/smart/full; English translations; tone colors; adjustable font size; soft white/dark/warm themes; playback speed; tappable words with definitions and HSK badges; whole-chapter audio player with play/pause, 1-word and 10-word stepping arrows, word-based progress seeking, automatic next-chapter playback, and synchronized word highlighting across the chapter.
 - **Vocabulary (`/vocab`)**: saved-word statistics, due-word summaries, status filters, search by Hanzi/pinyin/English, and learning/known/needs-practice tracking.
 - **Flashcards (`/vocab/review`)**: up to 50 due words per session with Again/Hard/Good/Easy spaced repetition and Read / Listen / Both study modes. Word audio uses standalone per-word clips (with legacy sentence-clip and browser speech-synthesis fallbacks), and cards can replay the original reference sentence where the learner heard the word; imported words without a reference sentence omit sentence playback.
@@ -189,6 +190,12 @@ fly deploy --app <your-app-name> --config fly.toml --ha=false --yes
 # Import/upsert HSK vocabulary (idempotent; verifies counts by default)
 mix content.import_hsk
 
+# Import/upsert the Russian starter dictionary + morphology forms
+mix content.import_russian
+
+# Generate Russian stories (uses priv/repo/seed_data/ru/stories.json, ru/seed assets)
+mix content.generate_stories --language ru --levels 1-4 --count 2 --no-deploy
+
 # Automated publish: generate the next story for every HSK level, then deploy to Fly
 mix content.publish
 
@@ -279,7 +286,7 @@ To self-host on Fly.io:
 
 ```bash
 fly apps create <your-app-name>
-fly volumes create data --region <region> --size 1 --app <your-app-name>
+fly volumes create data --region <region> --size 2 --app <your-app-name>
 fly secrets set --app <your-app-name> \
   SECRET_KEY_BASE="$(mix phx.gen.secret)" \
   ADMIN_USERNAME="..." \
@@ -302,7 +309,7 @@ Update `app`, `primary_region`, and `PHX_HOST` in `fly.toml` for your deployment
 3. incrementally restores only seed manifest stories that are missing from the database. Existing seed stories (matched by `source: "seed"` + `cover_image_url`, falling back to `hsk_level` + `title_zh`) are skipped untouched, new stories get new IDs, and existing stories/chapters/sentences/tokens, users, `user_word_progress`, `user_story_progress`, and `user_settings` are never modified;
 4. uploads missing/changed seed media from `priv/static/uploads/seed/**` (included in the image by `.dockerignore`) to R2 using signed `HEAD` ETag comparisons, raising if any upload fails so a deploy fails loudly instead of serving missing covers/audio. It logs a concise summary (counts only, no secrets).
 
-The SQLite database lives on the persistent Fly volume (`/data`), so users and progress persist across deploys. Take/verify volume snapshots or backups (e.g. Litestream to R2) before major deploys or migrations; never destroy the volume. `mix content.publish` defaults to deploying `--app bornfluent`; self-hosters can run `mix content.publish --no-deploy` and deploy to their own app name with their own `fly deploy` command.
+The SQLite database lives on the persistent Fly volume (`/data`, recommended 2 GB; volume size can be extended but not shrunk), so users and progress persist across deploys. Fly has a single-Machine/single-volume setup here (downtime on deploy/host failure). Configure longer snapshot retention (`fly volumes snapshots` / `--snapshot-retention 14`) and run the scheduled WAL-safe backup worker (`LanguageApp.Backup.Worker`, daily Oban cron) or `mix release.backup`, which uploads `VACUUM INTO` snapshots to private R2 under `backups/db/`. Never destroy the volume. `mix content.publish` defaults to deploying `--app bornfluent`; self-hosters can run `mix content.publish --no-deploy` and deploy to their own app name with their own `fly deploy` command.
 
 The release image does not copy `scripts/` or install Python, so content generation tasks are intended to run locally or in CI, not inside the web container.
 

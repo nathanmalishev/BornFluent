@@ -24,8 +24,11 @@ defmodule LanguageApp.Release do
 
   require Logger
 
+  import Ecto.Query
+
   alias LanguageApp.Content.{
     HskImport,
+    RussianImport,
     SeedAssetCacheBackfill,
     SeedAssets,
     SeedManifest,
@@ -51,7 +54,7 @@ defmodule LanguageApp.Release do
         {:ok, summary, _pid} =
           Ecto.Migrator.with_repo(repo, fn repo ->
             Ecto.Migrator.run(repo, :up, all: true)
-            sync()
+            sync_all()
           end)
 
         summary
@@ -71,8 +74,35 @@ defmodule LanguageApp.Release do
   @spec sync_seed_assets(keyword()) :: SeedAssets.summary()
   def sync_seed_assets(opts \\ []) do
     load_app()
-    summary = SeedAssets.sync!(seed_asset_opts(opts))
+    base_opts = seed_asset_opts(opts)
+    summary = SeedAssets.sync!(base_opts)
     linked = WordAudio.link_seed_audio!(link_opts(opts))
+
+    {summary, linked} =
+      if File.dir?(SeedAssets.default_root("ru")) do
+        ru_opts =
+          base_opts
+          |> Keyword.put(:language, "ru")
+          |> Keyword.put(:key_prefix, "ru/seed")
+
+        ru_summary = SeedAssets.sync!(ru_opts)
+
+        ru_linked =
+          WordAudio.link_seed_audio!(
+            Keyword.merge(link_opts(opts), root: SeedAssets.default_root("ru"), prefix: "ru/seed")
+          )
+
+        {
+          %{
+            uploaded: summary.uploaded + ru_summary.uploaded,
+            skipped: summary.skipped + ru_summary.skipped,
+            failed: summary.failed ++ ru_summary.failed
+          },
+          linked + ru_linked
+        }
+      else
+        {summary, linked}
+      end
 
     SeedReadiness.mark_ready()
 
@@ -207,23 +237,107 @@ defmodule LanguageApp.Release do
   @spec sync(keyword()) :: map()
   def sync(opts \\ []) do
     priv = priv_dir()
+    language = Keyword.get(opts, :language, "zh")
 
-    manifest_path =
-      Keyword.get(opts, :manifest_path, Path.join(priv, "repo/seed_data/stories.json"))
+    {default_manifest, default_dictionary} =
+      if language == "ru" do
+        {Path.join(priv, "repo/seed_data/ru/stories.json"), Path.join(priv, "data/ru/words.json")}
+      else
+        {Path.join(priv, "repo/seed_data/stories.json"), Path.join(priv, "data/hsk_words.json")}
+      end
 
-    dictionary_path =
-      Keyword.get(opts, :dictionary_path, Path.join(priv, "data/hsk_words.json"))
+    manifest_path = Keyword.get(opts, :manifest_path, default_manifest)
+    dictionary_path = Keyword.get(opts, :dictionary_path, default_dictionary)
 
-    dictionary_imported = maybe_import_dictionary!(dictionary_path, opts)
+    dictionary_imported = maybe_import_dictionary!(dictionary_path, opts, language)
     manifest = SeedManifest.load!(manifest_path)
-    stats = SeedManifest.restore_missing!(manifest, opts)
+
+    manifest =
+      Map.put_new(manifest, "language", language)
+
+    stats = SeedManifest.restore_missing!(manifest, Keyword.put(opts, :language, language))
 
     stats =
       stats
       |> Map.put(:dictionary_imported, dictionary_imported)
       |> Map.put(:word_audio_linked, maybe_link_seed_audio!(opts))
+      |> Map.put(:language, language)
 
     stats
+  end
+
+  @doc """
+  Synchronizes all supported languages that have packaged data or existing DB
+  rows. Chinese is always attempted; Russian is included when its dictionary or
+  manifest exists (or Russian dictionary rows already exist). Returns aggregate
+  counts plus a `:languages` map with per-language summaries.
+  """
+  def sync_all(opts \\ []) do
+    priv = priv_dir()
+
+    languages =
+      Enum.filter(["zh", "ru"], fn language ->
+        language == "zh" or russian_sync_available?(priv, opts, language)
+      end)
+
+    summaries =
+      Map.new(languages, fn language ->
+        language_opts =
+          opts
+          |> Keyword.delete(:manifest_path)
+          |> Keyword.delete(:dictionary_path)
+          |> Keyword.put(:language, language)
+
+        {language, sync(language_opts)}
+      end)
+
+    totals =
+      summaries
+      |> Map.values()
+      |> Enum.reduce(
+        %{
+          stories: 0,
+          chapters: 0,
+          sentences: 0,
+          tokens: 0,
+          skipped: 0,
+          existing: 0,
+          dictionary_imported: 0,
+          word_audio_linked: 0
+        },
+        fn summary, acc ->
+          Map.new(acc, fn {key, value} ->
+            {key, value + Map.get(summary, key, 0)}
+          end)
+        end
+      )
+
+    Map.put(totals, :languages, summaries)
+  end
+
+  defp russian_sync_available?(priv, opts, language) do
+    manifest_exists? =
+      Keyword.has_key?(opts, :manifest_path) and File.exists?(opts[:manifest_path])
+
+    dictionary_exists? =
+      Keyword.has_key?(opts, :dictionary_path) and File.exists?(opts[:dictionary_path])
+
+    packaged? =
+      File.exists?(Path.join(priv, "repo/seed_data/ru/stories.json")) or
+        File.exists?(Path.join(priv, "data/ru/words.json"))
+
+    db_rows? =
+      try do
+        Repo.aggregate(
+          from(d in DictionaryEntry, where: d.language_code == ^language),
+          :count,
+          :id
+        ) > 0
+      rescue
+        _ -> false
+      end
+
+    manifest_exists? or dictionary_exists? or packaged? or db_rows?
   end
 
   def migrate do
@@ -238,7 +352,7 @@ defmodule LanguageApp.Release do
     load_app()
 
     for repo <- repos() do
-      {:ok, _, _} = Ecto.Migrator.with_repo(repo, fn _repo -> sync() end)
+      {:ok, _, _} = Ecto.Migrator.with_repo(repo, fn _repo -> sync_all() end)
     end
   end
 
@@ -275,11 +389,22 @@ defmodule LanguageApp.Release do
     end
   end
 
-  defp maybe_import_dictionary!(path, opts) do
-    if Repo.aggregate(DictionaryEntry, :count) == 0 and
-         Keyword.get(opts, :auto_import_hsk, true) do
-      report = HskImport.import_file!(path)
-      report.unique_entries
+  defp maybe_import_dictionary!(path, opts, language) do
+    existing_count =
+      Repo.aggregate(
+        from(d in DictionaryEntry, where: d.language_code == ^language),
+        :count,
+        :id
+      )
+
+    if existing_count == 0 and Keyword.get(opts, :auto_import_hsk, true) do
+      if language == "ru" do
+        report = RussianImport.import_file!(path)
+        report.unique_entries
+      else
+        report = HskImport.import_file!(path)
+        report.unique_entries
+      end
     else
       0
     end

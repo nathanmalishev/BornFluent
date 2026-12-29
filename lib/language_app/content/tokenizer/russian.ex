@@ -1,0 +1,262 @@
+defmodule LanguageApp.Content.Tokenizer.Russian do
+  @moduledoc """
+  Deterministic Russian tokenizer over whitespace/punctuation with dictionary
+  form lookup.
+
+  Russian is an inflected language, so unlike the Chinese longest-match
+  tokenizer this module segments runs of Cyrillic letters and resolves each
+  surface form against `dictionary_entries` (and, when populated,
+  `dictionary_forms` produced offline by `pymorphy3`). Character offsets are
+  0-based grapheme indices matching `Library.Sentence`/`Content.Timing`
+  contracts.
+  """
+
+  import Ecto.Query
+
+  alias LanguageApp.Repo
+  alias LanguageApp.Vocabulary.{DictionaryEntry, DictionaryForm}
+
+  @cyrillic_regex ~r/^[\p{Cyrillic}Ёё]$/u
+
+  @type entry :: %{
+          id: integer() | nil,
+          simplified: String.t(),
+          pinyin: String.t(),
+          hsk_level: integer() | nil,
+          frequency_rank: integer() | nil,
+          lemma: String.t() | nil
+        }
+
+  @type index :: %{
+          by_surface: %{String.t() => entry()},
+          by_simplified: %{String.t() => entry()},
+          max_length: non_neg_integer()
+        }
+
+  @type token :: %{
+          position: non_neg_integer(),
+          surface: String.t(),
+          lemma: String.t() | nil,
+          pinyin: String.t(),
+          hsk_level: integer() | nil,
+          dictionary_entry_id: integer() | nil,
+          char_start: non_neg_integer(),
+          char_end: non_neg_integer()
+        }
+
+  @doc "Builds a Russian lookup index from dictionary entries."
+  @spec build_index([DictionaryEntry.t() | map()]) :: index()
+  def build_index(entries) when is_list(entries) do
+    normalized =
+      entries |> Enum.map(&normalize_entry/1) |> Enum.reject(&(&1.simplified in [nil, ""]))
+
+    by_surface =
+      Enum.reduce(normalized, %{}, fn entry, acc ->
+        key = normalize_form(entry.simplified)
+        acc = Map.put_new(acc, key, entry)
+        Map.put_new(acc, normalize_form(entry.lemma || entry.simplified), entry)
+      end)
+
+    by_simplified = Map.new(normalized, fn entry -> {entry.simplified, entry} end)
+
+    %{by_surface: by_surface, by_simplified: by_simplified, max_length: 1}
+  end
+
+  @doc "Adds extra entries to an index without overriding existing entries."
+  @spec augment_index(index(), [DictionaryEntry.t() | map()]) :: index()
+  def augment_index(
+        %{by_surface: existing, by_simplified: existing_simplified, max_length: max} = index,
+        entries
+      )
+      when is_list(entries) do
+    {surface, simplified} =
+      Enum.reduce(entries, {existing, existing_simplified}, fn entry, {acc, simp_acc} ->
+        normalized = normalize_entry(entry)
+
+        if normalized.simplified in [nil, ""] do
+          {acc, simp_acc}
+        else
+          {
+            acc
+            |> Map.put_new(normalize_form(normalized.simplified), normalized)
+            |> Map.put_new(normalize_form(normalized.lemma || normalized.simplified), normalized),
+            Map.put_new(simp_acc, normalized.simplified, normalized)
+          }
+        end
+      end)
+
+    %{index | by_surface: surface, by_simplified: simplified, max_length: max}
+  end
+
+  @doc "Loads Russian dictionary entries and optional morphology forms from the DB."
+  @spec load_index(keyword()) :: index()
+  def load_index(opts \\ []) do
+    query = from d in DictionaryEntry, where: d.language_code == "ru"
+
+    query =
+      case Keyword.get(opts, :hsk_level) do
+        nil ->
+          query
+
+        level when is_integer(level) ->
+          where(query, [d], is_nil(d.hsk_level) or d.hsk_level <= ^level)
+      end
+
+    entries = query |> Repo.all()
+    index = build_index(entries)
+
+    forms = load_forms()
+    %{index | by_surface: Map.merge(forms, index.by_surface), by_simplified: index.by_simplified}
+  end
+
+  @doc "Tokenizes Russian text against an index or entry list."
+  @spec tokenize(String.t(), index() | [DictionaryEntry.t() | map()] | nil) :: [token()]
+  def tokenize(text, index_or_entries \\ nil) when is_binary(text) do
+    index = normalize_index(index_or_entries)
+    graphemes = text |> String.graphemes() |> List.to_tuple()
+    total = tuple_size(graphemes)
+
+    do_tokenize(graphemes, total, 0, 0, index, [])
+    |> Enum.reverse()
+  end
+
+  @doc "Convenience wrapper loading the Russian dictionary from the DB."
+  @spec tokenize_with_dictionary(String.t(), keyword()) :: [token()]
+  def tokenize_with_dictionary(text, opts \\ []) do
+    tokenize(text, load_index(opts))
+  end
+
+  @doc "Gap spans (punctuation/whitespace) not covered by tokens."
+  @spec gaps(String.t(), [token()]) :: [{non_neg_integer(), non_neg_integer(), String.t()}]
+  def gaps(text, tokens), do: LanguageApp.Content.Tokenizer.gaps(text, tokens)
+
+  @doc "True when `grapheme` is a Cyrillic letter."
+  @spec cyrillic?(String.t()) :: boolean()
+  def cyrillic?(grapheme) when is_binary(grapheme), do: Regex.match?(@cyrillic_regex, grapheme)
+  def cyrillic?(_), do: false
+
+  @doc "Normalizes a Russian surface form for lookup."
+  @spec normalize_form(String.t()) :: String.t()
+  def normalize_form(form) when is_binary(form) do
+    form
+    |> String.trim()
+    |> String.downcase()
+    |> String.replace("ё", "е")
+  end
+
+  def normalize_form(_), do: ""
+
+  @doc "Returns true for Cyrillic/Han-free Russian target text."
+  @spec cyrillic_text?(String.t()) :: boolean()
+  def cyrillic_text?(text) when is_binary(text) do
+    Regex.match?(~r/^[\p{Cyrillic}Ёё\s\d.,!?;:()«»"—\-]+$/u, text) and
+      Regex.match?(~r/\p{Cyrillic}/u, text)
+  end
+
+  def cyrillic_text?(_), do: false
+
+  ## Internal
+
+  defp do_tokenize(_graphemes, total, pos, _position, _index, acc) when pos >= total,
+    do: acc
+
+  defp do_tokenize(graphemes, total, pos, position, index, acc) do
+    grapheme = elem(graphemes, pos)
+
+    if cyrillic?(grapheme) do
+      {surface, start_pos, end_pos} = collect_word(graphemes, total, pos, "")
+
+      entry = lookup(index, surface)
+
+      token = %{
+        position: position,
+        surface: surface,
+        lemma: entry && (entry.lemma || entry.simplified),
+        pinyin: (entry && (entry.pinyin || "")) || "",
+        hsk_level: entry && entry.hsk_level,
+        dictionary_entry_id: entry && entry.id,
+        char_start: start_pos,
+        char_end: end_pos
+      }
+
+      do_tokenize(graphemes, total, end_pos, position + 1, index, [token | acc])
+    else
+      do_tokenize(graphemes, total, pos + 1, position, index, acc)
+    end
+  end
+
+  defp collect_word(_graphemes, total, pos, acc) when pos >= total,
+    do: {acc, pos - String.length(acc), pos}
+
+  defp collect_word(graphemes, total, pos, acc) do
+    grapheme = elem(graphemes, pos)
+
+    cond do
+      cyrillic?(grapheme) ->
+        collect_word(graphemes, total, pos + 1, acc <> grapheme)
+
+      grapheme == "-" and acc != "" and pos + 1 < total and
+          cyrillic?(elem(graphemes, pos + 1)) ->
+        collect_word(graphemes, total, pos + 1, acc <> grapheme)
+
+      true ->
+        {acc, pos - String.length(acc), pos}
+    end
+  end
+
+  defp lookup(%{by_surface: by_surface}, surface) do
+    normalized = normalize_form(surface)
+    Map.get(by_surface, normalized)
+  end
+
+  defp normalize_index(nil), do: load_index()
+  defp normalize_index(%{by_surface: _} = index), do: index
+  defp normalize_index(entries) when is_list(entries), do: build_index(entries)
+
+  defp normalize_entry(%DictionaryEntry{} = entry) do
+    %{
+      id: entry.id,
+      simplified: entry.simplified,
+      pinyin: entry.pinyin || "",
+      hsk_level: entry.hsk_level,
+      frequency_rank: entry.frequency_rank,
+      lemma: Map.get(entry, :lemma)
+    }
+  end
+
+  defp normalize_entry(%{} = entry) do
+    %{
+      id: fetch(entry, :id),
+      simplified: fetch(entry, :simplified) || fetch(entry, :headword),
+      pinyin: fetch(entry, :pinyin) || fetch(entry, :reading) || "",
+      hsk_level: fetch(entry, :hsk_level) || fetch(entry, :level),
+      frequency_rank: fetch(entry, :frequency_rank),
+      lemma: fetch(entry, :lemma)
+    }
+  end
+
+  defp load_forms do
+    try do
+      Repo.all(
+        from f in DictionaryForm,
+          join: d in DictionaryEntry,
+          on: d.id == f.dictionary_entry_id,
+          where: f.language_code == "ru" and d.language_code == "ru",
+          select: {f.surface, d}
+      )
+      |> Enum.reduce(%{}, fn {surface, entry}, acc ->
+        normalized = normalize_entry(entry)
+        Map.put_new(acc, normalize_form(surface), normalized)
+      end)
+    rescue
+      _ -> %{}
+    end
+  end
+
+  defp fetch(map, key) do
+    case Map.fetch(map, key) do
+      {:ok, value} -> value
+      :error -> Map.get(map, Atom.to_string(key))
+    end
+  end
+end

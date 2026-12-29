@@ -8,6 +8,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
   alias LanguageApp.Accounts
   alias LanguageApp.Content.{Speech, StoryLength}
   alias LanguageApp.CustomStories
+  alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.CustomStories.Request
   alias LanguageApp.MobileAPI.WordListValidation
   alias LanguageAppWeb.Mobile.Params
@@ -15,8 +16,10 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
 
   @doc "GET /api/v1/custom/options"
   def options(conn, _params) do
+    language = ContentIds.current_language()
+
     voices =
-      Enum.map(Speech.voice_options(), fn {label, voice} ->
+      Enum.map(Speech.voice_options(language), fn {label, voice} ->
         %{id: voice, label: label}
       end)
 
@@ -37,7 +40,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
   def validate_word_list(conn, params) when is_map(params) do
     conn
     |> put_status(:ok)
-    |> json(WordListValidation.validate(params))
+    |> json(WordListValidation.validate(params, language: ContentIds.current_language()))
   end
 
   def validate_word_list(conn, _params) do
@@ -88,9 +91,13 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
     user = conn.assigns.current_user
     limit = parse_limit(Map.get(params, "limit"))
 
+    language = ContentIds.current_language()
+
     requests =
       user.id
-      |> CustomStories.list_user_requests(limit: limit)
+      |> CustomStories.list_user_requests(limit: max(limit, 50))
+      |> Enum.filter(&(&1.language_code == language))
+      |> Enum.take(limit)
       |> Enum.map(&MobileJSON.custom_request/1)
 
     credits =
@@ -146,8 +153,11 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
           end
         )
 
+      language = ContentIds.current_language()
+
       attrs =
         attrs
+        |> Map.put("language_code", language)
         |> Map.put("title", normalize_optional_text(Map.get(params, "title")))
         |> Map.put("prompt", normalize_optional_text(Map.get(params, "prompt")))
 
@@ -157,10 +167,22 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
             Map.put(attrs, "word_list", [])
 
           present_word_list_text?(params) ->
-            Map.put(attrs, "word_list", CustomStories.parse_word_list(params["word_list_text"]))
+            Map.put(
+              attrs,
+              "word_list",
+              CustomStories.parse_word_list(params["word_list_text"],
+                language: ContentIds.current_language()
+              )
+            )
 
           present_word_list?(params) ->
-            Map.put(attrs, "word_list", CustomStories.parse_word_list(params["word_list"]))
+            Map.put(
+              attrs,
+              "word_list",
+              CustomStories.parse_word_list(params["word_list"],
+                language: ContentIds.current_language()
+              )
+            )
 
           true ->
             attrs

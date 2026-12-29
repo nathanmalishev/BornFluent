@@ -21,6 +21,14 @@ defmodule LanguageAppWeb.NumberSpotLive do
   @results ~w(correct wrong slow timeout)
 
   @impl true
+  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+    {:ok,
+     socket
+     |> put_flash(:error, gettext("Number games are not available for Russian yet."))
+     |> redirect(to: language_home_path(socket.assigns.language))}
+  end
+
+  @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
@@ -199,7 +207,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
   end
 
   def handle_event("change_level", _params, socket) do
-    {:noreply, push_patch(socket, to: @path)}
+    {:noreply, push_patch(socket, to: scoped_path(@path))}
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
@@ -221,7 +229,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
           </div>
           <.link
             id="spot-back-link"
-            navigate={~p"/vocab/listen/numbers"}
+            navigate={language_path(@language, ~p"/vocab/listen/numbers")}
             class="flex size-11 shrink-0 items-center justify-center rounded-full border border-base-300/70 bg-base-200/50 text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             aria-label={gettext("Back to number games")}
           >
@@ -631,7 +639,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
     if canonical_params_match?(params, %{}) do
       {:noreply, socket}
     else
-      {:noreply, push_patch(socket, to: @path, replace: true)}
+      {:noreply, push_patch(socket, to: scoped_path(@path), replace: true)}
     end
   end
 
@@ -769,10 +777,13 @@ defmodule LanguageAppWeb.NumberSpotLive do
   defp phase_for_url(_completed?, _game_over?, phase), do: phase
 
   defp spot_path(params) do
-    case URI.encode_query(params) do
-      "" -> @path
-      query -> @path <> "?" <> query
-    end
+    path =
+      case URI.encode_query(params) do
+        "" -> @path
+        query -> @path <> "?" <> query
+      end
+
+    scoped_path(path)
   end
 
   defp maybe_put(params, _key, nil), do: params
@@ -780,7 +791,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
   defp maybe_put(params, key, value), do: Map.put(params, key, value)
 
   defp canonical_params_match?(params, expected) do
-    only_allowed? = Enum.all?(Map.keys(params), &(&1 in @url_keys))
+    only_allowed? = Enum.all?(Map.keys(params), &(&1 in ["language" | @url_keys]))
 
     normalized =
       params

@@ -13,7 +13,7 @@ defmodule LanguageAppWeb.MobileJSON do
 
   alias LanguageApp.Content.WordAudio
   alias LanguageApp.Library
-  alias LanguageApp.Library.{Story, UserListeningMiss, UserStoryProgress}
+  alias LanguageApp.Library.{Chapter, Sentence, Story, UserListeningMiss, UserStoryProgress}
   alias LanguageApp.MobileAPI.SyncRevision
   alias LanguageApp.Practice
   alias LanguageApp.Practice.Attempt
@@ -399,9 +399,15 @@ defmodule LanguageAppWeb.MobileJSON do
   def sync_state(user_id, opts \\ []) when is_integer(user_id) and is_list(opts) do
     settings = Settings.get_user_settings(user_id)
 
+    language = ContentIds.current_language()
+
     word_progress =
       user_id
       |> Vocabulary.get_user_progress()
+      |> Enum.filter(fn progress ->
+        entry = progress.dictionary_entry
+        is_nil(entry) or entry.language_code == language
+      end)
       |> Enum.map(&word_progress/1)
       |> Enum.reject(&is_nil(&1.dictionaryEntryId))
 
@@ -413,12 +419,24 @@ defmodule LanguageAppWeb.MobileJSON do
     story_progress =
       user_id
       |> Library.list_user_story_progress()
+      |> Enum.filter(fn progress ->
+        case progress do
+          %{story: %{language_code: story_language}} -> story_language == language
+          _ -> true
+        end
+      end)
       |> Enum.map(&story_progress/1)
 
     listening_misses =
       Repo.all(
         from m in UserListeningMiss,
-          where: m.user_id == ^user_id,
+          join: s in Sentence,
+          on: s.id == m.sentence_id,
+          join: c in Chapter,
+          on: c.id == s.chapter_id,
+          join: st in Story,
+          on: st.id == c.story_id,
+          where: m.user_id == ^user_id and st.language_code == ^language,
           order_by: [asc_nulls_last: m.last_missed_at, asc: m.sentence_id]
       )
       |> Enum.map(&listening_miss/1)

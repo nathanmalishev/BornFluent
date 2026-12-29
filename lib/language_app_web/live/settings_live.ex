@@ -13,7 +13,7 @@ defmodule LanguageAppWeb.SettingsLive do
 
   import LanguageAppWeb.SettingsComponents
 
-  alias LanguageApp.Settings
+  alias LanguageApp.{Languages, Settings}
   alias LanguageAppWeb.ReaderHelpers
 
   @themes ~w(dark light warm)
@@ -30,6 +30,7 @@ defmodule LanguageAppWeb.SettingsLive do
      |> assign(:settings, settings)
      |> assign(:pending, settings_params(settings))
      |> assign(:form, to_form(Settings.change_user_settings(settings)))
+     |> assign(:language_options, language_options())
      |> assign(:pinyin_options, pinyin_options())
      |> assign(:theme_options, theme_options())
      |> assign(:font_size_options, font_size_options())
@@ -45,6 +46,36 @@ defmodule LanguageAppWeb.SettingsLive do
      |> assign(:shadow_pause_presets, shadow_pause_presets())
      |> assign(:repeat_pause_presets, repeat_pause_presets())}
   end
+
+  def handle_event("set_language", %{"language" => code}, socket) do
+    case Languages.get(code) do
+      nil ->
+        {:noreply, socket}
+
+      language ->
+        user = socket.assigns.current_user
+
+        case Settings.update_user_settings(user.id, %{default_language: language.code()}) do
+          {:ok, settings} ->
+            if language.code() == (socket.assigns.language_code || "zh") do
+              {:noreply,
+               socket
+               |> assign(:settings, settings)
+               |> assign(:pending, settings_params(settings))
+               |> assign(:form, to_form(Settings.change_user_settings(settings)))
+               |> put_flash(:info, gettext("Study language updated."))}
+            else
+              {:noreply, push_navigate(socket, to: language_path(language.code(), "/settings"))}
+            end
+
+          {:error, _changeset} ->
+            {:noreply,
+             put_flash(socket, :error, gettext("Could not update your study language."))}
+        end
+    end
+  end
+
+  def handle_event("set_language", _params, socket), do: {:noreply, socket}
 
   def handle_event("validate", %{"user_settings" => params}, socket) do
     previous_theme = socket.assigns.pending["theme"]
@@ -194,6 +225,7 @@ defmodule LanguageAppWeb.SettingsLive do
 
   defp settings_params(settings) do
     %{
+      "default_language" => settings.default_language,
       "pinyin_mode" => settings.pinyin_mode,
       "show_english" => settings.show_english,
       "tone_colors" => settings.tone_colors,
@@ -207,6 +239,26 @@ defmodule LanguageAppWeb.SettingsLive do
       "repeat_sentence" => settings.repeat_sentence,
       "repeat_pause_seconds" => settings.repeat_pause_seconds
     }
+  end
+
+  defp language_options do
+    [
+      %{
+        code: "zh",
+        label: "中文",
+        name:
+          Languages.level_label("zh", 1)
+          |> String.replace(~r/\s*\d+$/, "")
+          |> then(fn _ -> "Chinese" end),
+        detail: gettext("HSK 1–9 · Pinyin, tones, tone guesser, numbers")
+      },
+      %{
+        code: "ru",
+        label: "Русский",
+        name: "Russian",
+        detail: gettext("CEFR A1–C2 · Stress marks, Russian audio")
+      }
+    ]
   end
 
   defp pinyin_options do
@@ -308,6 +360,63 @@ defmodule LanguageAppWeb.SettingsLive do
           </p>
         </header>
 
+        <section id="settings-language-section" class="space-y-2.5">
+          <div class="space-y-0.5 px-1">
+            <h2 class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
+              {gettext("Study language")}
+            </h2>
+            <p class="text-xs leading-relaxed text-base-content/50">
+              {gettext(
+                "Choose what you are learning. This switches the app and saves your default language."
+              )}
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label={gettext("Study language")}
+            class="grid grid-cols-2 gap-2"
+          >
+            <button
+              :for={option <- @language_options}
+              type="button"
+              id={"settings-language-#{option.code}"}
+              phx-click="set_language"
+              phx-value-language={option.code}
+              aria-pressed={to_string(@language_code == option.code)}
+              class={[
+                "group flex min-h-20 flex-col justify-between rounded-2xl border p-3.5 text-left transition-all duration-150 active:scale-[0.99]",
+                if(@language_code == option.code,
+                  do: "border-primary/60 bg-primary/10 shadow-sm",
+                  else: "border-base-300/60 bg-base-200/45 hover:border-primary/35 hover:bg-base-200"
+                )
+              ]}
+            >
+              <div class="flex w-full items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-base font-semibold leading-tight text-base-content">
+                    {option.label}
+                  </p>
+                  <p class="mt-0.5 text-[0.7rem] font-medium uppercase tracking-[0.12em] text-base-content/45">
+                    {option.name}
+                  </p>
+                </div>
+                <span class={[
+                  "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                  if(@language_code == option.code,
+                    do: "border-primary bg-primary text-primary-content",
+                    else: "border-base-300 bg-base-100 text-transparent"
+                  )
+                ]}>
+                  <.icon name="hero-check" class="size-3" />
+                </span>
+              </div>
+              <p class="mt-2 text-[0.7rem] leading-snug text-base-content/55">
+                {option.detail}
+              </p>
+            </button>
+          </div>
+        </section>
+
         <.form
           for={@form}
           id="settings-form"
@@ -321,7 +430,7 @@ defmodule LanguageAppWeb.SettingsLive do
                 {gettext("Reading")}
               </h2>
               <p class="text-xs leading-relaxed text-base-content/50">
-                {gettext("How Chinese text and translations appear in the reader.")}
+                {gettext("How target-language text and translations appear in the reader.")}
               </p>
             </div>
 
@@ -329,7 +438,9 @@ defmodule LanguageAppWeb.SettingsLive do
               <div class="space-y-3 px-4 py-3.5">
                 <div class="space-y-0.5">
                   <p id="pinyin-mode-label" class="text-[0.95rem] font-medium leading-snug">
-                    {gettext("Pinyin mode")}
+                    {gettext("%{aid} mode",
+                      aid: @language_features[:reading_aid_label] || "Reading aid"
+                    )}
                   </p>
                   <p class="text-xs leading-relaxed text-base-content/50">
                     {gettext("Show pronunciation above characters as you read.")}
@@ -364,6 +475,7 @@ defmodule LanguageAppWeb.SettingsLive do
               />
 
               <.input
+                :if={@language_features[:tones]}
                 field={@form[:tone_colors]}
                 type="switch"
                 id="tone-colors-input"

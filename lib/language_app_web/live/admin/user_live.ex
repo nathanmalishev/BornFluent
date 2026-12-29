@@ -270,7 +270,7 @@ defmodule LanguageAppWeb.Admin.UserLive do
               <thead>
                 <tr class="text-[0.68rem] uppercase tracking-wider text-base-content/50">
                   <th>{gettext("Story")}</th>
-                  <th>{gettext("HSK")}</th>
+                  <th>{gettext("Level")}</th>
                   <th>{gettext("Progress")}</th>
                   <th>{gettext("Last read")}</th>
                   <th>{gettext("Completed")}</th>
@@ -291,7 +291,12 @@ defmodule LanguageAppWeb.Admin.UserLive do
                     <p class="text-xs text-base-content/45">{progress.story.title_zh}</p>
                   </td>
                   <td>
-                    <.admin_badge tone={:info}>HSK {progress.story.hsk_level}</.admin_badge>
+                    <.admin_badge tone={:info}>
+                      {LanguageApp.Languages.level_label(
+                        progress.story.language_code,
+                        progress.story.hsk_level
+                      )}
+                    </.admin_badge>
                   </td>
                   <td class="tabular-nums text-xs text-base-content/70">
                     {format_percent(progress.percent_complete)}

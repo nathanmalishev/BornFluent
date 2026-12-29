@@ -23,7 +23,8 @@ defmodule LanguageApp.Content.DeepSeek.Client do
 
   @behaviour LanguageApp.Content.DeepSeek
 
-  alias LanguageApp.Content.{DeepSeek, Prompts}
+  alias LanguageApp.Content.DeepSeek
+  alias LanguageApp.Languages
 
   @default_receive_timeout 120_000
   @default_connect_timeout 15_000
@@ -35,7 +36,7 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   @impl true
   @spec generate_story(1..9, keyword() | map()) :: {:ok, map()} | {:error, term()}
   def generate_story(level, opts \\ []) when level in 1..9 do
-    messages = Prompts.story_generation_messages(level, opts)
+    messages = prompt_pack(opts).story_generation_messages(level, opts)
     model = DeepSeek.model(opts)
 
     # Generated stories must be strict JSON. Disable hidden reasoning by
@@ -76,7 +77,7 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   @impl true
   @spec verify_story(map(), 1..9, keyword() | map()) :: {:ok, map()} | {:error, term()}
   def verify_story(story, level, opts \\ []) when is_map(story) and level in 1..9 do
-    messages = Prompts.verification_messages(story, level, opts)
+    messages = prompt_pack(opts).verification_messages(story, level, opts)
     model = DeepSeek.verifier_model(opts)
 
     # The verifier runs on a reasoning model (deepseek-v4-pro by default).
@@ -102,7 +103,7 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   @impl true
   @spec lookup_words([String.t()], keyword() | map()) :: {:ok, map()} | {:error, term()}
   def lookup_words(words, opts \\ []) when is_list(words) do
-    messages = Prompts.word_lookup_messages(words)
+    messages = prompt_pack(opts).word_lookup_messages(words)
     model = DeepSeek.model(opts)
 
     body =
@@ -134,7 +135,7 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   @spec grade_answer(map(), String.t(), keyword() | map()) :: {:ok, map()} | {:error, term()}
   def grade_answer(sentence, answer, opts \\ [])
       when is_map(sentence) and is_binary(answer) do
-    messages = Prompts.grade_answer_messages(sentence, answer)
+    messages = prompt_pack(opts).grade_answer_messages(sentence, answer)
     model = DeepSeek.model(opts)
 
     body =
@@ -179,13 +180,13 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   end
 
   def extract_content(%{"choices" => [%{"message" => %{"content" => content}} | _]})
-      when is_binary(content) and content != "" do
-    {:ok, content}
+      when is_binary(content) do
+    if String.trim(content) == "", do: {:error, {:invalid_json, ""}}, else: {:ok, content}
   end
 
   def extract_content(%{choices: [%{message: %{content: content}} | _]})
-      when is_binary(content) and content != "" do
-    {:ok, content}
+      when is_binary(content) do
+    if String.trim(content) == "", do: {:error, {:invalid_json, ""}}, else: {:ok, content}
   end
 
   def extract_content(other) do
@@ -287,6 +288,11 @@ defmodule LanguageApp.Content.DeepSeek.Client do
   end
 
   defp snippet(value), do: value |> inspect(limit: 20) |> snippet()
+
+  defp prompt_pack(opts) do
+    language = opt(opts, :language) || "zh"
+    Languages.prompt_pack(language)
+  end
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)

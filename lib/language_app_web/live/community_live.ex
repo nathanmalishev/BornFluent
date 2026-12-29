@@ -21,15 +21,15 @@ defmodule LanguageAppWeb.CommunityLive do
   def mount(_params, _session, socket) do
     if connected?(socket), do: CustomStories.subscribe_community()
 
-    levels = CustomStories.list_community_hsk_levels()
+    levels = CustomStories.list_community_hsk_levels(language: socket.assigns.language_code)
     viewer_id = viewer_id(socket)
-    cards = load_cards(nil, viewer_id)
-    liked_cards = load_liked_cards(nil, viewer_id)
+    cards = load_cards(nil, viewer_id, socket.assigns.language_code)
+    liked_cards = load_liked_cards(nil, viewer_id, socket.assigns.language_code)
 
     socket =
       socket
       |> assign(:page_title, gettext("Community Stories"))
-      |> assign(:canonical_url, url(~p"/community"))
+      |> assign(:canonical_url, absolute_language_url(socket.assigns.language, "/community"))
       |> assign(:levels, levels)
       |> assign(:selected_level, nil)
       |> assign(:story_count, length(cards))
@@ -78,7 +78,7 @@ defmodule LanguageAppWeb.CommunityLive do
 
   @impl true
   def handle_info({:community_stories_updated}, socket) do
-    levels = CustomStories.list_community_hsk_levels()
+    levels = CustomStories.list_community_hsk_levels(language: socket.assigns.language_code)
 
     socket =
       socket
@@ -90,8 +90,9 @@ defmodule LanguageAppWeb.CommunityLive do
 
   defp assign_filtered(socket, selected_level) do
     viewer_id = viewer_id(socket)
-    cards = load_cards(selected_level, viewer_id)
-    liked_cards = load_liked_cards(selected_level, viewer_id)
+    language_code = socket.assigns.language_code
+    cards = load_cards(selected_level, viewer_id, language_code)
+    liked_cards = load_liked_cards(selected_level, viewer_id, language_code)
 
     socket
     |> assign(:selected_level, selected_level)
@@ -103,17 +104,17 @@ defmodule LanguageAppWeb.CommunityLive do
     |> stream(:liked_stories, liked_cards, reset: true)
   end
 
-  defp load_cards(level, viewer_id) do
+  defp load_cards(level, viewer_id, language_code) do
     level
-    |> CustomStories.list_community_stories(viewer_id: viewer_id)
+    |> CustomStories.list_community_stories(viewer_id: viewer_id, language: language_code)
     |> Enum.map(&build_card/1)
   end
 
-  defp load_liked_cards(_level, nil), do: []
+  defp load_liked_cards(_level, nil, _language_code), do: []
 
-  defp load_liked_cards(level, viewer_id) do
+  defp load_liked_cards(level, viewer_id, language_code) do
     viewer_id
-    |> CustomStories.list_liked_community_stories(level)
+    |> CustomStories.list_liked_community_stories(level, language: language_code)
     |> Enum.map(&build_card/1)
   end
 
@@ -132,6 +133,7 @@ defmodule LanguageAppWeb.CommunityLive do
       title_en: story.title_en,
       description: story.description,
       hsk_level: story.hsk_level,
+      level_label: LanguageApp.Languages.level_label(story.language_code, story.hsk_level),
       chapter_count: length(chapters),
       cover_url: resolve_cover_url(story.cover_image_url),
       author_username: author_username,
@@ -225,7 +227,11 @@ defmodule LanguageAppWeb.CommunityLive do
           <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <Layouts.brand id="community-brand" size={:sm} navigate={~p"/"} />
+                <Layouts.brand
+                  id="community-brand"
+                  size={:sm}
+                  navigate={language_path(@language, ~p"/")}
+                />
                 <span class="h-3.5 w-px shrink-0 bg-base-content/20"></span>
                 <p class="truncate text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-primary">
                   {gettext("Community")}
@@ -238,7 +244,7 @@ defmodule LanguageAppWeb.CommunityLive do
 
             <.link
               id="community-create-link"
-              navigate={~p"/custom"}
+              navigate={language_path(@language, ~p"/custom")}
               class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-95"
             >
               <.icon name="hero-sparkles" class="size-4" />
@@ -252,7 +258,7 @@ defmodule LanguageAppWeb.CommunityLive do
 
         <nav
           id="community-hsk-filters"
-          aria-label={gettext("Filter community stories by HSK level")}
+          aria-label={gettext("Filter community stories by level")}
           class="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <button
@@ -274,7 +280,7 @@ defmodule LanguageAppWeb.CommunityLive do
             aria-pressed={to_string(@selected_level == level)}
             class={filter_pill_class(@selected_level == level)}
           >
-            HSK {level}
+            {LanguageApp.Languages.level_label(@language, level)}
           </button>
         </nav>
 
@@ -295,6 +301,7 @@ defmodule LanguageAppWeb.CommunityLive do
             <.story_card
               :for={{dom_id, card} <- @streams.liked_stories}
               card={card}
+              language={@language}
               dom_id={dom_id}
               prefix="community-liked-story"
               upvote_prefix="community-liked-upvote"
@@ -326,6 +333,7 @@ defmodule LanguageAppWeb.CommunityLive do
           <.story_card
             :for={{dom_id, card} <- @streams.stories}
             card={card}
+            language={@language}
             dom_id={dom_id}
             prefix="community-story"
             upvote_prefix="community-upvote"
@@ -346,7 +354,7 @@ defmodule LanguageAppWeb.CommunityLive do
           </p>
           <.link
             id="community-empty-create-link"
-            navigate={~p"/custom"}
+            navigate={language_path(@language, ~p"/custom")}
             class="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-content"
           >
             {gettext("Create a story")}
@@ -358,6 +366,7 @@ defmodule LanguageAppWeb.CommunityLive do
   end
 
   attr :card, :map, required: true
+  attr :language, :any, default: nil
   attr :dom_id, :string, required: true
   attr :prefix, :string, required: true
   attr :upvote_prefix, :string, required: true
@@ -370,7 +379,7 @@ defmodule LanguageAppWeb.CommunityLive do
     >
       <div class="flex gap-3 p-3">
         <.link
-          navigate={~p"/stories/#{@card.id}"}
+          navigate={language_path(@language, ~p"/stories/#{@card.id}")}
           id={"#{@prefix}-cover-link-#{@card.id}"}
           class="relative aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-xl border border-base-300/40 bg-base-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:w-32"
         >
@@ -399,7 +408,7 @@ defmodule LanguageAppWeb.CommunityLive do
         <div class="min-w-0 flex-1 space-y-1">
           <div class="flex flex-wrap items-center gap-1.5 text-[0.7rem]">
             <span class="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">
-              HSK {@card.hsk_level}
+              {@card.level_label || LanguageApp.Languages.level_label(@language, @card.hsk_level)}
             </span>
             <span id={"#{@prefix}-author-#{@card.id}"} class="text-base-content/55">
               {gettext("by")} {@card.author_username || gettext("learner")}
@@ -411,7 +420,7 @@ defmodule LanguageAppWeb.CommunityLive do
             class="line-clamp-2 text-sm font-semibold leading-snug text-base-content transition-colors group-hover:text-primary sm:text-base"
           >
             <.link
-              navigate={~p"/stories/#{@card.id}"}
+              navigate={language_path(@language, ~p"/stories/#{@card.id}")}
               id={"#{@prefix}-link-#{@card.id}"}
               class="outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
             >

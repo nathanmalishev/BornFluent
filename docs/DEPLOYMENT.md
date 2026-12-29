@@ -6,7 +6,7 @@ This repo includes production deployment files:
 
 - `Dockerfile` — multi-stage Elixir release build (assets built + digested, OTP release)
 - `.dockerignore`
-- `fly.toml` — app config (`bornfluent`, region `sin`, port `8080`), HTTP health check at `/health`, persistent volume `data` mounted at `/data`
+- `fly.toml` — app config (`bornfluent`, region `sin`, port `8080`), HTTP health check at `/health`, persistent volume `data` mounted at `/data` (recommended 2 GB; see §6)
 - `lib/language_app/release.ex` + `rel/overlays/bin/{migrate,server}` — migrations + empty-DB seeding run automatically at boot inside the app machine (with the SQLite volume attached)
 - `.env.example` — all environment variables (copy to `.env` for local dev only; prod uses Fly secrets)
 - `.github/workflows/ci.yml` — CI quality/tests plus a release job that bumps `mix.exs`, commits `chore(release): vX.Y.Z [skip ci]`, and pushes tag `vX.Y.Z` on every merge to `main`
@@ -18,10 +18,17 @@ The production app already exists as `bornfluent` in org `languageorg` (region `
 ```bash
 flyctl auth login
 fly apps create bornfluent --org languageorg
-fly volumes create data --region sin --size 1 --app bornfluent
+fly volumes create data --region sin --size 2 --app bornfluent --snapshot-retention 14
 ```
 
-The volume `data` is mounted at `/data`. `fly.toml` already declares the mount and sets `DATABASE_PATH=/data/language_app_prod.db`.
+The volume `data` is mounted at `/data`. `fly.toml` already declares the mount and sets `DATABASE_PATH=/data/language_app_prod.db`. A volume attaches to one Machine only; the current single-Machine SQLite setup has downtime on deploys/host failures and should be paired with offsite backups. To grow an existing 1 GB volume (online, cannot shrink):
+
+```bash
+fly volumes list --app bornfluent
+fly volumes extend <volume-id> --size 2 --app bornfluent
+```
+
+Raise snapshot retention with `fly volumes snapshots` settings or `--snapshot-retention 14/30`; keep snapshots as a convenience, not the only backup.
 
 ## 2. Set production secrets
 
@@ -125,17 +132,16 @@ Set Fly health check path to `/health` (already in `fly.toml`); `/health` and `/
 - Test the social card with a validator (e.g. OpenGraph.xyz / X card validator) using the live URL.
 - Ensure HSTS is active (`force_ssl` is enabled in prod) and check no mixed-content warnings.
 
-## 6. Backups (SQLite)
+## 6. Backups (SQLite) & 2 GB volume
 
-The SQLite database lives on the Fly volume. At minimum take periodic volume snapshots (`flyctl volumes snapshots list data`).
+The SQLite database lives on the single-attached Fly volume (`/data`). Use both:
 
-Recommended: continuous replication with Litestream to the same/another R2 bucket. Example sidecar/entrypoint approach:
+1. **Fly volume snapshots:** daily incremental snapshots, default retention 5 days — set retention to 14–30 days (`--snapshot-retention`). Restore with `fly volumes create <name> --snapshot-id <snap> -s 2 --app bornfluent`.
+2. **WAL-safe offsite SQLite backups:** `LanguageApp.Backup.Worker` runs daily via Oban cron and executes SQLite `VACUUM INTO` (WAL-safe), then uploads to private R2 under `backups/db/language_app_<timestamp>.sqlite`. Manual run: `mix release.backup` locally or `/app/bin/language_app eval 'LanguageApp.Backup.run()'` inside the release. Restore by downloading the object from R2 and copying it into a new volume before starting the app.
+3. **Capacity:** Russian content adds ~264+ dictionary entries, inflected forms, stories and media in R2 (not the volume); per-user progress is the main DB growth driver. Keep the volume at 2 GB headroom and monitor disk usage; never run `mix ecto.reset` or destroy the volume in production. R2 media fits comfortably in the free tier (10 GB, ~1M Class A / 10M Class B operations); Russian media syncs under `ru/seed/...` in the background on boot.
+4. **Single-node caveat:** a volume cannot attach to multiple Machines. HA would require LiteFS/replication or Managed Postgres; current single-node SQLite is an explicit accepted trade-off.
 
-1. Build or install `litestream` in the image (or run as a separate Fly process/group sharing the volume).
-2. `litestream.yml` pointing at `/data/language_app_prod.db` with an R2 S3 replica (`endpoint`, bucket, access key/secret from secrets).
-3. Run `litestream replicate` alongside the app (e.g. as a Fly process group), and test restore into a temporary volume before relying on it.
-
-Also verify restore at least once: restore the latest snapshot to a new volume, point a staging machine at it, and confirm stories/users load.
+Verify restore at least once: restore a snapshot or R2 backup to a new volume, point a staging machine at it, and confirm stories/users load.
 
 ## 7. Monitoring & operations
 
