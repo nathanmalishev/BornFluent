@@ -11,5 +11,16 @@ defmodule LanguageApp.Repo.Migrations.CreateUserListeningClearWatermarks do
     end
 
     create unique_index(:user_listening_clear_watermarks, [:user_id, :language_code])
+
+    execute(
+      """
+      INSERT INTO user_listening_clear_watermarks
+        (user_id, language_code, cleared_at, inserted_at, updated_at)
+      SELECT user_id, 'zh', listening_cleared_at, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+      FROM user_sync_revisions
+      WHERE listening_cleared_at IS NOT NULL
+      """,
+      "DELETE FROM user_listening_clear_watermarks"
+    )
   end
 end

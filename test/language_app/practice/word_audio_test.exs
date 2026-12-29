@@ -234,7 +234,10 @@ defmodule LanguageApp.Practice.WordAudioTest do
       contour = Practice.get_reference_contour("word", "dictionary_entry:#{entry.id}")
 
       contour
-      |> Ecto.Changeset.change(voice: "zh-CN-XiaoxiaoNeural")
+      |> Ecto.Changeset.change(
+        voice: "zh-CN-XiaoxiaoNeural",
+        contour: [%{"f0" => [120, 130]}]
+      )
       |> Repo.update!()
 
       assert {:ok, refreshed} =
@@ -245,6 +248,12 @@ defmodule LanguageApp.Practice.WordAudioTest do
 
       assert refreshed.voice == "ru-RU-SvetlanaNeural"
       assert_receive {:azure_request, "POST", _, _, _, _}
+
+      refreshed_contour =
+        Practice.get_reference_contour("word", "dictionary_entry:#{entry.id}")
+
+      assert refreshed_contour.voice == "ru-RU-SvetlanaNeural"
+      assert refreshed_contour.contour == nil
     end
 
     test "always uses the default female voice even when another voice is configured", %{

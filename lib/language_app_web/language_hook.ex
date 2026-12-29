@@ -37,6 +37,7 @@ defmodule LanguageAppWeb.LanguageHook do
         :session_language_code,
         Languages.normalize(session["language_code"]) || language.code()
       )
+      |> assign(:language_route_prefixed?, true)
       |> assign(:current_path, "/")
       |> attach_hook(:language_current_path, :handle_params, fn _params, uri, socket ->
         {:cont, assign(socket, :current_path, URI.parse(uri).path || "/")}
@@ -50,6 +51,7 @@ defmodule LanguageAppWeb.LanguageHook do
       socket
       |> assign_language(Languages.default())
       |> assign(:session_language_code, Languages.normalize(session["language_code"]) || "zh")
+      |> assign(:language_route_prefixed?, false)
       |> assign(:current_path, "/")
       |> attach_hook(:language_current_path, :handle_params, fn _params, uri, socket ->
         {:cont, assign(socket, :current_path, URI.parse(uri).path || "/")}

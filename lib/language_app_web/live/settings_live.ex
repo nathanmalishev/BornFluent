@@ -65,8 +65,10 @@ defmodule LanguageAppWeb.SettingsLive do
               {:noreply,
                socket
                |> assign(:settings, settings)
-               |> assign(:pending, settings_params(settings))
-               |> assign(:form, to_form(Settings.change_user_settings(settings)))
+               |> assign(
+                 :pending,
+                 Map.put(socket.assigns.pending, "default_language", language.code())
+               )
                |> put_flash(:info, gettext("Study language updated."))}
             else
               # Always use the literal language-prefixed settings route so the

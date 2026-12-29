@@ -603,7 +603,7 @@ Response:
      "knownStreak": 0, "lastReviewedAt": null, "categoryId": null,
      "referenceSentenceId": null, "updatedAt": "2026-12-23T23:00:00Z"}
   ],
-  "categories": [{"id": 1, "name": "Animals", "createdAt": "2026-01-01T00:00:00Z"}],
+  "categories": [{"id": 1, "name": "Animals", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z"}],
   "storyProgress": [
     {"storyId": 1, "chapterId": 101, "sentenceId": 101001, "percentComplete": 35.0,
      "completedAt": null, "lastReadAt": "2026-01-01T00:00:00Z",
@@ -622,7 +622,7 @@ Response:
   ID; `referenceSentenceId` mobile sentence ID or null.
 - `storyProgress` maps `user_story_progress` rows; `storyId`/`chapterId`/
   `sentenceId` are **mobile IDs** (seed or offset custom IDs, §4).
-- `categories` are the user's vocab categories (`id`, `name`, `createdAt`).
+- `categories` are the user's vocab categories (`id`, `name`, `createdAt`, `updatedAt`).
 - `listeningMisses` from `user_listening_misses` with **mobile sentence IDs**.
 - `settings` from `Settings.get_user_settings(user.id)` in camelCase.
 - `revision` is a durable monotonically increasing per-user integer. The app
@@ -637,7 +637,7 @@ Request from the app:
   "baseRevision": 13,
   "settings": { /* camelCase settings */ },
   "wordProgress": [ /* same shape as GET */ ],
-  "categories": [{"id": 1, "name": "Animals", "createdAt": "..."}],
+  "categories": [{"id": 1, "name": "Animals", "createdAt": "...", "updatedAt": "..."}],
   "storyProgress": [ /* same shape */ ],
   "listeningMisses": [{"sentenceId": 101001, "missCount": 1, "lastScore": 40, "lastMissedAt": "..."}]
 }
@@ -1112,7 +1112,7 @@ echoing allowed origins, include all of the above.)
   per user: find existing `(user_id, name)` or create new; maintain a
   client-id → server-id map for the response and for word progress category
   references in the same request. The app will hydrate server category IDs on
-  next GET sync. Return canonical categories with DB ids and `createdAt`.
+  next GET sync. Return canonical categories with DB ids, `createdAt`, and `updatedAt`.
   (The mock simply reuses IDs; in Phoenix, name-based per-user mapping is
   ownership-safe. Document this to the app side if IDs change; the app
   refreshes/stores them.)

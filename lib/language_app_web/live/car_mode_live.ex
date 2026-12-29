@@ -85,7 +85,7 @@ defmodule LanguageAppWeb.CarModeLive do
   end
 
   @impl true
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
     params =
       params
       |> Map.take(@car_param_keys)
@@ -110,7 +110,10 @@ defmodule LanguageAppWeb.CarModeLive do
           {:noreply,
            socket
            |> assign(:synced_query, canonical)
-           |> push_patch(to: car_path(canonical), replace: true)}
+           |> push_patch(
+             to: car_path(canonical, route_prefix(URI.parse(uri).path || "/")),
+             replace: true
+           )}
         end
       end
     end
@@ -1024,12 +1027,17 @@ defmodule LanguageAppWeb.CarModeLive do
     else
       socket
       |> assign(:synced_query, query)
-      |> push_patch(to: car_path(query), replace: true)
+      |> push_patch(
+        to: car_path(query, route_prefix(socket.assigns[:current_path])),
+        replace: true
+      )
     end
   end
 
-  defp car_path(""), do: scoped_path("/car-mode")
-  defp car_path(query), do: scoped_path("/car-mode?#{query}")
+  defp car_path(query, prefix) do
+    base = prefix <> "/car-mode"
+    if query == "", do: base, else: base <> "?#{query}"
+  end
 
   defp car_params_from_assigns(assigns) do
     params = %{

@@ -33,8 +33,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   Word audio prefers the standalone per-word clip stored on
   `dictionary_entries.audio_url` (`LanguageApp.Library.get_word_audio/1`),
-  falling back to legacy sentence-clip timings and then browser speech
-  synthesis. When the word was saved from a sentence, the card also exposes a
+  falling back to legacy sentence-clip timings. When word audio is unavailable
+  the card leaves audio unavailable rather than substituting a different voice.
+  When the word was saved from a sentence, the card also exposes a
   "play sentence" control that replays the sentence where the learner heard
   the word; imported words without a reference sentence simply omit it.
   """
@@ -88,7 +89,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     {:ok, socket}
   end
 
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
     user = socket.assigns.current_user
     language_code = socket.assigns.language_code || "zh"
     settings = Settings.get_user_settings(user.id)
@@ -221,14 +222,24 @@ defmodule LanguageAppWeb.FlashcardsLive do
     if canonical_params_match?(params, expected) or not connected?(socket) do
       {:noreply, socket}
     else
-      {:noreply, push_patch(socket, to: review_path(expected), replace: true)}
+      {:noreply,
+       push_patch(
+         socket,
+         to: review_path(expected, route_prefix(URI.parse(uri).path || "/")),
+         replace: true
+       )}
     end
   end
 
   def handle_event("reveal", _params, socket) do
     if socket.assigns.current != nil and not socket.assigns.finished? do
       params = review_params(socket.assigns, revealed?: true)
-      {:noreply, push_patch(socket, to: review_path(params))}
+
+      {:noreply,
+       push_patch(
+         socket,
+         to: review_path(params, route_prefix(socket.assigns[:current_path]))
+       )}
     else
       {:noreply, socket}
     end
@@ -238,7 +249,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
     case Settings.update_user_settings(socket.assigns.current_user.id, %{flashcard_mode: mode}) do
       {:ok, _settings} ->
         params = review_params(socket.assigns, mode: mode)
-        {:noreply, push_patch(socket, to: review_path(params))}
+
+        {:noreply,
+         push_patch(
+           socket,
+           to: review_path(params, route_prefix(socket.assigns[:current_path]))
+         )}
 
       {:error, _changeset} ->
         {:noreply, put_flash(socket, :error, gettext("Could not save your flashcard mode."))}
@@ -376,7 +392,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
            |> assign(:revealed?, false)
            |> assign(:finished?, finished?)
            |> assign_current()
-           |> push_patch(to: review_path(params))}
+           |> push_patch(to: review_path(params, route_prefix(socket.assigns[:current_path])))}
 
         {:error, _changeset} ->
           {:noreply,
@@ -446,7 +462,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
         seed
       )
 
-    {:noreply, push_patch(socket, to: review_path(params))}
+    {:noreply,
+     push_patch(
+       socket,
+       to: review_path(params, route_prefix(socket.assigns[:current_path]))
+     )}
   end
 
   defp entry_matches?(value, entry_id) when is_integer(entry_id) do
@@ -858,7 +878,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
-  defp review_path(params), do: scoped_path("/vocab/review?" <> URI.encode_query(params))
+  defp review_path(params, prefix) do
+    prefix <> "/vocab/review?" <> URI.encode_query(params)
+  end
 
   defp canonical_params_match?(params, expected) do
     normalized =
@@ -1406,7 +1428,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
               data-mode={@mode}
               data-card-key={"#{@current.dictionary_entry_id}-#{@reviewed_count}"}
               data-text={@current_entry.simplified}
-              data-language={@current_entry.language_code || @language_code}
               data-audio-url={(@current_audio && @current_audio.url) || ""}
               data-audio-start-ms={(@current_audio && @current_audio.start_ms) || 0}
               data-audio-end-ms={(@current_audio && @current_audio.end_ms) || 0}
@@ -1638,7 +1659,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
                     this.audio.removeEventListener("ended", this.onEnded);
                   }
                   this.stopAudio();
-                  this.stopSpeech();
                 },
 
                 sync(initial) {
@@ -1650,7 +1670,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
                   if (!wantsAudio) {
                     this.stopAudio();
-                    this.stopSpeech();
                   } else if (initial || changedCard || (modeChanged && wantsAudio)) {
                     this.playWord(false);
                   } else if (changedCard) {
@@ -1666,11 +1685,10 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   if (!manual && mode !== "listen" && mode !== "both") return;
 
                   const url = this.el.dataset.audioUrl || "";
-                  const text = this.el.dataset.text || "";
                   const startMs = parseInt(this.el.dataset.audioStartMs || "0", 10) || 0;
                   const endMs = parseInt(this.el.dataset.audioEndMs || "0", 10) || 0;
 
-                  this.playAudio(url, startMs, endMs, text, manual);
+                  this.playAudio(url, startMs, endMs);
                 },
 
                 playSentence() {
@@ -1680,12 +1698,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   const startMs = parseInt(this.el.dataset.sentenceAudioStartMs || "0", 10) || 0;
                   const endMs = parseInt(this.el.dataset.sentenceAudioEndMs || "0", 10) || 0;
 
-                  this.playAudio(url, startMs, endMs, "", true);
+                  this.playAudio(url, startMs, endMs);
                 },
 
-                playAudio(url, startMs, endMs, text, manual) {
+                playAudio(url, startMs, endMs) {
                   this.stopAudio();
-                  this.stopSpeech();
 
                   if (url && this.audio) {
                     let needsLoad = false;
@@ -1706,9 +1723,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
                       const promise = this.audio.play();
                       if (promise && promise.then) {
-                        promise.then(() => this.startSegmentWatch()).catch(() => {
-                          if (manual) this.speak(text);
-                        });
+                        promise.then(() => this.startSegmentWatch()).catch(() => {});
                       } else {
                         this.startSegmentWatch();
                       }
@@ -1723,8 +1738,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
                         this.audio.load();
                       } catch (_e) {}
                     }
-                  } else {
-                    this.speak(text);
                   }
                 },
 
@@ -1761,31 +1774,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   try {
                     this.audio.pause();
                   } catch (_e) {}
-                },
-
-                speak(text) {
-                  if (!text || !("speechSynthesis" in window)) return;
-                  try {
-                    window.speechSynthesis.cancel();
-                    const utterance = new SpeechSynthesisUtterance(text);
-                    const language = (this.el.dataset.language || "zh").toLowerCase();
-                    const isRussian = language.startsWith("ru");
-                    utterance.lang = isRussian ? "ru-RU" : "zh-CN";
-                    utterance.rate = 0.9;
-                    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-                    const prefix = isRussian ? "ru" : "zh";
-                    const voice = voices.find((v) => (v.lang || "").toLowerCase().startsWith(prefix));
-                    if (voice) utterance.voice = voice;
-                    window.speechSynthesis.speak(utterance);
-                  } catch (_e) {}
-                },
-
-                stopSpeech() {
-                  if ("speechSynthesis" in window) {
-                    try {
-                      window.speechSynthesis.cancel();
-                    } catch (_e) {}
-                  }
                 }
               };
             </script>

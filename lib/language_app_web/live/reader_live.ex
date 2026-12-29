@@ -59,11 +59,28 @@ defmodule LanguageAppWeb.ReaderLive do
         redirect_missing(socket)
 
       story_id ->
-        case Library.get_published_story_with_content(story_id,
-               language: socket.assigns.language_code
-             ) do
-          nil -> redirect_missing(socket)
-          story -> mount_story(story, socket, session)
+        if socket.assigns[:language_route_prefixed?] do
+          case Library.get_published_story_with_content(story_id,
+                 language: socket.assigns.language_code
+               ) do
+            nil -> redirect_missing(socket)
+            story -> mount_story(story, socket, session)
+          end
+        else
+          case Library.get_published_story_with_content(story_id) do
+            nil ->
+              redirect_missing(socket)
+
+            story ->
+              if story.language_code == socket.assigns.language_code do
+                mount_story(story, socket, session)
+              else
+                {:ok,
+                 redirect(socket,
+                   to: language_path(story.language_code, "/stories/#{story.id}")
+                 )}
+              end
+          end
         end
     end
   end

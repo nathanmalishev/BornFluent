@@ -241,6 +241,28 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert search_path =~ "q=house"
   end
 
+  test "unprefixed Russian story URL redirects to the /ru reader", %{conn: conn} do
+    russian = russian_story_fixture()
+    target = "/ru/stories/#{russian.id}"
+
+    assert {:error, {:redirect, %{to: ^target}}} = live(conn, "/stories/#{russian.id}")
+
+    fresh = build_conn_without_language()
+    assert {:error, {:redirect, %{to: ^target}}} = live(fresh, "/stories/#{russian.id}")
+  end
+
+  test "/zh review route keeps the literal /zh prefix on connected patches", %{conn: conn} do
+    user = user_fixture()
+    entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", hsk_level: 1})
+    {:ok, _} = LanguageApp.Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+    conn = log_in_user(conn, user)
+
+    {:ok, view, _html} = live(conn, "/zh/vocab/review")
+    view |> element("#show-answer-button") |> render_click()
+    patched = assert_patch(view)
+    assert String.starts_with?(patched, "/zh/vocab/review?")
+  end
+
   test "Russian library and vocab omit unavailable Chinese-only feature links", %{conn: conn} do
     user = user_fixture()
     conn = log_in_user(conn, user)

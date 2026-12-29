@@ -195,7 +195,8 @@ defmodule LanguageApp.Practice.WordAudio do
           pinyin_numeric: numeric_pinyin(entry.pinyin),
           voice: voice,
           audio_storage_key: stored_key,
-          duration_ms: duration_ms
+          duration_ms: duration_ms,
+          contour: nil
         }
 
         case Practice.upsert_reference_contour(contour_attrs) do

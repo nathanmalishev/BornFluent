@@ -251,21 +251,64 @@ defmodule LanguageApp.MobileAPI.Sync do
         with true <- is_map(raw),
              name when is_binary(name) <- Map.get(raw, "name"),
              trimmed = String.trim(name),
-             true <- trimmed != "" and String.length(trimmed) <= 40,
-             {:ok, category} <- Vocabulary.get_or_create_category(user_id, trimmed) do
-          map =
-            case Map.get(raw, "id") do
-              id when is_integer(id) -> Map.put(map, id, category.id)
-              _ -> map
-            end
-
-          {count + 1, map}
+             true <- trimmed != "" and String.length(trimmed) <= 40 do
+          case apply_sync_category(user_id, trimmed, raw, map) do
+            {:applied, map} -> {count + 1, map}
+            {:skipped, map} -> {count, map}
+            :skip -> {count, map}
+          end
         else
           _ -> {count, map}
         end
       end)
 
     {applied, client_map}
+  end
+
+  defp apply_sync_category(user_id, name, raw, map) do
+    case Vocabulary.get_category_tombstone(user_id, name) do
+      %{changed_at: %DateTime{} = changed_at, replacement_category_id: replacement_id} ->
+        if stale_category_snapshot?(raw, changed_at) do
+          {:skipped, put_client_category(map, raw, replacement_id)}
+        else
+          _ = Vocabulary.delete_category_tombstone(user_id, name)
+          create_sync_category(user_id, name, raw, map)
+        end
+
+      _ ->
+        create_sync_category(user_id, name, raw, map)
+    end
+  end
+
+  defp create_sync_category(user_id, name, raw, map) do
+    case Vocabulary.get_or_create_category(user_id, name) do
+      {:ok, category} -> {:applied, put_client_category(map, raw, category.id)}
+      _ -> :skip
+    end
+  end
+
+  defp put_client_category(map, raw, category_id) do
+    case Map.get(raw, "id") do
+      id when is_integer(id) -> Map.put(map, id, category_id)
+      _ -> map
+    end
+  end
+
+  defp stale_category_snapshot?(raw, %DateTime{} = changed_at) do
+    case category_snapshot_time(raw) do
+      %DateTime{} = snapshot_at -> DateTime.compare(snapshot_at, changed_at) != :gt
+      _ -> true
+    end
+  end
+
+  defp category_snapshot_time(raw) do
+    [Map.get(raw, "updatedAt"), Map.get(raw, "createdAt")]
+    |> Enum.find_value(fn value ->
+      case parse_datetime(value) do
+        {:ok, %DateTime{} = dt} -> dt
+        _ -> nil
+      end
+    end)
   end
 
   ## Word progress

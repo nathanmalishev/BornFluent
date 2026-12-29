@@ -27,8 +27,16 @@ defmodule LanguageApp.Vocabulary do
   alias LanguageApp.Accounts.User
   alias LanguageApp.Content.WordLookup
   alias LanguageApp.Library.Sentence
+  alias LanguageApp.MobileAPI.SyncRevision
   alias LanguageApp.Repo
-  alias LanguageApp.Vocabulary.{Category, DictionaryEntry, SRS, UserWordProgress}
+
+  alias LanguageApp.Vocabulary.{
+    Category,
+    CategoryTombstone,
+    DictionaryEntry,
+    SRS,
+    UserWordProgress
+  }
 
   @type progress_status :: String.t()
 
@@ -60,9 +68,15 @@ defmodule LanguageApp.Vocabulary do
   @spec create_category(integer(), String.t()) ::
           {:ok, Category.t()} | {:error, Ecto.Changeset.t()}
   def create_category(user_id, name) when is_integer(user_id) do
-    %Category{user_id: user_id}
-    |> Category.changeset(%{name: name})
-    |> Repo.insert()
+    result =
+      %Category{user_id: user_id}
+      |> Category.changeset(%{name: name})
+      |> Repo.insert()
+
+    with {:ok, category} <- result do
+      _ = delete_category_tombstone(user_id, category.name)
+      {:ok, category}
+    end
   end
 
   @doc "Returns a changeset for a category."
@@ -81,14 +95,33 @@ defmodule LanguageApp.Vocabulary do
   @spec update_category(integer(), integer() | term(), map()) ::
           {:ok, Category.t()} | {:error, Ecto.Changeset.t()} | {:error, :not_found}
   def update_category(user_id, category_id, attrs) when is_integer(user_id) do
-    case get_category(user_id, category_id) do
-      %Category{} = category ->
-        category
-        |> Category.changeset(attrs)
-        |> Repo.update()
+    Repo.transaction(fn ->
+      case get_category(user_id, category_id) do
+        nil ->
+          Repo.rollback(:not_found)
 
-      nil ->
-        {:error, :not_found}
+        %Category{} = category ->
+          old_name = category.name
+
+          case category |> Category.changeset(attrs) |> Repo.update() do
+            {:ok, updated} ->
+              if updated.name != old_name do
+                now = DateTime.utc_now() |> DateTime.truncate(:second)
+                _ = put_category_tombstone(user_id, old_name, updated.id, now)
+                _ = delete_category_tombstone(user_id, updated.name)
+              end
+
+              _ = SyncRevision.bump(user_id)
+              updated
+
+            {:error, changeset} ->
+              Repo.rollback(changeset)
+          end
+      end
+    end)
+    |> case do
+      {:ok, category} -> {:ok, category}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -103,10 +136,80 @@ defmodule LanguageApp.Vocabulary do
   @spec delete_category(integer(), integer() | term()) ::
           {:ok, Category.t()} | {:error, :not_found}
   def delete_category(user_id, category_id) when is_integer(user_id) do
-    case get_category(user_id, category_id) do
-      %Category{} = category -> Repo.delete(category)
-      nil -> {:error, :not_found}
+    Repo.transaction(fn ->
+      case get_category(user_id, category_id) do
+        nil ->
+          Repo.rollback(:not_found)
+
+        %Category{} = category ->
+          # Persist the pre-delete timestamp floor before removing the row so a
+          # GET /sync after deletion cannot return a lower revision.
+          _ = SyncRevision.current(user_id)
+          now = DateTime.utc_now() |> DateTime.truncate(:second)
+          _ = put_category_tombstone(user_id, category.name, nil, now)
+
+          case Repo.delete(category) do
+            {:ok, deleted} ->
+              _ = SyncRevision.bump(user_id)
+              deleted
+
+            {:error, changeset} ->
+              Repo.rollback(changeset)
+          end
+      end
+    end)
+    |> case do
+      {:ok, category} -> {:ok, category}
+      {:error, reason} -> {:error, reason}
     end
+  end
+
+  @doc "Returns a category tombstone for a user and old category name, or nil."
+  @spec get_category_tombstone(integer(), String.t()) :: CategoryTombstone.t() | nil
+  def get_category_tombstone(user_id, name) when is_integer(user_id) and is_binary(name) do
+    Repo.get_by(CategoryTombstone, user_id: user_id, name: String.trim(name))
+  end
+
+  def get_category_tombstone(_user_id, _name), do: nil
+
+  @doc "Deletes a category tombstone for a user and category name."
+  @spec delete_category_tombstone(integer(), String.t()) :: :ok
+  def delete_category_tombstone(user_id, name) when is_integer(user_id) and is_binary(name) do
+    Repo.delete_all(
+      from t in CategoryTombstone,
+        where: t.user_id == ^user_id and t.name == ^String.trim(name)
+    )
+
+    :ok
+  end
+
+  @doc false
+  def put_category_tombstone(user_id, name, replacement_category_id, %DateTime{} = changed_at) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    Repo.insert_all(
+      CategoryTombstone,
+      [
+        %{
+          user_id: user_id,
+          name: String.trim(name),
+          replacement_category_id: replacement_category_id,
+          changed_at: changed_at,
+          inserted_at: now,
+          updated_at: now
+        }
+      ],
+      on_conflict: [
+        set: [
+          replacement_category_id: replacement_category_id,
+          changed_at: changed_at,
+          updated_at: now
+        ]
+      ],
+      conflict_target: [:user_id, :name]
+    )
+
+    :ok
   end
 
   @doc """

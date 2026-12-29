@@ -86,11 +86,22 @@ defmodule LanguageApp.MobileAPI.SyncRevision do
   @spec listening_cleared_at(integer(), String.t()) :: DateTime.t() | nil
   def listening_cleared_at(user_id, language \\ "zh")
       when is_integer(user_id) and is_binary(language) do
-    Repo.one(
-      from w in ListeningClearWatermark,
-        where: w.user_id == ^user_id and w.language_code == ^language,
-        select: w.cleared_at
-    )
+    watermark =
+      Repo.one(
+        from w in ListeningClearWatermark,
+          where: w.user_id == ^user_id and w.language_code == ^language,
+          select: w.cleared_at
+      )
+
+    if is_nil(watermark) and language == "zh" do
+      Repo.one(
+        from r in __MODULE__,
+          where: r.user_id == ^user_id,
+          select: r.listening_cleared_at
+      )
+    else
+      watermark
+    end
   end
 
   @doc "Sets the listening clear watermark for `user_id` and language."

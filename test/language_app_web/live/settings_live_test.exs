@@ -307,6 +307,27 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert Settings.get_user_settings(user.id).continuous_reading == false
     end
 
+    test "selecting the current language preserves pending preferences and theme preview", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/settings")
+
+      view |> element("#theme-warm") |> render_click()
+      assert_push_event(view, "set-theme", %{theme: "warm"})
+      view |> element("#font-size-large") |> render_click()
+      view |> element("#settings-language-zh") |> render_click()
+
+      assert has_element?(view, "#theme-warm[aria-pressed='true']")
+      assert has_element?(view, "#font-size-large[aria-pressed='true']")
+      assert has_element?(view, "#flash-info")
+
+      view |> form("#settings-form") |> render_submit()
+      settings = Settings.get_user_settings(user.id)
+      assert settings.theme == "warm"
+      assert settings.font_size == "large"
+    end
+
     test "invalid settings show validation errors and are not persisted", %{
       conn: conn,
       user: user

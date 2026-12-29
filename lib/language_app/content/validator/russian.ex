@@ -643,7 +643,7 @@ defmodule LanguageApp.Content.Validator.Russian do
 
   defp missing_stress_marks?(reading) when is_binary(reading) do
     reading
-    |> String.split(~r/[^\p{Cyrillic}Ёё\x{0301}]+/u, trim: true)
+    |> String.split(~r/[^\p{Cyrillic}Ёё\x{0301}-]+/u, trim: true)
     |> Enum.any?(fn word ->
       vowels = Regex.scan(~r/[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/u, word) |> length()
 

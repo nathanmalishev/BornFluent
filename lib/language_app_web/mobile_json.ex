@@ -336,7 +336,8 @@ defmodule LanguageAppWeb.MobileJSON do
     %{
       id: category.id,
       name: category.name,
-      createdAt: iso8601(category.inserted_at)
+      createdAt: iso8601(category.inserted_at),
+      updatedAt: iso8601(category.updated_at)
     }
   end
 

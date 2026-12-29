@@ -282,6 +282,32 @@ defmodule LanguageApp.Content.RussianContentTest do
     assert token.lemma == "я"
   end
 
+  test "Russian validator treats hyphenated particles as one stress unit", %{index: index} do
+    manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
+    story = build_story_json(hd(manifest["stories"]))
+    [chapter | rest] = story["chapters"]
+    [sentence | others] = chapter["sentences"]
+
+    with_reading = fn reading ->
+      Map.put(story, "chapters", [
+        %{chapter | "sentences" => [%{sentence | "pinyin" => reading} | others]}
+        | rest
+      ])
+    end
+
+    assert RussianValidator.validate(with_reading.("Кто́-нибудь чита́ет кни́гу?"), 1, index,
+             language: "ru"
+           ).valid?
+
+    unstressed =
+      RussianValidator.validate(with_reading.("Кто-нибудь читает книгу."), 1, index,
+        language: "ru"
+      )
+
+    refute unstressed.valid?
+    assert Enum.any?(unstressed.errors, &(&1.code == :missing_stress))
+  end
+
   test "Russian validator rejects unstressed multisyllabic readings", %{index: index} do
     manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
     story = build_story_json(hd(manifest["stories"]))

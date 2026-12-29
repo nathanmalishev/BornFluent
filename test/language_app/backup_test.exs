@@ -2,6 +2,7 @@ defmodule LanguageApp.BackupTest do
   use LanguageApp.DataCase, async: false
 
   alias LanguageApp.Backup
+  alias LanguageApp.Backup.Worker, as: BackupWorker
 
   test "run creates a WAL-safe SQLite snapshot and uploads committed database contents" do
     db_path = Application.get_env(:language_app, LanguageApp.Repo)[:database]
@@ -64,6 +65,20 @@ defmodule LanguageApp.BackupTest do
     after
       Exqlite.Sqlite3.close(reader)
     end
+  end
+
+  test "completed backup jobs do not suppress the next daily enqueue" do
+    assert {:ok, first} = BackupWorker.new(%{}) |> Oban.insert()
+
+    {1, _} =
+      Repo.update_all(
+        from(j in Oban.Job, where: j.id == ^first.id),
+        set: [state: "completed", completed_at: DateTime.utc_now()]
+      )
+
+    assert {:ok, second} = BackupWorker.new(%{}) |> Oban.insert()
+    assert second.id != first.id
+    refute second.conflict?
   end
 
   defp cleanup(db_path, sql) do

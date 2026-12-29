@@ -105,6 +105,21 @@ defmodule LanguageAppWeb.LanguageHelpers do
     end
   end
 
+  @doc """
+  Returns the literal language route prefix used by `path` (`"/zh"`, `"/ru"`,
+  or `""` for legacy unprefixed routes).
+  """
+  @spec route_prefix(String.t() | nil) :: String.t()
+  def route_prefix(path) when is_binary(path) do
+    cond do
+      path == "/zh" or String.starts_with?(path, "/zh/") -> "/zh"
+      path == "/ru" or String.starts_with?(path, "/ru/") -> "/ru"
+      true -> ""
+    end
+  end
+
+  def route_prefix(_), do: ""
+
   @doc "Human label for a language switch button."
   def language_switch_label(language) do
     case Languages.code(language) do

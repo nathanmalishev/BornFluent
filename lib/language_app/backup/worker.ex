@@ -1,6 +1,6 @@
 defmodule LanguageApp.Backup.Worker do
   @moduledoc "Scheduled WAL-safe SQLite backup worker."
-  use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 86_400]
+  use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 60, states: :incomplete]
 
   require Logger
 

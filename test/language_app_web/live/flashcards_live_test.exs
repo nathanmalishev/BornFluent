@@ -41,7 +41,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       conn = log_in_user(conn, user)
       {:ok, view, _html} = live(conn, "/ru/vocab/review")
 
-      assert has_element?(view, "#flashcard-study[data-language='ru'][data-text='привет']")
+      assert has_element?(view, "#flashcard-study[data-text='привет']")
       refute render(view) =~ "你好"
 
       {:ok, retry_view, _html} =

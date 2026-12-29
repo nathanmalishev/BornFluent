@@ -123,7 +123,8 @@ defmodule LanguageAppWeb do
           language_switch_label: 1,
           other_language: 1,
           absolute_language_url: 2,
-          scoped_path: 1
+          scoped_path: 1,
+          route_prefix: 1
         ]
 
       # Common modules used in templates
