@@ -55,7 +55,8 @@ defmodule LanguageApp.Content.RussianContentTest do
 
   test "pipeline generate_draft uses the Russian validator and prompt pack", %{index: index} do
     manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
-    story = build_story_json(hd(manifest["stories"]))
+    record = hd(manifest["stories"])
+    story = build_story_json(record)
     Process.put(:russian_story, story)
 
     Process.put(:russian_verification, %{
@@ -77,7 +78,7 @@ defmodule LanguageApp.Content.RussianContentTest do
              )
 
     assert draft.validation.valid?
-    assert draft.story["title_zh"] == "Моя семья"
+    assert draft.story["title_zh"] == record["title_zh"]
   end
 
   test "Russian speech config, SSML locale, and word audio key" do
@@ -90,6 +91,36 @@ defmodule LanguageApp.Content.RussianContentTest do
     assert ssml =~ "xml:lang='ru-RU'"
 
     assert WordAudio.key("привет", "приве́т", "ru/seed") =~ ~r/^ru\/seed\/audio\/words\/.+\.mp3$/
+  end
+
+  test "Russian seed manifest excludes broken stories and keeps illustrated playable ones" do
+    manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
+
+    assert manifest["story_count"] == 19
+
+    assert manifest["stories_by_level"] == %{
+             "1" => 4,
+             "2" => 3,
+             "3" => 3,
+             "4" => 3,
+             "5" => 3,
+             "6" => 3
+           }
+
+    for story <- manifest["stories"] do
+      refute story["slug"] in ~w(ru1-1 ru1-2 ru1-3 ru2-1)
+
+      assert story["cover_image_url"] not in [nil, ""],
+             "#{story["slug"]} is missing a cover image"
+
+      has_audio? =
+        Enum.any?(story["chapters"] || [], fn chapter ->
+          chapter["audio_url"] not in [nil, ""] or
+            Enum.any?(chapter["sentences"] || [], &(&1["audio_url"] not in [nil, ""]))
+        end)
+
+      assert has_audio?, "#{story["slug"]} has no playable audio"
+    end
   end
 
   test "Russian seed manifest restores with language scoping and is idempotent" do
@@ -128,12 +159,21 @@ defmodule LanguageApp.Content.RussianContentTest do
   end
 
   defp build_story_json(record) do
+    cast = record["cast"] || %{}
+    genders = cast["genders"] || %{}
+
+    characters =
+      (cast["characters"] || [])
+      |> Enum.map(fn name ->
+        %{"name" => name, "gender" => Map.get(genders, name) || "female"}
+      end)
+
     %{
       "title_zh" => record["title_zh"],
       "title_en" => record["title_en"],
       "description" => record["description"],
-      "narrator_gender" => "female",
-      "characters" => [],
+      "narrator_gender" => Map.get(genders, "narrator") || "female",
+      "characters" => characters,
       "chapters" =>
         Enum.map(record["chapters"], fn chapter ->
           %{
@@ -327,7 +367,19 @@ defmodule LanguageApp.Content.RussianContentTest do
 
   test "Russian full pipeline stores ru/seed assets and restores generated tokens by lemma" do
     manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
-    story = build_story_json(hd(manifest["stories"]))
+
+    record =
+      Enum.find(manifest["stories"], fn story ->
+        Enum.any?(story["chapters"], fn chapter ->
+          Enum.any?(chapter["sentences"], fn sentence ->
+            Enum.any?(sentence["tokens"], fn token ->
+              String.downcase(token["surface"]) == "меня"
+            end)
+          end)
+        end)
+      end)
+
+    story = build_story_json(record)
     Process.put(:russian_story, story)
 
     Repo.update_all(
@@ -366,7 +418,7 @@ defmodule LanguageApp.Content.RussianContentTest do
     end)
 
     assert {:ok, record} =
-             Pipeline.generate_story(1,
+             Pipeline.generate_story(record["hsk_level"],
                language: "ru",
                slug: "ru1-generated",
                deepseek: FakeRussianDeepSeek,
@@ -393,7 +445,9 @@ defmodule LanguageApp.Content.RussianContentTest do
       |> Enum.flat_map(&Map.get(&1, "sentences", []))
       |> Enum.flat_map(&Map.get(&1, "tokens", []))
 
-    menya = Enum.find(record_tokens, &(&1["surface"] == "меня"))
+    menya =
+      Enum.find(record_tokens, &(String.downcase(&1["surface"]) == "меня"))
+
     assert menya["pinyin"] == "меня́"
     assert menya["dictionary_pinyin"] == "я́"
 
