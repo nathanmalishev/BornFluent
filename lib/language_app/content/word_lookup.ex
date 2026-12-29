@@ -70,6 +70,19 @@ defmodule LanguageApp.Content.WordLookup do
   end
 
   @doc """
+  Enqueues a DeepSeek lookup job for a dictionary entry when it has no usable
+  English definition. No-op for entries that already have one.
+  """
+  @spec enqueue_if_missing(DictionaryEntry.t() | integer() | nil) :: :ok
+  def enqueue_if_missing(%DictionaryEntry{id: id}), do: enqueue_if_missing(id)
+
+  def enqueue_if_missing(id) when is_integer(id) do
+    enqueue_entries([id])
+  end
+
+  def enqueue_if_missing(_), do: :ok
+
+  @doc """
   Enqueues DeepSeek lookup batches for a user's saved dictionary entries that
   have no English definition. Does nothing when nothing is missing.
   """

@@ -25,6 +25,7 @@ defmodule LanguageApp.Vocabulary do
   import Ecto.Query
 
   alias LanguageApp.Accounts.User
+  alias LanguageApp.Content.WordLookup
   alias LanguageApp.Library.Sentence
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.{Category, DictionaryEntry, SRS, UserWordProgress}
@@ -189,53 +190,65 @@ defmodule LanguageApp.Vocabulary do
          tokens = parse_import_tokens(input),
          :ok <- validate_import_count(tokens),
          :ok <- validate_import_presence(tokens) do
-      Repo.transaction(fn ->
-        Enum.reduce(
-          tokens,
-          %{
-            imported: 0,
-            moved: 0,
-            created_entries: 0,
-            invalid: [],
-            duplicates: [],
-            category: category,
-            imported_entry_ids: [],
-            entry_ids: []
-          },
-          fn token, report ->
-            case import_single_word(
-                   user_id,
-                   token,
-                   category,
-                   status,
-                   fill_category_first,
-                   language
-                 ) do
-              {:ok, _created_entry?, entry_id, true} ->
-                %{
-                  report
-                  | moved: report.moved + 1,
-                    entry_ids: report.entry_ids ++ [entry_id]
-                }
+      case Repo.transaction(fn ->
+             Enum.reduce(
+               tokens,
+               %{
+                 imported: 0,
+                 moved: 0,
+                 created_entries: 0,
+                 invalid: [],
+                 duplicates: [],
+                 category: category,
+                 imported_entry_ids: [],
+                 entry_ids: []
+               },
+               fn token, report ->
+                 case import_single_word(
+                        user_id,
+                        token,
+                        category,
+                        status,
+                        fill_category_first,
+                        language
+                      ) do
+                   {:ok, _created_entry?, entry_id, true} ->
+                     %{
+                       report
+                       | moved: report.moved + 1,
+                         entry_ids: report.entry_ids ++ [entry_id]
+                     }
 
-              {:ok, created_entry?, entry_id, false} ->
-                %{
-                  report
-                  | imported: report.imported + 1,
-                    created_entries: report.created_entries + if(created_entry?, do: 1, else: 0),
-                    imported_entry_ids: report.imported_entry_ids ++ [entry_id],
-                    entry_ids: report.entry_ids ++ [entry_id]
-                }
+                   {:ok, created_entry?, entry_id, false} ->
+                     %{
+                       report
+                       | imported: report.imported + 1,
+                         created_entries:
+                           report.created_entries +
+                             if(created_entry?,
+                               do: 1,
+                               else: 0
+                             ),
+                         imported_entry_ids: report.imported_entry_ids ++ [entry_id],
+                         entry_ids: report.entry_ids ++ [entry_id]
+                     }
 
-              {:duplicate, token} ->
-                %{report | duplicates: report.duplicates ++ [token]}
+                   {:duplicate, token} ->
+                     %{report | duplicates: report.duplicates ++ [token]}
 
-              {:error, _reason} ->
-                %{report | invalid: report.invalid ++ [token]}
-            end
-          end
-        )
-      end)
+                   {:error, _reason} ->
+                     %{report | invalid: report.invalid ++ [token]}
+                 end
+               end
+             )
+           end) do
+        {:ok, report} ->
+          _ = WordLookup.enqueue_entries(report.entry_ids)
+          {:ok, report}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
     end
   end
 
@@ -542,12 +555,15 @@ defmodule LanguageApp.Vocabulary do
 
     attrs = if status in ["new", "saved"], do: Map.put(attrs, :due_at, nil), else: attrs
 
-    progress
-    |> UserWordProgress.changeset(attrs)
-    |> put_reference_sentence(opts)
-    |> ensure_exists(:user_id, User, user_id)
-    |> ensure_exists(:dictionary_entry_id, DictionaryEntry, dictionary_entry_id)
-    |> Repo.insert_or_update()
+    result =
+      progress
+      |> UserWordProgress.changeset(attrs)
+      |> put_reference_sentence(opts)
+      |> ensure_exists(:user_id, User, user_id)
+      |> ensure_exists(:dictionary_entry_id, DictionaryEntry, dictionary_entry_id)
+      |> Repo.insert_or_update()
+
+    maybe_enqueue_definition_lookup(result, dictionary_entry_id, opts)
   end
 
   @doc """
@@ -753,7 +769,11 @@ defmodule LanguageApp.Vocabulary do
   def review_word(user_id, dictionary_entry_id, rating, opts \\ [])
       when is_integer(user_id) and is_integer(dictionary_entry_id) do
     with {:ok, progress} <- get_or_create_progress(user_id, dictionary_entry_id) do
-      update_srs(progress, rating, opts)
+      maybe_enqueue_definition_lookup(
+        update_srs(progress, rating, opts),
+        dictionary_entry_id,
+        opts
+      )
     end
   end
 
@@ -926,15 +946,25 @@ defmodule LanguageApp.Vocabulary do
   defp import_progress(user_id, dictionary_entry_id, status, existing_progress) do
     case existing_progress do
       nil ->
-        mark_word(user_id, dictionary_entry_id, status)
+        mark_word(user_id, dictionary_entry_id, status, enqueue_lookup: false)
 
       %UserWordProgress{status: "new"} ->
-        mark_word(user_id, dictionary_entry_id, status)
+        mark_word(user_id, dictionary_entry_id, status, enqueue_lookup: false)
 
       %UserWordProgress{} = progress ->
         {:ok, progress}
     end
   end
+
+  defp maybe_enqueue_definition_lookup({:ok, _progress} = result, dictionary_entry_id, opts) do
+    if Keyword.get(opts, :enqueue_lookup, true) do
+      _ = WordLookup.enqueue_if_missing(dictionary_entry_id)
+    end
+
+    result
+  end
+
+  defp maybe_enqueue_definition_lookup(result, _dictionary_entry_id, _opts), do: result
 
   defp set_progress_category(progress, nil), do: {:ok, progress}
 

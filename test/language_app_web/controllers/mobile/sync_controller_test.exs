@@ -4,6 +4,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
   import Ecto.Query
 
   alias LanguageApp.Accounts
+  alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
   alias LanguageApp.CustomStories
   alias LanguageApp.Library
   alias LanguageApp.Library.{ListeningMisses, UserListeningMiss}
@@ -864,6 +865,44 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         )
 
       assert updated.status == "needs_practice"
+    end
+
+    test "queues a definition lookup for synced words missing definitions", %{
+      user: user,
+      token: token
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "同步缺词",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      mobile_id = ContentIds.custom_dict_mobile_id(entry.id)
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => mobile_id,
+              "status" => "learning",
+              "updatedAt" => "2030-01-01T00:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert body["applied"] == 1
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [entry.id]
+
+      assert Repo.get_by(LanguageApp.Vocabulary.UserWordProgress,
+               user_id: user.id,
+               dictionary_entry_id: entry.id
+             )
     end
 
     test "omitted or null listeningMisses preserves existing misses", %{

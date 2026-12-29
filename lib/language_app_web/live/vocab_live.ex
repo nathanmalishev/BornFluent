@@ -98,7 +98,6 @@ defmodule LanguageAppWeb.VocabLive do
     case Vocabulary.import_words(user.id, words, opts) do
       {:ok, %{imported: imported} = report} ->
         _ = enqueue_missing_word_audio(report)
-        _ = WordLookup.enqueue_entries(report.entry_ids)
 
         socket =
           socket

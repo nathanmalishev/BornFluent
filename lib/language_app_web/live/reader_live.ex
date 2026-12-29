@@ -35,6 +35,7 @@ defmodule LanguageAppWeb.ReaderLive do
     Vocabulary
   }
 
+  alias LanguageApp.Content.WordLookup
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Settings.UserSettings
   alias LanguageAppWeb.{ReaderComponents, ReaderHelpers}
@@ -199,6 +200,8 @@ defmodule LanguageAppWeb.ReaderLive do
 
     socket =
       if connected?(socket) do
+        _ = WordLookup.subscribe()
+
         socket =
           if user, do: push_event(socket, "set-theme", %{theme: settings.theme}), else: socket
 
@@ -362,6 +365,10 @@ defmodule LanguageAppWeb.ReaderLive do
     with id when is_integer(id) <- parse_integer(token_id),
          {sentence, token} <- find_token(rendered_sentences(socket), id) do
       status = Map.get(socket.assigns.word_statuses, token.entry_id, "new")
+
+      if is_integer(token.entry_id) and token.definitions == [] do
+        _ = WordLookup.enqueue_if_missing(token.entry_id)
+      end
 
       word_sheet = %{
         token_id: token.id,
@@ -570,6 +577,37 @@ defmodule LanguageAppWeb.ReaderLive do
   end
 
   def handle_event("select_chapter", _params, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_info({:word_definitions_updated, entry_ids}, socket) do
+    case socket.assigns[:word_sheet] do
+      %{entry_id: entry_id} = sheet when is_integer(entry_id) ->
+        if entry_id in entry_ids do
+          case Vocabulary.get_dictionary_entry(entry_id) do
+            %{} = entry ->
+              socket = assign_updated_entry(socket, entry)
+              definitions = ReaderHelpers.normalize_definitions(entry.definitions)
+
+              sheet = %{
+                sheet
+                | definitions: definitions,
+                  pinyin: non_blank_or(entry.pinyin, sheet.pinyin),
+                  hsk_level: entry.hsk_level || sheet.hsk_level
+              }
+
+              {:noreply, assign(socket, :word_sheet, sheet)}
+
+            _ ->
+              {:noreply, socket}
+          end
+        else
+          {:noreply, socket}
+        end
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
 
   ## Settings handling
 
@@ -1226,6 +1264,48 @@ defmodule LanguageAppWeb.ReaderLive do
       end
     end)
   end
+
+  defp assign_updated_entry(socket, entry) do
+    definitions = ReaderHelpers.normalize_definitions(entry.definitions)
+
+    update_sentences = fn sentences ->
+      Enum.map(sentences, fn sentence ->
+        tokens =
+          Enum.map(sentence.tokens, fn token ->
+            if token.entry_id == entry.id do
+              %{
+                token
+                | definitions: definitions,
+                  pinyin: non_blank_or(entry.pinyin, token.pinyin),
+                  hsk_level: entry.hsk_level || token.hsk_level
+              }
+            else
+              token
+            end
+          end)
+
+        %{sentence | tokens: tokens}
+      end)
+    end
+
+    chapter_sections =
+      Enum.map(socket.assigns.chapter_sections, fn section ->
+        %{section | sentences: update_sentences.(section.sentences)}
+      end)
+
+    socket
+    |> assign(:chapter_sections, chapter_sections)
+    |> assign(:sentences, update_sentences.(socket.assigns.sentences))
+  end
+
+  defp non_blank_or(value, fallback) when is_binary(value) do
+    case String.trim(value) do
+      "" -> fallback
+      trimmed -> trimmed
+    end
+  end
+
+  defp non_blank_or(_value, fallback), do: fallback
 
   defp maybe_enqueue_word_audio(entry_id) do
     case Vocabulary.get_dictionary_entry(entry_id) do

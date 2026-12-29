@@ -1,6 +1,7 @@
 defmodule LanguageApp.VocabularyTest do
   use LanguageApp.DataCase
 
+  alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
   alias LanguageApp.Vocabulary
   alias LanguageApp.Vocabulary.{Category, DictionaryEntry, UserWordProgress}
 
@@ -254,6 +255,24 @@ defmodule LanguageApp.VocabularyTest do
   describe "mark_word/3 and user progress" do
     setup do
       %{user: user_fixture(), entry: dictionary_entry_fixture()}
+    end
+
+    test "enqueues a definition lookup when marking a word with no definition", %{user: user} do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "缺释义词",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      assert {:ok, _progress} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [entry.id]
+
+      defined = dictionary_entry_fixture(%{simplified: "有释义词", definitions: ["word"]})
+      assert {:ok, _progress} = Vocabulary.mark_word(user.id, defined.id, "learning")
+      assert length(all_enqueued(worker: LookupWordDefinitionsWorker)) == 1
     end
 
     test "creates a learning row with due_at set", %{user: user, entry: entry} do
@@ -953,6 +972,16 @@ defmodule LanguageApp.VocabularyTest do
   end
 
   describe "import_words/3" do
+    test "enqueues definition lookups after import for words missing definitions" do
+      user = user_fixture()
+
+      assert {:ok, report} = Vocabulary.import_words(user.id, "新词甲, 新词乙")
+      assert length(report.entry_ids) == 2
+
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert Enum.sort(job.args["entry_ids"]) == Enum.sort(report.entry_ids)
+    end
+
     test "parses comma-separated words, reuses entries, and assigns a new category" do
       user = user_fixture()
 

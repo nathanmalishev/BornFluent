@@ -208,6 +208,27 @@ defmodule LanguageApp.Content.WordLookupTest do
     end
   end
 
+  describe "enqueue_if_missing/1" do
+    test "enqueues a job only when the entry lacks definitions" do
+      missing =
+        dictionary_entry_fixture(%{
+          simplified: "缺释义",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      present = dictionary_entry_fixture(%{simplified: "有释义", definitions: ["defined"]})
+
+      assert :ok = WordLookup.enqueue_if_missing(missing.id)
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [missing.id]
+
+      assert :ok = WordLookup.enqueue_if_missing(present.id)
+      assert length(all_enqueued(worker: LookupWordDefinitionsWorker)) == 1
+    end
+  end
+
   describe "enqueueing" do
     test "enqueues one batched job for missing entries only" do
       missing =

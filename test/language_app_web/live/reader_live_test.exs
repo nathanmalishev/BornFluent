@@ -2,6 +2,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
   alias LanguageApp.{Accounts, CustomStories, Library, Repo, Settings, Vocabulary}
+  alias LanguageApp.Content.{WordLookup, Workers.LookupWordDefinitionsWorker}
   alias LanguageApp.Settings.UserSettings
 
   defp published_story(attrs \\ %{}) do
@@ -700,6 +701,34 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert view |> element("#word-sheet-definitions") |> render() =~ "world"
       assert view |> element("#word-sheet-status") |> render() =~ "Not saved yet"
       assert has_element?(view, "#mark-known-button")
+    end
+
+    test "queues a definition lookup when opening an undefined word and refreshes when it arrives",
+         %{
+           conn: conn
+         } do
+      %{story: story, entry1: entry1, token1: token1} = basic_story()
+      {:ok, _} = Vocabulary.update_dictionary_entry(entry1, %{definitions: []})
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      view |> element("#token-#{token1.id}") |> render_click()
+
+      assert has_element?(view, "#word-sheet-no-definition")
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [entry1.id]
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(Vocabulary.get_dictionary_entry!(entry1.id), %{
+          definitions: ["hello", "hi"],
+          pinyin: "nǐ hǎo",
+          hsk_level: 1
+        })
+
+      assert :ok = WordLookup.broadcast_updated([entry1.id])
+      _ = :sys.get_state(view.pid)
+
+      assert view |> element("#word-sheet-definitions") |> render() =~ "hello"
+      refute has_element?(view, "#word-sheet-no-definition")
     end
 
     test "handles a token with no dictionary entry rendering no definition", %{conn: conn} do

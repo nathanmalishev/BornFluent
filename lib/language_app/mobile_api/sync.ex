@@ -12,6 +12,7 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   import Ecto.Query
 
+  alias LanguageApp.Content.WordLookup
   alias LanguageApp.Library
 
   alias LanguageApp.Library.{
@@ -89,8 +90,12 @@ defmodule LanguageApp.MobileAPI.Sync do
           end)
 
         case result do
-          {:ok, state} -> {:ok, state}
-          {:error, reason} -> {:error, reason}
+          {:ok, state} ->
+            _ = WordLookup.enqueue_for_user(user_id)
+            {:ok, state}
+
+          {:error, reason} ->
+            {:error, reason}
         end
     end
   end
