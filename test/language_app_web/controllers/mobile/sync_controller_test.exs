@@ -770,6 +770,183 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == nil
     end
 
+    test "same-second newer category snapshot can recreate a deleted category name", %{
+      user: user,
+      token: token
+    } do
+      Vocabulary.put_category_tombstone(
+        user.id,
+        "Food",
+        nil,
+        ~U[2026-12-29 12:00:00.100000Z]
+      )
+
+      stale =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "categories" => [
+            %{"id" => 7, "name" => "Food", "createdAt" => "2026-12-29T12:00:00.100Z"}
+          ]
+        })
+        |> json_response(200)
+
+      assert stale["serverState"]["categories"] == []
+      assert Vocabulary.list_categories(user.id) == []
+
+      newer =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "categories" => [
+            %{"id" => 7, "name" => "Food", "createdAt" => "2026-12-29T12:00:00.900Z"}
+          ]
+        })
+        |> json_response(200)
+
+      assert [%{"name" => "Food"}] = newer["serverState"]["categories"]
+      assert Enum.map(Vocabulary.list_categories(user.id), & &1.name) == ["Food"]
+    end
+
+    test "retains historical category mapping after a name is created or renamed again", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+
+      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
+        user_id: user.id,
+        dictionary_entry_id: entry_ni.id
+      )
+      |> Ecto.Changeset.change(category_id: food.id)
+      |> Repo.update!()
+
+      {:ok, _} = Vocabulary.update_category(user.id, food.id, %{name: "Meals"})
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, reused} = Vocabulary.update_category(user.id, travel.id, %{name: "Food"})
+
+      old_snapshot = %{
+        "categories" => [
+          %{"id" => 7, "name" => "Food", "createdAt" => "2020-01-01T00:00:00Z"}
+        ],
+        "wordProgress" => [
+          %{
+            "dictionaryEntryId" => 271,
+            "status" => "learning",
+            "categoryId" => 7,
+            "updatedAt" => "2030-01-01T00:00:00Z"
+          }
+        ]
+      }
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", old_snapshot)
+        |> json_response(200)
+
+      assert Enum.map(body["serverState"]["categories"], & &1["name"]) |> Enum.sort() ==
+               ["Food", "Meals"]
+
+      assert Enum.find(body["serverState"]["wordProgress"], &(&1["dictionaryEntryId"] == 271))[
+               "categoryId"
+             ] == food.id
+
+      assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == food.id
+      refute Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == reused.id
+    end
+
+    test "web creation of a reused category name retains historical mapping for old snapshots", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+
+      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
+        user_id: user.id,
+        dictionary_entry_id: entry_ni.id
+      )
+      |> Ecto.Changeset.change(category_id: food.id)
+      |> Repo.update!()
+
+      {:ok, _} = Vocabulary.update_category(user.id, food.id, %{name: "Meals"})
+      {:ok, new_food} = Vocabulary.create_category(user.id, "Food")
+      assert new_food.id != food.id
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "categories" => [
+            %{"id" => 7, "name" => "Food", "createdAt" => "2020-01-01T00:00:00Z"}
+          ],
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "learning",
+              "categoryId" => 7,
+              "updatedAt" => "2030-01-01T00:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert Enum.find(body["serverState"]["wordProgress"], &(&1["dictionaryEntryId"] == 271))[
+               "categoryId"
+             ] == food.id
+
+      refute Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == new_food.id
+    end
+
+    test "unchanged older snapshot keeps historical mapping after newer sync reuses name", %{
+      user: user,
+      token: token
+    } do
+      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, _} = Vocabulary.update_category(user.id, food.id, %{name: "Meals"})
+
+      newer =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "categories" => [
+            %{"id" => 7, "name" => "Food", "createdAt" => "2030-01-01T00:00:00Z"}
+          ]
+        })
+        |> json_response(200)
+
+      assert [new_food] =
+               newer["serverState"]["categories"] |> Enum.filter(&(&1["name"] == "Food"))
+
+      assert new_food["id"] != food.id
+
+      older =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "categories" => [
+            %{"id" => 9, "name" => "Food", "createdAt" => "2020-01-01T00:00:00Z"}
+          ],
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "learning",
+              "categoryId" => 9,
+              "updatedAt" => "2031-01-01T00:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert Enum.find(older["serverState"]["wordProgress"], &(&1["dictionaryEntryId"] == 271))[
+               "categoryId"
+             ] == food.id
+    end
+
     test "deleting a category advances durable revision after GET-only sync" do
       user = user_fixture()
       {token, _} = Accounts.generate_mobile_token(user)

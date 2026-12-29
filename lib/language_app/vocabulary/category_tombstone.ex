@@ -19,7 +19,7 @@ defmodule LanguageApp.Vocabulary.CategoryTombstone do
     belongs_to :replacement_category, Category
 
     field :name, :string
-    field :changed_at, :utc_datetime
+    field :changed_at, :utc_datetime_usec
 
     timestamps(type: :utc_datetime)
   end
@@ -29,6 +29,5 @@ defmodule LanguageApp.Vocabulary.CategoryTombstone do
     |> cast(attrs, [:name, :replacement_category_id, :changed_at])
     |> validate_required([:name, :changed_at])
     |> validate_length(:name, min: 1, max: 40)
-    |> unique_constraint([:user_id, :name])
   end
 end

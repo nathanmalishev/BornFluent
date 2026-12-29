@@ -51,6 +51,38 @@ defmodule LanguageAppWeb.CarModeLiveTest do
     assert source =~ ~s(["/car-mode", "/zh/car-mode", "/ru/car-mode"])
   end
 
+  test "scoped car-mode patches preserve /zh and /ru prefixes and reload" do
+    for {prefix, language_code} <- [{"/zh", "zh"}, {"/ru", "ru"}] do
+      story =
+        story_fixture(%{
+          language_code: language_code,
+          title_en: "Scoped Path Story",
+          title_zh: "路径故事",
+          status: "published",
+          hsk_level: 1
+        })
+
+      add_chapter(story, ["第一句。"])
+
+      {:ok, view, _html} = live(build_conn(), "#{prefix}/car-mode")
+      view |> element("#car-story-option-#{story.id}") |> render_click()
+      selection_path = assert_patch(view)
+      assert String.starts_with?(selection_path, "#{prefix}/car-mode?")
+
+      view |> element("#car-continue-button") |> render_click()
+      options_path = assert_patch(view)
+      assert String.starts_with?(options_path, "#{prefix}/car-mode?")
+
+      {:ok, restored, _html} = live(build_conn(), options_path)
+      assert has_element?(restored, "#car-mode-options")
+
+      assert {:error, {:live_redirect, %{to: canonical_path}}} =
+               live(build_conn(), "#{prefix}/car-mode?stories[]=#{story.id}&step=select")
+
+      assert String.starts_with?(canonical_path, "#{prefix}/car-mode?")
+    end
+  end
+
   describe "car mode (/car-mode)" do
     test "first screen lists HSK categories and official, community, and custom stories", %{
       conn: conn

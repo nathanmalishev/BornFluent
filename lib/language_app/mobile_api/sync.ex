@@ -266,16 +266,11 @@ defmodule LanguageApp.MobileAPI.Sync do
   end
 
   defp apply_sync_category(user_id, name, raw, map) do
-    case Vocabulary.get_category_tombstone(user_id, name) do
-      %{changed_at: %DateTime{} = changed_at, replacement_category_id: replacement_id} ->
-        if stale_category_snapshot?(raw, changed_at) do
-          {:skipped, put_client_category(map, raw, replacement_id)}
-        else
-          _ = Vocabulary.delete_category_tombstone(user_id, name)
-          create_sync_category(user_id, name, raw, map)
-        end
+    case Vocabulary.resolve_category_tombstone(user_id, name, category_snapshot_time(raw)) do
+      %{replacement_category_id: replacement_id} ->
+        {:skipped, put_client_category(map, raw, replacement_id)}
 
-      _ ->
+      nil ->
         create_sync_category(user_id, name, raw, map)
     end
   end
@@ -294,22 +289,26 @@ defmodule LanguageApp.MobileAPI.Sync do
     end
   end
 
-  defp stale_category_snapshot?(raw, %DateTime{} = changed_at) do
-    case category_snapshot_time(raw) do
-      %DateTime{} = snapshot_at -> DateTime.compare(snapshot_at, changed_at) != :gt
-      _ -> true
-    end
-  end
-
   defp category_snapshot_time(raw) do
     [Map.get(raw, "updatedAt"), Map.get(raw, "createdAt")]
     |> Enum.find_value(fn value ->
-      case parse_datetime(value) do
+      case parse_category_datetime(value) do
         {:ok, %DateTime{} = dt} -> dt
         _ -> nil
       end
     end)
   end
+
+  defp parse_category_datetime(%DateTime{} = dt), do: {:ok, dt}
+
+  defp parse_category_datetime(value) when is_binary(value) do
+    case DateTime.from_iso8601(String.trim(value)) do
+      {:ok, %DateTime{} = dt, _offset} -> {:ok, dt}
+      _ -> :error
+    end
+  end
+
+  defp parse_category_datetime(_), do: :error
 
   ## Word progress
 

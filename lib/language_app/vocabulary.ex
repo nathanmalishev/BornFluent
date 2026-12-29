@@ -68,15 +68,9 @@ defmodule LanguageApp.Vocabulary do
   @spec create_category(integer(), String.t()) ::
           {:ok, Category.t()} | {:error, Ecto.Changeset.t()}
   def create_category(user_id, name) when is_integer(user_id) do
-    result =
-      %Category{user_id: user_id}
-      |> Category.changeset(%{name: name})
-      |> Repo.insert()
-
-    with {:ok, category} <- result do
-      _ = delete_category_tombstone(user_id, category.name)
-      {:ok, category}
-    end
+    %Category{user_id: user_id}
+    |> Category.changeset(%{name: name})
+    |> Repo.insert()
   end
 
   @doc "Returns a changeset for a category."
@@ -106,9 +100,7 @@ defmodule LanguageApp.Vocabulary do
           case category |> Category.changeset(attrs) |> Repo.update() do
             {:ok, updated} ->
               if updated.name != old_name do
-                now = DateTime.utc_now() |> DateTime.truncate(:second)
-                _ = put_category_tombstone(user_id, old_name, updated.id, now)
-                _ = delete_category_tombstone(user_id, updated.name)
+                _ = put_category_tombstone(user_id, old_name, updated.id, DateTime.utc_now())
               end
 
               _ = SyncRevision.bump(user_id)
@@ -145,8 +137,7 @@ defmodule LanguageApp.Vocabulary do
           # Persist the pre-delete timestamp floor before removing the row so a
           # GET /sync after deletion cannot return a lower revision.
           _ = SyncRevision.current(user_id)
-          now = DateTime.utc_now() |> DateTime.truncate(:second)
-          _ = put_category_tombstone(user_id, category.name, nil, now)
+          _ = put_category_tombstone(user_id, category.name, nil, DateTime.utc_now())
 
           case Repo.delete(category) do
             {:ok, deleted} ->
@@ -164,50 +155,49 @@ defmodule LanguageApp.Vocabulary do
     end
   end
 
-  @doc "Returns a category tombstone for a user and old category name, or nil."
-  @spec get_category_tombstone(integer(), String.t()) :: CategoryTombstone.t() | nil
-  def get_category_tombstone(user_id, name) when is_integer(user_id) and is_binary(name) do
-    Repo.get_by(CategoryTombstone, user_id: user_id, name: String.trim(name))
-  end
-
-  def get_category_tombstone(_user_id, _name), do: nil
-
-  @doc "Deletes a category tombstone for a user and category name."
-  @spec delete_category_tombstone(integer(), String.t()) :: :ok
-  def delete_category_tombstone(user_id, name) when is_integer(user_id) and is_binary(name) do
-    Repo.delete_all(
+  @doc """
+  Resolves the historical reconciliation mapping for a category `name` at the
+  mobile snapshot timestamp. Returns the earliest tombstone at or after the
+  snapshot (so reused names keep their historical identity mapping), or nil
+  when the snapshot is newer than all tombstones and may create/reuse the name.
+  """
+  @spec resolve_category_tombstone(integer(), String.t(), DateTime.t() | nil) ::
+          CategoryTombstone.t() | nil
+  def resolve_category_tombstone(user_id, name, snapshot_at)
+      when is_integer(user_id) and is_binary(name) do
+    query =
       from t in CategoryTombstone,
         where: t.user_id == ^user_id and t.name == ^String.trim(name)
-    )
 
-    :ok
+    case snapshot_at do
+      %DateTime{} = timestamp ->
+        Repo.one(
+          query
+          |> where([t], t.changed_at >= ^timestamp)
+          |> order_by([t], asc: t.changed_at, asc: t.id)
+          |> limit(1)
+        )
+
+      _ ->
+        Repo.one(
+          query
+          |> order_by([t], desc: t.changed_at, desc: t.id)
+          |> limit(1)
+        )
+    end
   end
+
+  def resolve_category_tombstone(_user_id, _name, _snapshot_at), do: nil
 
   @doc false
   def put_category_tombstone(user_id, name, replacement_category_id, %DateTime{} = changed_at) do
-    now = DateTime.utc_now() |> DateTime.truncate(:second)
-
-    Repo.insert_all(
-      CategoryTombstone,
-      [
-        %{
-          user_id: user_id,
-          name: String.trim(name),
-          replacement_category_id: replacement_category_id,
-          changed_at: changed_at,
-          inserted_at: now,
-          updated_at: now
-        }
-      ],
-      on_conflict: [
-        set: [
-          replacement_category_id: replacement_category_id,
-          changed_at: changed_at,
-          updated_at: now
-        ]
-      ],
-      conflict_target: [:user_id, :name]
-    )
+    %CategoryTombstone{user_id: user_id}
+    |> CategoryTombstone.changeset(%{
+      name: String.trim(name),
+      replacement_category_id: replacement_category_id,
+      changed_at: changed_at
+    })
+    |> Repo.insert!()
 
     :ok
   end

@@ -731,6 +731,81 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       refute has_element?(view, "#word-sheet-no-definition")
     end
 
+    test "refreshes cached tokens after close/broadcast while preserving token pronunciation", %{
+      conn: conn
+    } do
+      %{story: story, entry1: entry1, token1: token1} = basic_story()
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(entry1, %{
+          definitions: [],
+          pinyin: "entry-headword-reading"
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      view |> element("#token-#{token1.id}") |> render_click()
+      assert has_element?(view, "#word-sheet-no-definition")
+      assert view |> element("#word-sheet-pinyin") |> render() =~ "nǐ hǎo"
+
+      view |> element("#word-sheet-close") |> render_click()
+      refute has_element?(view, "#word-sheet")
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(Vocabulary.get_dictionary_entry!(entry1.id), %{
+          definitions: ["hello", "hi"],
+          pinyin: "updated-entry-reading"
+        })
+
+      assert :ok = WordLookup.broadcast_updated([entry1.id])
+      _ = :sys.get_state(view.pid)
+
+      view |> element("#token-#{token1.id}") |> render_click()
+      assert view |> element("#word-sheet-definitions") |> render() =~ "hello"
+      assert view |> element("#word-sheet-pinyin") |> render() =~ "nǐ hǎo"
+
+      assert view |> element("#token-#{token1.id}-pinyin") |> render() =~ "nǐ hǎo"
+      refute view |> element("#token-#{token1.id}-pinyin") |> render() =~ "updated-entry-reading"
+    end
+
+    test "rebuilds inline pronunciation segments when a blank token reading is filled", %{
+      conn: conn
+    } do
+      story = published_story()
+      chapter = chapter_fixture(story)
+
+      entry =
+        dictionary_entry_fixture(%{simplified: "苹果", pinyin: "", definitions: [], hsk_level: 1})
+
+      sentence = sentence_fixture(chapter, %{zh_text: "苹果"})
+
+      token =
+        token_fixture(sentence, %{
+          position: 0,
+          surface: "苹果",
+          pinyin: "",
+          dictionary_entry_id: entry.id,
+          hsk_level: 1,
+          char_start: 0,
+          char_end: 2
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      view |> element("#token-#{token.id}") |> render_click()
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(Vocabulary.get_dictionary_entry!(entry.id), %{
+          pinyin: "píng guǒ",
+          definitions: ["apple"],
+          hsk_level: 1
+        })
+
+      assert :ok = WordLookup.broadcast_updated([entry.id])
+      _ = :sys.get_state(view.pid)
+
+      assert view |> element("#word-sheet-pinyin") |> render() =~ "píng guǒ"
+      assert view |> element("#token-#{token.id}-pinyin") |> render() =~ "píng guǒ"
+    end
+
     test "handles a token with no dictionary entry rendering no definition", %{conn: conn} do
       story = published_story()
       chapter = chapter_fixture(story)

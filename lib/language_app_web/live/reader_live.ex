@@ -597,28 +597,30 @@ defmodule LanguageAppWeb.ReaderLive do
 
   @impl true
   def handle_info({:word_definitions_updated, entry_ids}, socket) do
+    entries =
+      entry_ids
+      |> Enum.map(&Vocabulary.get_dictionary_entry/1)
+      |> Enum.reject(&is_nil/1)
+
+    socket = Enum.reduce(entries, socket, &assign_updated_entry(&2, &1))
+
     case socket.assigns[:word_sheet] do
       %{entry_id: entry_id} = sheet when is_integer(entry_id) ->
-        if entry_id in entry_ids do
-          case Vocabulary.get_dictionary_entry(entry_id) do
-            %{} = entry ->
-              socket = assign_updated_entry(socket, entry)
-              definitions = ReaderHelpers.normalize_definitions(entry.definitions)
+        case Enum.find(entries, &(&1.id == entry_id)) do
+          nil ->
+            {:noreply, socket}
 
-              sheet = %{
-                sheet
-                | definitions: definitions,
-                  pinyin: non_blank_or(entry.pinyin, sheet.pinyin),
-                  hsk_level: entry.hsk_level || sheet.hsk_level
-              }
+          entry ->
+            definitions = ReaderHelpers.normalize_definitions(entry.definitions)
 
-              {:noreply, assign(socket, :word_sheet, sheet)}
+            sheet = %{
+              sheet
+              | definitions: definitions,
+                pinyin: non_blank_or(sheet.pinyin, entry.pinyin),
+                hsk_level: entry.hsk_level || sheet.hsk_level
+            }
 
-            _ ->
-              {:noreply, socket}
-          end
-        else
-          {:noreply, socket}
+            {:noreply, assign(socket, :word_sheet, sheet)}
         end
 
       _ ->
@@ -1290,10 +1292,13 @@ defmodule LanguageAppWeb.ReaderLive do
         tokens =
           Enum.map(sentence.tokens, fn token ->
             if token.entry_id == entry.id do
+              pinyin = non_blank_or(token.pinyin, entry.pinyin)
+
               %{
                 token
                 | definitions: definitions,
-                  pinyin: non_blank_or(entry.pinyin, token.pinyin),
+                  pinyin: pinyin,
+                  tone: ReaderHelpers.tone_of(pinyin),
                   hsk_level: entry.hsk_level || token.hsk_level
               }
             else
@@ -1301,7 +1306,8 @@ defmodule LanguageAppWeb.ReaderLive do
             end
           end)
 
-        %{sentence | tokens: tokens}
+        segments = ReaderHelpers.build_segments(sentence.zh_text, tokens)
+        %{sentence | tokens: tokens, segments: segments}
       end)
     end
 
@@ -1310,9 +1316,18 @@ defmodule LanguageAppWeb.ReaderLive do
         %{section | sentences: update_sentences.(section.sentences)}
       end)
 
+    sentences = update_sentences.(socket.assigns.sentences)
+
+    current_sentence =
+      case socket.assigns[:current_sentence] do
+        %{id: id} -> Enum.find(sentences, &(&1.id == id)) || socket.assigns.current_sentence
+        _ -> nil
+      end
+
     socket
     |> assign(:chapter_sections, chapter_sections)
-    |> assign(:sentences, update_sentences.(socket.assigns.sentences))
+    |> assign(:sentences, sentences)
+    |> assign(:current_sentence, current_sentence)
   end
 
   defp non_blank_or(value, fallback) when is_binary(value) do
