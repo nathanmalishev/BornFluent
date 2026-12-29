@@ -808,6 +808,136 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert Enum.map(Vocabulary.list_categories(user.id), & &1.name) == ["Food"]
     end
 
+    test "GET round-trip preserves category identity during same-second name reuse", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni
+    } do
+      {:ok, original_food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+
+      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
+        user_id: user.id,
+        dictionary_entry_id: entry_ni.id
+      )
+      |> Ecto.Changeset.change(category_id: travel.id)
+      |> Repo.update!()
+
+      {:ok, _meals} = Vocabulary.update_category(user.id, original_food.id, %{name: "Meals"})
+      {:ok, reused} = Vocabulary.update_category(user.id, travel.id, %{name: "Food"})
+
+      Repo.update_all(
+        from(t in LanguageApp.Vocabulary.CategoryTombstone,
+          where: t.user_id == ^user.id and t.name == "Food"
+        ),
+        set: [changed_at: ~U[2026-12-29 12:00:00.100000Z]]
+      )
+
+      Repo.update_all(
+        from(c in LanguageApp.Vocabulary.Category, where: c.id == ^original_food.id),
+        set: [updated_at: ~U[2026-12-29 12:00:00.100000Z]]
+      )
+
+      Repo.update_all(
+        from(c in LanguageApp.Vocabulary.Category, where: c.id == ^reused.id),
+        set: [updated_at: ~U[2026-12-29 12:00:00.900000Z]]
+      )
+
+      snapshot =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> get("/api/v1/sync")
+        |> json_response(200)
+
+      food_snapshot = Enum.find(snapshot["categories"], &(&1["name"] == "Food"))
+      assert food_snapshot["id"] == reused.id
+      assert food_snapshot["updatedAt"] == "2026-12-29T12:00:00.900000Z"
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "categories" => snapshot["categories"],
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "learning",
+              "categoryId" => food_snapshot["id"],
+              "updatedAt" => "2030-01-01T00:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert Enum.map(body["serverState"]["categories"], & &1["name"]) |> Enum.sort() ==
+               ["Food", "Meals"]
+
+      assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == reused.id
+      refute Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == original_food.id
+    end
+
+    test "GET round-trip keeps a recreated category after same-second deletion", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni
+    } do
+      {:ok, original_food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, _deleted} = Vocabulary.delete_category(user.id, original_food.id)
+      {:ok, recreated} = Vocabulary.create_category(user.id, "Food")
+
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+
+      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
+        user_id: user.id,
+        dictionary_entry_id: entry_ni.id
+      )
+      |> Ecto.Changeset.change(category_id: recreated.id)
+      |> Repo.update!()
+
+      Repo.update_all(
+        from(t in LanguageApp.Vocabulary.CategoryTombstone,
+          where: t.user_id == ^user.id and t.name == "Food"
+        ),
+        set: [changed_at: ~U[2026-12-29 12:00:00.100000Z]]
+      )
+
+      Repo.update_all(
+        from(c in LanguageApp.Vocabulary.Category, where: c.id == ^recreated.id),
+        set: [updated_at: ~U[2026-12-29 12:00:00.900000Z]]
+      )
+
+      snapshot =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> get("/api/v1/sync")
+        |> json_response(200)
+
+      food_snapshot = Enum.find(snapshot["categories"], &(&1["name"] == "Food"))
+      assert food_snapshot["id"] == recreated.id
+      assert food_snapshot["updatedAt"] == "2026-12-29T12:00:00.900000Z"
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", %{
+          "categories" => snapshot["categories"],
+          "wordProgress" => [
+            %{
+              "dictionaryEntryId" => 271,
+              "status" => "learning",
+              "categoryId" => food_snapshot["id"],
+              "updatedAt" => "2030-01-01T00:00:00Z"
+            }
+          ]
+        })
+        |> json_response(200)
+
+      assert [%{"id" => id, "name" => "Food"}] = body["serverState"]["categories"]
+      assert id == recreated.id
+      assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == recreated.id
+    end
+
     test "retains historical category mapping after a name is created or renamed again", %{
       user: user,
       token: token,

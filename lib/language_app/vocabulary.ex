@@ -357,6 +357,21 @@ defmodule LanguageApp.Vocabulary do
   def get_dictionary_entry!(id), do: Repo.get!(DictionaryEntry, id)
 
   @doc """
+  Gets all dictionary entries matching the given ids in a single query.
+
+  Non-integer ids are ignored and missing ids are absent from the result.
+  """
+  @spec get_dictionary_entries([integer() | term()]) :: [DictionaryEntry.t()]
+  def get_dictionary_entries(ids) when is_list(ids) do
+    case ids |> Enum.filter(&is_integer/1) |> Enum.uniq() do
+      [] -> []
+      ids -> Repo.all(from e in DictionaryEntry, where: e.id in ^ids)
+    end
+  end
+
+  def get_dictionary_entries(_ids), do: []
+
+  @doc """
   Looks up a dictionary entry by simplified form and optional pinyin.
 
   When `pinyin` is nil, the first matching entry for the simplified form is
