@@ -109,18 +109,29 @@ defmodule LanguageApp.Content.RussianContentTest do
 
   test "Russian seed manifest restores with language scoping and is idempotent" do
     manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
+    stories = manifest["stories"]
+    chapter_count = Enum.sum(Enum.map(stories, &length(&1["chapters"])))
+
+    sentence_count =
+      stories
+      |> Enum.flat_map(& &1["chapters"])
+      |> Enum.map(&length(&1["sentences"]))
+      |> Enum.sum()
+
     stats = SeedManifest.restore!(manifest)
-    assert stats.stories == 4
-    assert stats.chapters == 12
-    assert stats.sentences == 48
+    assert stats.stories == length(stories)
+    assert stats.chapters == chapter_count
+    assert stats.sentences == sentence_count
 
     again = SeedManifest.restore_missing!(manifest)
-    assert again.skipped == 4
+    assert again.skipped == length(stories)
     assert again.stories == 0
 
-    assert length(Library.list_published_stories(nil, language: "ru")) == 4
+    assert length(Library.list_published_stories(nil, language: "ru")) == length(stories)
     assert Library.list_published_stories(nil, language: "zh") == []
-    assert Library.list_hsk_levels(language: "ru") == [1, 2]
+
+    assert Library.list_hsk_levels(language: "ru") ==
+             stories |> Enum.map(& &1["hsk_level"]) |> Enum.uniq() |> Enum.sort()
 
     story = hd(Library.list_published_stories(nil, language: "ru"))
     assert story.language_code == "ru"
@@ -321,7 +332,15 @@ defmodule LanguageApp.Content.RussianContentTest do
         | rest
       ])
 
-    validation = RussianValidator.validate(too_many_unknown, 1, index, language: "ru")
+    # Up to 8 distinct unknown words are tolerated by default; strict overrides still fail.
+    assert RussianValidator.validate(too_many_unknown, 1, index, language: "ru").valid?
+
+    validation =
+      RussianValidator.validate(too_many_unknown, 1, index,
+        language: "ru",
+        max_unknown_words: 3
+      )
+
     refute validation.valid?
     assert Enum.any?(validation.errors, &(&1.code == :unknown_word))
   end

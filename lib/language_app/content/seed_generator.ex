@@ -205,7 +205,11 @@ defmodule LanguageApp.Content.SeedGenerator do
             |> Enum.sort_by(&story_str(&1, "slug"))
             |> Enum.map(fn story ->
               slug = story_str(story, "slug")
-              progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+
+              progress.(
+                "#{LanguageApp.Languages.level_label(language, level)}: skipping #{slug} (already in manifest)"
+              )
+
               %{level: level, slug: slug, status: :skipped}
             end)
 
@@ -218,7 +222,10 @@ defmodule LanguageApp.Content.SeedGenerator do
             slug = "#{slug_prefix(language)}#{level}-#{index}"
 
             if not force and MapSet.member?(existing_slugs, slug) do
-              progress.("HSK #{level}: skipping #{slug} (already in manifest)")
+              progress.(
+                "#{LanguageApp.Languages.level_label(language, level)}: skipping #{slug} (already in manifest)"
+              )
+
               {stories, results ++ [%{level: level, slug: slug, status: :skipped}], tasks}
             else
               {stories, results, tasks ++ [%{level: level, slug: slug}]}
@@ -246,7 +253,9 @@ defmodule LanguageApp.Content.SeedGenerator do
         tasks
         |> Task.async_stream(
           fn %{level: task_level, slug: slug} ->
-            progress.("HSK #{task_level}: generating #{slug} ...")
+            progress.(
+              "#{LanguageApp.Languages.level_label(language, task_level)}: generating #{slug} ..."
+            )
 
             story_opts =
               task_opts
@@ -291,7 +300,7 @@ defmodule LanguageApp.Content.SeedGenerator do
                 end
 
                 progress.(
-                  "HSK #{level}: generated #{slug} — \"#{record["title_zh"]}\" " <>
+                  "#{LanguageApp.Languages.level_label(language, level)}: generated #{slug} — \"#{record["title_zh"]}\" " <>
                     "(#{length(record["chapters"])} chapters, score #{get_in(record, ["verification", "score"])})"
                 )
 
@@ -309,7 +318,9 @@ defmodule LanguageApp.Content.SeedGenerator do
                    ]}
 
               {:error, reason} ->
-                progress.("HSK #{level}: FAILED to persist #{slug}: #{inspect(reason)}")
+                progress.(
+                  "#{LanguageApp.Languages.level_label(language, level)}: FAILED to persist #{slug}: #{inspect(reason)}"
+                )
 
                 {stories,
                  results ++
@@ -318,7 +329,7 @@ defmodule LanguageApp.Content.SeedGenerator do
 
           {:error, failure} ->
             progress.(
-              "HSK #{level}: FAILED #{slug} at #{failure.stage}: #{format_failure(failure)}"
+              "#{LanguageApp.Languages.level_label(language, level)}: FAILED #{slug} at #{failure.stage}: #{format_failure(failure)}"
             )
 
             {stories, results ++ [%{level: level, slug: slug, status: :failed, failure: failure}]}

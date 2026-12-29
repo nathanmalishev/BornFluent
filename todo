@@ -1,0 +1,2 @@
+- no server feedback when importing words then the server seems to crash when importing a lot of words. Make it so it doesn't crash
+- if a word has no definition, put an oban job on the queue for it. That uses deepseek to find a translation

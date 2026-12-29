@@ -1737,7 +1737,12 @@
       "новые",
       "новых",
       "новым",
-      "новую"
+      "новую",
+      "новому",
+      "новою",
+      "новом",
+      "новыми",
+      "новы"
     ]
   },
   {
@@ -2077,7 +2082,16 @@
       "понимают",
       "понимал",
       "понимала",
-      "понимали"
+      "понимали",
+      "понял",
+      "поняла",
+      "поняли",
+      "пойму",
+      "поймёшь",
+      "поймёт",
+      "поймём",
+      "поймёте",
+      "поймут"
     ]
   },
   {
@@ -3543,7 +3557,10 @@
       "дадут",
       "дал",
       "дала",
-      "дали"
+      "дали",
+      "давай",
+      "давайте",
+      "дадите"
     ]
   },
   {
@@ -5473,6 +5490,261 @@
       "которой",
       "которых",
       "которым"
+    ]
+  },
+  {
+    "simplified": "рад",
+    "traditional": null,
+    "pinyin": "ра́д",
+    "definitions": [
+      "glad"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 277,
+    "forms": [
+      "рад",
+      "рада",
+      "радо",
+      "рады"
+    ]
+  },
+  {
+    "simplified": "урок",
+    "traditional": null,
+    "pinyin": "уро́к",
+    "definitions": [
+      "lesson"
+    ],
+    "hsk_level": 1,
+    "pos": "noun",
+    "frequency_rank": 278,
+    "forms": [
+      "урок",
+      "урока",
+      "уроку",
+      "уроком",
+      "уроке",
+      "уроки",
+      "уроков",
+      "урокам",
+      "уроками",
+      "уроках"
+    ]
+  },
+  {
+    "simplified": "навстречу",
+    "traditional": null,
+    "pinyin": "навстре́чу",
+    "definitions": [
+      "towards",
+      "to meet"
+    ],
+    "hsk_level": 2,
+    "pos": "adverb",
+    "frequency_rank": 279,
+    "forms": [
+      "навстречу"
+    ]
+  },
+  {
+    "simplified": "шаг",
+    "traditional": null,
+    "pinyin": "ша́г",
+    "definitions": [
+      "step"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 280,
+    "forms": [
+      "шаг",
+      "шага",
+      "шагу",
+      "шагом",
+      "шаге",
+      "шаги",
+      "шагов",
+      "шагам",
+      "шагами",
+      "шагах"
+    ]
+  },
+  {
+    "simplified": "начинаться",
+    "traditional": null,
+    "pinyin": "начина́ться",
+    "definitions": [
+      "to begin",
+      "to start"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 281,
+    "forms": [
+      "начинаться",
+      "начинаюсь",
+      "начинаешься",
+      "начинается",
+      "начинаемся",
+      "начинаетесь",
+      "начинаются",
+      "начинался",
+      "начиналась",
+      "начинались"
+    ]
+  },
+  {
+    "simplified": "понять",
+    "traditional": null,
+    "pinyin": "поня́ть",
+    "definitions": [
+      "to understand"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 282,
+    "forms": [
+      "понять",
+      "пойму",
+      "поймёшь",
+      "поймёт",
+      "поймём",
+      "поймёте",
+      "поймут",
+      "понял",
+      "поняла",
+      "поняли"
+    ]
+  },
+  {
+    "simplified": "одинокий",
+    "traditional": null,
+    "pinyin": "одино́кий",
+    "definitions": [
+      "lonely",
+      "alone"
+    ],
+    "hsk_level": 2,
+    "pos": "adjective",
+    "frequency_rank": 283,
+    "forms": [
+      "одинокий",
+      "одинокая",
+      "одинокое",
+      "одинокого",
+      "одинокой",
+      "одинокие",
+      "одиноких",
+      "одинокому",
+      "одиноким"
+    ]
+  },
+  {
+    "simplified": "случай",
+    "traditional": null,
+    "pinyin": "слу́чай",
+    "definitions": [
+      "case",
+      "occasion",
+      "chance"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 284,
+    "forms": [
+      "случай",
+      "случая",
+      "случаю",
+      "случаем",
+      "случае",
+      "случаи",
+      "случаев",
+      "случаям"
+    ]
+  },
+  {
+    "simplified": "вспоминать",
+    "traditional": null,
+    "pinyin": "вспомина́ть",
+    "definitions": [
+      "to remember",
+      "to recall"
+    ],
+    "hsk_level": 2,
+    "pos": "verb",
+    "frequency_rank": 285,
+    "forms": [
+      "вспоминать",
+      "вспоминаю",
+      "вспоминаешь",
+      "вспоминает",
+      "вспоминаем",
+      "вспоминаете",
+      "вспоминают",
+      "вспоминал",
+      "вспоминала",
+      "вспоминали",
+      "вспоминая"
+    ]
+  },
+  {
+    "simplified": "выход",
+    "traditional": null,
+    "pinyin": "вы́ход",
+    "definitions": [
+      "exit",
+      "way out"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 286,
+    "forms": [
+      "выход",
+      "выхода",
+      "выходу",
+      "выходом",
+      "выходе",
+      "выходы",
+      "выходов",
+      "выходам"
+    ]
+  },
+  {
+    "simplified": "перед",
+    "traditional": null,
+    "pinyin": "пе́ред",
+    "definitions": [
+      "before",
+      "in front of"
+    ],
+    "hsk_level": 1,
+    "pos": "preposition",
+    "frequency_rank": 287,
+    "forms": [
+      "перед",
+      "передо"
+    ]
+  },
+  {
+    "simplified": "карман",
+    "traditional": null,
+    "pinyin": "карма́н",
+    "definitions": [
+      "pocket"
+    ],
+    "hsk_level": 2,
+    "pos": "noun",
+    "frequency_rank": 288,
+    "forms": [
+      "карман",
+      "кармана",
+      "карману",
+      "карманом",
+      "кармане",
+      "карманы",
+      "карманов",
+      "карманам"
     ]
   }
 ]

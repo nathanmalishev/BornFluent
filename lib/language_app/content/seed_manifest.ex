@@ -170,17 +170,30 @@ defmodule LanguageApp.Content.SeedManifest do
     entry_map = Keyword.get_lazy(opts, :entry_map, fn -> dictionary_entry_map(language) end)
 
     try do
-      Enum.reduce(stories, %{stories: 0, chapters: 0, sentences: 0, tokens: 0}, fn story, acc ->
-        restored = restore_story(story, entry_map: entry_map, language: language)
-        counts = content_counts(restored.id)
+      {stats, _claimed} =
+        Enum.reduce(
+          stories,
+          {%{stories: 0, chapters: 0, sentences: 0, tokens: 0}, MapSet.new()},
+          fn story, {acc, claimed} ->
+            restored =
+              restore_story(story,
+                entry_map: entry_map,
+                language: language,
+                claimed_story_ids: claimed
+              )
 
-        %{
-          stories: acc.stories + 1,
-          chapters: acc.chapters + counts.chapters,
-          sentences: acc.sentences + counts.sentences,
-          tokens: acc.tokens + counts.tokens
-        }
-      end)
+            counts = content_counts(restored.id)
+
+            {%{
+               stories: acc.stories + 1,
+               chapters: acc.chapters + counts.chapters,
+               sentences: acc.sentences + counts.sentences,
+               tokens: acc.tokens + counts.tokens
+             }, MapSet.put(claimed, restored.id)}
+          end
+        )
+
+      stats
     after
       LanguageApp.MobileAPI.ContentIds.reset()
     end
@@ -235,25 +248,37 @@ defmodule LanguageApp.Content.SeedManifest do
     }
 
     try do
-      Enum.reduce(stories, initial, fn story, acc ->
-        attrs = story_attrs(story, language)
+      {stats, _claimed} =
+        Enum.reduce(stories, {initial, MapSet.new()}, fn story, {acc, claimed} ->
+          attrs = story_attrs(story, language)
+          existing = find_existing_story(attrs, claimed)
 
-        if find_existing_story(attrs) do
-          restore_word_audio_for_existing!(story, entry_map)
-          %{acc | skipped: acc.skipped + 1, existing: acc.existing + 1}
-        else
-          restored = restore_story(story, entry_map: entry_map, language: language)
-          counts = content_counts(restored.id)
+          if existing do
+            restore_word_audio_for_existing!(story, entry_map)
 
-          %{
-            acc
-            | stories: acc.stories + 1,
-              chapters: acc.chapters + counts.chapters,
-              sentences: acc.sentences + counts.sentences,
-              tokens: acc.tokens + counts.tokens
-          }
-        end
-      end)
+            {%{acc | skipped: acc.skipped + 1, existing: acc.existing + 1},
+             MapSet.put(claimed, existing.id)}
+          else
+            restored =
+              restore_story(story,
+                entry_map: entry_map,
+                language: language,
+                claimed_story_ids: claimed
+              )
+
+            counts = content_counts(restored.id)
+
+            {%{
+               acc
+               | stories: acc.stories + 1,
+                 chapters: acc.chapters + counts.chapters,
+                 sentences: acc.sentences + counts.sentences,
+                 tokens: acc.tokens + counts.tokens
+             }, MapSet.put(claimed, restored.id)}
+          end
+        end)
+
+      stats
     after
       LanguageApp.MobileAPI.ContentIds.reset()
     end
@@ -274,8 +299,9 @@ defmodule LanguageApp.Content.SeedManifest do
   def restore_story(story, opts \\ []) when is_map(story) do
     language = Keyword.get(opts, :language) || map_get(story, "language", nil) || "zh"
     entry_map = Keyword.get_lazy(opts, :entry_map, fn -> dictionary_entry_map(language) end)
+    claimed = Keyword.get(opts, :claimed_story_ids, MapSet.new())
 
-    case Repo.transaction(fn -> do_restore_story(story, entry_map, language) end) do
+    case Repo.transaction(fn -> do_restore_story(story, entry_map, language, claimed) end) do
       {:ok, story_struct} ->
         story_struct
 
@@ -287,10 +313,10 @@ defmodule LanguageApp.Content.SeedManifest do
     end
   end
 
-  defp do_restore_story(story, entry_map, language) do
+  defp do_restore_story(story, entry_map, language, claimed) do
     attrs = story_attrs(story, language)
     title_zh = attrs.title_zh
-    existing = find_existing_story(attrs)
+    existing = find_existing_story(attrs, claimed)
 
     story_struct =
       case existing do
@@ -550,26 +576,31 @@ defmodule LanguageApp.Content.SeedManifest do
     end
   end
 
-  defp find_existing_story(attrs) do
+  defp find_existing_story(attrs, claimed) do
     cover = attrs.cover_image_url
     language = attrs.language_code || "zh"
 
     by_cover =
       if is_binary(cover) and cover != "" do
-        Repo.get_by(Story,
-          source: "seed",
-          language_code: language,
-          cover_image_url: cover
+        Repo.all(
+          from s in Story,
+            where:
+              s.source == "seed" and s.language_code == ^language and
+                s.cover_image_url == ^cover,
+            order_by: s.id
         )
+        |> Enum.find(&(not MapSet.member?(claimed, &1.id)))
       end
 
     by_cover ||
-      Repo.get_by(Story,
-        source: "seed",
-        language_code: language,
-        hsk_level: attrs.hsk_level,
-        title_zh: attrs.title_zh
+      Repo.all(
+        from s in Story,
+          where:
+            s.source == "seed" and s.language_code == ^language and
+              s.hsk_level == ^attrs.hsk_level and s.title_zh == ^attrs.title_zh,
+          order_by: s.id
       )
+      |> Enum.find(&(not MapSet.member?(claimed, &1.id)))
   end
 
   defp non_blank_language(value, fallback) when is_binary(value) do
