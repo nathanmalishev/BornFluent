@@ -5,7 +5,7 @@ defmodule LanguageApp.Content.WordLookupTest do
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.DictionaryEntry
+  alias LanguageApp.Vocabulary.{CedictEntry, DictionaryEntry}
 
   setup do
     start_supervised!(DeepSeekFake)
@@ -158,6 +158,91 @@ defmodule LanguageApp.Content.WordLookupTest do
       assert Vocabulary.get_dictionary_entry(entry.id).definition_lookup_attempts == 1
     end
 
+    test "resolves known words from local CC-CEDICT without calling DeepSeek or spending an attempt" do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "同学",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      insert_cedict!(%{
+        traditional: "同學",
+        simplified: "同学",
+        pinyin: "tóng xué",
+        pinyin_numbered: "tong2 xue2",
+        definitions: ["classmate", "fellow student"]
+      })
+
+      DeepSeekFake.set(lookup: [{:error, :should_not_be_called}])
+
+      assert {:ok, %{requested: 1, updated: 1, updated_ids: [id], unresolved_ids: []}} =
+               WordLookup.fill_entries([entry.id])
+
+      assert id == entry.id
+      assert DeepSeekFake.calls() == []
+
+      updated = Vocabulary.get_dictionary_entry(entry.id)
+      assert updated.definitions == ["classmate", "fellow student"]
+      assert updated.pinyin == "tóng xué"
+      assert updated.hsk_level == nil
+      assert updated.definition_lookup_attempts == 0
+    end
+
+    test "only sends words missing from CC-CEDICT to DeepSeek" do
+      known =
+        dictionary_entry_fixture(%{
+          simplified: "同学",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      unknown =
+        dictionary_entry_fixture(%{
+          simplified: "网络词",
+          pinyin: "",
+          definitions: [],
+          hsk_level: nil
+        })
+
+      insert_cedict!(%{
+        traditional: "同學",
+        simplified: "同学",
+        pinyin: "tóng xué",
+        pinyin_numbered: "tong2 xue2",
+        definitions: ["classmate"]
+      })
+
+      DeepSeekFake.set(
+        lookup: %{
+          "words" => [
+            %{
+              "simplified" => "网络词",
+              "pinyin" => "wǎng luò cí",
+              "definitions" => ["internet slang"],
+              "hsk_level" => 6
+            }
+          ]
+        }
+      )
+
+      assert {:ok, %{requested: 2, updated: 2, updated_ids: updated_ids, unresolved_ids: []}} =
+               WordLookup.fill_entries([known.id, unknown.id])
+
+      assert MapSet.new(updated_ids) == MapSet.new([known.id, unknown.id])
+      assert [%{type: :lookup, input: ["网络词"]}] = DeepSeekFake.calls()
+
+      known_updated = Vocabulary.get_dictionary_entry(known.id)
+      assert known_updated.definitions == ["classmate"]
+      assert known_updated.definition_lookup_attempts == 0
+
+      unknown_updated = Vocabulary.get_dictionary_entry(unknown.id)
+      assert unknown_updated.definitions == ["internet slang"]
+      assert unknown_updated.definition_lookup_attempts == 1
+    end
+
     test "increments attempts and stops calling DeepSeek after the hard cap of 5" do
       entry =
         dictionary_entry_fixture(%{simplified: "怪词", pinyin: "", definitions: [], hsk_level: nil})
@@ -307,6 +392,12 @@ defmodule LanguageApp.Content.WordLookupTest do
       from(d in DictionaryEntry, where: d.id == ^entry_id),
       set: [definition_lookup_attempts: attempts]
     )
+  end
+
+  defp insert_cedict!(attrs) do
+    %CedictEntry{}
+    |> CedictEntry.changeset(attrs)
+    |> Repo.insert!()
   end
 
   describe "LookupWordDefinitionsWorker" do

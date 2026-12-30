@@ -19,7 +19,7 @@
 require Logger
 Logger.configure(level: :warning)
 
-alias LanguageApp.Content.{HskImport, SeedAssets, SeedManifest, WordAudio}
+alias LanguageApp.Content.{CedictImport, HskImport, SeedAssets, SeedManifest, WordAudio}
 alias LanguageApp.Library
 
 IO.puts("== Seeding HSK 3.0 dictionary ==")
@@ -33,6 +33,18 @@ IO.puts("""
   per HSK level:         #{report.count_by_level |> Enum.sort_by(fn {level, _} -> level end) |> Enum.map_join(", ", fn {level, count} -> "HSK #{level}: #{count}" end)}
   attribution:           #{report.attribution}
   notices:               #{HskImport.attribution_path()}
+""")
+
+IO.puts("== Seeding full CC-CEDICT dictionary ==")
+
+cedict_report = CedictImport.import_file!()
+
+IO.puts("""
+  source entries:        #{cedict_report.source_entries}
+  upserted rows:         #{cedict_report.upserted}
+  database rows:         #{cedict_report.db_count}
+  attribution:           #{cedict_report.attribution}
+  notices:               #{CedictImport.attribution_path()}
 """)
 
 manifest_path = SeedManifest.default_path()

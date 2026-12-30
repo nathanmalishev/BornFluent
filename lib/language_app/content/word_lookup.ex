@@ -4,11 +4,13 @@ defmodule LanguageApp.Content.WordLookup do
   English definition yet.
 
   Imported words that are not found in the HSK/dictionary data are created with
-  an empty pinyin and empty definitions. This module collects those missing
-  entries, sends their Chinese words to DeepSeek in one batch, validates the
-  returned JSON, and fills only missing fields on each dictionary entry
-  (definitions, and pinyin/HSK level when blank). Existing definitions and
-  existing pinyin/HSK values are never overwritten.
+  an empty pinyin and empty definitions. This module first resolves missing
+  entries from the local full CC-CEDICT table (no API cost), then sends any
+  remaining Chinese words to DeepSeek in one batch, validates the returned
+  JSON, and fills only missing fields on each dictionary entry (definitions,
+  and pinyin/HSK level when blank). Existing definitions and existing
+  pinyin/HSK values are never overwritten. DeepSeek lookups are hard-capped per
+  entry so unresolved words cannot consume tokens indefinitely.
 
   Updates are broadcast on `"word_definitions"` so open vocabulary screens can
   refresh automatically.
@@ -16,7 +18,7 @@ defmodule LanguageApp.Content.WordLookup do
 
   import Ecto.Query
 
-  alias LanguageApp.Content.DeepSeek
+  alias LanguageApp.Content.{Cedict, DeepSeek}
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary
   alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
@@ -139,83 +141,77 @@ defmodule LanguageApp.Content.WordLookup do
   end
 
   @doc """
-  Looks up all missing words for `entry_ids` in one batched DeepSeek call and
-  persists the returned pinyin/definitions/HSK level.
+  Looks up all missing words for `entry_ids`: first against local CC-CEDICT,
+  then (for any still unresolved entries below the attempt cap) in one batched
+  DeepSeek call, persisting returned definitions/pinyin/HSK values.
 
   Returns `{:ok, summary}` or `{:error, reason}` from the LLM adapter.
   """
   @spec fill_entries([integer()], keyword()) ::
           {:ok, map()} | {:error, term()}
   def fill_entries(entry_ids, opts \\ []) when is_list(entry_ids) and is_list(opts) do
-    entries =
-      entry_ids
-      |> missing_entries()
-      |> reserve_lookup_attempts()
+    entries = missing_entries(entry_ids)
 
     if entries == [] do
       {:ok, %{requested: 0, updated: 0, updated_ids: [], unresolved_ids: []}}
     else
-      batches =
-        entries
-        |> Enum.group_by(&(&1.language_code || "zh"))
-        |> Enum.map(fn {language, group_entries} ->
-          {language, group_entries, lookup_words(group_entries)}
-        end)
+      requested = length(entries)
+      {cedict_updated_ids, remaining} = fill_from_cedict(entries)
 
-      results =
-        Enum.reduce_while(batches, {:ok, []}, fn {language, group_entries, words}, {:ok, acc} ->
-          case DeepSeek.lookup_words(words, Keyword.put(opts, :language, language)) do
-            {:ok, response} ->
-              {:cont, {:ok, [{group_entries, parse_response(response)} | acc]}}
+      if cedict_updated_ids != [] do
+        publish_updates(cedict_updated_ids)
+      end
 
-            {:error, reason} ->
-              {:halt, {:error, reason}}
+      finish_fill(requested, cedict_updated_ids, remaining, opts)
+    end
+  end
+
+  defp finish_fill(requested, updated_ids, [], _opts) do
+    {:ok,
+     %{
+       requested: requested,
+       updated: length(updated_ids),
+       updated_ids: updated_ids,
+       unresolved_ids: []
+     }}
+  end
+
+  defp finish_fill(requested, cedict_updated_ids, remaining, opts) do
+    reserved = reserve_lookup_attempts(remaining)
+    reserved_ids = MapSet.new(reserved, & &1.id)
+
+    not_reserved_ids =
+      remaining
+      |> Enum.reject(&MapSet.member?(reserved_ids, &1.id))
+      |> Enum.map(& &1.id)
+
+    if reserved == [] do
+      {:ok,
+       %{
+         requested: requested,
+         updated: length(cedict_updated_ids),
+         updated_ids: cedict_updated_ids,
+         unresolved_ids: not_reserved_ids
+       }}
+    else
+      case lookup_deepseek(reserved, opts) do
+        {:ok, {deepseek_updated_ids, deepseek_unresolved_ids}} ->
+          if deepseek_updated_ids != [] do
+            publish_updates(deepseek_updated_ids)
           end
-        end)
 
-      case results do
-        {:error, reason} ->
-          {:error, reason}
-
-        {:ok, batches} ->
-          {updated_ids, unresolved_ids} =
-            batches
-            |> Enum.reverse()
-            |> Enum.reduce({[], []}, fn {group_entries, results}, {updated_acc, unresolved_acc} ->
-              {group_updated, group_unresolved} =
-                Enum.reduce(group_entries, {[], []}, fn entry, {upd_acc, unres_acc} ->
-                  case Map.get(results, String.trim(to_string(entry.simplified))) do
-                    %{definitions: [_ | _]} = result ->
-                      attrs = update_attrs(entry, result)
-
-                      case Vocabulary.update_dictionary_entry(entry, attrs,
-                             invalidate_cache: false
-                           ) do
-                        {:ok, updated} -> {[updated.id | upd_acc], unres_acc}
-                        {:error, _changeset} -> {upd_acc, [entry.id | unres_acc]}
-                      end
-
-                    _ ->
-                      {upd_acc, [entry.id | unres_acc]}
-                  end
-                end)
-
-              {updated_acc ++ Enum.reverse(group_updated),
-               unresolved_acc ++ Enum.reverse(group_unresolved)}
-            end)
-
-          if updated_ids != [] do
-            LanguageApp.MobileAPI.CatalogCache.reset_dictionary()
-            broadcast_updated(updated_ids)
-          end
+          updated_ids = cedict_updated_ids ++ deepseek_updated_ids
 
           {:ok,
            %{
-             requested: length(entries),
+             requested: requested,
              updated: length(updated_ids),
              updated_ids: updated_ids,
-             unresolved_ids: unresolved_ids
+             unresolved_ids: deepseek_unresolved_ids ++ not_reserved_ids
            }}
+
+        {:error, reason} ->
+          {:error, reason}
       end
     end
   end
@@ -227,6 +223,92 @@ defmodule LanguageApp.Content.WordLookup do
     |> Enum.map(&String.trim/1)
     |> Enum.reject(&(&1 == ""))
     |> Enum.uniq()
+  end
+
+  defp fill_from_cedict(entries) do
+    {updated_ids, remaining} =
+      Enum.reduce(entries, {[], []}, fn entry, {updated_acc, remaining_acc} ->
+        result =
+          if chinese_entry?(entry) do
+            Cedict.lookup(entry.simplified, pinyin: entry.pinyin)
+          else
+            :not_found
+          end
+
+        case result do
+          {:ok, cedict_result} ->
+            attrs = update_attrs(entry, cedict_result)
+
+            case Vocabulary.update_dictionary_entry(entry, attrs, invalidate_cache: false) do
+              {:ok, updated} -> {[updated.id | updated_acc], remaining_acc}
+              {:error, _changeset} -> {updated_acc, [entry | remaining_acc]}
+            end
+
+          :not_found ->
+            {updated_acc, [entry | remaining_acc]}
+        end
+      end)
+
+    {Enum.reverse(updated_ids), Enum.reverse(remaining)}
+  end
+
+  defp chinese_entry?(entry), do: (entry.language_code || "zh") == "zh"
+
+  defp lookup_deepseek(entries, opts) do
+    batches =
+      entries
+      |> Enum.group_by(&(&1.language_code || "zh"))
+      |> Enum.map(fn {language, group_entries} ->
+        {language, group_entries, lookup_words(group_entries)}
+      end)
+
+    results =
+      Enum.reduce_while(batches, {:ok, []}, fn {language, group_entries, words}, {:ok, acc} ->
+        case DeepSeek.lookup_words(words, Keyword.put(opts, :language, language)) do
+          {:ok, response} ->
+            {:cont, {:ok, [{group_entries, parse_response(response)} | acc]}}
+
+          {:error, reason} ->
+            {:halt, {:error, reason}}
+        end
+      end)
+
+    case results do
+      {:error, reason} ->
+        {:error, reason}
+
+      {:ok, batches} ->
+        {updated_ids, unresolved_ids} =
+          batches
+          |> Enum.reverse()
+          |> Enum.reduce({[], []}, fn {group_entries, parsed}, {updated_acc, unresolved_acc} ->
+            {group_updated, group_unresolved} =
+              Enum.reduce(group_entries, {[], []}, fn entry, {upd_acc, unres_acc} ->
+                case Map.get(parsed, String.trim(to_string(entry.simplified))) do
+                  %{definitions: [_ | _]} = result ->
+                    attrs = update_attrs(entry, result)
+
+                    case Vocabulary.update_dictionary_entry(entry, attrs, invalidate_cache: false) do
+                      {:ok, updated} -> {[updated.id | upd_acc], unres_acc}
+                      {:error, _changeset} -> {upd_acc, [entry.id | unres_acc]}
+                    end
+
+                  _ ->
+                    {upd_acc, [entry.id | unres_acc]}
+                end
+              end)
+
+            {updated_acc ++ Enum.reverse(group_updated),
+             unresolved_acc ++ Enum.reverse(group_unresolved)}
+          end)
+
+        {:ok, {updated_ids, unresolved_ids}}
+    end
+  end
+
+  defp publish_updates(updated_ids) do
+    LanguageApp.MobileAPI.CatalogCache.reset_dictionary()
+    broadcast_updated(updated_ids)
   end
 
   # Atomically increments the attempt counter only for entries still below the

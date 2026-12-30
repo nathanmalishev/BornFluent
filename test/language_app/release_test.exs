@@ -6,7 +6,7 @@ defmodule LanguageApp.ReleaseTest do
   alias LanguageApp.Library.Story
   alias LanguageApp.MobileAPI.SeedReadiness
   alias LanguageApp.Release
-  alias LanguageApp.Vocabulary.DictionaryEntry
+  alias LanguageApp.Vocabulary.{CedictEntry, DictionaryEntry}
 
   defp temp_dir do
     dir =
@@ -146,6 +146,8 @@ defmodule LanguageApp.ReleaseTest do
       Release.sync(
         manifest_path: manifest_path,
         dictionary_path: "/nonexistent/hsk.json",
+        # Avoid importing the real 125k-row CC-CEDICT dataset in this test.
+        auto_import_cedict: false,
         seed_audio_root: seed_audio_root
       )
 
@@ -286,6 +288,7 @@ defmodule LanguageApp.ReleaseTest do
       Release.sync(
         manifest_path: first_path,
         dictionary_path: dictionary_path,
+        auto_import_cedict: false,
         seed_audio_root: seed_audio_root
       )
 
@@ -322,6 +325,7 @@ defmodule LanguageApp.ReleaseTest do
       Release.sync(
         manifest_path: second_path,
         dictionary_path: "/nonexistent/hsk.json",
+        auto_import_cedict: false,
         seed_audio_root: seed_audio_root
       )
 
@@ -343,6 +347,7 @@ defmodule LanguageApp.ReleaseTest do
       Release.sync(
         manifest_path: second_path,
         dictionary_path: "/nonexistent/hsk.json",
+        auto_import_cedict: false,
         seed_audio_root: seed_audio_root
       )
 
@@ -361,6 +366,33 @@ defmodule LanguageApp.ReleaseTest do
     assert %{chapters: 1} = %{
              chapters: length(Library.get_story_with_content(first_story.id).chapters)
            }
+  end
+
+  test "sync/1 imports full CC-CEDICT only when cedict_entries is empty" do
+    dir = temp_dir()
+    manifest_path = save_manifest!(dir, "empty.json", [])
+    cedict_path = Path.join(dir, "cedict.u8")
+    File.write!(cedict_path, "同學 同学 [tong2 xue2] /classmate/\n")
+
+    first =
+      Release.sync(
+        manifest_path: manifest_path,
+        auto_import_hsk: false,
+        cedict_path: cedict_path
+      )
+
+    assert first.cedict_imported == 1
+    assert Repo.aggregate(CedictEntry, :count) == 1
+
+    second =
+      Release.sync(
+        manifest_path: manifest_path,
+        auto_import_hsk: false,
+        cedict_path: "/nonexistent/cedict.gz"
+      )
+
+    assert second.cedict_imported == 0
+    assert Repo.aggregate(CedictEntry, :count) == 1
   end
 
   defp restore_env(module, nil), do: Application.delete_env(:language_app, module)

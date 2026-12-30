@@ -119,6 +119,30 @@ defmodule Mix.Tasks.ContentTasksTest do
     end
   end
 
+  describe "mix content.import_cedict" do
+    test "imports a CC-CEDICT file and prints the report" do
+      dir =
+        Path.join(System.tmp_dir!(), "import_cedict_task_#{System.unique_integer([:positive])}")
+
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf(dir) end)
+      path = Path.join(dir, "cedict.u8")
+
+      File.write!(path, "同學 同学 [tong2 xue2] /classmate/\n")
+
+      output =
+        capture_io(fn ->
+          Mix.Tasks.Content.ImportCedict.run(["--file", path])
+        end)
+
+      assert output =~ "CC-CEDICT import complete"
+      assert output =~ "source entries:       1"
+      assert output =~ "database rows:        1"
+      assert output =~ "CC BY-SA 4.0"
+      assert Repo.aggregate(LanguageApp.Vocabulary.CedictEntry, :count) == 1
+    end
+  end
+
   describe "mix content.generate_stories" do
     setup do
       start_supervised!(DeepSeekFake)

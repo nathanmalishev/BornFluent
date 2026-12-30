@@ -8,10 +8,12 @@ MIT notices below.
 
 ---
 
-## CC-CEDICT — English definitions (CC BY-SA 4.0)
+## CC-CEDICT — English definitions and full local lookup dictionary (CC BY-SA 4.0)
 
-English definitions in the `definitions` field (including definitions inside
-`variants`) are derived from **CC-CEDICT**.
+English definitions in `priv/data/hsk_words.json` (including definitions inside
+`variants`) and the full local lookup dataset
+`priv/data/cedict_1_0_ts_utf-8_mdbg.txt.gz` (imported into `cedict_entries`)
+are derived from **CC-CEDICT**.
 
 - CC-CEDICT: Community maintained free Chinese-English dictionary.
 - Published by MDBG: https://www.mdbg.net/chinese/dictionary?page=cc-cedict
@@ -19,24 +21,30 @@ English definitions in the `definitions` field (including definitions inside
 - Referenced work: CEDICT — Copyright (C) 1997, 1998 Paul Andrew Denisowski
 - License: **Creative Commons Attribution-ShareAlike 4.0 International
   (CC BY-SA 4.0)** — https://creativecommons.org/licenses/by-sa/4.0/
-- Source export: `cedict_1_0_ts_utf-8_mdbg.txt.gz`, publisher MDBG, export
-  header date `2026-12-15T21:47:50Z`, 125,591 entries.
+- HSK definitions source export: `cedict_1_0_ts_utf-8_mdbg.txt.gz`, publisher
+  MDBG, export header date `2026-12-15T21:47:50Z`, 125,591 entries.
+- Full lookup source export: `cedict_1_0_ts_utf-8_mdbg.txt.gz`, publisher MDBG,
+  export header date `2026-12-29T05:38:59Z`, 125,680 entries. Packaged gzip
+  SHA-256 `5a0248e6068f347aa9c74c9ca12f83b1b89dc32b1e4c23eca57d3c5aec69acdb`.
 
 Required attribution notice:
 
-> Definitions derived from CC-CEDICT (https://www.mdbg.net/chinese/dictionary?page=cc-cedict),
-> published by MDBG and licensed under CC BY-SA 4.0
+> Definitions and dictionary data derived from CC-CEDICT
+> (https://www.mdbg.net/chinese/dictionary?page=cc-cedict), published by MDBG
+> and licensed under CC BY-SA 4.0
 > (https://creativecommons.org/licenses/by-sa/4.0/). CEDICT Copyright (C) 1997, 1998
-> Paul Andrew Denisowski. Definitions were extracted, matched to HSK vocabulary
-> entries, deduplicated, and reformatted as JSON lists.
+> Paul Andrew Denisowski. CC-CEDICT entries were extracted, reformatted as
+> JSON, and matched to HSK vocabulary entries.
 
-Changes made: CC-CEDICT entries were matched to HSK terms (via hsk30's CEDICT
-key and a simplified + tone-insensitive pinyin fallback), their `/`-delimited
-English glosses were extracted, deduplicated, and stored in the `definitions`
-arrays. The `definitions` field and any derivative dictionary data are licensed
-under CC BY-SA 4.0. Attribution, a link to the license, and an indication of
-changes are required; derivative dictionary data must be shared under the same
-license.
+Changes made: For `hsk_words.json`, CC-CEDICT entries were matched to HSK terms
+(via hsk30's CEDICT key and a simplified + tone-insensitive pinyin fallback),
+their `/`-delimited English glosses were extracted, deduplicated, and stored in
+the `definitions` arrays. The full CC-CEDICT gzip is redistributed verbatim for
+local import into `cedict_entries`, where numbered pinyin is also converted to
+tone-marked display pinyin. The `definitions` field and any derivative
+dictionary data are licensed under CC BY-SA 4.0. Attribution, a link to the
+license, and an indication of changes are required; derivative dictionary data
+must be shared under the same license.
 
 ---
 
