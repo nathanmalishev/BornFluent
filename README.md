@@ -356,7 +356,7 @@ For security issues (especially credential leaks or auth/storage bugs), report t
 
 ## License and attribution
 
-This repository is open source and contributions are welcome. Third-party data, audio generation tooling, and assets keep their own licenses and attribution requirements:
+This repository's source code is licensed under the [Non-Commercial Source License](LICENSE): you may use, copy, modify, and distribute it provided you do not charge for the software or derivative works. This is a source-available license, not an OSI-approved open-source license. Contributions are welcome. Third-party data, audio generation tooling, and assets keep their own licenses and attribution requirements:
 
 - **HSK 3.0 vocabulary terms/pinyin/POS/traditional forms:** [`ivankra/hsk30`](https://github.com/ivankra/hsk30), MIT.
 - **English definitions:** [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), **CC BY-SA 4.0** — attribution, license link, indication of changes, and share-alike apply to derived dictionary data.
@@ -369,6 +369,7 @@ The CC-CEDICT attribution and license notice must be surfaced in any application
 
 ## Documentation
 
+- [License](LICENSE)
 - [Manual verification guide](docs/MANUAL_VERIFICATION.md) — browser walkthrough, DOM checks, and storage/deployment smoke checks
 - [Deployment guide](docs/DEPLOYMENT.md) — Fly.io setup, secrets, R2 seeding, backups, and launch checklist
 - [Content pipeline and licensing](docs/CONTENT.md) — seed data, generation, validation, verification, and audio timing contracts
