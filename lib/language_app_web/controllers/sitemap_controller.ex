@@ -92,9 +92,9 @@ defmodule LanguageAppWeb.SitemapController do
     - iOS: coming soon
     - Web portal: #{base}/welcome
 
-    ## Open source
+    ## Source and license
 
-    - License: Apache-2.0
+    - License: Non-Commercial Source License 1.0 (source-available, not OSI-approved open source)
     - API + web portal (Elixir/Phoenix): https://github.com/nathanmalishev/BornFluent
     - Mobile apps (React/Capacitor): https://github.com/nathanmalishev/BornFluentApp
 

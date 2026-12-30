@@ -753,7 +753,8 @@ defmodule LanguageApp.MobileAPI.ContentIds do
     with {:ok, %File.Stat{mtime: mtime, size: size}} <- File.stat(path),
          {:ok, binary} <- File.read(index_path),
          payload <- safe_binary_to_term(binary),
-         %{path: ^path, mtime: ^mtime, size: ^size, index: index} <- payload do
+         %{path: ^path, mtime: ^mtime, size: ^size, index: index} <- payload,
+         true <- valid_manifest_index?(index) do
       {:ok, index}
     else
       _ -> :error
@@ -765,6 +766,23 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   rescue
     ArgumentError -> nil
   end
+
+  defp valid_manifest_index?(%{
+         manifest_stories: manifest_stories,
+         manifest_by_mobile_id: manifest_by_mobile_id,
+         manifest_cover_to_mobile: manifest_cover_to_mobile,
+         manifest_title_to_mobile: manifest_title_to_mobile,
+         manifest_chapter_specs: manifest_chapter_specs,
+         manifest_sentence_specs: manifest_sentence_specs,
+         manifest_slugs: manifest_slugs
+       }) do
+    is_list(manifest_stories) and is_map(manifest_by_mobile_id) and
+      is_map(manifest_cover_to_mobile) and is_map(manifest_title_to_mobile) and
+      is_map(manifest_chapter_specs) and is_map(manifest_sentence_specs) and
+      is_map(manifest_slugs)
+  end
+
+  defp valid_manifest_index?(_), do: false
 
   defp build_manifest_index(manifest) do
     stories = Map.get(manifest, "stories", [])

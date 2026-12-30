@@ -99,7 +99,8 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       # Open source callout links to both the API and Apps repositories, plus
       # the F-Droid shop.
       assert Enum.count(LazyHTML.query(document, "#marketing-open-source article")) == 2
-      assert html =~ "Apache-2.0"
+      assert html =~ "Non-Commercial Source License 1.0"
+      refute html =~ "Apache-2.0"
       assert html =~ "F-Droid shop"
 
       assert LazyHTML.query(document, "#open-source-api-link")
@@ -168,6 +169,8 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert body =~ "https://github.com/nathanmalishev/BornFluent"
       assert body =~ "https://github.com/nathanmalishev/BornFluentApp"
       assert body =~ "F-Droid shop"
+      assert body =~ "Non-Commercial Source License 1.0"
+      refute body =~ "Apache-2.0"
     end
   end
 end

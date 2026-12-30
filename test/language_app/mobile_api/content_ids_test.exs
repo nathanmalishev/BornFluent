@@ -222,9 +222,26 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       on_exit(fn -> File.rm(index_path) end)
 
       assert ContentIds.write_manifest_index!() == :ok
+
+      # Replace the indexed story slug with a sentinel while keeping the
+      # manifest metadata (path/mtime/size) untouched, so a reader that hits
+      # the compact index returns the sentinel instead of the manifest value.
+      payload = index_path |> File.read!() |> :erlang.binary_to_term()
+
+      sentinel_index =
+        Map.update!(payload.index, :manifest_stories, fn [first | rest] ->
+          [Map.put(first, "slug", "sentinel-slug") | rest]
+        end)
+
+      sentinel_index =
+        Map.update!(sentinel_index, :manifest_by_mobile_id, fn by_id ->
+          Map.update!(by_id, 1, &Map.put(&1, "slug", "sentinel-slug"))
+        end)
+
+      File.write!(index_path, :erlang.term_to_binary(%{payload | index: sentinel_index}))
       ContentIds.reset()
 
-      assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
+      assert ContentIds.manifest_story(1)["slug"] == "sentinel-slug"
       assert length(ContentIds.manifest_stories()) == 123
 
       File.write!(index_path, "not a valid term")
@@ -232,6 +249,33 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
 
       assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
       assert length(ContentIds.manifest_stories()) == 123
+    end
+
+    test "falls back to the manifest when the cached index is structurally invalid" do
+      index_path = ContentIds.manifest_index_path()
+      on_exit(fn -> File.rm(index_path) end)
+
+      assert ContentIds.write_manifest_index!() == :ok
+
+      %{path: path, mtime: mtime, size: size, index: valid_index} =
+        index_path |> File.read!() |> :erlang.binary_to_term()
+
+      for invalid_index <- [nil, %{}, %{valid_index | manifest_stories: :not_a_list}] do
+        File.write!(
+          index_path,
+          :erlang.term_to_binary(%{
+            path: path,
+            mtime: mtime,
+            size: size,
+            index: invalid_index
+          })
+        )
+
+        ContentIds.reset()
+
+        assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
+        assert length(ContentIds.manifest_stories()) == 123
+      end
     end
 
     test "resolves manifest metadata and slug" do
