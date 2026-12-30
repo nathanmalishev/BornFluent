@@ -11,7 +11,7 @@
 1. **Keep everything that has no marginal AI cost free forever**: bundled/offline reading, audio playback (pre-generated), flashcards/SRS, tone guesser, listening *audio*, number games, community browsing, sync, word saves. This matches the open-source/offline-first positioning and costs ~nothing to serve.
 2. **Meter only on-demand AI with one shared credit wallet** (the existing `users.credits`, already used by custom stories and shown on web + mobile):
    - Custom story generation — **1 credit per word token** (already implemented; default 90 credits).
-   - Speaking/pitch assessment (TonePerfect) — **4 credits per started 15 s** (word: 4, sentence: 4–8; settles to vendor-reported credits × 4, full refund on failed/unassessable).
+   - Speaking/pitch assessment (TonePerfect) — **4 credits per started 15 s** (word: 4, sentence: 4–8; server-side duration caps of ≤15 s for words and ≤30 s for sentences enforced before reservation/calling the provider; settles to vendor-reported credits × 4, full refund on failed/unassessable).
    - AI listening grading — **1 credit per graded answer** (refund on provider failure). Offline/local grading stays free.
    - Dictionary definition lookup — free (already capped, mostly resolved from local CC-CEDICT; negligible cost).
 3. **No subscription in v1.** Sell **prepaid credit packs** via Stripe on web and IAP on iOS/Android. Credits are account-scoped, non-expiring, and shared across web + mobile. Add a subscription only if users ask for it later.
@@ -155,6 +155,7 @@ Implementation notes:
 Keep/extend what already exists:
 - Per-user rate limits: auth 5/IP + 3/username; listening 30/5 min; practice 30/10 min; global TonePerfect concurrency 2.
 - Credit check happens **before** calling any provider; failed/unassessable attempts refund automatically.
+- Enforce Practice recording-duration limits server-side before reserving credits (≤15 s word, ≤30 s sentence; reject longer audio before reserving or calling TonePerfect) so the reservation always covers the maximum accepted billable duration. Settlement must debit atomically with a nonnegative balance guard (`credits >= amount`) and never allow `users.credits` to go negative.
 - `PRACTICE_ENABLED=false` emergency kill switch (existing) — add equivalent flags for listening grading / custom stories if not already env-configurable.
 - Vendor budget alerts and monthly spend caps (DeepSeek, Azure, TonePerfect) — owner task; also set a conservative Fly/R2 alert.
 - Add lightweight usage telemetry (`prompt_tokens`, `completion_tokens`, TTS chars, vendor credits) per feature so ACTUAL cost can be compared with this model after a month.
@@ -169,7 +170,7 @@ Keep/extend what already exists:
 1. Add `credit_purchases`/ledger table(s) and billing context functions: `grant/3` (idempotent on provider id), `reserve/3`, `settle/3`, `refund/3`, `balance/1`.
 2. Stripe Checkout endpoint(s) + signature-verified webhook; config env vars (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, price IDs). Success/cancel URLs back to `/account` or `/custom`.
 3. Credit UI: balance, buy-pack buttons, pricing/terms copy; replace "ask an administrator to add credits" with a "Buy credits" link on web and mobile.
-4. Meter Practice: reserve 4 credits (word) / up to 8 (sentence) before calling TonePerfect; settle to vendor `billing.credits × 4`; refund on error/unassessable. Add credits-exhausted response (402 / `practice_credits_exhausted`) and UI states.
+4. Meter Practice: first enforce server-side duration caps in both Practice endpoints (≤15 s word / ≤30 s sentence, rejecting over-limit audio before any reservation or TonePerfect call) so the reservation covers the maximum billable duration accepted by the endpoints; then reserve 4 credits (word) / up to 8 (sentence) before calling TonePerfect, settle to vendor `billing.credits × 4` with an atomic nonnegative balance guard (never let `users.credits` go negative), and refund on error/unassessable. Add credits-exhausted response (402 / `practice_credits_exhausted`) and UI states.
 5. Meter mobile/web listening grade: 1 credit per graded answer; refund on provider failure; map to `insufficient_credits` envelope and update mobile UI.
 6. Tests: ExUnit coverage for reserve/settle/refund, idempotent webhook replays, insufficient credits never calling providers, Practice settlement by vendor credits, listening refund, and URL/LiveView state where relevant (per Iron Laws).
 
