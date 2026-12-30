@@ -8,6 +8,7 @@ This document summarizes how content is stored, seeded, generated, and verified.
 - Source: 11,092 records. After deterministic merging of duplicate `(simplified, pinyin)` rows in `mix content.import_hsk`, the database holds **11,008 dictionary entries**. Duplicate keys use the minimum HSK level and minimum frequency rank, with definitions unioned in order.
 - Official HSK levels 1–6 are used directly. The official combined HSK 7–9 list is split deterministically by frequency rank into HSK 7, 8, and 9 (1,879 / 1,879 / 1,878 source rows; this split is an approximation, not an official classification).
 - 27 entries have empty CC-CEDICT definitions and show "No definition available." in the reader. All seeded story tokens resolve to dictionary entries.
+- Full CC-CEDICT: `priv/data/cedict_1_0_ts_utf-8_mdbg.txt.gz` (125,680 entries) is imported into the separate `cedict_entries` table via `mix content.import_cedict` (and once on production boot when empty). `WordLookup.fill_entries/2` checks this local table first and only sends still-missing words to DeepSeek, capped at 5 DeepSeek attempts per dictionary entry.
 
 | HSK level | Source records | After duplicate merge (DB `dictionary_entries`) |
 |---:|---:|---:|
@@ -62,6 +63,7 @@ Production boot (`LanguageApp.Release.setup/0`) uses `SeedManifest.restore_missi
 
 ```bash
 mix content.import_hsk [--file path] [--no-verify] [--batch-size N]
+mix content.import_cedict [--file path] [--no-verify] [--batch-size N]
 mix content.generate_stories [--levels 1-9] [--count 2 | --add 1] [--force] [--manifest path]
                             [--concurrency N] [--story-concurrency N] [--max-attempts N]
 mix content.publish [--levels 1-9] [--add 1] [--manifest path]
@@ -71,7 +73,7 @@ mix content.generate_word_audio [--prefix seed] [--all] [--force] [--limit N]
                                [--concurrency N] [--manifest path]
 ```
 
-- `mix content.import_hsk` upserts the full dictionary and verifies expected keys and per-level counts by default.
+- `mix content.import_hsk` upserts the full dictionary and verifies expected keys and per-level counts by default. `mix content.import_cedict` upserts the full CC-CEDICT fallback table (idempotent; plain text or gzip).
 - `mix content.generate_stories` runs the real paid pipeline (DeepSeek + Azure Speech) and saves the manifest after each successful story. Without `--force`, slots already in the manifest are skipped without API calls; with the current manifest, `--levels 1-9 --count 2` skips all 18 slots. `--add N` appends the next N sequential slots per level (`hsk<level>-<index>` after the highest existing index), preserving existing manifest entries, and is mutually exclusive with `--count`. It requires `DEEPSEEK_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, and Python 3.
 - `mix content.publish` generates the next `--add` stories per level with the same real pipeline, saves the manifest/assets locally, and (unless `--no-deploy`/`--skip-deploy`) streams `fly deploy --app bornfluent --config fly.toml --ha=false --yes`. It does not deploy if any story failed and does not auto git commit/push.
 - `priv/repo/seeds.exs` (or `mix setup` / `mix ecto.reset`) restores the saved manifest offline via `restore!/2`; production boot restores only missing stories via `restore_missing!/2` and syncs seed media to R2 via `SeedAssets.sync!/1`.

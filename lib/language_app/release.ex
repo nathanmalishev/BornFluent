@@ -8,7 +8,8 @@ defmodule LanguageApp.Release do
 
     1. applies pending migrations;
     2. imports the HSK dictionary only when `dictionary_entries` is empty;
-    3. incrementally restores any manifest seed stories missing from the
+    3. imports full CC-CEDICT only when `cedict_entries` is empty;
+    4. incrementally restores any manifest seed stories missing from the
        database (`SeedManifest.restore_missing!/2`) without touching existing
        stories, chapters, sentences, tokens, users, progress or settings.
 
@@ -27,6 +28,7 @@ defmodule LanguageApp.Release do
   import Ecto.Query
 
   alias LanguageApp.Content.{
+    CedictImport,
     HskImport,
     RussianImport,
     SeedAssetCacheBackfill,
@@ -38,7 +40,7 @@ defmodule LanguageApp.Release do
   alias LanguageApp.MobileAPI.{MediaManifest, SeedReadiness}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
-  alias LanguageApp.Vocabulary.DictionaryEntry
+  alias LanguageApp.Vocabulary.{CedictEntry, DictionaryEntry}
 
   @doc """
   Migrates the database and incrementally syncs dictionary/seed stories.
@@ -219,15 +221,19 @@ defmodule LanguageApp.Release do
   end
 
   @doc """
-  Imports the HSK dictionary if empty and restores only seed manifest stories
-  that are not already present in the database. Returns a summary map with the
-  `SeedManifest.restore_missing!/2` counts plus `:dictionary_imported`.
+  Imports the HSK dictionary and full CC-CEDICT if empty, and restores only
+  seed manifest stories that are not already present in the database. Returns
+  a summary map with the `SeedManifest.restore_missing!/2` counts plus
+  `:dictionary_imported` and `:cedict_imported`.
 
   Options (used by tests and tooling):
 
     * `:manifest_path` - seed manifest path (default in release priv dir)
     * `:dictionary_path` - HSK dataset path (default in release priv dir)
-    * `:auto_import_hsk` - import when dictionary is empty (default true)
+    * `:cedict_path` - CC-CEDICT gzip/plain path (default in release priv dir)
+    * `:auto_import_hsk` - import HSK when dictionary is empty (default true)
+    * `:auto_import_cedict` - import CC-CEDICT when `cedict_entries` is empty
+      (default true)
     * `:entry_map` - forwarded to `SeedManifest.restore_missing!/2`
     * `:seed_audio_root` - seed asset root used to discover word clips
     * `:link_word_audio` - force/skip linking seed word clips (defaults to true
@@ -249,7 +255,22 @@ defmodule LanguageApp.Release do
     manifest_path = Keyword.get(opts, :manifest_path, default_manifest)
     dictionary_path = Keyword.get(opts, :dictionary_path, default_dictionary)
 
+    cedict_path =
+      Keyword.get(
+        opts,
+        :cedict_path,
+        Path.join(priv, "data/cedict_1_0_ts_utf-8_mdbg.txt.gz")
+      )
+
     dictionary_imported = maybe_import_dictionary!(dictionary_path, opts, language)
+
+    cedict_imported =
+      if language == "zh" do
+        maybe_import_cedict!(cedict_path, opts)
+      else
+        0
+      end
+
     manifest = SeedManifest.load!(manifest_path)
 
     manifest =
@@ -260,6 +281,7 @@ defmodule LanguageApp.Release do
     stats =
       stats
       |> Map.put(:dictionary_imported, dictionary_imported)
+      |> Map.put(:cedict_imported, cedict_imported)
       |> Map.put(:word_audio_linked, maybe_link_seed_audio!(opts))
       |> Map.put(:language, language)
 
@@ -303,6 +325,7 @@ defmodule LanguageApp.Release do
           skipped: 0,
           existing: 0,
           dictionary_imported: 0,
+          cedict_imported: 0,
           word_audio_linked: 0
         },
         fn summary, acc ->
@@ -410,12 +433,23 @@ defmodule LanguageApp.Release do
     end
   end
 
+  defp maybe_import_cedict!(path, opts) do
+    if Repo.aggregate(CedictEntry, :count) == 0 and
+         Keyword.get(opts, :auto_import_cedict, true) do
+      report = CedictImport.import_file!(path)
+      report.upserted
+    else
+      0
+    end
+  end
+
   defp log_setup_summary(db_summaries) do
     db = List.first(db_summaries) || %{}
 
     Logger.info(
       "Release setup complete: " <>
         "dictionary_imported=#{Map.get(db, :dictionary_imported, 0)} " <>
+        "cedict_imported=#{Map.get(db, :cedict_imported, 0)} " <>
         "stories_restored=#{Map.get(db, :stories, 0)} " <>
         "stories_skipped=#{Map.get(db, :skipped, 0)} " <>
         "seed_assets=syncing_in_background"

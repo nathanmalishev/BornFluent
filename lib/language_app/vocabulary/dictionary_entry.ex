@@ -11,6 +11,10 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
   of the word (resolved through `LanguageApp.Storage.signed_get_url/1`), not a
   public URL. It is nil until word audio has been generated.
 
+  `definition_lookup_attempts` counts DeepSeek definition-lookup calls made for
+  this entry. It is managed programmatically by `LanguageApp.Content.WordLookup`
+  and is not cast through the changeset.
+
   Entries are unique on `[:simplified, :pinyin]` so polyphonic words can have
   separate entries with distinct pinyin.
   """
@@ -31,6 +35,7 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
     field :pos, :string
     field :frequency_rank, :integer
     field :audio_url, :string
+    field :definition_lookup_attempts, :integer, default: 0
 
     timestamps(type: :utc_datetime)
   end

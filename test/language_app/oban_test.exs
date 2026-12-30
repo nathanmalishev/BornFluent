@@ -21,6 +21,15 @@ defmodule LanguageApp.ObanTest do
     assert Keyword.get(configured, :engine) == Oban.Engines.Lite
   end
 
+  test "Oban enables Lifeline so orphaned executing jobs are rescued" do
+    configured = Application.get_env(:language_app, Oban)
+    assert Keyword.get(configured, :lifeline) == Oban.Lifeline
+
+    # Test mode strips plugins, so validate the non-test normalization directly.
+    conf = configured |> Keyword.delete(:testing) |> Oban.Config.new()
+    assert Enum.any?(conf.plugins, fn {module, _opts} -> module == Oban.Lifeline end)
+  end
+
   test "the oban_jobs table exists from the migration" do
     assert %{rows: [[count]]} =
              Ecto.Adapters.SQL.query!(LanguageApp.Repo, "SELECT count(*) FROM oban_jobs", [])
