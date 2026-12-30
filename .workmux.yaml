@@ -2,5 +2,29 @@
 # Each worktree has its own SQLite dev DB and gitignored build artifacts, so
 # run setup + dev seed automatically before the tmux window opens.
 post_create:
+  # New worktrees get their own `_build`, so Mix would otherwise re-download the
+  # Tailwind and esbuild binaries from GitHub on every `workmux add`. A single
+  # transient TLS failure there aborts the whole hook, so seed `_build` with the
+  # binaries already installed in the main checkout.
+  - |
+    mkdir -p _build
+    for f in "$WM_PROJECT_ROOT"/_build/tailwind-* "$WM_PROJECT_ROOT"/_build/esbuild-*; do
+      [ -f "$f" ] && cp -p "$f" _build/
+    done
+    true
+  - mix deps.get
+  # Fallback when the main checkout has no cached binary yet: retry the two
+  # GitHub downloads instead of failing the worktree on a transient TLS error.
+  - |
+    install_with_retry() {
+      for attempt in 1 2 3; do
+        mix "$1" --if-missing && return 0
+        echo "warning: mix $1 failed (attempt $attempt/3), retrying..." >&2
+        sleep $((attempt * 2))
+      done
+      return 1
+    }
+    install_with_retry tailwind.install || exit 1
+    install_with_retry esbuild.install || exit 1
   - mix setup
   - mix dev.seed
