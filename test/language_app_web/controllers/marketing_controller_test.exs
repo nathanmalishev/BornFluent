@@ -78,8 +78,8 @@ defmodule LanguageAppWeb.MarketingControllerTest do
                  1
       end
 
-      # Download section: iOS is coming soon, Android and F-Droid are available,
-      # and the web portal is linked.
+      # Download section: iOS is coming soon, Android is available, and the web
+      # portal is linked. Current releases are not distributed via F-Droid.
       assert Enum.count(LazyHTML.query(document, "#download-ios")) == 1
       assert Enum.count(LazyHTML.query(document, "#download-ios button[disabled]")) == 1
       assert LazyHTML.text(LazyHTML.query(document, "#download-ios")) =~ "Coming soon"
@@ -88,16 +88,17 @@ defmodule LanguageAppWeb.MarketingControllerTest do
              |> LazyHTML.attribute("href")
              |> List.first() == "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
 
-      assert LazyHTML.query(document, "#marketing-fdroid-link")
-             |> LazyHTML.attribute("href")
-             |> List.first() == "https://f-droid.org/packages/dev.bornfluent.app/"
-
       assert LazyHTML.query(document, "#marketing-web-link")
              |> LazyHTML.attribute("href")
              |> List.first() == "/welcome"
 
-      # Source-available callout links to both the API and Apps repositories,
-      # plus the F-Droid shop.
+      # F-Droid distribution is dropped; no current-release claim or link remains.
+      assert Enum.empty?(LazyHTML.query(document, "#download-fdroid"))
+      assert Enum.empty?(LazyHTML.query(document, "#fdroid-shop"))
+      refute html =~ "F-Droid"
+      refute html =~ "f-droid.org"
+
+      # Source-available callout links to both the API and Apps repositories.
       assert Enum.count(LazyHTML.query(document, "#marketing-open-source article")) == 2
       assert html =~ "BornFluent Source-Available License"
       assert html =~ "source-available"
@@ -106,7 +107,6 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert visible_text =~ "source-available"
       refute visible_text =~ ~r/open[- ]source/i
       refute html =~ "Apache-2.0"
-      assert html =~ "F-Droid shop"
 
       assert LazyHTML.query(document, "#open-source-api-link")
              |> LazyHTML.attribute("href")
@@ -116,13 +116,17 @@ defmodule LanguageAppWeb.MarketingControllerTest do
              |> LazyHTML.attribute("href")
              |> List.first() == "https://github.com/nathanmalishev/BornFluentApp"
 
-      assert LazyHTML.query(document, "#fdroid-shop-link")
-             |> LazyHTML.attribute("href")
-             |> List.first() == "https://f-droid.org/packages/dev.bornfluent.app/"
-
       organization = Enum.find(data["@graph"], &(&1["@type"] == "Organization"))
       assert "https://github.com/nathanmalishev/BornFluent" in organization["sameAs"]
       assert "https://github.com/nathanmalishev/BornFluentApp" in organization["sameAs"]
+      refute Enum.any?(organization["sameAs"], &(&1 =~ "f-droid"))
+
+      application = Enum.find(data["@graph"], &(&1["@type"] == "SoftwareApplication"))
+
+      assert application["installUrl"] ==
+               "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
+
+      refute Enum.any?(application["sameAs"], &(&1 =~ "f-droid"))
 
       # A generous set of "Open App Online" / "Try it now" calls to action.
       web_links =
@@ -176,7 +180,8 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert body =~ "iOS: coming soon"
       assert body =~ "https://github.com/nathanmalishev/BornFluent"
       assert body =~ "https://github.com/nathanmalishev/BornFluentApp"
-      assert body =~ "F-Droid shop"
+      refute body =~ "F-Droid"
+      refute body =~ "f-droid.org"
       assert body =~ "BornFluent Source-Available License 1.1"
       refute body =~ "Apache-2.0"
     end
