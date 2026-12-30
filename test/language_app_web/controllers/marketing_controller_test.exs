@@ -151,7 +151,13 @@ defmodule LanguageAppWeb.MarketingControllerTest do
 
   describe "agent and crawler endpoints" do
     test "llms.txt summarises the product, links, and download options" do
-      body = build_conn_without_language() |> get(~p"/llms.txt") |> text_response(200)
+      conn =
+        build_conn_without_language()
+        |> put_req_header("accept", "text/plain")
+        |> get(~p"/llms.txt")
+
+      body = text_response(conn, 200)
+      assert get_resp_header(conn, "content-type") == ["text/plain; charset=utf-8"]
 
       assert body =~ "# BornFluent"
       assert body =~ "Mandarin Chinese"

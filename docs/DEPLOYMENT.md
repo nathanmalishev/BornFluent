@@ -146,7 +146,8 @@ flyctl certs check bornfluent.app --app bornfluent
 flyctl certs check www.bornfluent.app --app bornfluent
 ```
 
-- `PHX_HOST = "bornfluent.app"` in `fly.toml`; redeploy with `flyctl deploy --app bornfluent --config fly.toml --ha=false --yes`.
+- Set the runtime `PHX_HOST` to the new domain. Fly secrets override `[env]` values in `fly.toml`, so if a `PHX_HOST` secret exists, update it (`flyctl secrets set PHX_HOST=bornfluent.app --app bornfluent`) or remove it so the `fly.toml` value applies (`flyctl secrets unset PHX_HOST --app bornfluent`).
+- `PHX_HOST = "bornfluent.app"` is set in `fly.toml`; redeploy with `flyctl deploy --app bornfluent --config fly.toml --ha=false --yes`.
 - Verify `https://bornfluent.app/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/health`, the marketing page at `/`, and a story page's canonical/OG tags.
 - Submit `https://bornfluent.app/sitemap.xml` in Google Search Console.
 - Test the social card with a validator (e.g. OpenGraph.xyz / X card validator) using the live URL.

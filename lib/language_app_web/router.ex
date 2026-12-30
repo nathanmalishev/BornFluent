@@ -18,6 +18,15 @@ defmodule LanguageAppWeb.Router do
     plug :fetch_current_scope_for_user
   end
 
+  # Crawler/SEO endpoints return plain text or XML. Do not run them through the
+  # HTML-only :accepts negotiation in :browser, so agents requesting
+  # /llms.txt or /robots.txt with `Accept: text/plain` do not get a 406.
+  pipeline :crawler do
+    plug :put_secure_browser_headers, %{
+      "permissions-policy" => "camera=(), microphone=(self), geolocation=()"
+    }
+  end
+
   pipeline :language_zh do
     plug LanguageAppWeb.Plugs.PutLanguageSession, "zh"
   end
@@ -73,13 +82,19 @@ defmodule LanguageAppWeb.Router do
     post "/welcome", WelcomeController, :create
   end
 
-  # SEO, health, and crawler endpoints.
+  # Crawler and SEO text/XML endpoints (no HTML-only Accept negotiation).
   scope "/", LanguageAppWeb do
-    pipe_through :browser
+    pipe_through :crawler
 
     get "/robots.txt", SitemapController, :robots
     get "/sitemap.xml", SitemapController, :sitemap
     get "/llms.txt", SitemapController, :llms
+  end
+
+  # SEO, health, and legal endpoints.
+  scope "/", LanguageAppWeb do
+    pipe_through :browser
+
     get "/health", HealthController, :show
     get "/ping", HealthController, :ping
     get "/privacy", LegalController, :privacy

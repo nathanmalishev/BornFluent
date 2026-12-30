@@ -10,7 +10,7 @@ defmodule LanguageAppWeb.MarketingController do
   use LanguageAppWeb, :controller
 
   @page_title "Learn Mandarin Chinese & Russian with graded stories"
-  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2): 123+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, tone and listening games, speaking practice, car mode, and offline downloads on Android, F-Droid, iOS (coming soon), and the web."
+  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2): 123+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, tone and listening games, speaking practice, and a web portal. Native Android and F-Droid apps add offline downloads, background audio, and car mode. The iOS app is coming soon."
 
   @app_store_url "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
   @fdroid_url "https://f-droid.org/packages/dev.bornfluent.app/"
@@ -59,7 +59,7 @@ defmodule LanguageAppWeb.MarketingController do
       tag: "Offline-first",
       title: "Your library works without signal",
       body:
-        "Download stories, chapters, and all 11,008 HSK word clips. Read, listen, and review flashcards on flights, subways, or anywhere the connection drops."
+        "In the Android and F-Droid apps, download stories, chapters, and all 11,008 HSK word clips. Read, listen, and review flashcards on flights, subways, or anywhere the connection drops."
     },
     %{
       icon: "hero-users",
@@ -136,7 +136,7 @@ defmodule LanguageAppWeb.MarketingController do
     %{
       q: "Is BornFluent free?",
       a:
-        "Yes. Reading, graded stories, synchronized audio, vocabulary review, games, and offline downloads are free, with no ads or third-party trackers."
+        "Yes. Reading, graded stories, synchronized audio, vocabulary review, games, and offline downloads in the native apps are free, with no ads or third-party trackers."
     },
     %{
       q: "Which languages can I learn?",
@@ -146,7 +146,7 @@ defmodule LanguageAppWeb.MarketingController do
     %{
       q: "Does BornFluent work offline?",
       a:
-        "Yes. Download official stories and vocabulary audio to your device and keep reading, listening, and reviewing flashcards without an internet connection. Offline mode is available in the Android, F-Droid, iOS, and web apps."
+        "Yes, in the native Android and F-Droid apps. Download official stories and vocabulary audio to your device and keep reading, listening, and reviewing flashcards without an internet connection. The web portal and iOS app do not currently offer offline downloads; the iOS app is coming soon."
     },
     %{
       q: "Is there an iOS app?",
