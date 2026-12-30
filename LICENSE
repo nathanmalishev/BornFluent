@@ -1,38 +1,136 @@
-Non-Commercial Source License 1.0
+BornFluent Source-Available License
+Version 1.1
 
-Copyright (c) 2026 Nathan Malishev
+Copyright 2025-2026 Nathan Malishev. All rights reserved.
 
-This license applies to the source code and associated documentation in this
-repository (the "Software"). Third-party data, assets, and dependencies remain
-under their own licenses as described in the repository.
+This license governs use of the BornFluent software, including its source code,
+object code, documentation, and the original stories, audio, covers, artwork,
+and other content created by the Owner and made available in this repository
+or distributed with the BornFluent app (the "Software"). By accessing,
+copying, or using the Software, you agree to this license. If you do not agree,
+do not use the Software.
 
-1. Grant. You are permitted to use, copy, modify, merge, publish, distribute,
-   and create derivative works of the Software ("Modified Versions"), subject
-   to the conditions below.
+1. Definitions
 
-2. Non-Commercial Restriction. You may not sell, rent, lease, license,
-   sublicense, or otherwise charge any fee or other consideration for the
-   Software, a Modified Version, or any product or service whose value derives
-   substantially from the Software or a Modified Version. You may not charge
-   for access to, or copies of, the Software or Modified Versions.
+   "Commercial Use" means any use of the Software for commercial advantage or
+   monetary compensation. This includes: (a) selling, reselling, licensing,
+   renting, or charging for the Software or any derivative; (b) offering the
+   Software or any derivative as a hosted, managed, subscription, credit-based,
+   ad-supported, or otherwise monetized service (including in-app purchases or
+   credits); (c) using the Software in or on behalf of a business or other
+   organization for its business purposes; and (d) monetizing data or content
+   derived from the Software. Personal, non-commercial learning use does not
+   count as Commercial Use.
 
-3. Attribution and Notices. You must include a copy of this license and the
-   copyright notice above in all copies or substantial portions of the
-   Software and Modified Versions. You must not remove or alter any copyright,
-   license, or attribution notices included with the Software.
+   "Competing Service" means any product or service that offers substantially
+   similar language-learning functionality, or that makes the Software or a
+   derivative available to third parties.
 
-4. Referral. If you distribute a Modified Version, you may not imply that it is
-   the original Software or that its authors endorse the Modified Version,
-   unless they have given you permission.
+   "Owner" means Nathan Malishev, the copyright holder and licensor.
 
-5. Termination. Your rights under this license terminate automatically if you
-   breach any of its terms. If the breach is cured, your rights are reinstated
-   to the extent permitted by applicable law.
+   "Third-Party Materials" means third-party libraries, fonts, data, media,
+   and other components included in or used with the Software that are
+   identified as being under their own licenses (see NOTICE, ASSET_LICENSES.md,
+   priv/data/ATTRIBUTION.md, and the licenses/ directory as applicable).
 
-6. No Warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-   EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN
-   NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
-   DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
-   OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE
-   USE OR OTHER DEALINGS IN THE SOFTWARE.
+2. Limited Grant
+
+   Subject to your compliance with this license, the Owner grants you a
+   limited, personal, non-exclusive, non-transferable, non-sublicensable,
+   revocable license to:
+
+   (a) view, clone, and inspect the Software;
+   (b) run and modify the Software for your own personal, non-commercial use,
+       including self-hosting a private instance for yourself or your household;
+   (c) prepare and submit contributions to the Owner under CLA.md, and make
+       copies or forks solely as needed to prepare and submit those
+       contributions.
+
+   No other rights are granted. All rights not expressly granted are reserved
+   by the Owner.
+
+3. Restrictions
+
+   You must not, and must not permit anyone else to:
+
+   (a) use the Software for any Commercial Use;
+   (b) sell, license, rent, sublicense, distribute, publish, or otherwise make
+       the Software or any derivative available to any third party, in source
+       or object form, except for contributions submitted to the Owner under
+       CLA.md;
+   (c) operate the Software or any derivative as a hosted or managed service,
+       or make it accessible over a network to third parties;
+   (d) offer, build, or assist with a Competing Service;
+   (e) use the Software or any derivative to create a competing
+       language-learning product or clone;
+   (f) remove, obscure, or alter any copyright, license, attribution, or
+       trademark notice;
+   (g) use the BornFluent name, logo, icons, domain names, or other marks
+       except as permitted by TRADEMARK.md; or
+   (h) use automated means to scrape or extract the Software or its content
+       except for personal backup or contribution purposes.
+
+4. Owner Rights
+
+   The Owner is not bound by Sections 2 and 3 and retains all rights to use,
+   reproduce, modify, distribute, publish, sublicense, sell, host, and
+   commercialize the Software and derivatives, including through paid apps,
+   in-app purchases, credits, subscriptions, and hosted services. The Owner
+   may grant separate commercial licenses at its discretion. Contact:
+   support@bornfluent.app.
+
+5. Contributions
+
+   Any contribution you intentionally submit to the Owner (including via pull
+   request, patch, or other communication) is governed by CLA.md. If no CLA is
+   executed, you grant the Owner a perpetual, worldwide, non-exclusive,
+   irrevocable, royalty-free, transferable, and sublicensable license to use,
+   reproduce, modify, distribute, relicense, and commercialize your
+   contribution and derivatives as part of the Software. You retain ownership
+   of your original contribution.
+
+6. Third-Party Materials
+
+   Third-Party Materials are excluded from this license and remain under their
+   own licenses. This license does not limit any rights you have under those
+   licenses, and you must comply with them. Where Third-Party Materials are
+   subject to share-alike terms (for example CC BY-SA 4.0 derived dictionary
+   data), those terms continue to apply to that material.
+
+7. Trademarks
+
+   This license does not grant any right to use the BornFluent name, logos,
+   icons, app icons, domain names, or other trademarks or branding. See
+   TRADEMARK.md.
+
+8. Term and Termination
+
+   This license is effective until terminated. It terminates automatically if
+   you breach any of its terms. Upon termination, you must stop using the
+   Software and destroy all copies in your possession or control. Sections 1,
+   3, 4, 5, 7, 8, 9, and 10 survive termination.
+
+9. No Warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. THE OWNER
+   DOES NOT WARRANT THAT THE SOFTWARE WILL BE ERROR-FREE OR UNINTERRUPTED.
+
+10. Limitation of Liability
+
+   IN NO EVENT SHALL THE OWNER BE LIABLE FOR ANY INDIRECT, INCIDENTAL,
+   SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES, OR FOR ANY LOSS OF
+   PROFITS, REVENUE, DATA, OR GOODWILL, ARISING OUT OF OR IN CONNECTION WITH
+   THE SOFTWARE OR THIS LICENSE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+   DAMAGES. THE OWNER'S TOTAL AGGREGATE LIABILITY UNDER THIS LICENSE SHALL NOT
+   EXCEED THE GREATER OF (A) THE AMOUNT YOU PAID THE OWNER FOR THE SOFTWARE IN
+   THE TWELVE MONTHS BEFORE THE CLAIM OR (B) ONE HUNDRED US DOLLARS (US$100).
+
+11. Entire License; Severability
+
+   This license is the entire agreement between you and the Owner regarding
+   versions of the Software made available under it and supersedes any prior
+   license for those versions. Rights granted under prior licenses for earlier
+   published versions are not retroactively affected. If any provision is held
+   unenforceable, the remaining provisions remain in full force and effect.
