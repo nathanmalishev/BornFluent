@@ -110,6 +110,37 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   @spec build_count() :: non_neg_integer()
   def build_count, do: :persistent_term.get(@build_count_key, 0)
 
+  @doc false
+  @spec manifest_index_path(String.t() | nil) :: String.t()
+  def manifest_index_path(language \\ nil) do
+    digest = manifest_path(language) |> :erlang.phash2() |> Integer.to_string(36)
+    Path.join(System.tmp_dir!(), "language_app_manifest_index_#{digest}.term")
+  end
+
+  @doc """
+  Writes a compact manifest index derived from the full seed manifest.
+
+  Production boot runs this in the short-lived release setup VM so the
+  long-lived server does not need to decode the multi-megabyte stories.json
+  file just to build the lightweight ID mappings.
+  """
+  @spec write_manifest_index!(String.t() | nil) :: :ok
+  def write_manifest_index!(language \\ nil) do
+    path = manifest_path(language)
+    manifest = SeedManifest.load!(path)
+    %File.Stat{mtime: mtime, size: size} = File.stat!(path)
+    payload = %{path: path, mtime: mtime, size: size, index: build_manifest_index(manifest)}
+
+    index_path = manifest_index_path(language)
+
+    tmp_path =
+      index_path <> ".tmp." <> Integer.to_string(System.unique_integer([:positive]))
+
+    File.write!(tmp_path, :erlang.term_to_binary(payload))
+    File.rename!(tmp_path, index_path)
+    :ok
+  end
+
   @doc """
   Returns the mobile dictionary ID for a dictionary word, or `nil` when the
   word is not in the HSK dataset. Falls back to the first mobile entry with the
@@ -706,7 +737,54 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   defp normalize_definitions(_), do: []
 
   defp load_manifest(cache, language) do
-    manifest = SeedManifest.load!(manifest_path(language))
+    index =
+      case read_manifest_index(language) do
+        {:ok, index} -> index
+        :error -> build_manifest_index(SeedManifest.load!(manifest_path(language)))
+      end
+
+    Map.merge(cache, index)
+  end
+
+  defp read_manifest_index(language) do
+    path = manifest_path(language)
+    index_path = manifest_index_path(language)
+
+    with {:ok, %File.Stat{mtime: mtime, size: size}} <- File.stat(path),
+         {:ok, binary} <- File.read(index_path),
+         payload <- safe_binary_to_term(binary),
+         %{path: ^path, mtime: ^mtime, size: ^size, index: index} <- payload,
+         true <- valid_manifest_index?(index) do
+      {:ok, index}
+    else
+      _ -> :error
+    end
+  end
+
+  defp safe_binary_to_term(binary) do
+    :erlang.binary_to_term(binary, [:safe])
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp valid_manifest_index?(%{
+         manifest_stories: manifest_stories,
+         manifest_by_mobile_id: manifest_by_mobile_id,
+         manifest_cover_to_mobile: manifest_cover_to_mobile,
+         manifest_title_to_mobile: manifest_title_to_mobile,
+         manifest_chapter_specs: manifest_chapter_specs,
+         manifest_sentence_specs: manifest_sentence_specs,
+         manifest_slugs: manifest_slugs
+       }) do
+    is_list(manifest_stories) and is_map(manifest_by_mobile_id) and
+      is_map(manifest_cover_to_mobile) and is_map(manifest_title_to_mobile) and
+      is_map(manifest_chapter_specs) and is_map(manifest_sentence_specs) and
+      is_map(manifest_slugs)
+  end
+
+  defp valid_manifest_index?(_), do: false
+
+  defp build_manifest_index(manifest) do
     stories = Map.get(manifest, "stories", [])
 
     {story_metas, by_mobile_id, cover_to_mobile, title_to_mobile, chapter_specs, sentence_specs} =
@@ -763,14 +841,15 @@ defmodule LanguageApp.MobileAPI.ContentIds do
         end
       )
 
-    cache
-    |> Map.put(:manifest_stories, Enum.reverse(story_metas))
-    |> Map.put(:manifest_by_mobile_id, by_mobile_id)
-    |> Map.put(:manifest_cover_to_mobile, cover_to_mobile)
-    |> Map.put(:manifest_title_to_mobile, title_to_mobile)
-    |> Map.put(:manifest_chapter_specs, chapter_specs)
-    |> Map.put(:manifest_sentence_specs, sentence_specs)
-    |> Map.put(:manifest_slugs, Map.new(by_mobile_id, fn {id, story} -> {id, story["slug"]} end))
+    %{
+      manifest_stories: Enum.reverse(story_metas),
+      manifest_by_mobile_id: by_mobile_id,
+      manifest_cover_to_mobile: cover_to_mobile,
+      manifest_title_to_mobile: title_to_mobile,
+      manifest_chapter_specs: chapter_specs,
+      manifest_sentence_specs: sentence_specs,
+      manifest_slugs: Map.new(by_mobile_id, fn {id, story} -> {id, story["slug"]} end)
+    }
   end
 
   defp load_db_maps(cache, language) do

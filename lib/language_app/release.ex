@@ -37,7 +37,7 @@ defmodule LanguageApp.Release do
     WordAudio
   }
 
-  alias LanguageApp.MobileAPI.{MediaManifest, SeedReadiness}
+  alias LanguageApp.MobileAPI.{ContentIds, MediaManifest, SeedReadiness}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
   alias LanguageApp.Vocabulary.{CedictEntry, DictionaryEntry}
@@ -63,6 +63,25 @@ defmodule LanguageApp.Release do
       end)
 
     log_setup_summary(db_summaries)
+    write_manifest_index_safely()
+    :ok
+  end
+
+  defp write_manifest_index_safely do
+    Enum.each(["zh", "ru"], fn language ->
+      try do
+        if File.exists?(ContentIds.manifest_path(language)) do
+          ContentIds.write_manifest_index!(language)
+        end
+      rescue
+        error ->
+          Logger.warning(
+            "Could not cache compact seed manifest index for #{language}: " <>
+              Exception.message(error)
+          )
+      end
+    end)
+
     :ok
   end
 

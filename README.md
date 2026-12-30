@@ -5,7 +5,7 @@
 
 **Try it live:** [https://bornfluent.app](https://bornfluent.app)
 
-BornFluent is an open-source, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
+BornFluent is a source-available, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
 
 The repository ships with a complete, self-contained demo: **18 stories** (2 per HSK level 1–9), 54 chapters, 316 sentence audio clips, standalone word audio clips for the HSK 3.0 dictionary, SVG covers, an 11,008-entry HSK 3.0 dictionary, and an offline content pipeline. No API keys or external services are needed to run or explore the app locally.
 
@@ -332,7 +332,7 @@ curl -s https://bornfluent.app/ping
 
 ## Contributing
 
-Contributions are welcome — bug reports, documentation fixes, tests, accessibility improvements, and new features. This is an open-source project and we want it to be easy to get started with.
+Contributions are welcome — bug reports, documentation fixes, tests, accessibility improvements, and new features. This is a source-available project (see [License and attribution](#license-and-attribution)) and we want it to be easy to get started with.
 
 1. **Start with an issue or discussion.** For anything beyond a small fix, open an issue describing the problem or proposal so the approach can be agreed before implementation.
 2. **Fork and branch.** Keep changes focused and avoid unrelated formatting churn.
@@ -356,7 +356,7 @@ For security issues (especially credential leaks or auth/storage bugs), report t
 
 ## License and attribution
 
-This repository is open source and contributions are welcome. Third-party data, audio generation tooling, and assets keep their own licenses and attribution requirements:
+This repository's source code is licensed under the [Non-Commercial Source License 1.0](LICENSE): you may use, copy, modify, and distribute it, provided you do not charge fees for the software, derivative works, or any product or service whose value derives substantially from them, and you retain the license and copyright notices. This is a source-available license, not an OSI-approved open-source license. See [`LICENSE`](LICENSE) for the full terms. Contributions are welcome. Third-party data, audio generation tooling, and assets keep their own licenses and attribution requirements:
 
 - **HSK 3.0 vocabulary terms/pinyin/POS/traditional forms:** [`ivankra/hsk30`](https://github.com/ivankra/hsk30), MIT.
 - **English definitions:** [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), **CC BY-SA 4.0** — attribution, license link, indication of changes, and share-alike apply to derived dictionary data.
@@ -369,6 +369,7 @@ The CC-CEDICT attribution and license notice must be surfaced in any application
 
 ## Documentation
 
+- [License](LICENSE)
 - [Manual verification guide](docs/MANUAL_VERIFICATION.md) — browser walkthrough, DOM checks, and storage/deployment smoke checks
 - [Deployment guide](docs/DEPLOYMENT.md) — Fly.io setup, secrets, R2 seeding, backups, and launch checklist
 - [Content pipeline and licensing](docs/CONTENT.md) — seed data, generation, validation, verification, and audio timing contracts
