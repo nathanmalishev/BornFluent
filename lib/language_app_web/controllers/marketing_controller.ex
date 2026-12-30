@@ -10,10 +10,9 @@ defmodule LanguageAppWeb.MarketingController do
   use LanguageAppWeb, :controller
 
   @page_title "Learn Mandarin Chinese & Russian with graded stories"
-  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2): 123+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, tone and listening games, speaking practice, and a web portal. Native Android and F-Droid apps add offline downloads, background audio, and car mode. The iOS app is coming soon."
+  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2): 123+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, tone and listening games, speaking practice, and a web portal. The native Android app adds offline downloads, background audio, and car mode. The iOS app is coming soon."
 
   @app_store_url "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
-  @fdroid_url "https://f-droid.org/packages/dev.bornfluent.app/"
   @api_repo_url "https://github.com/nathanmalishev/BornFluent"
   @app_repo_url "https://github.com/nathanmalishev/BornFluentApp"
   @license_url "https://github.com/nathanmalishev/BornFluent/blob/main/LICENSE"
@@ -59,7 +58,7 @@ defmodule LanguageAppWeb.MarketingController do
       tag: "Offline-first",
       title: "Your library works without signal",
       body:
-        "In the Android and F-Droid apps, download stories, chapters, and all 11,008 HSK word clips. Read, listen, and review flashcards on flights, subways, or anywhere the connection drops."
+        "In the Android app, download stories, chapters, and all 11,008 HSK word clips. Read, listen, and review flashcards on flights, subways, or anywhere the connection drops."
     },
     %{
       icon: "hero-users",
@@ -73,7 +72,7 @@ defmodule LanguageAppWeb.MarketingController do
       tag: "Everywhere",
       title: "One calm app across web and mobile",
       body:
-        "Use the web portal in any browser, or install the native Android, F-Droid, and (coming soon) iOS apps. Your account can sync progress across devices."
+        "Use the web portal in any browser, or install the native Android app and (coming soon) iOS app. Your account can sync progress across devices."
     }
   ]
 
@@ -146,12 +145,12 @@ defmodule LanguageAppWeb.MarketingController do
     %{
       q: "Does BornFluent work offline?",
       a:
-        "Yes, in the native Android and F-Droid apps. Download official stories and vocabulary audio to your device and keep reading, listening, and reviewing flashcards without an internet connection. The web portal and iOS app do not currently offer offline downloads; the iOS app is coming soon."
+        "Yes, in the native Android app. Download official stories and vocabulary audio to your device and keep reading, listening, and reviewing flashcards without an internet connection. The web portal and iOS app do not currently offer offline downloads; the iOS app is coming soon."
     },
     %{
       q: "Is there an iOS app?",
       a:
-        "The native iOS app is coming soon. In the meantime, BornFluent works in mobile browsers on iPhone and iPad, and native apps are available for Android and F-Droid."
+        "The native iOS app is coming soon. In the meantime, BornFluent works in mobile browsers on iPhone and iPad, and the native app is available for Android."
     },
     %{
       q: "Do I need an account to start?",
@@ -176,7 +175,6 @@ defmodule LanguageAppWeb.MarketingController do
     |> assign(:screenshots, @screenshots)
     |> assign(:faqs, @faqs)
     |> assign(:app_store_url, @app_store_url)
-    |> assign(:fdroid_url, @fdroid_url)
     |> assign(:api_repo_url, @api_repo_url)
     |> assign(:app_repo_url, @app_repo_url)
     |> assign(:license_url, @license_url)
@@ -203,7 +201,7 @@ defmodule LanguageAppWeb.MarketingController do
           "name" => "BornFluent",
           "url" => url(~p"/"),
           "email" => "support@bornfluent.app",
-          "sameAs" => [@api_repo_url, @app_repo_url, @fdroid_url]
+          "sameAs" => [@api_repo_url, @app_repo_url]
         },
         %{
           "@type" => "SoftwareApplication",
@@ -215,8 +213,8 @@ defmodule LanguageAppWeb.MarketingController do
           "offers" => %{"@type" => "Offer", "price" => "0", "priceCurrency" => "USD"},
           "featureList" => Enum.map(@features, & &1.title),
           "downloadUrl" => @app_store_url,
-          "installUrl" => @fdroid_url,
-          "sameAs" => [@api_repo_url, @app_repo_url, @fdroid_url],
+          "installUrl" => @app_store_url,
+          "sameAs" => [@api_repo_url, @app_repo_url],
           "license" => @license_url,
           "isAccessibleForFree" => true
         },

@@ -332,10 +332,10 @@ curl -s https://bornfluent.app/ping
 
 ## Contributing
 
-Contributions are welcome — bug reports, documentation fixes, tests, accessibility improvements, and new features. This is a source-available project (see [License and attribution](#license-and-attribution)) and we want it to be easy to get started with.
+Contributions are welcome — bug reports, documentation fixes, tests, accessibility improvements, and new features. This is a source-available project; code is published for transparency and personal use, and all contributors agree to the [CLA](CLA.md).
 
 1. **Start with an issue or discussion.** For anything beyond a small fix, open an issue describing the problem or proposal so the approach can be agreed before implementation.
-2. **Fork and branch.** Keep changes focused and avoid unrelated formatting churn.
+2. **Fork and branch.** Fork only to prepare and submit a contribution (see `LICENSE`). Keep changes focused and avoid unrelated formatting churn.
 3. **Set up locally.** Run `mix setup`, then verify with `mix test`, `mix format --check-formatted`, and `mix compile --warnings-as-errors`.
 4. **Include tests and docs.** Add or update ExUnit/LiveView tests for behavior changes and update relevant docs under `docs/`.
 5. **Never commit secrets or generated local state.** Do not commit `.env`, API keys, `language_app_*.db`, or local uploads outside the seeded fixtures.
@@ -356,7 +356,9 @@ For security issues (especially credential leaks or auth/storage bugs), report t
 
 ## License and attribution
 
-This repository's source code is licensed under the [Non-Commercial Source License 1.0](LICENSE): you may use, copy, modify, and distribute it, provided you do not charge fees for the software, derivative works, or any product or service whose value derives substantially from them, and you retain the license and copyright notices. This is a source-available license, not an OSI-approved open-source license. See [`LICENSE`](LICENSE) for the full terms. Contributions are welcome. Third-party data, audio generation tooling, and assets keep their own licenses and attribution requirements:
+BornFluent is **source-available** under the [BornFluent Source-Available License](LICENSE) (Version 1.1). You may view, run, and modify it for personal, non-commercial use (including self-hosting a private instance); commercial use, paid or hosted third-party services, resale, redistribution, and app-store distribution require written permission from the Owner. The BornFluent name and logo are trademarks — see [TRADEMARK.md](TRADEMARK.md). Contributions are welcome subject to [CLA.md](CLA.md). Versions published before this license remain under their original licenses.
+
+Third-party data, audio generation tooling, and assets keep their own licenses and attribution requirements:
 
 - **HSK 3.0 vocabulary terms/pinyin/POS/traditional forms:** [`ivankra/hsk30`](https://github.com/ivankra/hsk30), MIT.
 - **English definitions:** [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), **CC BY-SA 4.0** — attribution, license link, indication of changes, and share-alike apply to derived dictionary data.

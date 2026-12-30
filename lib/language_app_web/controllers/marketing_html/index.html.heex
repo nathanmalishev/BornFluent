@@ -42,7 +42,7 @@
           href="#open-source"
           class="rounded-full px-3 py-2 text-sm font-medium text-base-content/65 transition-colors hover:bg-base-200/70 hover:text-base-content"
         >
-          Source
+          Source-available
         </a>
         <a
           href="#faq"
@@ -89,7 +89,7 @@
         href="#open-source"
         class="shrink-0 rounded-full bg-base-200/50 px-3 py-1.5 text-xs font-semibold text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content"
       >
-        Source
+        Source-available
       </a>
       <a
         href="#faq"
@@ -140,7 +140,7 @@
           </h1>
 
           <p class="mt-7 max-w-xl text-pretty text-base leading-relaxed text-base-content/65 sm:text-lg">
-            BornFluent is a graded reader with synchronized audio, tap-to-look-up words, and spaced-repetition review — for Mandarin Chinese and Russian. Read, listen, and remember on the web, Android, F-Droid, and iOS (coming soon).
+            BornFluent is a graded reader with synchronized audio, tap-to-look-up words, and spaced-repetition review — for Mandarin Chinese and Russian. Read, listen, and remember on the web, Android, and iOS (coming soon).
           </p>
 
           <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -167,14 +167,13 @@
               <.icon name="hero-check" class="size-4 text-primary" /> No ads or trackers
             </li>
             <li class="inline-flex items-center gap-1.5">
-              <.icon name="hero-check" class="size-4 text-primary" /> Offline on Android & F-Droid
+              <.icon name="hero-check" class="size-4 text-primary" /> Offline on Android
             </li>
             <li class="inline-flex items-center gap-1.5">
               <.icon name="hero-check" class="size-4 text-primary" /> No account required to start
             </li>
             <li class="inline-flex items-center gap-1.5">
-              <.icon name="hero-check" class="size-4 text-primary" />
-              Source-available (non-commercial)
+              <.icon name="hero-check" class="size-4 text-primary" /> Source-available license
             </li>
           </ul>
         </div>
@@ -338,7 +337,7 @@
             Thoughtfully designed for daily reading
           </h2>
           <p class="mt-4 text-pretty text-base leading-relaxed text-base-content/60">
-            The same soft white interface on web, Android, F-Droid, and iOS — from your first graded story to your last flashcard of the day.
+            The same soft white interface on web, Android, and iOS — from your first graded story to your last flashcard of the day.
           </p>
         </div>
 
@@ -412,7 +411,7 @@
               Read and listen
             </h3>
             <p class="mt-2 text-sm leading-relaxed text-base-content/60">
-              Tap words you do not know, follow the synchronized audio, and save new vocabulary as you go. In the Android and F-Droid apps you can download stories for offline reading whenever you like.
+              Tap words you do not know, follow the synchronized audio, and save new vocabulary as you go. In the Android app you can download stories for offline reading whenever you like.
             </p>
           </li>
           <li class="relative rounded-3xl border border-base-300/55 bg-base-200/30 p-6">
@@ -451,7 +450,7 @@
           </p>
         </div>
 
-        <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <article
             id="download-ios"
             class="flex flex-col rounded-3xl border border-base-300/55 bg-base-100/95 p-5 shadow-[0_1px_0_0_rgb(255_255_255/0.55)_inset,0_22px_44px_-38px_rgb(0_0_0/0.45)]"
@@ -506,33 +505,6 @@
           </article>
 
           <article
-            id="download-fdroid"
-            class="flex flex-col rounded-3xl border border-base-300/55 bg-base-100/95 p-5 shadow-[0_1px_0_0_rgb(255_255_255/0.55)_inset,0_22px_44px_-38px_rgb(0_0_0/0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex size-11 items-center justify-center rounded-2xl bg-secondary/12 text-secondary">
-                <.icon name="hero-arrow-down-tray" class="size-5" />
-              </span>
-              <span class="rounded-full bg-secondary/12 px-2.5 py-1 text-[0.64rem] font-semibold uppercase tracking-[0.12em] text-secondary">
-                Available
-              </span>
-            </div>
-            <h3 class="mt-4 text-lg font-semibold tracking-tight text-base-content">F-Droid</h3>
-            <p class="mt-1.5 flex-1 text-sm leading-relaxed text-base-content/60">
-              Source-available under the Non-Commercial Source License — find BornFluent in the F-Droid shop, built from source with no proprietary dependencies.
-            </p>
-            <a
-              id="marketing-fdroid-link"
-              href={@fdroid_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full border border-base-300/70 bg-base-100 px-4 py-2.5 text-sm font-semibold text-base-content transition-all duration-150 hover:border-secondary/45 hover:bg-secondary/8 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              Visit the F-Droid shop <.icon name="hero-arrow-right" class="size-4" />
-            </a>
-          </article>
-
-          <article
             id="download-web"
             class="flex flex-col rounded-3xl border border-primary/25 bg-primary/6 p-5 shadow-[0_1px_0_0_rgb(255_255_255/0.55)_inset,0_22px_44px_-38px_rgb(0_0_0/0.45)]"
           >
@@ -583,7 +555,7 @@
       <div class="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
         <div class="mx-auto max-w-2xl text-center">
           <p class="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-primary">
-            Source-available · Non-Commercial 1.0
+            Source-available · Personal use
           </p>
           <h2
             id="marketing-open-source-title"
@@ -592,7 +564,7 @@
             Built in the open
           </h2>
           <p class="mt-4 text-pretty text-base leading-relaxed text-base-content/60">
-            BornFluent is source-available under the Non-Commercial Source License 1.0. Inspect the code, self-host the API, contribute a story or feature, or grab the Android app from the F-Droid shop — everything is on GitHub.
+            BornFluent is source-available. Inspect the code, self-host the API for personal use, contribute a story or feature, or grab the Android app on Google Play — everything is on GitHub.
           </p>
         </div>
 
@@ -639,7 +611,7 @@
               BornFluent Apps
             </h3>
             <p class="mt-2 flex-1 text-sm leading-relaxed text-base-content/60">
-              Shared Capacitor + React app powering the Android and F-Droid builds, with local-first reading, background audio, and offline downloads.
+              Shared Capacitor + React app powering the Android app, with local-first reading, background audio, and offline downloads.
             </p>
             <p class="mt-4 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/40">
               React · Capacitor · TypeScript
@@ -654,34 +626,6 @@
               View Apps on GitHub <.icon name="hero-arrow-top-right-on-square" class="size-4" />
             </a>
           </article>
-        </div>
-
-        <div
-          id="fdroid-shop"
-          class="mt-5 flex flex-col items-center justify-between gap-4 rounded-3xl border border-secondary/30 bg-secondary/8 px-5 py-5 text-center sm:flex-row sm:text-left"
-        >
-          <div class="flex items-center gap-4">
-            <span class="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-secondary/15 text-secondary">
-              <.icon name="hero-shopping-bag" class="size-5" />
-            </span>
-            <div>
-              <h3 class="text-base font-semibold tracking-tight text-base-content">
-                F-Droid shop
-              </h3>
-              <p class="mt-1 text-sm leading-relaxed text-base-content/60">
-                Prefer a free-software app store? Find BornFluent in the F-Droid shop — free of Google Play services and built from source.
-              </p>
-            </div>
-          </div>
-          <a
-            id="fdroid-shop-link"
-            href={@fdroid_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex shrink-0 items-center gap-2 rounded-full bg-base-100 px-4 py-2.5 text-sm font-semibold text-base-content shadow-sm ring-1 ring-base-300/70 transition-all duration-150 hover:-translate-y-0.5 hover:ring-secondary/45 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Open F-Droid shop <.icon name="hero-arrow-right" class="size-4" />
-          </a>
         </div>
       </div>
     </section>
@@ -793,7 +737,7 @@
             rel="noopener noreferrer"
             class="font-medium text-primary underline underline-offset-2"
           >
-            Non-Commercial Source License 1.0
+            BornFluent Source-Available License
           </a>.
         </p>
       </div>
@@ -861,16 +805,6 @@
               class="transition-colors hover:text-primary"
             >
               Apps on GitHub
-            </a>
-          </li>
-          <li>
-            <a
-              href={@fdroid_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="transition-colors hover:text-primary"
-            >
-              F-Droid shop
             </a>
           </li>
           <li>

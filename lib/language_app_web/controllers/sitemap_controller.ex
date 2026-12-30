@@ -70,7 +70,7 @@ defmodule LanguageAppWeb.SitemapController do
     body = """
     # BornFluent
 
-    > BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2) with synchronized audio, tap-to-look-up words, spaced-repetition vocabulary review, tone/listening/number games, and speaking practice. Native Android and F-Droid apps add offline downloads, Car Mode, and background audio; the iOS app is coming soon.
+    > BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2) with synchronized audio, tap-to-look-up words, spaced-repetition vocabulary review, tone/listening/number games, and speaking practice. The native Android app adds offline downloads, Car Mode, and background audio; the iOS app is coming soon.
 
     ## Key pages
 
@@ -88,13 +88,12 @@ defmodule LanguageAppWeb.SitemapController do
     ## Download
 
     - Android (Google Play): https://play.google.com/store/apps/details?id=dev.bornfluent.app
-    - F-Droid shop: https://f-droid.org/packages/dev.bornfluent.app/
     - iOS: coming soon
     - Web portal: #{base}/welcome
 
-    ## Source and license
+    ## Source-available
 
-    - License: Non-Commercial Source License 1.0 (source-available, not OSI-approved open source)
+    - License: BornFluent Source-Available License 1.1 (source-available, not OSI-approved open source; earlier published versions keep their original licenses)
     - API + web portal (Elixir/Phoenix): https://github.com/nathanmalishev/BornFluent
     - Mobile apps (React/Capacitor): https://github.com/nathanmalishev/BornFluentApp
 
