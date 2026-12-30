@@ -10,7 +10,7 @@ kill_timeout = 30
   dockerfile = "Dockerfile"
 
 [env]
-  PHX_HOST = "bornfluent.fly.dev"
+  PHX_HOST = "bornfluent.app"
   PHX_SERVER = "true"
   PORT = "8080"
   DATABASE_PATH = "/data/language_app_prod.db"

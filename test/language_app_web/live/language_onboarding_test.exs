@@ -4,11 +4,15 @@ defmodule LanguageAppWeb.LanguageOnboardingTest do
   alias LanguageApp.{Accounts, Settings}
 
   describe "first-run language chooser" do
-    test "visitors without a chosen language are redirected to /welcome" do
+    test "visitors without a chosen language see the marketing page at / and onboarding elsewhere" do
       fresh = build_conn_without_language()
 
-      assert redirected_to(get(fresh, ~p"/")) == "/welcome"
-      assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/")
+      html = fresh |> get(~p"/") |> html_response(200)
+      document = LazyHTML.from_document(html)
+      assert Enum.count(LazyHTML.query(document, "#marketing-page")) == 1
+      assert Enum.count(LazyHTML.query(document, "a[href='/welcome']")) >= 4
+
+      # Other app routes still send first-time visitors to the chooser.
       assert {:error, {:redirect, %{to: "/welcome"}}} = live(fresh, ~p"/community")
 
       # Published story URLs are exempt from onboarding so crawlers/social

@@ -79,11 +79,13 @@ defmodule LanguageAppWeb.Router do
 
     get "/robots.txt", SitemapController, :robots
     get "/sitemap.xml", SitemapController, :sitemap
+    get "/llms.txt", SitemapController, :llms
     get "/health", HealthController, :show
     get "/ping", HealthController, :ping
     get "/privacy", LegalController, :privacy
     get "/terms", LegalController, :terms
     get "/attribution", LegalController, :attribution
+    get "/marketing", MarketingController, :show
     post "/terms/accept", TermsController, :accept
   end
 
