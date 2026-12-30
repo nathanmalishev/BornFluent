@@ -50,6 +50,9 @@ config :language_app, Oban,
   engine: Oban.Engines.Lite,
   repo: LanguageApp.Repo,
   queues: [default: 10, content: 5, audio: 5, verification: 3],
+  # Rescue jobs left in `executing` when the node restarts mid-run (e.g. OOM
+  # kill or deploy). Without Lifeline those jobs stay `executing` forever.
+  lifeline: Oban.Lifeline,
   plugins: [
     {Oban.Plugins.Cron,
      crontab: [
