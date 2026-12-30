@@ -1,61 +1,81 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
   <defs>
     <linearGradient id="bf-og-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#25211C"/>
-      <stop offset="0.55" stop-color="#1C1A17"/>
-      <stop offset="1" stop-color="#14110E"/>
+      <stop offset="0" stop-color="#FFFBF3"/>
+      <stop offset="0.58" stop-color="#FAEDD8"/>
+      <stop offset="1" stop-color="#F3E1C6"/>
     </linearGradient>
-    <linearGradient id="bf-og-tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F5804E"/>
-      <stop offset="0.55" stop-color="#E85A2A"/>
-      <stop offset="1" stop-color="#C93B18"/>
-    </linearGradient>
-    <linearGradient id="bf-og-gold" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0" stop-color="#F6C453"/>
-      <stop offset="1" stop-color="#FDE08A"/>
-    </linearGradient>
-    <radialGradient id="bf-og-glow" cx="0.78" cy="0.18" r="0.65">
-      <stop offset="0" stop-color="#E85A2A" stop-opacity="0.32"/>
-      <stop offset="1" stop-color="#E85A2A" stop-opacity="0"/>
+    <radialGradient id="bf-og-glow-1" cx="0.92" cy="0.04" r="0.55">
+      <stop offset="0" stop-color="#ED5A2E" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ED5A2E" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="bf-og-sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.2"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    <radialGradient id="bf-og-glow-2" cx="0.04" cy="1" r="0.45">
+      <stop offset="0" stop-color="#F6C453" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#F6C453" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="bf-og-dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#1D1917" fill-opacity="0.08"/>
+    </pattern>
+    <linearGradient id="bf-og-rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F2B93E"/>
+      <stop offset="1" stop-color="#ED5A2E"/>
     </linearGradient>
   </defs>
 
   <rect width="1200" height="630" fill="url(#bf-og-bg)"/>
-  <rect width="1200" height="630" fill="url(#bf-og-glow)"/>
+  <rect width="1200" height="630" fill="url(#bf-og-dots)" opacity="0.5"/>
+  <rect width="1200" height="630" fill="url(#bf-og-glow-1)"/>
+  <rect width="1200" height="630" fill="url(#bf-og-glow-2)"/>
 
-  <g stroke="#FFF7E8" stroke-opacity="0.06" stroke-width="2">
-    <path d="M0 105 H1200"/>
-    <path d="M0 525 H1200"/>
+  <g transform="translate(88 170) scale(0.46)">
+
+  <defs>
+    <linearGradient id="bf-paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFAF0"/>
+      <stop offset="0.6" stop-color="#FAEDD8"/>
+      <stop offset="1" stop-color="#F0DCC0"/>
+    </linearGradient>
+    <radialGradient id="bf-glow" cx="0.25" cy="0.1" r="0.9">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bf-coral" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A5C"/>
+      <stop offset="1" stop-color="#E64D22"/>
+    </linearGradient>
+    <filter id="bf-soft" x="-25%" y="-25%" width="150%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8" result="blur"/>
+      <feOffset in="blur" dx="0" dy="8" result="offset"/>
+      <feFlood flood-color="#7A3A15" flood-opacity="0.24" result="flood"/>
+      <feComposite in="flood" in2="offset" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#bf-paper)"/>
+  <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#bf-glow)"/>
+
+  <g id="bf-art">
+    <!-- 文 (Songti SC Black outline) -->
+    <path d="M183.4 118.5Q234.5 118.5 234.5 140.8Q234.5 149.7 228.5 155.8Q222.5 162 215.4 162Q208.4 162 204.3 158.2Q200.2 154.5 200 149.2Q199.2 126.2 181 120.9Q178.6 120.2 178.6 119.4Q178.6 118.5 183.4 118.5ZM157.2 175.9H126.3Q121.5 175.9 117.6 178.5L111.4 167.2Q117.2 168 123.4 168H278Q281.8 161 286 154.8Q290.2 148.5 291.4 147.2Q292.6 145.9 293.8 145.9Q296.4 145.9 310.2 156.9Q324 168 324 171.9Q324 175.9 317.6 175.9H272Q283.2 179.2 286 181Q288.8 182.8 288.8 184.8Q288.8 187.2 284.8 188.6Q280.8 190 278.7 192.9Q276.5 195.8 273.4 203.7Q259.7 238.3 233.1 269.2Q272.7 294.9 320.7 302.8Q328.1 304 328.1 305.4Q328.1 306.7 321.6 308.6Q302.4 313.4 294.8 333.3Q293.6 336.2 288.6 336.2Q283.7 336.2 260.4 322.8Q237.2 309.3 213.6 288.9Q195.9 303.3 173 315.4Q150 327.6 129.4 334.5Q108.8 341.5 102.8 341.5Q99.9 341.5 99.9 340Q99.9 338.6 106.4 336.2Q131.3 326.8 155.8 310.4Q180.3 294 198.5 274Q166.4 236.8 157.2 175.9ZM246.5 175.9H163.7Q181 223.2 213.6 254.4Q227.6 234.7 234.3 218.1Q241 201.6 246.5 175.9Z" fill="#1D1917"/>
+    <!-- coral speech bubble with A -->
+    <g filter="url(#bf-soft)">
+      <path d="M 326 274 H 376 C 402 274 424 296 424 322 V 358 C 424 384 402 406 376 406 H 368 L 390 440 L 334 406 H 276 C 250 406 228 384 228 358 V 322 C 228 296 250 274 276 274 Z" fill="url(#bf-coral)"/>
+    </g>
+    <path d="M290.8 372.2 312.9 303.8H338.3L361.2 372.2H340.2L332.3 345.7Q329.7 337 327.5 327.7Q325.2 318.4 323.2 309.3H327.4Q325.5 318.4 323.5 327.7Q321.5 337 319.1 345.7L311.5 372.2ZM307.2 359.1V345.2H344.8V359.1Z" fill="#FFF8EC"/>
   </g>
 
-  <g transform="translate(84 148) scale(0.52)">
-    <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#bf-og-tile)"/>
-    <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#bf-og-sheen)"/>
-    <rect x="8" y="8" width="496" height="496" rx="116" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="6"/>
-    <!-- back bubble with 文 -->
-  <path d="M 136 100 H 268 C 300 100 324 124 324 156 V 240 C 324 272 300 296 268 296 H 196 L 138 344 L 152 296 H 136 C 104 296 80 272 80 240 V 156 C 80 124 104 100 136 100 Z" fill="#FFF7E8"/>
-  <g fill="none" stroke="#E85A2A" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M 190 140 L 206 166"/>
-    <path d="M 142 188 H 262"/>
-    <path d="M 238 190 C 220 244 184 280 132 300"/>
-    <path d="M 166 206 C 198 248 236 282 278 296"/>
   </g>
 
-  <!-- front bubble with A -->
-  <path d="M 344 220 H 376 C 406 220 430 244 430 274 V 342 C 430 372 406 396 376 396 H 360 L 376 444 L 318 396 H 280 C 250 396 226 372 226 342 V 274 C 226 244 250 220 280 220 Z" fill="url(#bf-og-gold)" stroke="#E85A2A" stroke-width="16" stroke-linejoin="round"/>
-  <g fill="none" stroke="#C93B18" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M 282 358 L 330 248 L 378 358"/>
-    <path d="M 300 324 H 360"/>
-  </g>
-  </g>
+  <text x="372" y="272" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif" font-size="108" letter-spacing="-4"><tspan font-weight="600" fill="#1D1917">Born</tspan><tspan font-weight="700" fill="#ED5A2E">Fluent</tspan></text>
+  <text x="372" y="326" fill="#B9451D" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="750" letter-spacing="4.6">GRADED READER</text>
+  <rect x="372" y="342" width="112" height="4" rx="2" fill="url(#bf-og-rule)"/>
+  <text x="372" y="392" fill="#1D1917" fill-opacity="0.78" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="29" font-weight="600" letter-spacing="-0.6">Read, listen &amp; review Chinese &amp; Russian</text>
 
-  <text x="392" y="278" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif" font-size="88" letter-spacing="-3"><tspan font-weight="600" fill="#FFF7E8">Born</tspan><tspan font-weight="700" fill="#F5804E">Fluent</tspan></text>
-  <text x="400" y="342" fill="#F6C453" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="6">MANDARIN GRADED READER</text>
-  <text x="400" y="398" fill="#FFF7E8" fill-opacity="0.66" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27">Read your way into Chinese.</text>
-
-  <text x="92" y="566" fill="#FFF7E8" fill-opacity="0.45" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', sans-serif" font-size="24" letter-spacing="2">读故事 · Graded stories · HSK 1–9</text>
+  <line x1="84" y1="546" x2="1116" y2="546" stroke="#1D1917" stroke-opacity="0.14"/>
+  <text x="84" y="580" fill="#1D1917" fill-opacity="0.56" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="650">Stories · Audio · SRS vocabulary · Offline</text>
+  <text x="1116" y="580" text-anchor="end" fill="#1D1917" fill-opacity="0.56" font-family="'Songti SC', 'Noto Serif SC', serif" font-size="19" font-weight="700">读故事 · Истории</text>
 </svg>
