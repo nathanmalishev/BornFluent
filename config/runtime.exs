@@ -251,8 +251,16 @@ if config_env() == :prod do
       secret_access_key: r2_values["R2_SECRET_ACCESS_KEY"]
     ]
 
+  check_origin =
+    LanguageAppWeb.OriginPolicy.allowed_origins(
+      host: host,
+      fly_app: System.get_env("FLY_APP_NAME") || "bornfluent",
+      extra: String.split(System.get_env("CHECK_ORIGIN_EXTRA") || "", ",", trim: true)
+    )
+
   config :language_app, LanguageAppWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
+    check_origin: check_origin,
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.

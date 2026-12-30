@@ -40,6 +40,33 @@ defmodule LanguageAppWeb.SeoTest do
       assert body =~ "/sitemap.xml"
     end
 
+    test "crawler text/XML endpoints accept non-HTML Accept headers" do
+      fresh = build_conn_without_language()
+
+      robots =
+        fresh
+        |> put_req_header("accept", "text/plain")
+        |> get(~p"/robots.txt")
+
+      assert text_response(robots, 200) =~ "User-agent: *"
+      assert get_resp_header(robots, "content-type") == ["text/plain; charset=utf-8"]
+      assert get_resp_header(robots, "x-content-type-options") == ["nosniff"]
+
+      llms =
+        fresh
+        |> put_req_header("accept", "text/plain")
+        |> get(~p"/llms.txt")
+
+      assert text_response(llms, 200) =~ "# BornFluent"
+
+      sitemap =
+        fresh
+        |> put_req_header("accept", "application/xml")
+        |> get(~p"/sitemap.xml")
+
+      assert response(sitemap, 200) =~ "<urlset"
+    end
+
     test "sitemap.xml lists the library and published stories only", %{conn: conn} do
       story = story_fixture(%{status: "published", title_en: "Indexed Story"})
       _draft = story_fixture(%{status: "draft"})

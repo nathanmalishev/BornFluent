@@ -12,7 +12,7 @@ support/privacy URLs referenced by both store listings.
 
 ## Current production audit
 
-Checked against `https://bornfluent.fly.dev`:
+Checked against `https://bornfluent.app`:
 
 | URL / endpoint | Current | Required |
 |---|---|---|
@@ -301,7 +301,7 @@ steps, and links; sitemap includes the new URLs.
   contact everywhere) before submission.
 - Decide/document a moderation review process for reports (who reviews, SLA,
   removal criteria) for Apple/Google review notes.
-- Deploy the updated Phoenix app to `https://bornfluent.fly.dev` and any
+- Deploy the updated Phoenix app to `https://bornfluent.app` and any
   production migrations (`mix release`/Fly release command).
 - Verify production backups/retention actually meet the ≤30-day statement.
 
@@ -329,13 +329,13 @@ RUN_API_CONTRACT=1 npx vitest run src/lib/api.contract.test.ts
 ### Production smoke checks after deploy
 ```bash
 # Public pages: expect 200 HTML, no login redirect
-curl -sI https://bornfluent.fly.dev/support | head -1
-curl -sI https://bornfluent.fly.dev/data-deletion | head -1
+curl -sI https://bornfluent.app/support | head -1
+curl -sI https://bornfluent.app/data-deletion | head -1
 
 # Unauthenticated API calls: expect 401 JSON envelope (not 404)
-curl -s -o /tmp/out -w "%{http_code}\n" -X DELETE https://bornfluent.fly.dev/api/v1/me
-curl -s -o /tmp/out -w "%{http_code}\n" -X POST https://bornfluent.fly.dev/api/v1/community/users/test/block
-curl -s -o /tmp/out -w "%{http_code}\n" -X POST https://bornfluent.fly.dev/api/v1/community/stories/1/report
+curl -s -o /tmp/out -w "%{http_code}\n" -X DELETE https://bornfluent.app/api/v1/me
+curl -s -o /tmp/out -w "%{http_code}\n" -X POST https://bornfluent.app/api/v1/community/users/test/block
+curl -s -o /tmp/out -w "%{http_code}\n" -X POST https://bornfluent.app/api/v1/community/stories/1/report
 ```
 
 With a disposable test account on production (do not use a real user):

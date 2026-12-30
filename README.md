@@ -1,15 +1,15 @@
 # BornFluent
 
 [![CI](https://github.com/nathanmalishev/BornFluent/actions/workflows/ci.yml/badge.svg)](https://github.com/nathanmalishev/BornFluent/actions/workflows/ci.yml)
-[![Live demo](https://img.shields.io/badge/live%20demo-bornfluent.fly.dev-E85A2A)](https://bornfluent.fly.dev)
+[![Live demo](https://img.shields.io/badge/live%20demo-bornfluent.app-E85A2A)](https://bornfluent.app)
 
-**Try it live:** [https://bornfluent.fly.dev](https://bornfluent.fly.dev)
+**Try it live:** [https://bornfluent.app](https://bornfluent.app)
 
 BornFluent is an open-source, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
 
 The repository ships with a complete, self-contained demo: **18 stories** (2 per HSK level 1–9), 54 chapters, 316 sentence audio clips, standalone word audio clips for the HSK 3.0 dictionary, SVG covers, an 11,008-entry HSK 3.0 dictionary, and an offline content pipeline. No API keys or external services are needed to run or explore the app locally.
 
-- **Live demo:** [bornfluent.fly.dev](https://bornfluent.fly.dev)
+- **Live demo:** [bornfluent.app](https://bornfluent.app)
 - **Source:** [github.com/nathanmalishev/BornFluent](https://github.com/nathanmalishev/BornFluent)
 
 ## Highlights
@@ -280,7 +280,7 @@ scripts/                   Azure TTS timing helper
 
 ## Deployment
 
-The repository includes a production-ready Docker/Fly.io setup (`fly.toml`, `Dockerfile`, and `rel/overlays/bin/*`). The reference app is deployed at [bornfluent.fly.dev](https://bornfluent.fly.dev) with SQLite on a persistent Fly volume mounted at `/data` and media in a private R2 bucket. Fly health checks use `GET /health`, which verifies SQLite connectivity; `GET /ping` returns JSON with the runtime app version, and both responses include an `X-App-Version` header. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full checklist.
+The repository includes a production-ready Docker/Fly.io setup (`fly.toml`, `Dockerfile`, and `rel/overlays/bin/*`). The reference app is deployed at [bornfluent.app](https://bornfluent.app) with SQLite on a persistent Fly volume mounted at `/data` and media in a private R2 bucket. Fly health checks use `GET /health`, which verifies SQLite connectivity; `GET /ping` returns JSON with the runtime app version, and both responses include an `X-App-Version` header. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the full checklist.
 
 To self-host on Fly.io:
 
@@ -324,7 +324,7 @@ The CI workflow (`.github/workflows/ci.yml`) includes a `release` job that runs 
 The runtime version comes from the OTP application release, so `GET /ping` returns it live:
 
 ```bash
-curl -s https://bornfluent.fly.dev/ping
+curl -s https://bornfluent.app/ping
 # {"status":"ok","version":"0.1.1"}
 ```
 

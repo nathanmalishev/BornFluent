@@ -65,5 +65,10 @@ defmodule LanguageAppWeb.Endpoint do
   plug Plug.MethodOverride
   plug Plug.Head
   plug Plug.Session, @session_options
+  # Redirect www.bornfluent.app to the canonical apex host.
+  plug LanguageAppWeb.Plugs.CanonicalHost
+  # Serve the public marketing page at "/" for first-time/cookieless visitors;
+  # app users with a chosen language continue to the LiveView router.
+  plug LanguageAppWeb.Plugs.MarketingRoot
   plug LanguageAppWeb.Router
 end

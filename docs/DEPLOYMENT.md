@@ -1,6 +1,6 @@
 # Deployment — BornFluent on Fly.io
 
-**Live deployment:** [https://bornfluent.fly.dev](https://bornfluent.fly.dev)
+**Live deployment:** [https://bornfluent.app](https://bornfluent.app)
 
 This repo includes production deployment files:
 
@@ -125,10 +125,31 @@ Set Fly health check path to `/health` (already in `fly.toml`); `/health` and `/
 
 ## 5. Domain, TLS, and SEO
 
-- Attach a custom domain: `flyctl certs add your-domain.example`, then configure DNS (A/AAAA or CNAME per Fly instructions).
-- Update `PHX_HOST` secret (and `fly.toml` env) to the custom domain and redeploy.
-- Verify `https://your-domain.example/robots.txt`, `/sitemap.xml`, `/health`, and a story page's canonical/OG tags.
-- Submit `https://your-domain.example/sitemap.xml` in Google Search Console.
+**Canonical domain:** `https://bornfluent.app` (with `www.bornfluent.app` permanently redirecting to the apex via `LanguageAppWeb.Plugs.CanonicalHost`).
+
+DNS records currently required at the registrar (Namecheap):
+
+| Type | Host | Value |
+| --- | --- | --- |
+| A | `@` | `66.241.124.95` |
+| AAAA | `@` | `2a09:8280:1::25b:9ac5:0` |
+| TXT | `_fly-ownership` | `app-8m2l6r8` |
+| CNAME | `www` | `8m2l6r8.bornfluent.fly.dev` |
+| TXT | `_fly-ownership.www` | `app-8m2l6r8` |
+
+Fly certificate commands (already created for `bornfluent.app` and `www.bornfluent.app`):
+
+```bash
+flyctl certs add bornfluent.app --app bornfluent
+flyctl certs add www.bornfluent.app --app bornfluent
+flyctl certs check bornfluent.app --app bornfluent
+flyctl certs check www.bornfluent.app --app bornfluent
+```
+
+- Set the runtime `PHX_HOST` to the new domain. Fly secrets override `[env]` values in `fly.toml`, so if a `PHX_HOST` secret exists, update it (`flyctl secrets set PHX_HOST=bornfluent.app --app bornfluent`) or remove it so the `fly.toml` value applies (`flyctl secrets unset PHX_HOST --app bornfluent`).
+- `PHX_HOST = "bornfluent.app"` is set in `fly.toml`; redeploy with `flyctl deploy --app bornfluent --config fly.toml --ha=false --yes`.
+- Verify `https://bornfluent.app/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/health`, the marketing page at `/`, and a story page's canonical/OG tags.
+- Submit `https://bornfluent.app/sitemap.xml` in Google Search Console.
 - Test the social card with a validator (e.g. OpenGraph.xyz / X card validator) using the live URL.
 - Ensure HSTS is active (`force_ssl` is enabled in prod) and check no mixed-content warnings.
 
@@ -175,10 +196,10 @@ mix version.bump --part major
 Runtime version endpoint:
 
 ```bash
-curl -s https://bornfluent.fly.dev/ping
+curl -s https://bornfluent.app/ping
 # {"status":"ok","version":"0.1.1"}
 
-curl -i https://bornfluent.fly.dev/health
+curl -i https://bornfluent.app/health
 # HTTP/2 200
 # x-app-version: 0.1.1
 # ok

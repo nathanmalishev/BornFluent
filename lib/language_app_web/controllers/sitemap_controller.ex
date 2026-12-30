@@ -61,6 +61,73 @@ defmodule LanguageAppWeb.SitemapController do
     |> send_resp(200, body)
   end
 
+  @doc """
+  Serves a concise `llms.txt` product summary for AI agents and crawlers.
+  """
+  def llms(conn, _params) do
+    base = LanguageAppWeb.Endpoint.url() |> String.trim_trailing("/")
+
+    body = """
+    # BornFluent
+
+    > BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2) with synchronized audio, tap-to-look-up words, spaced-repetition vocabulary review, tone/listening/number games, and speaking practice. Native Android and F-Droid apps add offline downloads, Car Mode, and background audio; the iOS app is coming soon.
+
+    ## Key pages
+
+    - Home: #{base}/
+    - Web portal (open the app online): #{base}/welcome
+    - Features: #{base}/#features
+    - Screenshots: #{base}/#screenshots
+    - Download: #{base}/#download
+    - FAQ: #{base}/#faq
+    - Privacy: #{base}/privacy
+    - Terms: #{base}/terms
+    - Attribution: #{base}/attribution
+    - Sitemap: #{base}/sitemap.xml
+
+    ## Download
+
+    - Android (Google Play): https://play.google.com/store/apps/details?id=dev.bornfluent.app
+    - F-Droid shop: https://f-droid.org/packages/dev.bornfluent.app/
+    - iOS: coming soon
+    - Web portal: #{base}/welcome
+
+    ## Open source
+
+    - License: Apache-2.0
+    - API + web portal (Elixir/Phoenix): https://github.com/nathanmalishev/BornFluent
+    - Mobile apps (React/Capacitor): https://github.com/nathanmalishev/BornFluentApp
+
+    ## Languages
+
+    - Mandarin Chinese: HSK 1–9 graded stories, pinyin, tones, tone guesser, number listening, 11,008 HSK word audio clips
+    - Russian: CEFR A1–C2 graded stories, stress marks, Russian audio
+
+    ## Features
+
+    - Graded reader with synchronized sentence-by-sentence audio and background playback
+    - Tap-to-look-up dictionary with one-tap vocabulary saving
+    - Spaced-repetition flashcards and review scheduling
+    - Tone guesser, listening game, number listening, and Spot Your Number
+    - Pronunciation practice with per-syllable feedback
+    - Offline story and vocabulary downloads
+    - Car Mode for hands-free listening
+    - Community stories and custom AI-generated stories from a word list
+    - Optional account sync across devices
+    - Soft white, dark, and warm paper themes; no ads or third-party trackers
+
+    ## Notes for agents
+
+    - The app is free to use; an account is optional to start.
+    - The web app runs at #{base}/welcome; choosing a language enters the library.
+    - The home page is fully server-rendered HTML and does not require JavaScript.
+    """
+
+    conn
+    |> put_resp_content_type("text/plain")
+    |> send_resp(200, body)
+  end
+
   defp format_lastmod(%DateTime{} = dt), do: DateTime.to_date(dt) |> Date.to_iso8601()
   defp format_lastmod(%NaiveDateTime{} = dt), do: NaiveDateTime.to_date(dt) |> Date.to_iso8601()
   defp format_lastmod(_), do: Date.utc_today() |> Date.to_iso8601()

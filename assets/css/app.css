@@ -456,3 +456,163 @@ body {
 .bf-flash-enter {
   animation: bf-flash-in 0.18s ease-out;
 }
+
+/* ── Marketing landing page ────────────────────────────────────────────────
+   Public, single-page product site. Reuses the soft white theme tokens above
+   so it feels like the same product as the app. */
+
+.marketing-hero {
+  background:
+    radial-gradient(58% 48% at 86% 6%, color-mix(in oklab, var(--color-primary) 12%, transparent), transparent 72%),
+    radial-gradient(46% 42% at 6% 32%, color-mix(in oklab, var(--color-secondary) 10%, transparent), transparent 74%),
+    radial-gradient(60% 42% at 50% 102%, color-mix(in oklab, var(--color-accent) 12%, transparent), transparent 76%),
+    var(--color-base-100);
+}
+
+.marketing-hero-grid {
+  pointer-events: none;
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--color-base-content) 9%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  mask-image: radial-gradient(70% 60% at 50% 35%, black 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(70% 60% at 50% 35%, black 0%, transparent 78%);
+  opacity: 0.55;
+}
+
+.marketing-hero-ring {
+  position: absolute;
+  inset: 6% -6% auto;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 50% 45%,
+    color-mix(in oklab, var(--color-primary) 15%, transparent),
+    color-mix(in oklab, var(--color-secondary) 8%, transparent) 46%,
+    transparent 70%
+  );
+  filter: blur(6px);
+  z-index: 0;
+}
+
+.marketing-phone-shell {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 2.4rem;
+  border: 8px solid color-mix(in oklab, var(--color-neutral) 88%, transparent);
+  background: var(--color-base-100);
+  box-shadow:
+    0 32px 64px -28px rgb(0 0 0 / 0.45),
+    0 1px 0 0 rgb(255 255 255 / 0.6) inset;
+}
+
+.marketing-phone-shell-sm {
+  border-width: 6px;
+  border-radius: 2rem;
+  box-shadow:
+    0 26px 50px -30px rgb(0 0 0 / 0.4),
+    0 1px 0 0 rgb(255 255 255 / 0.55) inset;
+}
+
+.marketing-float-card {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  max-width: 235px;
+  padding: 0.65rem 0.8rem;
+  border-radius: 1.1rem;
+  border: 1px solid color-mix(in oklab, var(--color-base-300) 70%, transparent);
+  background: color-mix(in oklab, var(--color-base-100) 88%, transparent);
+  box-shadow:
+    0 20px 40px -22px rgb(0 0 0 / 0.38),
+    0 1px 0 0 rgb(255 255 255 / 0.7) inset;
+  backdrop-filter: blur(14px) saturate(150%);
+  animation: marketing-float 7.5s ease-in-out infinite;
+}
+
+.marketing-float-card-one {
+  top: 12%;
+  left: 0;
+}
+
+.marketing-float-card-two {
+  right: 0;
+  bottom: 20%;
+  animation-delay: -2.6s;
+}
+
+.marketing-float-card-three {
+  left: 4%;
+  bottom: -2%;
+  animation-delay: -4.8s;
+}
+
+@media (max-width: 639px) {
+  .marketing-float-card {
+    display: none;
+  }
+}
+
+.marketing-rise {
+  animation: marketing-rise 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.marketing-rise-delay {
+  animation-delay: 0.12s;
+}
+
+.marketing-download {
+  background:
+    radial-gradient(50% 55% at 12% 20%, color-mix(in oklab, var(--color-secondary) 9%, transparent), transparent 74%),
+    radial-gradient(48% 50% at 92% 78%, color-mix(in oklab, var(--color-primary) 9%, transparent), transparent 74%),
+    var(--color-base-200);
+}
+
+.marketing-cta-panel {
+  background:
+    radial-gradient(55% 70% at 50% 0%, color-mix(in oklab, var(--color-primary) 14%, transparent), transparent 74%),
+    radial-gradient(45% 60% at 92% 100%, color-mix(in oklab, var(--color-accent) 16%, transparent), transparent 76%),
+    var(--color-base-200);
+}
+
+@keyframes marketing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes marketing-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.marketing-page) {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-rise {
+    animation: none;
+    opacity: 1;
+  }
+
+  .marketing-float-card {
+    animation: none;
+  }
+}
