@@ -5,7 +5,7 @@
 
 **Try it live:** [https://bornfluent.app](https://bornfluent.app)
 
-BornFluent is an open-source, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
+BornFluent is a source-available, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
 
 The repository ships with a complete, self-contained demo: **18 stories** (2 per HSK level 1–9), 54 chapters, 316 sentence audio clips, standalone word audio clips for the HSK 3.0 dictionary, SVG covers, an 11,008-entry HSK 3.0 dictionary, and an offline content pipeline. No API keys or external services are needed to run or explore the app locally.
 
@@ -332,7 +332,7 @@ curl -s https://bornfluent.app/ping
 
 ## Contributing
 
-Contributions are welcome — bug reports, documentation fixes, tests, accessibility improvements, and new features. This is an open-source project and we want it to be easy to get started with.
+Contributions are welcome — bug reports, documentation fixes, tests, accessibility improvements, and new features. This is a source-available project (see [License and attribution](#license-and-attribution)) and we want it to be easy to get started with.
 
 1. **Start with an issue or discussion.** For anything beyond a small fix, open an issue describing the problem or proposal so the approach can be agreed before implementation.
 2. **Fork and branch.** Keep changes focused and avoid unrelated formatting churn.
