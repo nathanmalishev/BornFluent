@@ -59,7 +59,9 @@ do not use the Software.
        or object form, except for contributions submitted to the Owner under
        CLA.md;
    (c) operate the Software or any derivative as a hosted or managed service,
-       or make it accessible over a network to third parties;
+       or make it accessible over a network to third parties, except for
+       access by yourself or members of your household to a private,
+       non-commercial instance permitted by Section 2(b);
    (d) offer, build, or assist with a Competing Service;
    (e) use the Software or any derivative to create a competing
        language-learning product or clone;

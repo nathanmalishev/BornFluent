@@ -23,7 +23,11 @@ You may:
 - make truthful, descriptive statements such as "I use BornFluent to learn
   Mandarin" or "this project is based on BornFluent's source code";
 - preserve BornFluent copyright, license, and trademark notices as required by
-  the source license and applicable third-party licenses.
+  the source license and applicable third-party licenses;
+- prepare and submit contributions to the Owner under CLA.md, including keeping
+  the project's unmodified name and branding in a private contribution fork
+  used solely to prepare and submit that contribution (see LICENSE Section
+  2(c)).
 
 ## Prohibited use (written permission required)
 
@@ -32,16 +36,18 @@ Without prior written permission from the Owner, you may not:
 - use any Mark in a product name, app name, company name, domain name, social
   media handle, or store listing;
 - use the BornFluent logo, app icon, or other visual branding in any app,
-  website, product, fork, or derivative;
+  website, product, fork, or derivative, except for a private contribution-only
+  fork as permitted above;
 - copy or imitate the official BornFluent app icon, store listing, screenshots,
   or marketing in a way likely to confuse users;
 - imply affiliation with, sponsorship by, or endorsement from BornFluent;
 - use any Mark in connection with a competing or commercial product or
   service, including any paid or monetized service.
 
-Derivatives, forks, and self-hosted instances permitted by the license must use
-a different name and visual identity and must not present themselves as the
-official BornFluent app or service.
+Except for contribution-only forks permitted above, derivatives, forks, and
+self-hosted instances permitted by the license must use a different name and
+visual identity and must not present themselves as the official BornFluent app
+or service.
 
 ## Reporting misuse
 
