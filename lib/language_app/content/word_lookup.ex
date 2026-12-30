@@ -23,6 +23,11 @@ defmodule LanguageApp.Content.WordLookup do
 
   @pubsub LanguageApp.PubSub
   @topic "word_definitions"
+  @max_lookup_attempts 5
+
+  @doc "Maximum number of DeepSeek lookups attempted per dictionary entry."
+  @spec max_lookup_attempts() :: pos_integer()
+  def max_lookup_attempts, do: @max_lookup_attempts
 
   @type lookup_result :: %{
           pinyin: String.t() | nil,
@@ -55,7 +60,18 @@ defmodule LanguageApp.Content.WordLookup do
   def missing_definition?(_entry), do: true
 
   @doc """
-  Returns the missing-definition entries among `entry_ids`.
+  Returns true when the entry still lacks a definition and is below the
+  definition-lookup attempt cap.
+  """
+  @spec lookup_eligible?(DictionaryEntry.t() | map()) :: boolean()
+  def lookup_eligible?(entry) do
+    missing_definition?(entry) and
+      attempts_left?(Map.get(entry, :definition_lookup_attempts, 0))
+  end
+
+  @doc """
+  Returns the missing-definition entries among `entry_ids` that still have
+  lookup attempts remaining (below the hard cap).
   """
   @spec missing_entries([integer()]) :: [DictionaryEntry.t()]
   def missing_entries(entry_ids) when is_list(entry_ids) do
@@ -65,7 +81,7 @@ defmodule LanguageApp.Content.WordLookup do
       []
     else
       Repo.all(from d in DictionaryEntry, where: d.id in ^ids)
-      |> Enum.filter(&missing_definition?/1)
+      |> Enum.filter(&lookup_eligible?/1)
     end
   end
 
@@ -96,7 +112,7 @@ defmodule LanguageApp.Content.WordLookup do
           where: p.user_id == ^user_id and p.status != "new",
           select: d
       )
-      |> Enum.filter(&missing_definition?/1)
+      |> Enum.filter(&lookup_eligible?/1)
       |> Enum.map(& &1.id)
       |> Enum.uniq()
 
@@ -131,7 +147,10 @@ defmodule LanguageApp.Content.WordLookup do
   @spec fill_entries([integer()], keyword()) ::
           {:ok, map()} | {:error, term()}
   def fill_entries(entry_ids, opts \\ []) when is_list(entry_ids) and is_list(opts) do
-    entries = missing_entries(entry_ids)
+    entries =
+      entry_ids
+      |> missing_entries()
+      |> reserve_lookup_attempts()
 
     if entries == [] do
       {:ok, %{requested: 0, updated: 0, updated_ids: [], unresolved_ids: []}}
@@ -209,6 +228,29 @@ defmodule LanguageApp.Content.WordLookup do
     |> Enum.reject(&(&1 == ""))
     |> Enum.uniq()
   end
+
+  # Atomically increments the attempt counter only for entries still below the
+  # cap. Concurrent jobs cannot push an entry past the cap because the UPDATE
+  # filters on `definition_lookup_attempts < @max_lookup_attempts` and returns
+  # only the rows it actually incremented.
+  defp reserve_lookup_attempts([]), do: []
+
+  defp reserve_lookup_attempts(entries) do
+    ids = Enum.map(entries, & &1.id)
+
+    query =
+      from d in DictionaryEntry,
+        where: d.id in ^ids and d.definition_lookup_attempts < @max_lookup_attempts,
+        select: d.id
+
+    {_count, reserved_ids} = Repo.update_all(query, inc: [definition_lookup_attempts: 1])
+    reserved = MapSet.new(reserved_ids)
+
+    Enum.filter(entries, &MapSet.member?(reserved, &1.id))
+  end
+
+  defp attempts_left?(attempts) when is_integer(attempts), do: attempts < @max_lookup_attempts
+  defp attempts_left?(_attempts), do: true
 
   @doc false
   def normalize_ids(entry_ids) when is_list(entry_ids) do

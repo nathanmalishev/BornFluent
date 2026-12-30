@@ -5,6 +5,7 @@ defmodule LanguageApp.Content.WordLookupTest do
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
   alias LanguageApp.Vocabulary
+  alias LanguageApp.Vocabulary.DictionaryEntry
 
   setup do
     start_supervised!(DeepSeekFake)
@@ -154,6 +155,30 @@ defmodule LanguageApp.Content.WordLookupTest do
 
       assert {:error, :timeout} = WordLookup.fill_entries([entry.id])
       assert Vocabulary.get_dictionary_entry(entry.id).definitions == []
+      assert Vocabulary.get_dictionary_entry(entry.id).definition_lookup_attempts == 1
+    end
+
+    test "increments attempts and stops calling DeepSeek after the hard cap of 5" do
+      entry =
+        dictionary_entry_fixture(%{simplified: "怪词", pinyin: "", definitions: [], hsk_level: nil})
+
+      DeepSeekFake.set(lookup: %{"words" => [%{"simplified" => "怪词", "definitions" => []}]})
+
+      for attempt <- 1..5 do
+        assert {:ok, %{requested: 1, unresolved_ids: [id]}} =
+                 WordLookup.fill_entries([entry.id])
+
+        assert id == entry.id
+        assert Vocabulary.get_dictionary_entry(entry.id).definition_lookup_attempts == attempt
+      end
+
+      assert length(DeepSeekFake.calls()) == 5
+
+      assert {:ok, %{requested: 0, updated: 0, updated_ids: [], unresolved_ids: []}} =
+               WordLookup.fill_entries([entry.id])
+
+      assert length(DeepSeekFake.calls()) == 5
+      assert Vocabulary.get_dictionary_entry(entry.id).definition_lookup_attempts == 5
     end
   end
 
@@ -243,19 +268,45 @@ defmodule LanguageApp.Content.WordLookupTest do
       assert is_binary(job.args["batch_key"])
     end
 
+    test "enqueues missing entries that still have attempts remaining" do
+      capped =
+        dictionary_entry_fixture(%{simplified: "封顶词", pinyin: "", definitions: []})
+
+      eligible =
+        dictionary_entry_fixture(%{simplified: "可重试词", pinyin: "", definitions: []})
+
+      set_lookup_attempts(capped.id, 5)
+      set_lookup_attempts(eligible.id, 4)
+
+      assert :ok = WordLookup.enqueue_entries([capped.id, eligible.id])
+
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [eligible.id]
+    end
+
     test "enqueue_for_user only queues saved words missing definitions" do
       user = user_fixture()
       missing = dictionary_entry_fixture(%{simplified: "生词", pinyin: "", definitions: []})
       existing = dictionary_entry_fixture(%{simplified: "熟词", definitions: ["familiar"]})
+      capped = dictionary_entry_fixture(%{simplified: "封顶生词", pinyin: "", definitions: []})
+      set_lookup_attempts(capped.id, 5)
 
       {:ok, _} = Vocabulary.mark_word(user.id, missing.id, "learning")
       {:ok, _} = Vocabulary.mark_word(user.id, existing.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, capped.id, "learning")
 
       assert :ok = WordLookup.enqueue_for_user(user.id)
 
       assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
       assert job.args["entry_ids"] == [missing.id]
     end
+  end
+
+  defp set_lookup_attempts(entry_id, attempts) do
+    Repo.update_all(
+      from(d in DictionaryEntry, where: d.id == ^entry_id),
+      set: [definition_lookup_attempts: attempts]
+    )
   end
 
   describe "LookupWordDefinitionsWorker" do

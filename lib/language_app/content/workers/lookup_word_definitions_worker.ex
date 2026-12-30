@@ -7,7 +7,9 @@ defmodule LanguageApp.Content.Workers.LookupWordDefinitionsWorker do
   Jobs are unique per sorted batch of entry ids for 24 hours so repeated page
   loads/imports do not enqueue duplicate LLM calls. Entries are re-checked in
   `WordLookup.fill_entries/2`, so entries already filled by another job are
-  skipped without calling DeepSeek.
+  skipped without calling DeepSeek. Each entry has a hard cap of 5 DeepSeek
+  lookup attempts across all jobs and retries, tracked on
+  `dictionary_entries.definition_lookup_attempts`.
   """
 
   use Oban.Worker,
