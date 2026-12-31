@@ -32,6 +32,7 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:selected_tag_ids, [])
       |> assign(:untagged?, false)
       |> assign(:tag_match, "any")
+      |> assign(:route_prefix, "")
       |> assign(:edit_tags_entry_id, nil)
       |> assign(:import_open?, false)
       |> assign(:import_form, import_form(%{}))
@@ -47,9 +48,10 @@ defmodule LanguageAppWeb.VocabLive do
     {:ok, socket}
   end
 
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
     user = socket.assigns.current_user
     language_code = socket.assigns.language_code || "zh"
+    prefix = route_prefix(URI.parse(uri).path || "/")
 
     owned_tags = Vocabulary.list_tags(user.id)
     saved_all = Vocabulary.list_saved_words(user.id, status: :all, language: language_code)
@@ -57,7 +59,6 @@ defmodule LanguageAppWeb.VocabLive do
     filter = normalize_filter(Map.get(params, "filter"))
     query = normalize_query(Map.get(params, "q"))
     {tag_ids, untagged?} = parse_tags_param(Map.get(params, "tags"), owned_tags)
-    untagged? = untagged? and Enum.any?(saved_all, &(&1.tags == []))
     tag_match = normalize_tag_match(Map.get(params, "tag_match"))
     tag_match = if tag_ids == [] or untagged?, do: "any", else: tag_match
     import_open? = truthy?(Map.get(params, "import"))
@@ -76,6 +77,7 @@ defmodule LanguageAppWeb.VocabLive do
 
     socket =
       socket
+      |> assign(:route_prefix, prefix)
       |> assign(:filter, filter)
       |> assign(:query, query)
       |> assign(:tags, owned_tags)
@@ -92,7 +94,7 @@ defmodule LanguageAppWeb.VocabLive do
     else
       {:noreply,
        push_patch(socket,
-         to: vocab_path(socket.assigns.language_code, canonical),
+         to: vocab_path(socket.assigns.language_code, canonical, prefix),
          replace: true
        )}
     end
@@ -381,7 +383,9 @@ defmodule LanguageAppWeb.VocabLive do
         edit_tags_entry_id: Map.get(overrides, :edit_tags_entry_id, assigns.edit_tags_entry_id)
       })
 
-    push_patch(socket, to: vocab_path(assigns.language_code, params))
+    push_patch(socket,
+      to: vocab_path(assigns.language_code, params, assigns.route_prefix)
+    )
   end
 
   defp load_vocab(socket) do
@@ -442,7 +446,14 @@ defmodule LanguageAppWeb.VocabLive do
       untagged_count: Enum.count(all, &(&1.tags == [])),
       search_form: to_form(%{"query" => query}),
       due_count: due_count,
-      review_path: review_path(selected_tag_ids, untagged?, tag_match, language_code),
+      review_path:
+        review_path(
+          selected_tag_ids,
+          untagged?,
+          tag_match,
+          language_code,
+          socket.assigns.route_prefix
+        ),
       counts: counts,
       words_empty?: words == [],
       has_saved_words?: counts.all > 0
@@ -482,8 +493,8 @@ defmodule LanguageAppWeb.VocabLive do
   defp maybe_put(map, _key, ""), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
-  defp vocab_path(language_code, params) do
-    path = language_path(language_code, ~p"/vocab")
+  defp vocab_path(language_code, params, prefix) do
+    path = route_language_path(prefix, language_code, ~p"/vocab")
 
     case URI.encode_query(params) do
       "" -> path
@@ -512,8 +523,8 @@ defmodule LanguageAppWeb.VocabLive do
   defp normalize_tag_match("all"), do: "all"
   defp normalize_tag_match(_value), do: "any"
 
-  defp parse_tags_param(value, owned_tags) do
-    trimmed = value |> to_string() |> String.trim()
+  defp parse_tags_param(value, owned_tags) when is_binary(value) do
+    trimmed = value |> String.trim()
 
     cond do
       trimmed in ["", "all"] ->
@@ -542,6 +553,8 @@ defmodule LanguageAppWeb.VocabLive do
         end
     end
   end
+
+  defp parse_tags_param(_value, _owned_tags), do: {[], false}
 
   defp parse_edit_tags(value, saved_words) do
     case parse_id(value) do
@@ -691,7 +704,7 @@ defmodule LanguageAppWeb.VocabLive do
     end
   end
 
-  defp review_path(selected_tag_ids, untagged?, tag_match, language_code) do
+  defp review_path(selected_tag_ids, untagged?, tag_match, language_code, prefix) do
     params =
       %{}
       |> maybe_put("tags", tags_param_value(selected_tag_ids, untagged?))
@@ -700,7 +713,7 @@ defmodule LanguageAppWeb.VocabLive do
         if(selected_tag_ids != [] and not untagged? and tag_match == "all", do: "all")
       )
 
-    path = language_path(language_code, ~p"/vocab/review")
+    path = route_language_path(prefix, language_code, ~p"/vocab/review")
 
     case URI.encode_query(params) do
       "" -> path
@@ -760,7 +773,7 @@ defmodule LanguageAppWeb.VocabLive do
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <.link
               id="vocab-manage-tags-link"
-              navigate={language_path(@language, ~p"/vocab/tags")}
+              navigate={route_language_path(@route_prefix, @language, ~p"/vocab/tags")}
               class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-200/60 px-3.5 py-2 text-sm font-semibold text-base-content/80 transition-all duration-150 hover:border-primary/40 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <.icon name="hero-tag" class="size-4" />
@@ -944,7 +957,7 @@ defmodule LanguageAppWeb.VocabLive do
         <.link
           :if={@language_features[:tone_guesser]}
           id="tone-guess-link"
-          navigate={language_path(@language, ~p"/vocab/tone-guess")}
+          navigate={route_language_path(@route_prefix, @language, ~p"/vocab/tone-guess")}
           class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 shadow-sm transition-all duration-150 hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div class="flex min-w-0 items-center gap-3">
@@ -964,7 +977,7 @@ defmodule LanguageAppWeb.VocabLive do
         <.link
           :if={@language_features[:listening_game]}
           id="listening-game-link"
-          navigate={language_path(@language, ~p"/vocab/listen")}
+          navigate={route_language_path(@route_prefix, @language, ~p"/vocab/listen")}
           class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 shadow-sm transition-all duration-150 hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <div class="flex min-w-0 items-center gap-3">
@@ -1161,7 +1174,7 @@ defmodule LanguageAppWeb.VocabLive do
                 </span>
               </button>
               <button
-                :if={@untagged_count > 0}
+                :if={@untagged_count > 0 or @untagged?}
                 id="vocab-tag-filter-untagged"
                 type="button"
                 phx-click="toggle_tag_filter"

@@ -26,6 +26,7 @@ defmodule LanguageAppWeb.TagsLive do
       |> assign(:edit_id, nil)
       |> assign(:edit_form, nil)
       |> assign(:new_form, new_tag_form(%{}))
+      |> assign(:route_prefix, "")
       |> assign(:tags, [])
       |> assign(:word_counts, %{})
       |> assign(:due_counts, %{})
@@ -36,17 +37,23 @@ defmodule LanguageAppWeb.TagsLive do
     {:ok, socket}
   end
 
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
+    prefix = route_prefix(URI.parse(uri).path || "/")
+
     cond do
       socket.assigns.live_action == :legacy ->
         {:noreply,
          socket
+         |> assign(:route_prefix, prefix)
          |> assign(:edit_id, nil)
          |> assign(:edit_form, nil)
-         |> push_patch(to: tags_path(socket.assigns.language_code), replace: true)}
+         |> push_patch(
+           to: tags_path(socket.assigns.language_code, prefix),
+           replace: true
+         )}
 
       true ->
-        socket = load_tag_data(socket)
+        socket = load_tag_data(assign(socket, :route_prefix, prefix))
         edit_param = Map.get(params, "edit")
         edit_id = parse_id(edit_param)
 
@@ -136,7 +143,9 @@ defmodule LanguageAppWeb.TagsLive do
               |> assign(:edit_form, nil)
               |> load_tag_data()
               |> put_flash(:info, gettext("Renamed tag to \"%{name}\".", name: tag.name))
-              |> push_patch(to: tags_path(socket.assigns.language_code))
+              |> push_patch(
+                to: tags_path(socket.assigns.language_code, socket.assigns.route_prefix)
+              )
 
             {:noreply, socket}
 
@@ -152,7 +161,9 @@ defmodule LanguageAppWeb.TagsLive do
              |> assign(:edit_id, nil)
              |> assign(:edit_form, nil)
              |> put_flash(:error, gettext("That tag is no longer available."))
-             |> push_patch(to: tags_path(socket.assigns.language_code))}
+             |> push_patch(
+               to: tags_path(socket.assigns.language_code, socket.assigns.route_prefix)
+             )}
         end
 
       _ ->
@@ -175,7 +186,7 @@ defmodule LanguageAppWeb.TagsLive do
           socket
           |> assign(:edit_id, nil)
           |> assign(:edit_form, nil)
-          |> push_patch(to: tags_path(socket.assigns.language_code))
+          |> push_patch(to: tags_path(socket.assigns.language_code, socket.assigns.route_prefix))
         else
           socket
         end
@@ -194,13 +205,23 @@ defmodule LanguageAppWeb.TagsLive do
 
   def handle_event("delete_tag", _params, socket), do: {:noreply, socket}
 
-  defp tags_path(language_code), do: language_path(language_code, "/vocab/tags")
+  defp tags_path(language_code, prefix, params \\ %{}) do
+    path = route_language_path(prefix, language_code, ~p"/vocab/tags")
+
+    case URI.encode_query(params) do
+      "" -> path
+      query -> path <> "?" <> query
+    end
+  end
 
   defp canonicalize(socket) do
     socket
     |> assign(:edit_id, nil)
     |> assign(:edit_form, nil)
-    |> push_patch(to: tags_path(socket.assigns.language_code), replace: true)
+    |> push_patch(
+      to: tags_path(socket.assigns.language_code, socket.assigns.route_prefix),
+      replace: true
+    )
   end
 
   defp load_tag_data(socket) do
@@ -286,7 +307,7 @@ defmodule LanguageAppWeb.TagsLive do
           </div>
           <.link
             id="tags-back-link"
-            navigate={language_path(@language, ~p"/vocab")}
+            navigate={route_language_path(@route_prefix, @language, ~p"/vocab")}
             class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-200/60 px-3.5 py-2 text-sm font-semibold text-base-content/80 transition-all duration-150 hover:border-primary/40 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <.icon name="hero-arrow-left" class="size-4" />
@@ -435,7 +456,7 @@ defmodule LanguageAppWeb.TagsLive do
                       </button>
                       <.link
                         id={"tag-cancel-#{tag.id}"}
-                        patch={tags_path(@language_code)}
+                        patch={tags_path(@language_code, @route_prefix)}
                         class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-base-300 bg-base-100/60 px-4 py-2 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         {gettext("Cancel")}
@@ -488,7 +509,7 @@ defmodule LanguageAppWeb.TagsLive do
                     <div class="flex shrink-0 items-center gap-1.5">
                       <.link
                         id={"tag-edit-#{tag.id}"}
-                        patch={language_path(@language, ~p"/vocab/tags?edit=#{tag.id}")}
+                        patch={tags_path(@language_code, @route_prefix, %{"edit" => tag.id})}
                         aria-label={gettext("Rename %{name}", name: tag.name)}
                         class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >

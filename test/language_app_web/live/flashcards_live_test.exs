@@ -1036,11 +1036,11 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#flashcard-tag-#{travel.id}[aria-pressed='false']")
       assert has_element?(view, "#flashcard-tag-untagged")
 
-      assert view |> element("#flashcard-tag-all") |> render() =~ "3"
+      assert tag_count_text(view, "#flashcard-tag-all") == "3"
       assert view |> element("#flashcard-tag-#{food.id}") |> render() =~ "Food"
-      assert view |> element("#flashcard-tag-#{food.id}") |> render() =~ "1"
-      assert view |> element("#flashcard-tag-#{travel.id}") |> render() =~ "1"
-      assert view |> element("#flashcard-tag-untagged") |> render() =~ "1"
+      assert tag_count_text(view, "#flashcard-tag-#{food.id}") == "1"
+      assert tag_count_text(view, "#flashcard-tag-#{travel.id}") == "1"
+      assert tag_count_text(view, "#flashcard-tag-untagged") == "1"
 
       assert has_element?(view, "#flashcard-tag-labels")
       assert has_element?(view, "#flashcard-tag-label-#{food.id}", "Food")
@@ -1287,6 +1287,18 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       refute Map.has_key?(query, "tag_match")
     end
 
+    test "normalizes structured tags params instead of raising", %{conn: conn, user: user} do
+      entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/vocab/review?tags[x]=1")
+
+      assert view |> element("#flashcard") |> render() =~ "苹果"
+      view |> element("#show-answer-button") |> render_click()
+      patched = assert_patch(view)
+      refute URI.parse(patched).query |> URI.decode_query() |> Map.has_key?("tags")
+    end
+
     test "keeps untagged scope when untagged words exist", %{
       conn: conn,
       user: user
@@ -1493,9 +1505,9 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       card_hanzi = current_hanzi(view)
       assert card_hanzi in ["学习", "朋友"]
 
-      assert view |> element("#flashcard-tag-all") |> render() =~ "2"
-      assert view |> element("#flashcard-tag-#{food.id}") |> render() =~ "1"
-      assert view |> element("#flashcard-tag-untagged") |> render() =~ "1"
+      assert tag_count_text(view, "#flashcard-tag-all") == "2"
+      assert tag_count_text(view, "#flashcard-tag-#{food.id}") == "1"
+      assert tag_count_text(view, "#flashcard-tag-untagged") == "1"
 
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(level_path)
       assert current_hanzi(reloaded) == card_hanzi
@@ -1650,6 +1662,15 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
   defp displayed_entry(view, entries) do
     hanzi = current_hanzi(view)
     Enum.find(entries, &(&1.simplified == hanzi)) || flunk("unexpected card #{inspect(hanzi)}")
+  end
+
+  defp tag_count_text(view, selector) do
+    view
+    |> element("#{selector} span.tabular-nums")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.trim()
   end
 
   defp assign_tags(user, entry, tags) do

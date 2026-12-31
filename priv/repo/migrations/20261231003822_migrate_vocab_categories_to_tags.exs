@@ -61,6 +61,22 @@ defmodule LanguageApp.Repo.Migrations.MigrateVocabCategoriesToTags do
       remove :category_id
     end
 
+    execute("""
+    UPDATE sqlite_sequence
+    SET seq = MAX(
+      seq,
+      COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'vocab_categories'), 0)
+    )
+    WHERE name = 'vocab_tags'
+    """)
+
+    execute("""
+    INSERT INTO sqlite_sequence (name, seq)
+    SELECT 'vocab_tags', seq FROM sqlite_sequence
+    WHERE name = 'vocab_categories'
+      AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'vocab_tags')
+    """)
+
     drop table(:vocab_category_tombstones)
     drop table(:vocab_categories)
   end
@@ -115,6 +131,22 @@ defmodule LanguageApp.Repo.Migrations.MigrateVocabCategoriesToTags do
       ORDER BY tag_id
       LIMIT 1
     )
+    """)
+
+    execute("""
+    UPDATE sqlite_sequence
+    SET seq = MAX(
+      seq,
+      COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'vocab_tags'), 0)
+    )
+    WHERE name = 'vocab_categories'
+    """)
+
+    execute("""
+    INSERT INTO sqlite_sequence (name, seq)
+    SELECT 'vocab_categories', seq FROM sqlite_sequence
+    WHERE name = 'vocab_tags'
+      AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'vocab_categories')
     """)
 
     drop table(:vocab_word_tags)

@@ -424,6 +424,59 @@ defmodule LanguageAppWeb.VocabLiveTest do
       refute has_element?(reloaded, "#vocab-word-#{train.id}")
     end
 
+    test "keeps the untagged filter when its result becomes empty", %{conn: conn, user: user} do
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      book = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, book.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab?tags=untagged")
+
+      assert has_element?(view, "#vocab-word-#{book.id}")
+      assert has_element?(view, "#vocab-tag-filter-untagged[aria-pressed='true']")
+
+      view |> element("#vocab-edit-tags-#{book.id}") |> render_click()
+      editor_path = assert_patch(view)
+      assert URI.parse(editor_path).query |> URI.decode_query() |> Map.get("tags") == "untagged"
+
+      view |> element("#vocab-tag-toggle-#{book.id}-#{food.id}") |> render_click()
+
+      refute has_element?(view, "#vocab-word-#{book.id}")
+      assert has_element?(view, "#vocab-empty")
+      assert has_element?(view, "#vocab-tag-filter-untagged[aria-pressed='true']")
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(editor_path)
+      refute has_element?(reloaded, "#vocab-word-#{book.id}")
+      assert has_element?(reloaded, "#vocab-empty")
+      assert has_element?(reloaded, "#vocab-tag-filter-untagged[aria-pressed='true']")
+    end
+
+    test "keeps patch targets inside the /zh live session", %{conn: conn, user: user} do
+      entry = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/zh/vocab")
+
+      assert has_element?(view, "#vocab-manage-tags-link[href='/zh/vocab/tags']")
+      view |> element("#vocab-filter-learning") |> render_click()
+      path = assert_patch(view)
+      assert String.starts_with?(path, "/zh/vocab?")
+      assert has_element?(view, "#vocab-empty")
+    end
+
+    test "normalizes structured tags params instead of raising", %{conn: conn, user: user} do
+      entry = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/vocab?tags[x]=1")
+
+      assert has_element?(view, "#vocab-word-#{entry.id}")
+      view |> element("#vocab-filter-learning") |> render_click()
+      path = assert_patch(view)
+      query = URI.parse(path).query |> URI.decode_query()
+      assert query["filter"] == "learning"
+      refute Map.has_key?(query, "tags")
+    end
+
     test "scopes the due summary count and review link to the active tag filter", %{
       conn: conn,
       user: user

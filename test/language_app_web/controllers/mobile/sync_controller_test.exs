@@ -663,6 +663,127 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
                Enum.sort([class["id"], teacher["id"]])
     end
 
+    test "legacy categoryId echo preserves tags; deliberate change replaces primary; null clears",
+         %{
+           user: user,
+           token: token,
+           entry_ni: entry_ni
+         } do
+      {:ok, first} = Vocabulary.create_tag(user.id, "First")
+      {:ok, second} = Vocabulary.create_tag(user.id, "Second")
+      {:ok, third} = Vocabulary.create_tag(user.id, "Third")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, entry_ni.id, [first.id, second.id])
+
+      post_row = fn attrs ->
+        payload = %{
+          "wordProgress" => [
+            Map.merge(
+              %{"dictionaryEntryId" => 271, "status" => "learning"},
+              attrs
+            )
+          ]
+        }
+
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+      end
+
+      # Unchanged legacy categoryId echo must keep both tags while applying SRS.
+      echoed =
+        post_row.(%{
+          "status" => "known",
+          "categoryId" => first.id,
+          "updatedAt" => "2030-01-01T00:00:00Z"
+        })
+
+      assert echoed["applied"] == 1
+      progress = Vocabulary.get_user_progress(user.id, entry_ni.id)
+      assert progress.status == "known"
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) == Enum.sort([first.id, second.id])
+
+      # Deliberate legacy category change replaces the primary (lowest id) tag
+      # and keeps the other tags.
+      changed =
+        post_row.(%{
+          "status" => "learning",
+          "categoryId" => third.id,
+          "updatedAt" => "2030-01-02T00:00:00Z"
+        })
+
+      assert changed["applied"] == 1
+      progress = Vocabulary.get_user_progress(user.id, entry_ni.id)
+
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) ==
+               Enum.sort([second.id, third.id])
+
+      refute first.id in Enum.map(progress.tags, & &1.id)
+
+      # Explicit categoryId: null clears all tags.
+      cleared =
+        post_row.(%{
+          "categoryId" => nil,
+          "updatedAt" => "2030-01-03T00:00:00Z"
+        })
+
+      assert cleared["applied"] == 1
+      assert Vocabulary.get_user_progress(user.id, entry_ni.id).tags == []
+
+      # tagIds: [] is also an explicit clear.
+      {:ok, _} = Vocabulary.set_word_tags(user.id, entry_ni.id, [first.id, second.id])
+
+      cleared_exact =
+        post_row.(%{
+          "tagIds" => [],
+          "updatedAt" => "2030-01-04T00:00:00Z"
+        })
+
+      assert cleared_exact["applied"] == 1
+      assert Vocabulary.get_user_progress(user.id, entry_ni.id).tags == []
+    end
+
+    test "malformed tagIds and categoryId skip the row instead of clearing tags", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni
+    } do
+      {:ok, first} = Vocabulary.create_tag(user.id, "First")
+      {:ok, second} = Vocabulary.create_tag(user.id, "Second")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, entry_ni.id, [first.id, second.id])
+
+      payload = %{
+        "wordProgress" => [
+          %{
+            "dictionaryEntryId" => 271,
+            "status" => "known",
+            "tagIds" => "bad",
+            "updatedAt" => "2030-01-01T00:00:00Z"
+          },
+          %{
+            "dictionaryEntryId" => 271,
+            "status" => "known",
+            "categoryId" => %{"bad" => 1},
+            "updatedAt" => "2030-01-01T00:00:00Z"
+          }
+        ]
+      }
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+
+      assert body["applied"] == 0
+      progress = Vocabulary.get_user_progress(user.id, entry_ni.id)
+      assert progress.status == "learning"
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) == Enum.sort([first.id, second.id])
+      assert progress.client_updated_at == nil
+    end
+
     test "empty Russian snapshot preserves Chinese listening misses and clear watermarks", %{
       user: user,
       token: token,

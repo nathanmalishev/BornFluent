@@ -703,8 +703,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp resolve_queue(due, nil, _completed), do: {due, false, false}
 
-  defp normalize_tags_param(value, owned_tags, has_untagged?) do
-    trimmed = value |> to_string() |> String.trim()
+  defp normalize_tags_param(value, owned_tags, has_untagged?) when is_binary(value) do
+    trimmed = value |> String.trim()
 
     cond do
       trimmed in ["", "all"] ->
@@ -733,6 +733,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
         end
     end
   end
+
+  defp normalize_tags_param(_value, _owned_tags, _has_untagged?), do: {[], false}
 
   defp normalize_tag_match("all"), do: "all"
   defp normalize_tag_match(_value), do: "any"

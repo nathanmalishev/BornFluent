@@ -29,7 +29,7 @@ defmodule LanguageApp.MobileAPI.Sync do
   alias LanguageApp.Repo
   alias LanguageApp.Settings.UserSettings
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.UserWordProgress
+  alias LanguageApp.Vocabulary.{UserWordProgress, WordTag}
   alias LanguageAppWeb.MobileJSON
 
   @doc """
@@ -327,9 +327,11 @@ defmodule LanguageApp.MobileAPI.Sync do
     with {:ok, db_entry} <- translate_dictionary_entry(Map.get(row, "dictionaryEntryId")),
          existing <-
            Repo.get_by(UserWordProgress, user_id: user_id, dictionary_entry_id: db_entry.id),
+         current_tag_ids = existing_progress_tag_ids(existing),
          {:ok, client_updated_at} <- client_updated_at(row),
          false <- stale_against_existing?(existing, client_updated_at),
-         {:ok, attrs, tags_value} <- word_attrs(row, tag_map, client_updated_at, user_id) do
+         {:ok, attrs, tags_value} <-
+           word_attrs(row, tag_map, client_updated_at, user_id, current_tag_ids) do
       base =
         existing ||
           %UserWordProgress{user_id: user_id, dictionary_entry_id: db_entry.id}
@@ -371,10 +373,20 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   defp translate_dictionary_entry(_id), do: :error
 
-  defp word_attrs(row, tag_map, client_updated_at, user_id) do
+  defp existing_progress_tag_ids(nil), do: []
+
+  defp existing_progress_tag_ids(%UserWordProgress{id: id}) when is_integer(id) do
+    Repo.all(
+      from wt in WordTag,
+        where: wt.user_word_progress_id == ^id,
+        select: wt.tag_id
+    )
+  end
+
+  defp word_attrs(row, tag_map, client_updated_at, user_id, current_tag_ids) do
     with {:ok, attrs} <- word_castable_attrs(row),
          {:ok, updated_attrs} <- word_reference_attrs(row, attrs),
-         {:ok, tags_value} <- word_tag_value(row, tag_map, user_id) do
+         {:ok, tags_value} <- word_tag_value(row, tag_map, user_id, current_tag_ids) do
       updated_attrs = put_client_updated_at(updated_attrs, client_updated_at)
       {:ok, updated_attrs, tags_value}
     end
@@ -439,8 +451,11 @@ defmodule LanguageApp.MobileAPI.Sync do
     end
   end
 
-  defp word_tag_value(row, tag_map, user_id) do
+  defp word_tag_value(row, tag_map, user_id, current_tag_ids) do
     case Map.fetch(row, "tagIds") do
+      {:ok, nil} ->
+        legacy_category_value(row, tag_map, user_id, current_tag_ids)
+
       {:ok, ids} when is_list(ids) ->
         mapped =
           ids
@@ -454,25 +469,48 @@ defmodule LanguageApp.MobileAPI.Sync do
         {:ok, {:set, mapped}}
 
       {:ok, _invalid} ->
-        {:ok, {:set, []}}
+        :error
 
       :error ->
-        case Map.fetch(row, "categoryId") do
-          :error ->
-            {:ok, :absent}
+        legacy_category_value(row, tag_map, user_id, current_tag_ids)
+    end
+  end
 
-          {:ok, nil} ->
+  defp legacy_category_value(row, tag_map, user_id, current_tag_ids) do
+    case Map.fetch(row, "categoryId") do
+      :error ->
+        {:ok, :absent}
+
+      {:ok, nil} ->
+        {:ok, {:set, []}}
+
+      {:ok, client_id} when is_integer(client_id) ->
+        case resolve_client_tag_id(tag_map, user_id, client_id) do
+          nil ->
             {:ok, {:set, []}}
 
-          {:ok, client_id} when is_integer(client_id) ->
-            case resolve_client_tag_id(tag_map, user_id, client_id) do
-              nil -> {:ok, {:set, []}}
-              server_id -> {:ok, {:set, [server_id]}}
+          server_id ->
+            sorted_current = Enum.sort(current_tag_ids)
+
+            cond do
+              sorted_current == [] ->
+                {:ok, {:set, [server_id]}}
+
+              List.first(sorted_current) == server_id ->
+                # An unchanged legacy category echo must not drop the word's
+                # other tags.
+                {:ok, :absent}
+
+              true ->
+                # A deliberate legacy category change replaces the primary
+                # (lowest-id) tag while keeping the word's other tags.
+                remaining = List.delete(sorted_current, List.first(sorted_current))
+                {:ok, {:set, Enum.uniq([server_id | remaining])}}
             end
-
-          {:ok, _invalid} ->
-            {:ok, {:set, []}}
         end
+
+      {:ok, _invalid} ->
+        :error
     end
   end
 

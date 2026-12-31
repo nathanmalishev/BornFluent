@@ -209,5 +209,25 @@ defmodule LanguageAppWeb.TagsLiveTest do
       assert {:error, {:live_redirect, %{to: "/vocab/tags"}}} =
                conn |> log_in_user(user) |> live(~p"/vocab/categories")
     end
+
+    test "keeps patch targets inside the /zh live session", %{conn: conn, user: user} do
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/zh/vocab/tags")
+
+      assert has_element?(view, "#tags-back-link[href='/zh/vocab']")
+      view |> element("#tag-edit-#{food.id}") |> render_click()
+      edit_path = assert_patch(view)
+      assert edit_path == "/zh/vocab/tags?edit=#{food.id}"
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(edit_path)
+      assert has_element?(reloaded, "#tag-edit-form-#{food.id}")
+
+      reloaded |> element("#tag-cancel-#{food.id}") |> render_click()
+      assert_patch(reloaded, "/zh/vocab/tags")
+
+      assert {:error, {:live_redirect, %{to: "/zh/vocab/tags"}}} =
+               conn |> log_in_user(user) |> live("/zh/vocab/categories")
+    end
   end
 end
