@@ -221,6 +221,7 @@ export const HoverDictionary = {
     if (this.popover && target && typeof target.nodeType === "number" && this.popover.contains(target)) {
       return;
     }
+    this.clearShowTimer();
     if (this.popover && !this.popover.hidden) this.hide();
   },
 

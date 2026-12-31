@@ -226,6 +226,98 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert hang.definitions == ["row", "line"]
     end
 
+    test "prefers an exact CC-CEDICT reading over a dictionary entry with a different syllable" do
+      dictionary_entry_fixture(%{
+        simplified: "乐",
+        pinyin: "lè",
+        definitions: ["happy; cheerful"],
+        hsk_level: 3
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "樂",
+        simplified: "乐",
+        pinyin: "yuè",
+        pinyin_numbered: "yue4",
+        definitions: ["music"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "樂",
+        simplified: "乐",
+        pinyin: "lè",
+        pinyin_numbered: "le4",
+        definitions: ["happy; cheerful"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "音乐", pinyin: "yīnyuè", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|音乐|yīnyuè" => %{chars: [_yin, yue]}} = cards
+      assert yue.pinyin == "yuè"
+      assert yue.definitions == ["music"]
+      assert yue.hsk_level == nil
+    end
+
+    test "prefers an exact CC-CEDICT reading over a differently toned dictionary entry" do
+      dictionary_entry_fixture(%{
+        simplified: "假",
+        pinyin: "jiǎ",
+        definitions: ["fake"],
+        hsk_level: 2
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "假",
+        simplified: "假",
+        pinyin: "jià",
+        pinyin_numbered: "jia4",
+        definitions: ["holiday"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "假",
+        simplified: "假",
+        pinyin: "jiǎ",
+        pinyin_numbered: "jia3",
+        definitions: ["fake"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "假期", pinyin: "jiàqī", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|假期|jiàqī" => %{chars: [jia, _qi]}} = cards
+      assert jia.pinyin == "jià"
+      assert jia.definitions == ["holiday"]
+      assert jia.hsk_level == nil
+    end
+
+    test "keeps neutral-tone dictionary character fallback for 东西/dōngxi" do
+      dictionary_entry_fixture(%{
+        simplified: "西",
+        pinyin: "xī",
+        definitions: ["west"],
+        hsk_level: 1
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "东西", pinyin: "dōngxi", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|东西|dōngxi" => %{chars: [_dong, xi]}} = cards
+      assert xi.pinyin == "xi"
+      assert xi.definitions == ["west"]
+      assert xi.hsk_level == 1
+    end
+
     test "selects tone-distinct dictionary character readings for words like 爱好/àihào" do
       dictionary_entry_fixture(%{
         simplified: "好",

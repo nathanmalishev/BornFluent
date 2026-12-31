@@ -53,7 +53,7 @@ defmodule LanguageAppWeb.ReaderLive do
   ## Mount
 
   @impl true
-  def mount(%{"id" => id}, session, socket) do
+  def mount(%{"id" => id} = params, session, socket) do
     case parse_integer(id) do
       nil ->
         redirect_missing(socket)
@@ -77,11 +77,21 @@ defmodule LanguageAppWeb.ReaderLive do
               else
                 {:ok,
                  redirect(socket,
-                   to: language_path(story.language_code, "/stories/#{story.id}")
+                   to: language_redirect_path(story.language_code, story.id, params["word"])
                  )}
               end
           end
         end
+    end
+  end
+
+  defp language_redirect_path(language_code, story_id, word) do
+    base = language_path(language_code, "/stories/#{story_id}")
+
+    if is_binary(word) and String.trim(word) != "" do
+      base <> "?" <> URI.encode_query(%{"word" => word})
+    else
+      base
     end
   end
 
@@ -1480,6 +1490,21 @@ defmodule LanguageAppWeb.ReaderLive do
   defp assign_updated_entries(socket, updates) when map_size(updates) == 0, do: socket
 
   defp assign_updated_entries(socket, updates) do
+    relevant? =
+      Enum.any?(socket.assigns.chapter_sections, fn section ->
+        Enum.any?(section.sentences, fn sentence ->
+          Enum.any?(sentence.tokens, &Map.has_key?(updates, &1.entry_id))
+        end)
+      end)
+
+    if relevant? do
+      do_assign_updated_entries(socket, updates)
+    else
+      socket
+    end
+  end
+
+  defp do_assign_updated_entries(socket, updates) do
     update_sentences = fn sentences ->
       Enum.map(sentences, fn sentence ->
         if Enum.any?(sentence.tokens, &Map.has_key?(updates, &1.entry_id)) do
@@ -1506,7 +1531,11 @@ defmodule LanguageAppWeb.ReaderLive do
       end
 
     dictionary_cards =
-      build_dictionary_cards(chapter_sections, socket.assigns.story.language_code)
+      if socket.assigns.terms_accepted? do
+        build_dictionary_cards(chapter_sections, socket.assigns.story.language_code)
+      else
+        %{}
+      end
 
     socket
     |> assign(:chapter_sections, chapter_sections)

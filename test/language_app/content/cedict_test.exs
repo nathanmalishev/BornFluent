@@ -139,6 +139,30 @@ defmodule LanguageApp.Content.CedictTest do
                Cedict.lookup_many(["行"], readings: %{"行" => "bù"})
     end
 
+    test "prefers an exact tonal reading over the simplified-form preference" do
+      insert_cedict!(%{
+        traditional: "乾",
+        simplified: "乾",
+        pinyin: "qián",
+        pinyin_numbered: "qian2",
+        definitions: ["heaven"]
+      })
+
+      insert_cedict!(%{
+        traditional: "乾",
+        simplified: "干",
+        pinyin: "gān",
+        pinyin_numbered: "gan1",
+        definitions: ["dry"]
+      })
+
+      assert %{"乾" => %{pinyin: "gān", definitions: ["dry"]}} =
+               Cedict.lookup_many(["乾"], readings: %{"乾" => "gān"})
+
+      # Without a reading, the simplified-form match still wins.
+      assert %{"乾" => %{pinyin: "qián", definitions: ["heaven"]}} = Cedict.lookup_many(["乾"])
+    end
+
     test "prefers an exact tonal reading over a base-pinyin match" do
       insert_cedict!(%{
         traditional: "好",

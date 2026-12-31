@@ -149,8 +149,9 @@ defmodule LanguageApp.Content.Cedict do
     entries
     |> Enum.sort_by(fn entry ->
       {
+        exact_reading_penalty(entry, pinyin),
         if(entry.simplified == word, do: 0, else: 1),
-        pinyin_penalty(entry, pinyin),
+        base_pinyin_penalty(entry, pinyin),
         proper_noun_penalty(entry.pinyin_numbered),
         entry.id
       }
@@ -158,20 +159,23 @@ defmodule LanguageApp.Content.Cedict do
     |> List.first()
   end
 
-  defp pinyin_penalty(entry, pinyin) when pinyin != "" do
-    target_signature = TonePairs.tone_signature(pinyin)
-    candidate_signature = TonePairs.tone_signature(entry.pinyin)
+  defp exact_reading_penalty(entry, pinyin) when pinyin != "" do
+    target = TonePairs.tone_signature(pinyin)
+    candidate = TonePairs.tone_signature(entry.pinyin)
+
+    if target != "" and candidate == target, do: 0, else: 1
+  end
+
+  defp exact_reading_penalty(_entry, _pinyin), do: 0
+
+  defp base_pinyin_penalty(entry, pinyin) when pinyin != "" do
     target = TonePairs.base_pinyin(pinyin)
     candidate = TonePairs.base_pinyin(entry.pinyin)
 
-    cond do
-      target_signature != "" and candidate_signature == target_signature -> 0
-      target != "" and candidate == target -> 1
-      true -> 2
-    end
+    if target != "" and candidate == target, do: 0, else: 1
   end
 
-  defp pinyin_penalty(_entry, _pinyin), do: 0
+  defp base_pinyin_penalty(_entry, _pinyin), do: 0
 
   defp proper_noun_penalty(pinyin_numbered) when is_binary(pinyin_numbered) do
     if Regex.match?(~r/^[A-Z]/, pinyin_numbered), do: 1, else: 0
