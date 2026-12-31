@@ -43,6 +43,31 @@ test("hover popover stays visible while its source token has keyboard focus", ()
   assert.equal(hook.shouldKeepForFocus(), true);
 });
 
+test("updated refreshes content and restores aria-describedby", () => {
+  const {hook, token, popover} = makeHook();
+  const attrs = {};
+  token.dataset = {cardKey: "k"};
+  token.setAttribute = (key, value) => {
+    attrs[key] = value;
+  };
+  token.removeAttribute = (key) => {
+    delete attrs[key];
+  };
+  token.isConnected = true;
+  popover.id = "hover-dictionary-popover";
+  popover.hidden = false;
+  popover.scrollTop = 12;
+  popover.replaceChildren = () => {};
+  hook.indexCards = () => {};
+  hook.cards = new Map([["k", {nodeType: 1}]]);
+  hook.cloneCard = () => ({nodeType: 1});
+  hook.positionPopover = () => {};
+
+  hook.updated();
+
+  assert.equal(attrs["aria-describedby"], "hover-dictionary-popover");
+});
+
 test("pointer-driven dismissal is skipped while focus is retained", () => {
   const {hook, popoverChild} = makeHook();
   globalThis.document = {activeElement: popoverChild};

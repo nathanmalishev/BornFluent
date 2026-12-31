@@ -83,6 +83,9 @@ export const HoverDictionary = {
       this.popover.replaceChildren(this.cloneCard(card));
       this.positionPopover(this.activeToken);
       this.popover.scrollTop = scrollTop;
+      // LiveView patches replace the token button's server attributes, so
+      // restore the accessibility association while the card remains open.
+      this.activeToken.setAttribute("aria-describedby", this.popover.id);
     }
   },
 

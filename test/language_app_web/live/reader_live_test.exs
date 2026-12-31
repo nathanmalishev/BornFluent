@@ -2173,6 +2173,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, card_selector <> " [data-character-breakdown]")
       assert has_element?(view, card_selector <> " [data-breakdown-char='你']")
       assert has_element?(view, card_selector <> " [data-breakdown-char='好']")
+      assert has_element?(view, card_selector <> " [data-component-meaning]")
 
       assert has_element?(
                view,
@@ -2200,6 +2201,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#word-sheet-breakdown[data-character-breakdown='true']")
       assert has_element?(view, "#word-sheet-char-0[data-breakdown-char='你']")
       assert has_element?(view, "#word-sheet-char-1[data-breakdown-char='好']")
+      assert has_element?(view, "#word-sheet-breakdown [data-component-meaning]")
       assert has_element?(view, "#word-sheet #word-sheet-close")
       refute has_element?(view, "[data-word-sheet-scroll] #word-sheet-close")
 
@@ -2282,6 +2284,56 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert view |> element(card_selector) |> render() =~ "hello fresh"
     end
 
+    test "broadcasts for character dictionary dependencies refresh hover cards", %{conn: conn} do
+      story = published_story()
+      chapter = chapter_fixture(story)
+
+      word_entry =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      char_entry =
+        dictionary_entry_fixture(%{
+          simplified: "好",
+          pinyin: "hǎo",
+          definitions: ["old meaning"],
+          hsk_level: 1
+        })
+
+      sentence = sentence_fixture(chapter, %{zh_text: "你好"})
+
+      token_fixture(sentence, %{
+        position: 0,
+        surface: "你好",
+        pinyin: "nǐ hǎo",
+        dictionary_entry_id: word_entry.id,
+        hsk_level: 1,
+        char_start: 0,
+        char_end: 2
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      card_selector =
+        "#dictionary-card-store [data-dictionary-card='e#{word_entry.id}|你好|nǐ hǎo']"
+
+      assert view |> element(card_selector) |> render() =~ "old meaning"
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(char_entry, %{definitions: ["fresh meaning"]})
+
+      assert :ok = WordLookup.broadcast_updated([char_entry.id])
+      _ = :sys.get_state(view.pid)
+
+      card_html = view |> element(card_selector) |> render()
+      assert card_html =~ "fresh meaning"
+      refute card_html =~ "old meaning"
+    end
+
     test "reloading a ?word= link queues missing definition lookup", %{conn: conn} do
       %{story: story, entry1: entry1, token1: token1} = basic_story()
       {:ok, _} = Vocabulary.update_dictionary_entry(entry1, %{definitions: []})
@@ -2330,6 +2382,20 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert_patch(view, "/stories/#{story.id}")
       refute has_element?(view, "#word-sheet")
       assert has_element?(view, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
+    end
+
+    test "word selection and closing preserve the literal /zh route prefix", %{conn: conn} do
+      %{story: story, token1: token1} = basic_story()
+
+      {:ok, view, _html} = live(conn, "/zh/stories/#{story.id}")
+
+      view |> element("#token-#{token1.id}") |> render_click()
+      assert_patch(view, "/zh/stories/#{story.id}?word=#{token1.id}")
+      assert has_element?(view, "#word-sheet")
+
+      view |> element("#word-sheet-close") |> render_click()
+      assert_patch(view, "/zh/stories/#{story.id}")
+      refute has_element?(view, "#word-sheet")
     end
 
     test "moving sentences and closing without a selection keep the URL canonical", %{

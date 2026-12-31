@@ -176,9 +176,17 @@ defmodule LanguageApp.Content.WordBreakdown do
       display_reading = aligned && Enum.at(aligned, index)
       lookup_reading = Enum.at(lookup_readings, index)
       candidates = Map.get(dict_chars, grapheme, [])
+      dict_first = List.first(candidates)
+
+      cedict_reading =
+        cond do
+          present?(lookup_reading) -> lookup_reading
+          dict_first && present?(dict_first.pinyin) -> normalize_text(dict_first.pinyin)
+          true -> ""
+        end
 
       cedict_char =
-        Map.get(cedict, {grapheme, lookup_reading || ""}) ||
+        Map.get(cedict, {grapheme, cedict_reading}) ||
           Map.get(cedict, {grapheme, ""})
 
       {dict_char, definitions, hsk_level} =
@@ -202,13 +210,14 @@ defmodule LanguageApp.Content.WordBreakdown do
         |> Enum.reject(&(&1 == grapheme))
         |> Enum.take(@max_components)
         |> Enum.map(fn component ->
-          {component_pinyin, component_definitions} =
+          {component_pinyin, component_definitions, component_entry_id} =
             component_content(component, cedict, dict_chars)
 
           %{
             char: component,
             pinyin: component_pinyin,
-            definitions: component_definitions
+            definitions: component_definitions,
+            entry_id: component_entry_id
           }
         end)
 
@@ -217,6 +226,7 @@ defmodule LanguageApp.Content.WordBreakdown do
         pinyin: pinyin,
         definitions: definitions,
         hsk_level: hsk_level,
+        entry_id: dict_char && dict_char.id,
         decomposition: decomposition,
         radical: meta && meta.radical,
         hint: meta && meta.hint,
@@ -240,14 +250,14 @@ defmodule LanguageApp.Content.WordBreakdown do
 
         cond do
           dict_exact ->
-            definitions = choose_definitions(dict_exact, cedict_definitions)
+            definitions = choose_definitions(dict_exact, cedict_char, cedict_definitions)
             {dict_exact, definitions, dict_exact.hsk_level}
 
           cedict_exact_reading?(cedict_char, contextual) ->
             {nil, cedict_definitions, nil}
 
           dict_base ->
-            definitions = choose_definitions(dict_base, cedict_definitions)
+            definitions = choose_definitions(dict_base, cedict_char, cedict_definitions)
             {dict_base, definitions, dict_base.hsk_level}
 
           true ->
@@ -257,20 +267,44 @@ defmodule LanguageApp.Content.WordBreakdown do
         dict_char = List.first(candidates)
         dict_definitions = normalize_definitions(dict_char && dict_char.definitions)
 
-        definitions =
-          if(dict_definitions != [], do: dict_definitions, else: cedict_definitions)
+        cond do
+          dict_definitions != [] ->
+            {dict_char, dict_definitions, dict_char && dict_char.hsk_level}
 
-        {dict_char, definitions, dict_char && dict_char.hsk_level}
+          dict_char && present?(dict_char.pinyin) ->
+            definitions =
+              if(cedict_exact_reading?(cedict_char, dict_char.pinyin),
+                do: cedict_definitions,
+                else: []
+              )
+
+            {dict_char, definitions, dict_char.hsk_level}
+
+          true ->
+            {dict_char, cedict_definitions, dict_char && dict_char.hsk_level}
+        end
       end
 
     {dict_char, Enum.take(definitions, @max_char_definitions), hsk_level}
   end
 
-  defp choose_definitions(dict_entry, cedict_definitions) do
+  defp choose_definitions(dict_entry, cedict_char, cedict_definitions) do
     dict_definitions = normalize_definitions(dict_entry.definitions)
 
-    if dict_definitions != [], do: dict_definitions, else: cedict_definitions
+    cond do
+      dict_definitions != [] -> dict_definitions
+      cedict_reading_matches?(cedict_char, dict_entry.pinyin) -> cedict_definitions
+      true -> []
+    end
   end
+
+  defp cedict_reading_matches?(%{pinyin: pinyin}, reading) do
+    present?(reading) and present?(pinyin) and
+      (TonePairs.tone_signature(pinyin) == TonePairs.tone_signature(reading) or
+         TonePairs.base_pinyin(pinyin) == TonePairs.base_pinyin(reading))
+  end
+
+  defp cedict_reading_matches?(_cedict_char, _reading), do: false
 
   defp cedict_exact_reading?(%{pinyin: pinyin}, contextual) do
     present?(contextual) and
@@ -286,7 +320,8 @@ defmodule LanguageApp.Content.WordBreakdown do
 
     cond do
       dict_definitions != [] ->
-        {dict_pinyin, Enum.take(dict_definitions, @max_component_definitions)}
+        {dict_pinyin, Enum.take(dict_definitions, @max_component_definitions),
+         component_dict && component_dict.id}
 
       true ->
         cedict_entry =
@@ -296,7 +331,14 @@ defmodule LanguageApp.Content.WordBreakdown do
         pinyin = first_present(cedict_entry && cedict_entry.pinyin, dict_pinyin)
         definitions = normalize_definitions(cedict_entry && cedict_entry.definitions)
 
-        {pinyin, Enum.take(definitions, @max_component_definitions)}
+        entry_id =
+          cond do
+            cedict_entry && present?(cedict_entry.pinyin) -> nil
+            component_dict -> component_dict.id
+            true -> nil
+          end
+
+        {pinyin, Enum.take(definitions, @max_component_definitions), entry_id}
     end
   end
 
@@ -327,13 +369,18 @@ defmodule LanguageApp.Content.WordBreakdown do
           han_chars
           |> Enum.with_index()
           |> Enum.flat_map(fn {char, index} ->
-            reading = Enum.at(lookup_readings, index)
+            dict_readings =
+              dict_chars
+              |> Map.get(char, [])
+              |> Enum.map(&normalize_text(&1.pinyin))
+              |> Enum.reject(&(&1 == ""))
 
-            if present?(reading) do
-              [{char, ""}, {char, reading}]
-            else
-              [{char, ""}]
-            end
+            readings =
+              [Enum.at(lookup_readings, index) | dict_readings]
+              |> Enum.reject(&(&1 in [nil, ""]))
+              |> Enum.uniq()
+
+            [{char, ""} | Enum.map(readings, &{char, &1})]
           end)
 
         component_pairs =

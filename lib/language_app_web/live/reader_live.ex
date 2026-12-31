@@ -251,7 +251,9 @@ defmodule LanguageAppWeb.ReaderLive do
   ## Routing / URL state
 
   @impl true
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
+    socket = assign(socket, :current_path, URI.parse(uri).path || "/")
+
     if socket.assigns.terms_accepted? do
       case Map.get(params, "word") do
         nil ->
@@ -1460,7 +1462,8 @@ defmodule LanguageAppWeb.ReaderLive do
   end
 
   defp reader_path(socket, opts \\ []) do
-    base = language_path(socket.assigns.language, "/stories/#{socket.assigns.story.id}")
+    prefix = route_prefix(socket.assigns[:current_path])
+    base = prefix <> "/stories/#{socket.assigns.story.id}"
 
     case Keyword.get(opts, :word) do
       id when is_integer(id) -> base <> "?word=#{id}"
@@ -1490,12 +1493,17 @@ defmodule LanguageAppWeb.ReaderLive do
   defp assign_updated_entries(socket, updates) when map_size(updates) == 0, do: socket
 
   defp assign_updated_entries(socket, updates) do
-    relevant? =
-      Enum.any?(socket.assigns.chapter_sections, fn section ->
-        Enum.any?(section.sentences, fn sentence ->
-          Enum.any?(sentence.tokens, &Map.has_key?(updates, &1.entry_id))
+    relevant_ids =
+      socket.assigns.chapter_sections
+      |> Enum.flat_map(fn section ->
+        Enum.flat_map(section.sentences, fn sentence ->
+          Enum.map(sentence.tokens, & &1.entry_id)
         end)
       end)
+      |> MapSet.new()
+      |> MapSet.union(card_dependency_ids(socket.assigns[:dictionary_cards] || %{}))
+
+    relevant? = Enum.any?(Map.keys(updates), &MapSet.member?(relevant_ids, &1))
 
     if relevant? do
       do_assign_updated_entries(socket, updates)
@@ -1503,6 +1511,23 @@ defmodule LanguageAppWeb.ReaderLive do
       socket
     end
   end
+
+  defp card_dependency_ids(cards) do
+    Enum.reduce(cards, MapSet.new(), fn {_key, card}, acc ->
+      acc = put_entry_id(acc, Map.get(card, :entry_id))
+
+      Enum.reduce(Map.get(card, :chars, []), acc, fn char, acc ->
+        acc = put_entry_id(acc, Map.get(char, :entry_id))
+
+        Enum.reduce(Map.get(char, :components, []), acc, fn component, acc ->
+          put_entry_id(acc, Map.get(component, :entry_id))
+        end)
+      end)
+    end)
+  end
+
+  defp put_entry_id(set, id) when is_integer(id), do: MapSet.put(set, id)
+  defp put_entry_id(set, _id), do: set
 
   defp do_assign_updated_entries(socket, updates) do
     update_sentences = fn sentences ->

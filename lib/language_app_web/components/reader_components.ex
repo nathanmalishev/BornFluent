@@ -509,8 +509,7 @@ defmodule LanguageAppWeb.ReaderComponents do
             </span>
             <span
               :for={component <- char.components}
-              title={Enum.join(component.definitions, " · ")}
-              class="inline-flex items-baseline gap-1 rounded-md bg-base-200/80 px-1.5 py-0.5 text-xs text-base-content/75"
+              class="inline-flex flex-wrap items-baseline gap-1 rounded-md bg-base-200/80 px-1.5 py-0.5 text-xs text-base-content/75"
             >
               <span class="font-cjk">{component.char}</span>
               <span
@@ -518,6 +517,13 @@ defmodule LanguageAppWeb.ReaderComponents do
                 class="text-[10px] text-base-content/45"
               >
                 {component.pinyin}
+              </span>
+              <span
+                :if={component.definitions != []}
+                data-component-meaning
+                class="text-[10px] text-base-content/55"
+              >
+                {Enum.join(component.definitions, "; ")}
               </span>
             </span>
           </div>

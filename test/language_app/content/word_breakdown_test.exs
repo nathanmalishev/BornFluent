@@ -226,6 +226,46 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert hang.definitions == ["row", "line"]
     end
 
+    test "matches blank-pinyin character fallback definitions to the selected dictionary reading" do
+      dictionary_entry_fixture(%{
+        simplified: "行",
+        pinyin: "xíng",
+        definitions: [],
+        hsk_level: 1
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "háng",
+        pinyin_numbered: "hang2",
+        definitions: ["row", "line"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "xíng",
+        pinyin_numbered: "xing2",
+        definitions: ["to walk"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "行行", pinyin: "", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|行行|" => %{chars: [first, second]}} = cards
+
+      for char <- [first, second] do
+        assert char.char == "行"
+        assert char.pinyin == "xíng"
+        assert char.definitions == ["to walk"]
+        assert char.hsk_level == 1
+      end
+    end
+
     test "keeps component pinyin and fallback definitions on the same reading" do
       dictionary_entry_fixture(%{
         simplified: "行",

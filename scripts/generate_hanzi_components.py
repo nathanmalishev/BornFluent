@@ -23,6 +23,8 @@ the documented SHA-256 checksum before generation. See priv/data/ATTRIBUTION.md
 for license details.
 """
 
+from __future__ import annotations
+
 import hashlib
 import io
 import json
