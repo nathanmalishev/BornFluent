@@ -328,6 +328,36 @@ defmodule Mix.Tasks.ContentTasksTest do
       assert Repo.get_by!(Story, title_zh: "在学校的第二天", source: "seed").id != first_db_story.id
     end
 
+    test "appends new stories after existing manifest entries instead of re-sorting by level",
+         context do
+      existing = %{
+        "slug" => "hsk2-1",
+        "hsk_level" => 2,
+        "title_zh" => "Existing HSK 2 story"
+      }
+
+      SeedManifest.save!(
+        SeedManifest.empty(%{"stories" => [existing]}),
+        context.manifest_path
+      )
+
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+
+      capture_io(fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--levels",
+          "1",
+          "--count",
+          "1",
+          "--manifest",
+          context.manifest_path
+        ])
+      end)
+
+      manifest = SeedManifest.load!(context.manifest_path)
+      assert Enum.map(manifest["stories"], & &1["slug"]) == ["hsk2-1", "hsk1-1"]
+    end
+
     test "--coverage assigns disjoint missing-word batches to new stories", context do
       DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
 

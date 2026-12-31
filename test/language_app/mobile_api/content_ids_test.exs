@@ -291,6 +291,61 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       assert length(ContentIds.manifest_stories()) == manifest_story_count()
     end
 
+    test "preserves legacy mobile story order for existing seed stories" do
+      fixture = legacy_mobile_story_order()
+      manifest = SeedManifest.load!()
+      slugs = Enum.map(manifest["stories"], & &1["slug"])
+
+      assert length(fixture["zh"]) == 123
+      assert length(Enum.uniq(fixture["zh"])) == 123
+      assert Enum.take(slugs, length(fixture["zh"])) == fixture["zh"]
+      assert length(slugs) > length(fixture["zh"])
+
+      # Regression anchors for the reported unrelated-sentence bug: these
+      # sentences used to be sent with shifted mobile IDs, so the app looked
+      # up a totally different story's sentence.
+      assert manifest_sentence(manifest, "authored-hsk2-04", 0, 0) ==
+               {"李君，你去过上海吗？", 3_701_001}
+
+      assert manifest_sentence(manifest, "authored-hsk2-08", 0, 0) ==
+               {"今天天气真热！", 4_101_001}
+
+      assert manifest_sentence(manifest, "hsk3-7", 1, 3) ==
+               {"你回来了！快坐下，饭马上就好。", 10_202_004}
+
+      assert manifest_sentence(manifest, "hsk9-2", 1, 3) ==
+               {"老人没有停下，继续寻找，终于在学校操场旁边看见一个中年男子。", 12_102_004}
+    end
+
+    test "preserves legacy mobile story order for existing Russian seed stories" do
+      fixture = legacy_mobile_story_order()
+
+      manifest = SeedManifest.load!(SeedManifest.default_path("ru"))
+      slugs = Enum.map(manifest["stories"], & &1["slug"])
+
+      assert length(fixture["ru"]) == 9
+      assert length(Enum.uniq(fixture["ru"])) == 9
+      assert Enum.take(slugs, length(fixture["ru"])) == fixture["ru"]
+      assert length(slugs) > length(fixture["ru"])
+    end
+
+    test "maps DB seed sentences to the mobile IDs of the same legacy story and sentence" do
+      story = seed_story("seed/covers/authored-hsk2-04.svg", "你去过上海吗？", 2)
+      chapter = chapter_fixture(story, %{position: 0})
+      sentence = sentence_fixture(chapter, %{position: 0, zh_text: "李君，你去过上海吗？"})
+
+      ContentIds.reset()
+
+      assert ContentIds.seed_story_mobile_id(story) == 37
+      assert ContentIds.seed_chapter_mobile_id(chapter) == 3_701
+      assert ContentIds.seed_sentence_mobile_id(sentence) == 3_701_001
+
+      assert {:ok, %{id: sentence_id, zh_text: "李君，你去过上海吗？"}} =
+               ContentIds.mobile_sentence_to_db_sentence(3_701_001)
+
+      assert sentence_id == sentence.id
+    end
+
     test "custom outbound content and repeated inbound misses do not issue per-object aggregate queries" do
       # Build the cache before creating custom content.
       _ = ContentIds.manifest_stories()
@@ -466,6 +521,34 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
     after
       0 -> {Enum.reverse(before_acc), Enum.reverse(after_acc)}
     end
+  end
+
+  defp legacy_mobile_story_order do
+    Path.expand("../../fixtures/legacy_mobile_story_order.json", __DIR__)
+    |> File.read!()
+    |> Jason.decode!()
+  end
+
+  defp manifest_sentence(manifest, slug, chapter_index, sentence_index) do
+    stories = manifest["stories"]
+
+    story_index =
+      case Enum.find_index(stories, &(&1["slug"] == slug)) do
+        nil -> flunk("missing manifest story #{inspect(slug)}")
+        index -> index + 1
+      end
+
+    story = Enum.at(stories, story_index - 1)
+    chapter = Enum.at(story["chapters"], chapter_index)
+    sentence = Enum.at(chapter["sentences"], sentence_index)
+
+    chapter_mobile_id = story_index * 100 + chapter_index + 1
+    mobile_id = chapter_mobile_id * 1000 + sentence_index + 1
+
+    assert chapter["position"] in [nil, chapter_index]
+    assert sentence["position"] in [nil, sentence_index]
+
+    {sentence["zh_text"], mobile_id}
   end
 
   defp seed_story(cover, title_zh, hsk_level) do

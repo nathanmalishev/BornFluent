@@ -368,16 +368,10 @@ defmodule LanguageApp.Content.RussianContentTest do
   test "Russian full pipeline stores ru/seed assets and restores generated tokens by lemma" do
     manifest = SeedManifest.load!("priv/repo/seed_data/ru/stories.json")
 
-    record =
-      Enum.find(manifest["stories"], fn story ->
-        Enum.any?(story["chapters"], fn chapter ->
-          Enum.any?(chapter["sentences"], fn sentence ->
-            Enum.any?(sentence["tokens"], fn token ->
-              String.downcase(token["surface"]) == "меня"
-            end)
-          end)
-        end)
-      end)
+    # Use a known complete story rather than the first story that happens to
+    # contain "меня"; manifest order is append-only for mobile IDs.
+    record = Enum.find(manifest["stories"], &(&1["slug"] == "ru2-2"))
+    assert record, "expected manifest story ru2-2"
 
     story = build_story_json(record)
     Process.put(:russian_story, story)
@@ -448,6 +442,7 @@ defmodule LanguageApp.Content.RussianContentTest do
     menya =
       Enum.find(record_tokens, &(String.downcase(&1["surface"]) == "меня"))
 
+    assert menya, "expected a token for меня in the generated story"
     assert menya["pinyin"] == "меня́"
     assert menya["dictionary_pinyin"] == "я́"
 

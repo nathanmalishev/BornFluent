@@ -255,7 +255,7 @@ defmodule LanguageApp.Content.SeedManifestTest do
     }
   end
 
-  test "saves and loads a manifest with metadata and sorted stories" do
+  test "saves and loads a manifest with metadata while preserving story order" do
     dir = Path.join(System.tmp_dir!(), "seed_manifest_test_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     path = Path.join(dir, "stories.json")
@@ -267,6 +267,8 @@ defmodule LanguageApp.Content.SeedManifestTest do
       |> Map.put("hsk_level", 2)
       |> Map.put("cover_image_url", "seed/covers/hsk2-story.svg")
 
+    # Order is part of the mobile content-ID contract: saving must not sort by
+    # level/slug (that would renumber existing stories and sentences).
     manifest = SeedManifest.empty(%{"stories" => [second, sample_record()]})
     assert :ok = SeedManifest.save!(manifest, path)
 
@@ -275,10 +277,10 @@ defmodule LanguageApp.Content.SeedManifestTest do
     assert loaded["story_count"] == 2
     assert loaded["stories_by_level"] == %{"1" => 1, "2" => 1}
     assert loaded["attribution"] =~ "CC-CEDICT"
-    assert Enum.map(loaded["stories"], & &1["slug"]) == ["manifest-test", "hsk2-story"]
+    assert Enum.map(loaded["stories"], & &1["slug"]) == ["hsk2-story", "manifest-test"]
 
     # Round-trip preserves nested content and timings.
-    story = hd(loaded["stories"])
+    story = Enum.find(loaded["stories"], &(&1["slug"] == "manifest-test"))
     assert story["title_zh"] == "今天的故事"
 
     assert get_in(story, [
@@ -298,6 +300,46 @@ defmodule LanguageApp.Content.SeedManifestTest do
              Access.at(0),
              "english_audio_url"
            ]) == "seed/audio/manifest-test/chapter-1/sentence-1-en.mp3"
+  end
+
+  test "upsert_story replaces in place and appends new stories at the end" do
+    first = sample_record()
+    second = second_record()
+    updated = Map.put(first, "title_zh", "更新的故事")
+
+    replaced =
+      SeedManifest.upsert_story([first, second], updated, match: ["slug"])
+
+    assert Enum.map(replaced, & &1["slug"]) == ["manifest-test", "manifest-test-2"]
+    assert hd(replaced)["title_zh"] == "更新的故事"
+
+    # Legacy manifests may store numeric fields as strings; matching must
+    # still treat "1" and 1 as the same story rather than appending a duplicate.
+    string_level_first = Map.put(first, "hsk_level", "1")
+
+    matched =
+      SeedManifest.upsert_story([string_level_first, second], updated,
+        match: [
+          "slug",
+          "hsk_level"
+        ]
+      )
+
+    assert Enum.map(matched, & &1["slug"]) == ["manifest-test", "manifest-test-2"]
+    assert hd(matched)["title_zh"] == "更新的故事"
+
+    appended = SeedManifest.upsert_story([first], second, match: ["slug", "hsk_level"])
+
+    assert Enum.map(appended, & &1["slug"]) == ["manifest-test", "manifest-test-2"]
+    assert List.last(appended)["title_zh"] == "明天的故事"
+
+    # Duplicate existing matches collapse into the replaced position.
+    deduped = SeedManifest.upsert_story([first, second, first], updated, match: ["slug"])
+    assert Enum.map(deduped, & &1["slug"]) == ["manifest-test", "manifest-test-2"]
+
+    assert_raise ArgumentError, fn ->
+      SeedManifest.upsert_story([first], updated, match: [])
+    end
   end
 
   test "restore! recreates stories/chapters/sentences/tokens and links dictionary entries" do

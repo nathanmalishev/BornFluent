@@ -1,9 +1,11 @@
 defmodule LanguageApp.Vocabulary.StoryLinkerTest do
   use LanguageApp.DataCase, async: false
 
+  alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Vocabulary
   alias LanguageApp.Vocabulary.StoryLinker
   alias LanguageApp.Content.Workers.LinkVocabToStoriesWorker
+  alias LanguageAppWeb.MobileJSON
 
   defp progress_for(user, entry), do: Vocabulary.get_user_progress(user.id, entry.id)
 
@@ -372,5 +374,82 @@ defmodule LanguageApp.Vocabulary.StoryLinkerTest do
              _ ->
                false
            end)
+  end
+
+  test "serializes linked words with mobile sentence IDs matching the same story sentence" do
+    ContentIds.reset()
+    on_exit(fn -> ContentIds.reset() end)
+    user = user_fixture()
+
+    guo_entry = dictionary_entry_fixture(%{simplified: "过", pinyin: "guò"})
+
+    guo_story =
+      story_fixture(%{
+        status: "published",
+        source: "seed",
+        title_zh: "你去过上海吗？",
+        hsk_level: 2,
+        cover_image_url: "seed/covers/authored-hsk2-04.svg"
+      })
+
+    guo_chapter = chapter_fixture(guo_story, %{position: 0})
+
+    guo_sentence =
+      sentence_fixture(guo_chapter, %{
+        position: 0,
+        zh_text: "李君，你去过上海吗？",
+        audio_url: "seed/audio/hsk2-04/chapter-1/sentence-1.mp3"
+      })
+
+    token_fixture(guo_sentence, %{
+      surface: "过",
+      pinyin: "guò",
+      dictionary_entry_id: guo_entry.id
+    })
+
+    huilai_entry = dictionary_entry_fixture(%{simplified: "回来", pinyin: "huílái"})
+
+    huilai_story =
+      story_fixture(%{
+        status: "published",
+        source: "seed",
+        title_zh: "最后一份礼物",
+        hsk_level: 3,
+        cover_image_url: "seed/covers/hsk3-7.svg"
+      })
+
+    _chapter_0 = chapter_fixture(huilai_story, %{position: 0})
+    huilai_chapter = chapter_fixture(huilai_story, %{position: 1})
+
+    for position <- 0..2 do
+      sentence_fixture(huilai_chapter, %{position: position, zh_text: "第#{position + 1}句。"})
+    end
+
+    huilai_sentence =
+      sentence_fixture(huilai_chapter, %{
+        position: 3,
+        zh_text: "你回来了！快坐下，饭马上就好。",
+        audio_url: "seed/audio/hsk3-7/chapter-2/sentence-4.mp3"
+      })
+
+    token_fixture(huilai_sentence, %{
+      surface: "回来",
+      pinyin: "huílái",
+      dictionary_entry_id: huilai_entry.id
+    })
+
+    {:ok, _} = Vocabulary.mark_word(user.id, guo_entry.id, "learning")
+    {:ok, _} = Vocabulary.mark_word(user.id, huilai_entry.id, "learning")
+
+    assert %{linked: 2} = StoryLinker.link_missing()
+
+    guo_progress = progress_for(user, guo_entry)
+    huilai_progress = progress_for(user, huilai_entry)
+
+    assert guo_progress.reference_sentence_id == guo_sentence.id
+    assert huilai_progress.reference_sentence_id == huilai_sentence.id
+
+    assert MobileJSON.word_progress(guo_progress).referenceSentenceId == 3_701_001
+    assert MobileJSON.word_progress(huilai_progress).referenceSentenceId == 10_202_004
   end
 end
