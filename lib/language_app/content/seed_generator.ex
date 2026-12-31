@@ -46,7 +46,15 @@ defmodule LanguageApp.Content.SeedGenerator do
       (e.g. test adapters, concurrency)
   """
 
-  alias LanguageApp.Content.{Coverage, HskImport, Pipeline, RussianImport, SeedManifest}
+  alias LanguageApp.Content.{
+    Coverage,
+    HskImport,
+    Pipeline,
+    RussianImport,
+    SeedManifest,
+    Validator
+  }
+
   alias LanguageApp.Languages
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
@@ -418,6 +426,44 @@ defmodule LanguageApp.Content.SeedGenerator do
   defp slug_prefix("ru"), do: "ru"
   defp slug_prefix(_), do: "hsk"
 
+  @doc """
+  Validates that a coverage batch can fit the effective story limits before
+  any paid generation calls.
+
+  Options are read from `pipeline_opts`: `:chapter_count` (default 3),
+  `:max_sentences_per_chapter` (default 7 in coverage mode),
+  `:min_tokens_total`, and `:max_tokens_total`.
+  """
+  @spec validate_coverage_batch_size!(pos_integer(), keyword()) :: :ok
+  def validate_coverage_batch_size!(batch_size, pipeline_opts \\ []) do
+    chapter_count = Keyword.get(pipeline_opts, :chapter_count) || 3
+    max_sentences = Keyword.get(pipeline_opts, :max_sentences_per_chapter) || 7
+    max_feasible_tokens = chapter_count * max_sentences * Validator.max_sentence_graphemes()
+
+    minimum_tokens =
+      Keyword.get(pipeline_opts, :min_tokens_total) || max(24, batch_size * 4)
+
+    necessary_tokens = max(batch_size, minimum_tokens)
+    max_tokens = Keyword.get(pipeline_opts, :max_tokens_total)
+
+    cond do
+      necessary_tokens > max_feasible_tokens ->
+        raise ArgumentError,
+              "coverage batch of #{batch_size} words needs at least #{necessary_tokens} tokens, " <>
+                "but the story limits allow at most #{max_feasible_tokens} " <>
+                "(#{chapter_count} chapters x #{max_sentences} sentences x " <>
+                "#{Validator.max_sentence_graphemes()} graphemes); reduce --words-per-story"
+
+      is_integer(max_tokens) and necessary_tokens > max_tokens ->
+        raise ArgumentError,
+              "coverage batch of #{batch_size} words needs at least #{necessary_tokens} tokens, " <>
+                "above max_tokens_total #{max_tokens}; reduce --words-per-story"
+
+      true ->
+        :ok
+    end
+  end
+
   defp put_coverage_options!(opts, progress) do
     coverage? = Keyword.get(opts, :coverage, false)
     language = Keyword.get(opts, :language, "zh")
@@ -427,11 +473,20 @@ defmodule LanguageApp.Content.SeedGenerator do
       coverage? and language != "zh" ->
         raise ArgumentError, "coverage-targeted generation is only supported for zh"
 
+      coverage? and Keyword.get(opts, :force, false) ->
+        raise ArgumentError,
+              "coverage-targeted generation cannot be combined with :force " <>
+                "(missing-word planning counts existing stories)"
+
       not is_integer(batch_size) or batch_size < 1 ->
         raise ArgumentError,
               ":coverage_batch_size must be a positive integer, got: #{inspect(batch_size)}"
 
       true ->
+        if coverage? do
+          validate_coverage_batch_size!(batch_size, Keyword.get(opts, :pipeline_opts, []))
+        end
+
         entries =
           if coverage? do
             progress.("Coverage targeting enabled: loading missing HSK words ...")

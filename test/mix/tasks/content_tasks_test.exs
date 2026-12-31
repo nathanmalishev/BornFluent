@@ -519,6 +519,50 @@ defmodule Mix.Tasks.ContentTasksTest do
           context.manifest_path
         ])
       end
+
+      assert_raise Mix.Error, ~r/--coverage cannot be combined with --force/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--levels",
+          "1",
+          "--coverage",
+          "--force",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/coverage batch of 500 words needs at least 2000 tokens/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--levels",
+          "1",
+          "--coverage",
+          "--words-per-story",
+          "500",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+    end
+
+    test "validate_coverage_batch_size!/2 rejects batches that cannot fit the story limits" do
+      assert :ok = SeedGenerator.validate_coverage_batch_size!(10, [])
+
+      assert :ok =
+               SeedGenerator.validate_coverage_batch_size!(80,
+                 chapter_count: 1,
+                 max_sentences_per_chapter: 4
+               )
+
+      assert_raise ArgumentError, ~r/coverage batch of 81 words needs at least 324 tokens/, fn ->
+        SeedGenerator.validate_coverage_batch_size!(81,
+          chapter_count: 1,
+          max_sentences_per_chapter: 4
+        )
+      end
+
+      assert_raise ArgumentError, ~r/above max_tokens_total 100/, fn ->
+        SeedGenerator.validate_coverage_batch_size!(30, max_tokens_total: 100)
+      end
     end
   end
 

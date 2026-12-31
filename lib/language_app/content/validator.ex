@@ -167,6 +167,10 @@ defmodule LanguageApp.Content.Validator do
     }
   end
 
+  @doc "Maximum grapheme length allowed for a single Chinese sentence."
+  @spec max_sentence_graphemes() :: pos_integer()
+  def max_sentence_graphemes, do: @max_sentence_graphemes
+
   @doc "Formats validation errors into compact prompt feedback."
   @spec build_feedback([error()]) :: String.t()
   def build_feedback([]), do: ""

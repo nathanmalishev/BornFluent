@@ -79,6 +79,10 @@ defmodule Mix.Tasks.ContentPublishTest do
       assert_raise Mix.Error, ~r/--words-per-story must be >= 1/, fn ->
         Publish.parse_args(["--coverage", "--words-per-story", "0"])
       end
+
+      assert_raise Mix.Error, ~r/coverage batch of 500 words needs at least 2000 tokens/, fn ->
+        Publish.parse_args(["--coverage", "--words-per-story", "500"])
+      end
     end
 
     test "rejects invalid options" do

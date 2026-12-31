@@ -103,12 +103,24 @@ defmodule Mix.Tasks.Content.GenerateStories do
       Mix.raise("--coverage is only supported for zh")
     end
 
+    if coverage and Keyword.get(opts, :force, false) do
+      Mix.raise("--coverage cannot be combined with --force")
+    end
+
     if words_per_story != nil and not coverage do
       Mix.raise("--words-per-story requires --coverage")
     end
 
     if words_per_story != nil and words_per_story < 1 do
       Mix.raise("--words-per-story must be >= 1")
+    end
+
+    if coverage do
+      try do
+        SeedGenerator.validate_coverage_batch_size!(words_per_story || 20, [])
+      rescue
+        error in ArgumentError -> Mix.raise(Exception.message(error))
+      end
     end
 
     add = opts[:add]

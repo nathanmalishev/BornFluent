@@ -224,6 +224,14 @@ defmodule Mix.Tasks.Content.Publish do
 
     words_per_story = positive_option!(opts, :words_per_story, 20, "--words-per-story")
 
+    if coverage do
+      try do
+        SeedGenerator.validate_coverage_batch_size!(words_per_story, [])
+      rescue
+        error in ArgumentError -> Mix.raise(Exception.message(error))
+      end
+    end
+
     skip_deploy =
       Keyword.get(opts, :skip_deploy, false) or Keyword.get(opts, :deploy, true) == false
 
