@@ -251,19 +251,24 @@ defmodule LanguageApp.Content.WordBreakdown do
   defp lookup_cedict(_entries, language) when language != "zh", do: %{}
 
   defp lookup_cedict(entries, "zh") do
-    pairs =
-      entries
-      |> Map.values()
-      |> Enum.flat_map(fn word ->
-        han_chars = han_graphemes(word.surface)
-        aligned = aligned_pinyin(word.surface, word.pinyin)
+    words = Map.values(entries)
 
-        word_pairs =
-          if present?(word.pinyin) do
-            [{word.surface, word.pinyin}, {word.surface, ""}]
-          else
-            [{word.surface, ""}]
-          end
+    word_pairs =
+      Enum.flat_map(words, fn word ->
+        if present?(word.pinyin) do
+          [{word.surface, word.pinyin}, {word.surface, ""}]
+        else
+          [{word.surface, ""}]
+        end
+      end)
+
+    word_cedict = Cedict.lookup_many_by_reading(word_pairs)
+
+    char_pairs =
+      Enum.flat_map(words, fn word ->
+        han_chars = han_graphemes(word.surface)
+        resolved_pinyin = resolve_word_pinyin(word, word_cedict)
+        aligned = aligned_pinyin(word.surface, resolved_pinyin)
 
         char_pairs =
           han_chars
@@ -283,10 +288,18 @@ defmodule LanguageApp.Content.WordBreakdown do
           |> Enum.flat_map(&component_chars/1)
           |> Enum.map(&{&1, ""})
 
-        word_pairs ++ char_pairs ++ component_pairs
+        char_pairs ++ component_pairs
       end)
 
-    Cedict.lookup_many_by_reading(pairs)
+    Map.merge(word_cedict, Cedict.lookup_many_by_reading(char_pairs))
+  end
+
+  defp resolve_word_pinyin(word, cedict) do
+    cedict_word =
+      Map.get(cedict, {word.surface, word.pinyin}) ||
+        Map.get(cedict, {word.surface, ""})
+
+    first_present(word.pinyin, cedict_word && cedict_word.pinyin)
   end
 
   defp lookup_dictionary_chars(_entries, language) when language != "zh", do: %{}
@@ -365,12 +378,16 @@ defmodule LanguageApp.Content.WordBreakdown do
   defp choose_char_entry([], _pinyin), do: nil
 
   defp choose_char_entry(candidates, pinyin) when is_list(candidates) do
-    target = if present?(pinyin), do: TonePairs.base_pinyin(pinyin), else: ""
+    target_signature = if present?(pinyin), do: TonePairs.tone_signature(pinyin), else: ""
+    target_base = if present?(pinyin), do: TonePairs.base_pinyin(pinyin), else: ""
 
-    if target != "" do
+    if target_signature != "" do
       Enum.find(candidates, fn entry ->
-        TonePairs.base_pinyin(entry.pinyin || "") == target
-      end) || List.first(candidates)
+        TonePairs.tone_signature(entry.pinyin || "") == target_signature
+      end) ||
+        Enum.find(candidates, fn entry ->
+          TonePairs.base_pinyin(entry.pinyin || "") == target_base
+        end) || List.first(candidates)
     else
       List.first(candidates)
     end

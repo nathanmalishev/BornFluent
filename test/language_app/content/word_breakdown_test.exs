@@ -226,6 +226,74 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert hang.definitions == ["row", "line"]
     end
 
+    test "selects tone-distinct dictionary character readings for words like 爱好/àihào" do
+      dictionary_entry_fixture(%{
+        simplified: "好",
+        pinyin: "hǎo",
+        definitions: ["good"],
+        hsk_level: 1
+      })
+
+      dictionary_entry_fixture(%{
+        simplified: "好",
+        pinyin: "hào",
+        definitions: ["to be fond of"],
+        hsk_level: 4
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "爱好", pinyin: "àihào", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|爱好|àihào" => %{chars: [_ai, hao]}} = cards
+      assert hao.char == "好"
+      assert hao.pinyin == "hào"
+      assert hao.definitions == ["to be fond of"]
+      assert hao.hsk_level == 4
+    end
+
+    test "prepares character lookups from the resolved fallback word reading" do
+      cedict_entry_fixture(%{
+        traditional: "湖泊",
+        simplified: "湖泊",
+        pinyin: "hú pō",
+        pinyin_numbered: "hu2 po1",
+        definitions: ["lakes"]
+      })
+
+      # Insert bó first so it would win the untagged default lookup by id.
+      cedict_entry_fixture(%{
+        traditional: "泊",
+        simplified: "泊",
+        pinyin: "bó",
+        pinyin_numbered: "bo2",
+        definitions: ["to moor"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "泊",
+        simplified: "泊",
+        pinyin: "pō",
+        pinyin_numbered: "po1",
+        definitions: ["lake"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "湖泊", pinyin: "", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|湖泊|" => card} = cards
+      assert card.pinyin == "hú pō"
+      assert card.definitions == ["lakes"]
+      assert [_hu, po] = card.chars
+      assert po.pinyin == "pō"
+      assert po.definitions == ["lake"]
+    end
+
     test "keeps same-surface cards separate by reading and selects matching dictionary characters" do
       dictionary_entry_fixture(%{
         simplified: "行",
@@ -269,11 +337,11 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert %{
                "e1|行|xíng" => %{
                  definitions: ["to walk"],
-                 chars: [%{pinyin: "xíng", definitions: ["to walk"]}]
+                 chars: [%{pinyin: "xíng", definitions: ["to walk"], hsk_level: 1}]
                },
                "e2|行|háng" => %{
                  definitions: ["row", "line"],
-                 chars: [%{pinyin: "háng", definitions: ["row", "line"]}]
+                 chars: [%{pinyin: "háng", definitions: ["row", "line"], hsk_level: 5}]
                }
              } = cards
     end

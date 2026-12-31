@@ -650,20 +650,13 @@ defmodule LanguageAppWeb.ReaderLive do
     socket = assign_updated_entries(socket, updates)
 
     case socket.assigns[:word_sheet] do
-      %{entry_id: entry_id} = sheet when is_integer(entry_id) ->
-        case Map.get(updates, entry_id) do
-          nil ->
+      %{token_id: token_id} when is_integer(token_id) ->
+        case find_token(rendered_sentences(socket), token_id) do
+          {sentence, token} ->
+            {:noreply, assign(socket, :word_sheet, build_word_sheet(socket, sentence, token))}
+
+          _ ->
             {:noreply, socket}
-
-          update ->
-            sheet = %{
-              sheet
-              | definitions: update.definitions,
-                pinyin: non_blank_or(sheet.pinyin, update.pinyin),
-                hsk_level: update.hsk_level || sheet.hsk_level
-            }
-
-            {:noreply, assign(socket, :word_sheet, sheet)}
         end
 
       _ ->
@@ -1512,35 +1505,15 @@ defmodule LanguageAppWeb.ReaderLive do
         _ -> nil
       end
 
+    dictionary_cards =
+      build_dictionary_cards(chapter_sections, socket.assigns.story.language_code)
+
     socket
     |> assign(:chapter_sections, chapter_sections)
     |> assign(:sentences, sentences)
     |> assign(:current_sentence, current_sentence)
-    |> assign(:dictionary_cards, update_cards(socket.assigns[:dictionary_cards] || %{}, updates))
+    |> assign(:dictionary_cards, dictionary_cards)
     |> assign_visible_dictionary_cards()
-  end
-
-  defp update_cards(cards, updates) do
-    Enum.reduce(cards, %{}, fn {key, card}, acc ->
-      case Map.get(updates, card.entry_id) do
-        nil ->
-          Map.put(acc, key, card)
-
-        update ->
-          pinyin = non_blank_or(card.pinyin, update.pinyin) || ""
-          new_key = WordBreakdown.card_key(card.entry_id, card.surface, pinyin)
-
-          updated = %{
-            card
-            | key: new_key,
-              definitions: update.definitions,
-              pinyin: pinyin,
-              hsk_level: update.hsk_level || card.hsk_level
-          }
-
-          Map.put(acc, new_key, updated)
-      end
-    end)
   end
 
   defp update_token(token, updates) do

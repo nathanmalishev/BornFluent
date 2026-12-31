@@ -850,6 +850,16 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert card_html =~ "píng guǒ"
       assert card_html =~ "apple"
+
+      breakdown_html =
+        view
+        |> element(
+          "#dictionary-card-store [data-dictionary-card='e#{entry.id}|苹果|píng guǒ'] [data-character-breakdown]"
+        )
+        |> render()
+
+      assert breakdown_html =~ "píng"
+      assert breakdown_html =~ "guǒ"
     end
 
     test "handles a token with no dictionary entry rendering no definition", %{conn: conn} do

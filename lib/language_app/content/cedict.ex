@@ -159,10 +159,16 @@ defmodule LanguageApp.Content.Cedict do
   end
 
   defp pinyin_penalty(entry, pinyin) when pinyin != "" do
+    target_signature = TonePairs.tone_signature(pinyin)
+    candidate_signature = TonePairs.tone_signature(entry.pinyin)
     target = TonePairs.base_pinyin(pinyin)
     candidate = TonePairs.base_pinyin(entry.pinyin)
 
-    if target != "" and candidate == target, do: 0, else: 1
+    cond do
+      target_signature != "" and candidate_signature == target_signature -> 0
+      target != "" and candidate == target -> 1
+      true -> 2
+    end
   end
 
   defp pinyin_penalty(_entry, _pinyin), do: 0

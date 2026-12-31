@@ -139,6 +139,30 @@ defmodule LanguageApp.Content.CedictTest do
                Cedict.lookup_many(["行"], readings: %{"行" => "bù"})
     end
 
+    test "prefers an exact tonal reading over a base-pinyin match" do
+      insert_cedict!(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hǎo",
+        pinyin_numbered: "hao3",
+        definitions: ["good"]
+      })
+
+      insert_cedict!(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hào",
+        pinyin_numbered: "hao4",
+        definitions: ["to be fond of"]
+      })
+
+      assert %{"好" => %{definitions: ["to be fond of"]}} =
+               Cedict.lookup_many(["好"], readings: %{"好" => "hào"})
+
+      assert %{"好" => %{definitions: ["good"]}} =
+               Cedict.lookup_many(["好"], readings: %{"好" => "hǎo"})
+    end
+
     test "chunks large term lists and resolves terms in earlier and later chunks" do
       insert_cedict!(%{
         traditional: "词",
