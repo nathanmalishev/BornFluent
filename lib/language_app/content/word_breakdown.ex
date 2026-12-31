@@ -168,24 +168,27 @@ defmodule LanguageApp.Content.WordBreakdown do
         _ -> nil
       end
 
+    lookup_readings = char_lookup_readings(han_chars, aligned)
+
     han_chars
     |> Enum.with_index()
     |> Enum.map(fn {grapheme, index} ->
-      contextual = aligned && Enum.at(aligned, index)
+      display_reading = aligned && Enum.at(aligned, index)
+      lookup_reading = Enum.at(lookup_readings, index)
       candidates = Map.get(dict_chars, grapheme, [])
 
       cedict_char =
-        Map.get(cedict, {grapheme, contextual || ""}) ||
+        Map.get(cedict, {grapheme, lookup_reading || ""}) ||
           Map.get(cedict, {grapheme, ""})
 
       {dict_char, definitions, hsk_level} =
-        choose_char_content(candidates, cedict_char, contextual)
+        choose_char_content(candidates, cedict_char, lookup_reading)
 
       meta = HanziComponents.get(grapheme)
 
       pinyin =
         cond do
-          present?(contextual) -> String.trim(contextual)
+          present?(display_reading) -> String.trim(display_reading)
           dict_char && present?(dict_char.pinyin) -> String.trim(dict_char.pinyin)
           cedict_char && present?(cedict_char.pinyin) -> String.trim(cedict_char.pinyin)
           true -> nil
@@ -316,12 +319,13 @@ defmodule LanguageApp.Content.WordBreakdown do
         han_chars = han_graphemes(word.surface)
         resolved_pinyin = resolve_word_pinyin(word, word_cedict)
         aligned = aligned_pinyin(word.surface, resolved_pinyin)
+        lookup_readings = char_lookup_readings(han_chars, aligned)
 
         char_pairs =
           han_chars
           |> Enum.with_index()
           |> Enum.flat_map(fn {char, index} ->
-            reading = aligned && Enum.at(aligned, index)
+            reading = Enum.at(lookup_readings, index)
 
             if present?(reading) do
               [{char, ""}, {char, reading}]
@@ -397,6 +401,31 @@ defmodule LanguageApp.Content.WordBreakdown do
     surface
     |> String.graphemes()
     |> Enum.filter(&Tokenizer.han?/1)
+  end
+
+  # Display readings preserve erhua (e.g. 空儿 -> ["kòngr", "r"]), but dictionary
+  # and CC-CEDICT lookups need the suffixless syllable ("kòng") for the char
+  # before 儿. Independent "r" / "èr" readings are left untouched.
+  defp char_lookup_readings(han_chars, aligned)
+       when is_list(aligned) and length(aligned) == length(han_chars) do
+    han_chars
+    |> Enum.with_index()
+    |> Enum.map(fn {_char, index} -> lookup_reading(aligned, han_chars, index) end)
+  end
+
+  defp char_lookup_readings(_han_chars, _aligned), do: []
+
+  defp lookup_reading(aligned, han_chars, index) do
+    reading = aligned |> Enum.at(index) |> normalize_text()
+    next_char = Enum.at(han_chars, index + 1)
+    next_reading = aligned |> Enum.at(index + 1) |> normalize_text()
+
+    if reading != "" and next_char == "儿" and next_reading == "r" and
+         String.length(reading) > 1 and String.ends_with?(String.downcase(reading), "r") do
+      String.slice(reading, 0, String.length(reading) - 1)
+    else
+      if reading == "", do: nil, else: reading
+    end
   end
 
   # Segments spaced or concatenated tone-marked pinyin (e.g. "nǐ hǎo",

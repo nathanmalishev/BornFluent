@@ -225,7 +225,22 @@ export const HoverDictionary = {
     if (this.popover && !this.popover.hidden) this.hide();
   },
 
+  shouldKeepForFocus() {
+    if (!this.activeToken) return false;
+    const active = document.activeElement;
+    if (!active) return false;
+    if (this.popover && this.popover.contains(active)) return true;
+
+    return (
+      active === this.activeToken &&
+      typeof active.matches === "function" &&
+      active.matches(":focus-visible")
+    );
+  },
+
   scheduleHide(delay) {
+    if (this.shouldKeepForFocus()) return;
+
     window.clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => {
       this.hideTimer = null;

@@ -226,6 +226,52 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert hang.definitions == ["row", "line"]
     end
 
+    test "uses suffixless lookup readings for erhua while preserving display readings" do
+      # Insert the wrong-tone entry first so a bad lookup would pick kōng.
+      dictionary_entry_fixture(%{
+        simplified: "空",
+        pinyin: "kōng",
+        definitions: ["empty; air; sky"],
+        hsk_level: 1
+      })
+
+      dictionary_entry_fixture(%{
+        simplified: "空",
+        pinyin: "kòng",
+        definitions: ["empty; vacant"],
+        hsk_level: 4
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "空",
+        simplified: "空",
+        pinyin: "kōng",
+        pinyin_numbered: "kong1",
+        definitions: ["empty; air; sky"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "空",
+        simplified: "空",
+        pinyin: "kòng",
+        pinyin_numbered: "kong4",
+        definitions: ["empty; vacant"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "空儿", pinyin: "kòngr", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|空儿|kòngr" => %{chars: [kong, er]}} = cards
+      assert kong.char == "空"
+      assert kong.pinyin == "kòngr"
+      assert kong.definitions == ["empty; vacant"]
+      assert kong.hsk_level == 4
+      assert er.pinyin == "r"
+    end
+
     test "prefers an exact CC-CEDICT reading over a dictionary entry with a different syllable" do
       dictionary_entry_fixture(%{
         simplified: "乐",
