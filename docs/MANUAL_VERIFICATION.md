@@ -15,7 +15,7 @@ mix setup
 `mix setup` runs `deps.get`, `ecto.setup` (`ecto.create`, `ecto.migrate`, `priv/repo/seeds.exs`), `assets.setup`, and `assets.build`.
 
 - [ ] `mix setup` completes without errors.
-- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries) and 18 restored seed stories (2 per HSK 1–9).
+- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries) and 156 restored seed stories across HSK levels 1–9.
 - [ ] `.env` is **not** required for setup or for this manual walkthrough. If regenerating content, `config/runtime.exs` loads a git-ignored `.env` via Dotenvy (existing shell variables take precedence).
 
 Reset the local dev database and re-seed (destructive for local users/progress):
@@ -34,7 +34,7 @@ mix content.publish --levels 1-3 --add 1 --no-deploy # local generation only; pa
 ```
 
 - `mix content.import_hsk` is offline and idempotent.
-- `mix content.generate_stories` invokes real DeepSeek and Azure Speech APIs. With the committed seed manifest already containing 18 stories, running it **without `--force`** skips all 18 slots and makes no paid API calls. Use `--force` only when you intend to regenerate and have `DEEPSEEK_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, and Python 3 available. `--add N` appends the next N sequential slots per level (`hsk<level>-<index>` after the highest existing index) and is mutually exclusive with `--count`.
+- `mix content.generate_stories` invokes real DeepSeek and Azure Speech APIs. With the committed seed manifest already containing 156 stories, running it **without `--force`** skips existing target slots and makes no paid API calls. Use `--force` only when you intend to regenerate and have `DEEPSEEK_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, and Python 3 available. `--add N` appends the next N sequential slots per level (`hsk<level>-<index>` after the highest existing index) and is mutually exclusive with `--count`.
 - `mix content.publish` generates the next `--add` stories per level (defaults: `--levels 1-9 --add 1 --concurrency 4 --story-concurrency 2 --max-attempts 4 --manifest priv/repo/seed_data/stories.json`) through the same real pipeline, saves the manifest/assets locally, and then runs `fly deploy --app bornfluent --config fly.toml --ha=false --yes` when at least one story was generated. It exits non-zero and does **not** deploy if any story failed. `--no-deploy` / `--skip-deploy` generates locally without invoking Fly. It requires provider keys and spends API calls; running it with defaults will generate 9 new stories.
 
 Environment variable names used by the app (values never documented):

@@ -24,6 +24,11 @@ defmodule Mix.Tasks.Content.Publish do
     * `--manifest` - `priv/repo/seed_data/stories.json`
     * `--no-deploy` / `--skip-deploy` - generate locally only; never invokes
       the Fly CLI
+    * `--coverage` - assign each new story slot a disjoint batch of currently
+      missing HSK words for its level and require the story to include them
+      (Chinese only)
+    * `--words-per-story` - required missing words per coverage story
+      (default 20; requires `--coverage`)
 
   Requires the same provider environment variables as
   `mix content.generate_stories` (`DEEPSEEK_API_KEY`, `AZURE_SPEECH_KEY`,
@@ -91,6 +96,8 @@ defmodule Mix.Tasks.Content.Publish do
         manifest_path: config.manifest_path,
         progress: progress,
         story_concurrency: config.story_concurrency,
+        coverage: config.coverage,
+        coverage_batch_size: config.words_per_story,
         pipeline_opts: [tts_concurrency: config.concurrency, max_attempts: config.max_attempts]
       )
 
@@ -158,7 +165,9 @@ defmodule Mix.Tasks.Content.Publish do
           manifest: :string,
           language: :string,
           deploy: :boolean,
-          skip_deploy: :boolean
+          skip_deploy: :boolean,
+          coverage: :boolean,
+          words_per_story: :integer
         ]
       )
 
@@ -202,6 +211,18 @@ defmodule Mix.Tasks.Content.Publish do
     max_attempts = positive_option!(opts, :max_attempts, @default_max_attempts, "--max-attempts")
 
     manifest_path = opts[:manifest] || SeedManifest.default_path(language)
+    coverage = Keyword.get(opts, :coverage, false)
+    words_per_story = opts[:words_per_story]
+
+    if coverage and language != "zh" do
+      Mix.raise("--coverage is only supported for zh")
+    end
+
+    if words_per_story != nil and not coverage do
+      Mix.raise("--words-per-story requires --coverage")
+    end
+
+    words_per_story = positive_option!(opts, :words_per_story, 20, "--words-per-story")
 
     skip_deploy =
       Keyword.get(opts, :skip_deploy, false) or Keyword.get(opts, :deploy, true) == false
@@ -213,7 +234,9 @@ defmodule Mix.Tasks.Content.Publish do
       story_concurrency: story_concurrency,
       max_attempts: max_attempts,
       manifest_path: manifest_path,
-      skip_deploy: skip_deploy
+      skip_deploy: skip_deploy,
+      coverage: coverage,
+      words_per_story: words_per_story
     }
 
     if language == "zh", do: config, else: Map.put(config, :language, language)

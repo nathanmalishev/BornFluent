@@ -328,6 +328,131 @@ defmodule Mix.Tasks.ContentTasksTest do
       assert Repo.get_by!(Story, title_zh: "在学校的第二天", source: "seed").id != first_db_story.id
     end
 
+    test "--coverage assigns disjoint missing-word batches to new stories", context do
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+
+      output1 =
+        capture_io(fn ->
+          Mix.Tasks.Content.GenerateStories.run([
+            "--levels",
+            "1",
+            "--add",
+            "1",
+            "--coverage",
+            "--words-per-story",
+            "1",
+            "--manifest",
+            context.manifest_path
+          ])
+        end)
+
+      assert output1 =~ "coverage=true words_per_story=1"
+      assert output1 =~ "generating hsk1-1 (1 target words)"
+
+      first_story_call = Enum.find(DeepSeekFake.calls(), &(&1.type == :story))
+      assert [%{simplified: "今天"}] = first_story_call.opts[:required_words]
+
+      manifest1 = SeedManifest.load!(context.manifest_path)
+      assert [first] = manifest1["stories"]
+      assert first["coverage"]["required_words"] == ["今天"]
+      assert first["coverage"]["present_words"] == ["今天"]
+
+      # The next coverage story is assigned the next missing word (小).
+      second_story =
+        ContentFixtures.valid_story()
+        |> Map.put("title_zh", "小的学校")
+        |> update_in(
+          ["chapters", Access.at(0), "sentences", Access.at(0)],
+          fn sentence ->
+            %{
+              sentence
+              | "zh_text" => "今天，小在学校。",
+                "pinyin" => "Jīntiān, xiǎo zài xuéxiào.",
+                "en_text" => "Today, Xiao is at school."
+            }
+          end
+        )
+
+      DeepSeekFake.set(story: [second_story], verify: [@verification_pass])
+
+      output2 =
+        capture_io(fn ->
+          Mix.Tasks.Content.GenerateStories.run([
+            "--levels",
+            "1",
+            "--add",
+            "1",
+            "--coverage",
+            "--words-per-story",
+            "1",
+            "--manifest",
+            context.manifest_path
+          ])
+        end)
+
+      assert output2 =~ "generating hsk1-2 (1 target words)"
+      second_story_call = Enum.find(DeepSeekFake.calls(), &(&1.type == :story))
+      assert [%{simplified: "小"}] = second_story_call.opts[:required_words]
+
+      manifest2 = SeedManifest.load!(context.manifest_path)
+      assert Enum.map(manifest2["stories"], & &1["slug"]) == ["hsk1-1", "hsk1-2"]
+      assert Enum.at(manifest2["stories"], 1)["coverage"]["required_words"] == ["小"]
+    end
+
+    test "--coverage assigns distinct batches to multiple new stories in one run",
+         context do
+      DeepSeekFake.set(
+        story: fn _level, opts ->
+          word = opts[:required_words] |> List.first() |> Map.get(:simplified)
+
+          ContentFixtures.valid_story()
+          |> Map.put("title_zh", "故事#{word}")
+          |> Map.put("title_en", "Story #{word}")
+        end,
+        verify: @verification_pass
+      )
+
+      output =
+        capture_io(fn ->
+          Mix.Tasks.Content.GenerateStories.run([
+            "--levels",
+            "1",
+            "--add",
+            "2",
+            "--coverage",
+            "--words-per-story",
+            "1",
+            "--manifest",
+            context.manifest_path
+          ])
+        end)
+
+      assert output =~ "generating hsk1-1 (1 target words)"
+      assert output =~ "generating hsk1-2 (1 target words)"
+      assert output =~ "generated: 2"
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 2
+
+      required =
+        story_calls
+        |> Enum.map(fn call -> Enum.map(call.opts[:required_words], & &1.simplified) end)
+        |> List.flatten()
+        |> Enum.sort()
+
+      assert required == ["今天", "早上"]
+
+      manifest = SeedManifest.load!(context.manifest_path)
+      assert manifest["story_count"] == 2
+
+      required_by_slug =
+        Map.new(manifest["stories"], fn story ->
+          {story["slug"], story["coverage"]["required_words"]}
+        end)
+
+      assert required_by_slug == %{"hsk1-1" => ["今天"], "hsk1-2" => ["早上"]}
+    end
+
     test "raises for invalid options", context do
       assert_raise Mix.Error, fn ->
         Mix.Tasks.Content.GenerateStories.run([
@@ -357,6 +482,39 @@ defmodule Mix.Tasks.ContentTasksTest do
           "1",
           "--add",
           "0",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/--words-per-story requires --coverage/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--levels",
+          "1",
+          "--words-per-story",
+          "5",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/--words-per-story must be >= 1/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--levels",
+          "1",
+          "--coverage",
+          "--words-per-story",
+          "0",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/--coverage is only supported for zh/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--language",
+          "ru",
+          "--coverage",
           "--manifest",
           context.manifest_path
         ])

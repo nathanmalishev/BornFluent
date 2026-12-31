@@ -137,12 +137,15 @@ defmodule LanguageApp.Content.Tokenizer do
 
   Options:
 
+    * `:language` - language code to load (default `"zh"`); keeps entries from
+      other languages (for example Russian) out of the Chinese index and prompt
     * `:hsk_level` - when given, include only entries with `hsk_level <= level`
       (still full lookup; normally omit so out-of-level words are detected).
   """
   @spec load_index(keyword()) :: index()
   def load_index(opts \\ []) do
-    query = from(d in DictionaryEntry)
+    language = Keyword.get(opts, :language, "zh")
+    query = from(d in DictionaryEntry, where: d.language_code == ^language)
 
     query =
       case Keyword.get(opts, :hsk_level) do

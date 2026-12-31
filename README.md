@@ -7,7 +7,7 @@
 
 BornFluent is a source-available, mobile-first Mandarin Chinese graded reader built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
 
-The repository ships with a complete, self-contained demo: **18 stories** (2 per HSK level 1–9), 54 chapters, 316 sentence audio clips, standalone word audio clips for the HSK 3.0 dictionary, SVG covers, an 11,008-entry HSK 3.0 dictionary, and an offline content pipeline. No API keys or external services are needed to run or explore the app locally.
+The repository ships with a complete, self-contained demo: **156 stories** across HSK levels 1–9 (310 chapters, with sentence, chapter and standalone word audio clips), SVG covers, an 11,008-entry HSK 3.0 dictionary, and an offline content pipeline. Coverage of the HSK vocabulary pool is reported by `mix content.coverage`. No API keys or external services are needed to run or explore the app locally.
 
 - **Live demo:** [bornfluent.app](https://bornfluent.app)
 - **Source:** [github.com/nathanmalishev/BornFluent](https://github.com/nathanmalishev/BornFluent)
@@ -48,7 +48,7 @@ mix phx.server  # http://localhost:4000
 `mix setup` seeds everything offline from committed fixtures — no `.env`, API keys, or network calls are needed:
 
 1. Imports `priv/data/hsk_words.json` into `dictionary_entries` (11,092 source records → 11,008 unique entries).
-2. Restores the 18 seed stories from `priv/repo/seed_data/stories.json`. Audio and covers live under `priv/static/uploads/seed/` and are served through short-lived signed `/uploads/seed/...` URLs.
+2. Restores the 156 seed stories from `priv/repo/seed_data/stories.json`. Audio and covers live under `priv/static/uploads/seed/` and are served through short-lived signed `/uploads/seed/...` URLs.
 3. Ships standalone pronunciation clips for the HSK dictionary under `priv/static/uploads/seed/audio/words/` (one deterministic-hash MP3 per word, ~11,000 clips / ~112 MB). `mix setup` and release boot link every dictionary entry that has a committed clip, so flashcards and the tone guesser use pregenerated audio for the whole dictionary. The full dictionary backfill is reproducible with `mix content.generate_word_audio --all --prefix seed --concurrency 8` (requires a seeded dictionary and Azure Speech credentials).
 
 `mix setup` intentionally creates **no user accounts**. For local manual testing you can seed deterministic accounts on top of the content seed:

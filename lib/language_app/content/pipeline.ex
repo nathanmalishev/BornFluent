@@ -67,6 +67,8 @@ defmodule LanguageApp.Content.Pipeline do
     * `:tts_concurrency` - TTS parallelism (default 4)
     * `:target_words` - custom-story learner word pool (used as context, not
       all words are required)
+    * `:required_words` - optional list of Simplified words or entry maps that
+      must each appear in the story (coverage-targeted generation)
     * `:preferred_words` - optional preferred vocabulary from the learner's
       known/learning words
     * `:custom_title` - optional learner-chosen story title applied verbatim to
@@ -189,7 +191,10 @@ defmodule LanguageApp.Content.Pipeline do
   def generate_text(level, opts \\ []) when is_integer(level) do
     language = Keyword.get(opts, :language, "zh")
     tokenizer = Languages.tokenizer(language)
-    index = Keyword.get_lazy(opts, :dictionary_index, fn -> tokenizer.load_index() end)
+
+    index =
+      Keyword.get_lazy(opts, :dictionary_index, fn -> tokenizer.load_index(language: language) end)
+
     max_attempts = Keyword.get(opts, :max_attempts, @default_max_attempts)
     deepseek_opts = deepseek_opts(Keyword.put(opts, :language, language))
 
@@ -200,6 +205,7 @@ defmodule LanguageApp.Content.Pipeline do
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
         target_words: Keyword.get(opts, :target_words) || [],
+        required_words: Keyword.get(opts, :required_words) || [],
         preferred_words: Keyword.get(opts, :preferred_words) || [],
         custom_title: Keyword.get(opts, :custom_title),
         story_prompt: Keyword.get(opts, :story_prompt),
@@ -217,6 +223,7 @@ defmodule LanguageApp.Content.Pipeline do
         [
           language: language,
           target_words: Keyword.get(opts, :target_words) || [],
+          required_words: Keyword.get(opts, :required_words) || [],
           authored: Keyword.get(opts, :authored, false),
           verifier_min_score: Keyword.get(opts, :verifier_min_score, 70)
         ] ++
@@ -239,6 +246,8 @@ defmodule LanguageApp.Content.Pipeline do
         :max_level_delta,
         :max_unknown_words,
         :max_missing_level_words,
+        :required_words,
+        :max_missing_required_words,
         :authored_source,
         :allow_unknown_words,
         :allow_custom_characters,
@@ -276,7 +285,10 @@ defmodule LanguageApp.Content.Pipeline do
   def generate_draft(level, opts \\ []) when is_integer(level) do
     language = Keyword.get(opts, :language, "zh")
     tokenizer = Languages.tokenizer(language)
-    index = Keyword.get_lazy(opts, :dictionary_index, fn -> tokenizer.load_index() end)
+
+    index =
+      Keyword.get_lazy(opts, :dictionary_index, fn -> tokenizer.load_index(language: language) end)
+
     max_attempts = Keyword.get(opts, :max_attempts, @default_max_attempts)
     deepseek_opts = deepseek_opts(Keyword.put(opts, :language, language))
 
@@ -287,6 +299,7 @@ defmodule LanguageApp.Content.Pipeline do
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
         target_words: Keyword.get(opts, :target_words) || [],
+        required_words: Keyword.get(opts, :required_words) || [],
         preferred_words: Keyword.get(opts, :preferred_words) || [],
         custom_title: Keyword.get(opts, :custom_title),
         story_prompt: Keyword.get(opts, :story_prompt),
@@ -309,7 +322,9 @@ defmodule LanguageApp.Content.Pipeline do
         :max_out_of_level_tokens,
         :max_level_delta,
         :max_unknown_words,
-        :max_missing_level_words
+        :max_missing_level_words,
+        :required_words,
+        :max_missing_required_words
       ]) ++ [language: language]
 
     draft_loop(
@@ -1523,7 +1538,7 @@ defmodule LanguageApp.Content.Pipeline do
         }
       end)
 
-    %{
+    record = %{
       "language" => language,
       "slug" => slug,
       "hsk_level" => level,
@@ -1559,7 +1574,25 @@ defmodule LanguageApp.Content.Pipeline do
       },
       "chapters" => chapters
     }
+
+    case coverage_record(validation) do
+      nil -> record
+      coverage -> Map.put(record, "coverage", coverage)
+    end
   end
+
+  defp coverage_record(%{stats: %{required_words: %{required: n} = info}})
+       when is_integer(n) and n > 0 do
+    %{
+      "required_words" => info.words,
+      "present_words" => info.present_words,
+      "missing_words" => info.missing,
+      "required_count" => info.required,
+      "present_count" => info.present
+    }
+  end
+
+  defp coverage_record(_validation), do: nil
 
   defp manifest_tokens(tokens) do
     tokens

@@ -8,9 +8,9 @@ defmodule LanguageApp.Content.Prompts do
   %{type: "json_object"}` on the provider side) and spell out the exact schema.
   """
 
-  @story_prompt_version "story-gen-v6"
+  @story_prompt_version "story-gen-v7"
   @authored_prompt_version "story-authored-v1"
-  @verify_prompt_version "story-verify-v5"
+  @verify_prompt_version "story-verify-v6"
   @word_lookup_prompt_version "word-lookup-v1"
   @listening_grade_prompt_version "listening-grade-v7"
 
@@ -138,6 +138,9 @@ defmodule LanguageApp.Content.Prompts do
       attempt; tells the model exactly what to fix.
     * `:avoid_words` - optional list of out-of-level words surfaced by the
       validator.
+    * `:required_words` - optional list of words (Simplified strings or maps
+      with `simplified`, `pinyin`, `definitions`) that MUST each appear in
+      `zh_text`; used by coverage-targeted seed generation.
     * `:chapter_count` - defaults to 3.
     * `:min_sentences_per_chapter` / `:max_sentences_per_chapter` - sentence
       count bounds per chapter (defaults 4 and 6).
@@ -171,6 +174,14 @@ defmodule LanguageApp.Content.Prompts do
     format_rule = format_rule(story_format, level)
     format_structure = format_structure(story_format)
     characters_schema = characters_schema(story_format)
+    required_words = Keyword.get(opts, :required_words) || []
+
+    required_rule =
+      if required_words != [] do
+        "\n    - REQUIRED VOCABULARY: every word in the REQUIRED VOCABULARY list in the user message MUST appear at least once in zh_text as its own dictionary word, used naturally and correctly. The deterministic validator rejects the story if any required word is missing."
+      else
+        ""
+      end
 
     system = """
     You are an expert Mandarin graded-reader author and HSK curriculum specialist.
@@ -181,7 +192,7 @@ defmodule LanguageApp.Content.Prompts do
     - Simplified Chinese only in zh_text. Never put pinyin, English letters, Arabic numerals, or emoji inside zh_text.
     - Use only Chinese punctuation (，。！？；：、) in zh_text; every sentence ends with 。！？ or …
     - Every Chinese word in zh_text MUST be an official HSK 3.0 vocabulary word. Aim to stay at or below the target HSK level; a small number (at most 5 tokens) of words up to 2 HSK levels above may be tolerated, but unknown/non-dictionary words are always rejected. The vocabulary validator uses longest-match dictionary segmentation, so do not accidentally form a higher-level word from adjacent characters. Do not use proper names, place names, brand names, or words outside the HSK list.
-    - Before finalizing, check every sentence word by word against the allowed vocabulary and HSK level. Any unknown word, or too many/too-high out-of-level tokens, causes the entire story to be rejected and regenerated.
+    - Before finalizing, check every sentence word by word against the allowed vocabulary and HSK level. Any unknown word, or too many/too-high out-of-level tokens, causes the entire story to be rejected and regenerated.#{required_rule}
     - Write pinyin with tone marks for the whole sentence, word-by-word (spaces between words, punctuation retained, no Chinese characters).
     - en_text is a faithful, natural English translation of the sentence.
     - Exactly #{chapter_count} chapters, each with #{min_sentences} to #{max_sentences} sentences. Each sentence is 1 short clause or 2 short clauses.#{token_rule_line}
@@ -226,6 +237,25 @@ defmodule LanguageApp.Content.Prompts do
       Structure: exactly #{chapter_count} chapters; each chapter has #{min_sentences} to #{max_sentences} sentences; each sentence has speaker, zh_text, pinyin and en_text. #{format_structure}#{if token_rule, do: "\n\n#{token_rule}", else: ""}
       """
     ]
+
+    user_parts =
+      if required_words != [] do
+        [
+          """
+          REQUIRED VOCABULARY (MANDATORY): every word below must appear at least once in zh_text as its own dictionary word, used naturally and correctly in the story:
+          #{format_required_words(required_words)}
+
+          Rules for the required vocabulary:
+          - Each listed word must appear at least once in zh_text, tokenized as that exact word (do not replace it with a synonym or bury it inside a longer word).
+          - Integrate the words naturally into the plot and dialogue; do not just list them.
+          - All required words are at or below HSK #{level}, so they do not count as out-of-level vocabulary.
+          - The story may also use other HSK #{level} (or lower) words freely.
+          """
+          | user_parts
+        ]
+      else
+        user_parts
+      end
 
     user_parts =
       case Keyword.get(opts, :allowed_words) do
@@ -454,9 +484,10 @@ defmodule LanguageApp.Content.Prompts do
   and deterministic stats — never the generator's hidden reasoning.
 
   Options: `:stats` (map from the deterministic validator, included for
-  context), `:target_words`, plus optional structure/length bounds
-  (`:chapter_count`, `:min_sentences_per_chapter`,
-  `:max_sentences_per_chapter`, `:min_tokens_total`, `:max_tokens_total`).
+  context), `:target_words`, `:required_words` (coverage-targeted
+  vocabulary), plus optional structure/length bounds (`:chapter_count`,
+  `:min_sentences_per_chapter`, `:max_sentences_per_chapter`,
+  `:min_tokens_total`, `:max_tokens_total`).
   """
   @spec verification_messages(map(), 1..9, keyword()) :: [message()]
   def verification_messages(story, level, opts \\ []) when is_map(story) and level in 1..9 do
@@ -560,9 +591,18 @@ defmodule LanguageApp.Content.Prompts do
           ""
       end
 
+    required_words_note =
+      case Keyword.get(opts, :required_words) do
+        words when is_list(words) and words != [] ->
+          "\nRequired vocabulary deliberately included in this story (verify each one appears and is used naturally and correctly in context; do not flag their inclusion as level violations):\n#{format_required_words(words)}"
+
+        _ ->
+          ""
+      end
+
     user = """
     Review the following Mandarin graded-reader story for HSK level #{level} (discrete HSK 3.0 level).
-    #{deterministic_summary}#{target_words_note}
+    #{deterministic_summary}#{target_words_note}#{required_words_note}
 
     Story JSON:
     #{Jason.encode!(story, pretty: true)}
@@ -728,11 +768,21 @@ defmodule LanguageApp.Content.Prompts do
   end
 
   defp format_rule(:dialogue, level) do
-    "MULTI-VOICE DIALOGUE: include 1 to 3 speaking characters. Each character is an HSK role noun at or below HSK level #{level} (for example 妈妈, 爸爸, 老师, 同学, 朋友, 医生, 服务员). When a character's gender matters to the story, prefer role nouns whose meaning makes it clear (for example 妈妈/爸爸, 姐姐/哥哥, 阿姨/叔叔) so the narration voice can match. NEVER use proper names, place names or brand names as characters. List every character in \"characters\" as an object {\"name\": \"...\", \"gender\": \"male\"|\"female\"}."
+    "MULTI-VOICE DIALOGUE: include 1 to 3 speaking characters. Each character is an HSK role noun at or below HSK level #{level} (for example #{role_examples(level)}). When a character's gender matters to the story, prefer role nouns whose meaning makes it clear (for example 妈妈/爸爸, 姐姐/哥哥, 阿姨/叔叔) so the narration voice can match. NEVER use proper names, place names or brand names as characters. List every character in \"characters\" as an object {\"name\": \"...\", \"gender\": \"male\"|\"female\"}."
   end
 
   defp format_rule(nil, level) do
-    "MULTI-VOICE DIALOGUE: include 0 to 3 speaking characters. Each character is an HSK role noun at or below HSK level #{level} (for example 妈妈, 爸爸, 老师, 同学, 朋友, 医生, 服务员). When a character's gender matters to the story, prefer role nouns whose meaning makes it clear (for example 妈妈/爸爸, 姐姐/哥哥, 阿姨/叔叔) so the narration voice can match. NEVER use proper names, place names or brand names as characters. List every character in \"characters\" as an object {\"name\": \"...\", \"gender\": \"male\"|\"female\"} (may be an empty list for a single-narrator story)."
+    "MULTI-VOICE DIALOGUE: include 0 to 3 speaking characters. Each character is an HSK role noun at or below HSK level #{level} (for example #{role_examples(level)}). When a character's gender matters to the story, prefer role nouns whose meaning makes it clear (for example 妈妈/爸爸, 姐姐/哥哥, 阿姨/叔叔) so the narration voice can match. NEVER use proper names, place names or brand names as characters. List every character in \"characters\" as an object {\"name\": \"...\", \"gender\": \"male\"|\"female\"} (may be an empty list for a single-narrator story)."
+  end
+
+  # Keep role-noun examples at or below the target level. 服务员 is HSK 3, so
+  # suggesting it to HSK 1-2 writers caused out-of-level character rejections.
+  defp role_examples(level) when level <= 2 do
+    "妈妈, 爸爸, 老师, 同学, 朋友, 医生"
+  end
+
+  defp role_examples(_level) do
+    "妈妈, 爸爸, 老师, 同学, 朋友, 医生, 服务员"
   end
 
   defp format_structure(:story) do
@@ -757,6 +807,76 @@ defmodule LanguageApp.Content.Prompts do
       ]
     """
     |> String.trim_trailing()
+  end
+
+  @doc "Formats a required-vocabulary list with pinyin and glosses for prompts."
+  def format_required_words(words) when is_list(words) do
+    words
+    |> Enum.map(&format_required_word/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n")
+  end
+
+  def format_required_words(word), do: format_required_words([word])
+
+  defp format_required_word(word) when is_binary(word) do
+    case String.trim(word) do
+      "" -> nil
+      trimmed -> "- #{trimmed}"
+    end
+  end
+
+  defp format_required_word(%{} = word) do
+    simplified = word_field(word, :simplified)
+
+    if is_binary(simplified) and String.trim(simplified) != "" do
+      simplified = String.trim(simplified)
+      pinyin = word_field(word, :pinyin)
+      glosses = format_glosses(word_field(word, :definitions))
+
+      pinyin_part =
+        if is_binary(pinyin) and String.trim(pinyin) != "" do
+          " (#{String.trim(pinyin)})"
+        else
+          ""
+        end
+
+      "- #{simplified}#{pinyin_part}#{glosses}"
+    else
+      nil
+    end
+  end
+
+  defp format_required_word(_), do: nil
+
+  defp word_field(word, key) do
+    Map.get(word, key) || Map.get(word, Atom.to_string(key))
+  end
+
+  defp format_glosses(definitions) do
+    glosses =
+      definitions
+      |> List.wrap()
+      |> Enum.map(&gloss_to_string/1)
+      |> Enum.reject(&(&1 in [nil, ""]))
+
+    case Enum.take(glosses, 2) do
+      [] -> ""
+      list -> " — " <> String.slice(Enum.join(list, "; "), 0, 100)
+    end
+  end
+
+  defp gloss_to_string(gloss) when is_binary(gloss), do: String.trim(gloss)
+
+  defp gloss_to_string(%{} = gloss) do
+    gloss_field(gloss, :definition) || gloss_field(gloss, :gloss) || gloss_field(gloss, :text) ||
+      inspect(gloss)
+  end
+
+  defp gloss_to_string(other), do: to_string(other)
+
+  defp gloss_field(map, key) do
+    Map.get(map, key) || Map.get(map, Atom.to_string(key))
   end
 
   @doc "Formats a word list compactly for prompts."

@@ -65,6 +65,28 @@ defmodule LanguageApp.Content.PromptsTest do
     assert verify_system =~ "30-80 Chinese word tokens total"
   end
 
+  test "includes required vocabulary in generation and verification prompts" do
+    required = [
+      %{simplified: "学校", pinyin: "xuéxiào", definitions: ["school"]},
+      %{simplified: "咖啡", pinyin: "kāfēi", definitions: ["coffee"]}
+    ]
+
+    generation = Prompts.story_generation_messages(1, required_words: required)
+
+    assert [%{role: "system", content: system}, %{role: "user", content: user}] = generation
+    assert system =~ "REQUIRED VOCABULARY"
+    assert user =~ "REQUIRED VOCABULARY (MANDATORY)"
+    assert user =~ "学校 (xuéxiào) — school"
+    assert user =~ "咖啡 (kāfēi) — coffee"
+
+    verification =
+      Prompts.verification_messages(ContentFixtures.valid_story(), 1, required_words: required)
+
+    assert [_, %{role: "user", content: verify_user}] = verification
+    assert verify_user =~ "Required vocabulary deliberately included"
+    assert verify_user =~ "学校 (xuéxiào) — school"
+  end
+
   test "level guidance cites only HSK words at or below that level" do
     entries = "priv/data/hsk_words.json" |> File.read!() |> Jason.decode!()
     index = Tokenizer.build_index(entries)

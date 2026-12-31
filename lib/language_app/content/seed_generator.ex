@@ -35,11 +35,18 @@ defmodule LanguageApp.Content.SeedGenerator do
     * `:save_manifest` - write manifest after each story (default true)
     * `:auto_import_hsk` - import HSK automatically when dictionary is empty
       (default true)
+    * `:coverage` - when true, each new story slot is assigned a disjoint
+      batch of currently missing HSK words for its level (most frequent
+      first) and generated with `required_words` so it must include them
+      (Chinese only; default false)
+    * `:coverage_batch_size` - words per coverage-targeted story (default 20)
+    * `:coverage_entries` - optional dictionary entry list override (used by
+      tests; defaults to all language entries from the database)
     * `:pipeline_opts` - extra options passed to `Pipeline.generate_story/2`
       (e.g. test adapters, concurrency)
   """
 
-  alias LanguageApp.Content.{HskImport, Pipeline, RussianImport, SeedManifest}
+  alias LanguageApp.Content.{Coverage, HskImport, Pipeline, RussianImport, SeedManifest}
   alias LanguageApp.Languages
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary.DictionaryEntry
@@ -67,8 +74,12 @@ defmodule LanguageApp.Content.SeedGenerator do
     opts = Keyword.put(opts, :language, language)
 
     ensure_dictionary!(opts, progress)
+    opts = put_coverage_options!(opts, progress)
     tokenizer = Languages.tokenizer(language)
-    index = Keyword.get_lazy(pipeline_opts, :dictionary_index, fn -> tokenizer.load_index() end)
+    explicit_index = Keyword.get(pipeline_opts, :dictionary_index)
+    index = explicit_index || tokenizer.load_index(language: language)
+    opts = Keyword.put(opts, :explicit_dictionary_index, not is_nil(explicit_index))
+
     entry_map = SeedManifest.dictionary_entry_map(language)
     manifest = load_manifest!(manifest_path)
     manifest = Map.put_new(manifest, "language", language)
@@ -87,7 +98,7 @@ defmodule LanguageApp.Content.SeedGenerator do
           manifest,
           manifest_path,
           entry_map,
-          pipeline_opts ++ [dictionary_index: index],
+          Keyword.put(pipeline_opts, :dictionary_index, index),
           opts,
           progress
         )
@@ -233,6 +244,8 @@ defmodule LanguageApp.Content.SeedGenerator do
           end)
       end
 
+    tasks = assign_coverage_targets(tasks, level, stories_acc, opts)
+
     if tasks == [] do
       {stories_acc, results_acc}
     else
@@ -246,15 +259,24 @@ defmodule LanguageApp.Content.SeedGenerator do
           base_tts
         end
 
-      task_opts = Keyword.put(pipeline_opts, :tts_concurrency, per_story_tts)
+      task_opts =
+        pipeline_opts
+        |> Keyword.put(:tts_concurrency, per_story_tts)
+        |> put_level_scoped_index(level, language, opts)
+
       index = Keyword.get(task_opts, :dictionary_index)
 
       outcomes =
         tasks
         |> Task.async_stream(
-          fn %{level: task_level, slug: slug} ->
+          fn %{level: task_level, slug: slug} = task ->
+            target_words = Map.get(task, :required_words, [])
+
+            target_note =
+              if target_words == [], do: "", else: " (#{length(target_words)} target words)"
+
             progress.(
-              "#{LanguageApp.Languages.level_label(language, task_level)}: generating #{slug} ..."
+              "#{LanguageApp.Languages.level_label(language, task_level)}: generating #{slug}#{target_note} ..."
             )
 
             story_opts =
@@ -262,6 +284,7 @@ defmodule LanguageApp.Content.SeedGenerator do
               |> Keyword.put(:slug, slug)
               |> Keyword.put(:dictionary_index, index)
               |> Keyword.put(:language, language)
+              |> put_coverage_story_opts(target_words)
 
             Pipeline.generate_story(task_level, story_opts)
           end,
@@ -395,6 +418,92 @@ defmodule LanguageApp.Content.SeedGenerator do
   defp slug_prefix("ru"), do: "ru"
   defp slug_prefix(_), do: "hsk"
 
+  defp put_coverage_options!(opts, progress) do
+    coverage? = Keyword.get(opts, :coverage, false)
+    language = Keyword.get(opts, :language, "zh")
+    batch_size = Keyword.get(opts, :coverage_batch_size, 20)
+
+    cond do
+      coverage? and language != "zh" ->
+        raise ArgumentError, "coverage-targeted generation is only supported for zh"
+
+      not is_integer(batch_size) or batch_size < 1 ->
+        raise ArgumentError,
+              ":coverage_batch_size must be a positive integer, got: #{inspect(batch_size)}"
+
+      true ->
+        entries =
+          if coverage? do
+            progress.("Coverage targeting enabled: loading missing HSK words ...")
+            Keyword.get(opts, :coverage_entries) || load_coverage_entries(language)
+          else
+            []
+          end
+
+        opts
+        |> Keyword.put(:coverage, coverage?)
+        |> Keyword.put(:coverage_batch_size, batch_size)
+        |> Keyword.put(:coverage_entries, entries)
+    end
+  end
+
+  defp load_coverage_entries(language) do
+    Repo.all(
+      from d in DictionaryEntry,
+        where: d.language_code == ^language,
+        order_by: [asc: d.hsk_level, asc: d.frequency_rank, asc: d.simplified]
+    )
+  end
+
+  defp assign_coverage_targets(tasks, level, stories, opts) do
+    if Keyword.get(opts, :coverage, false) and tasks != [] do
+      batch_size = Keyword.get(opts, :coverage_batch_size, 20)
+      entries = Keyword.get(opts, :coverage_entries, [])
+
+      batches =
+        Coverage.plan_batches(stories, level, entries, batch_size, max_batches: length(tasks))
+
+      tasks
+      |> Enum.with_index()
+      |> Enum.map(fn {task, index} ->
+        case Enum.at(batches, index) do
+          words when is_list(words) and words != [] -> Map.put(task, :required_words, words)
+          _ -> task
+        end
+      end)
+    else
+      tasks
+    end
+  end
+
+  # In coverage mode, build the tokenizer index from entries up to
+  # `level + max_level_delta` so rare high-level headwords cannot shadow
+  # common lower-level phrases during longest-match segmentation (for example
+  # HSK 7 不知 shadowing HSK 1-2 不 + 知道 in an HSK 2 story). Words above the
+  # tolerance cutoff are rejected by the validator either way.
+  defp put_level_scoped_index(pipeline_opts, level, language, opts) do
+    if Keyword.get(opts, :coverage, false) and
+         not Keyword.get(opts, :explicit_dictionary_index, false) do
+      max_delta = Keyword.get(pipeline_opts, :max_level_delta, 2)
+
+      index =
+        Languages.tokenizer(language).load_index(language: language, hsk_level: level + max_delta)
+
+      Keyword.put(pipeline_opts, :dictionary_index, index)
+    else
+      pipeline_opts
+    end
+  end
+
+  defp put_coverage_story_opts(opts, []), do: opts
+
+  defp put_coverage_story_opts(opts, words) when is_list(words) do
+    opts
+    |> Keyword.put(:required_words, words)
+    |> Keyword.put_new(:min_tokens_total, max(24, length(words) * 4))
+    |> Keyword.put_new(:max_sentences_per_chapter, 7)
+  end
+
   defp load_manifest!(path) do
     case SeedManifest.load_or_empty(path) do
       {:ok, manifest} -> manifest
@@ -424,7 +533,7 @@ defmodule LanguageApp.Content.SeedGenerator do
         errors when is_list(errors) and errors != [] ->
           details =
             errors
-            |> Enum.take(5)
+            |> Enum.take(8)
             |> Enum.map(fn
               %{message: message} -> message
               %{description: description} -> description
@@ -432,7 +541,7 @@ defmodule LanguageApp.Content.SeedGenerator do
             end)
             |> Enum.join(" | ")
 
-          " — " <> details
+          " — #{length(errors)} error(s): " <> details
 
         _ ->
           ""

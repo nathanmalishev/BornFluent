@@ -250,6 +250,84 @@ defmodule LanguageApp.Content.PipelineTest do
     end
   end
 
+  describe "coverage-targeted generation (required_words)" do
+    test "passes required words to generation/verification and records coverage", context do
+      required = [%{simplified: "学校", pinyin: "xuéxiào", definitions: ["school"]}]
+      DeepSeekFake.set(story: [ContentFixtures.valid_story()], verify: [@verification_pass])
+
+      assert {:ok, record} =
+               Pipeline.generate_story(1, pipeline_opts(context, required_words: required))
+
+      assert record["coverage"] == %{
+               "required_words" => ["学校"],
+               "present_words" => ["学校"],
+               "missing_words" => [],
+               "required_count" => 1,
+               "present_count" => 1
+             }
+
+      [story_call, verify_call] = DeepSeekFake.calls()
+      assert story_call.type == :story
+      assert [%{simplified: "学校"}] = story_call.opts[:required_words]
+      assert verify_call.type == :verify
+      assert [%{simplified: "学校"}] = verify_call.opts[:required_words]
+    end
+
+    test "retries with missing required words in feedback and succeeds", context do
+      required = [%{simplified: "咖啡", pinyin: "kāfēi", definitions: ["coffee"]}]
+
+      with_coffee =
+        ContentFixtures.valid_story()
+        |> update_in(
+          ["chapters", Access.at(0), "sentences", Access.at(0)],
+          fn sentence ->
+            %{
+              sentence
+              | "zh_text" => "今天，我在学校喝咖啡。",
+                "pinyin" => "Jīntiān, wǒ zài xuéxiào hē kāfēi.",
+                "en_text" => "Today, I drink coffee at school."
+            }
+          end
+        )
+
+      DeepSeekFake.set(
+        story: [ContentFixtures.valid_story(), with_coffee],
+        verify: [@verification_pass]
+      )
+
+      assert {:ok, record} =
+               Pipeline.generate_story(1, pipeline_opts(context, required_words: required))
+
+      assert record["generation"]["attempts"] == 2
+      assert record["coverage"]["required_words"] == ["咖啡"]
+      assert record["coverage"]["present_words"] == ["咖啡"]
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 2
+      assert Enum.at(story_calls, 1).feedback =~ "missing_required_word"
+      assert Enum.at(story_calls, 1).feedback =~ "咖啡"
+    end
+
+    test "bounded failure when required words never appear", context do
+      required = [%{simplified: "咖啡", pinyin: "kāfēi", definitions: ["coffee"]}]
+
+      DeepSeekFake.set(
+        story: fn _level, _opts -> ContentFixtures.valid_story() end,
+        verify: [@verification_pass]
+      )
+
+      assert {:error, failure} =
+               Pipeline.generate_story(
+                 1,
+                 pipeline_opts(context, required_words: required, max_attempts: 2)
+               )
+
+      assert failure.stage == :deterministic_validation
+      assert Enum.any?(failure.errors, &(&1.code == :missing_required_word))
+      assert Enum.all?(DeepSeekFake.calls(), &(&1.type == :story))
+    end
+  end
+
   describe "retries with feedback" do
     test "retries generation when deterministic validation finds out-of-level words", context do
       DeepSeekFake.set(
