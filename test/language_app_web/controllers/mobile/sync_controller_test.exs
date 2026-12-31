@@ -784,6 +784,102 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert progress.client_updated_at == nil
     end
 
+    test "null tagIds is a no-op even with categoryId null; deleted categoryId keeps survivors",
+         %{
+           user: user,
+           token: token,
+           entry_ni: entry_ni
+         } do
+      {:ok, first} = Vocabulary.create_tag(user.id, "First")
+      {:ok, second} = Vocabulary.create_tag(user.id, "Second")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, entry_ni.id, [first.id, second.id])
+
+      post_row = fn attrs ->
+        payload = %{
+          "wordProgress" => [
+            Map.merge(%{"dictionaryEntryId" => 271, "status" => "learning"}, attrs)
+          ]
+        }
+
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+      end
+
+      # Explicit null tagIds leaves tags unchanged even when categoryId is null.
+      noop =
+        post_row.(%{
+          "status" => "known",
+          "tagIds" => nil,
+          "categoryId" => nil,
+          "updatedAt" => "2030-02-01T00:00:00Z"
+        })
+
+      assert noop["applied"] == 1
+      progress = Vocabulary.get_user_progress(user.id, entry_ni.id)
+      assert progress.status == "known"
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) == Enum.sort([first.id, second.id])
+
+      # Deleting the referenced legacy category must not clear the surviving tag.
+      {:ok, _deleted} = Vocabulary.delete_tag(user.id, first.id)
+
+      after_delete =
+        post_row.(%{
+          "status" => "learning",
+          "categoryId" => first.id,
+          "updatedAt" => "2030-02-02T00:00:00Z"
+        })
+
+      assert after_delete["applied"] == 1
+      progress = Vocabulary.get_user_progress(user.id, entry_ni.id)
+      assert progress.status == "learning"
+      assert Enum.map(progress.tags, & &1.id) == [second.id]
+    end
+
+    test "legacy categoryId change is idempotent across retries", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni
+    } do
+      {:ok, first} = Vocabulary.create_tag(user.id, "First")
+      {:ok, second} = Vocabulary.create_tag(user.id, "Second")
+      {:ok, third} = Vocabulary.create_tag(user.id, "Third")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, entry_ni.id, [first.id, second.id])
+
+      payload = %{
+        "wordProgress" => [
+          %{
+            "dictionaryEntryId" => 271,
+            "status" => "learning",
+            "categoryId" => third.id,
+            "updatedAt" => "2030-03-01T00:00:00Z"
+          }
+        ]
+      }
+
+      send = fn ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+      end
+
+      first_resp = send.()
+      assert first_resp["applied"] == 1
+
+      after_first = Vocabulary.get_user_progress(user.id, entry_ni.id)
+      assert Enum.sort(Enum.map(after_first.tags, & &1.id)) == Enum.sort([second.id, third.id])
+
+      second_resp = send.()
+      assert second_resp["applied"] == 1
+
+      after_second = Vocabulary.get_user_progress(user.id, entry_ni.id)
+      assert Enum.sort(Enum.map(after_second.tags, & &1.id)) == Enum.sort([second.id, third.id])
+    end
+
     test "empty Russian snapshot preserves Chinese listening misses and clear watermarks", %{
       user: user,
       token: token,

@@ -454,7 +454,7 @@ defmodule LanguageApp.MobileAPI.Sync do
   defp word_tag_value(row, tag_map, user_id, current_tag_ids) do
     case Map.fetch(row, "tagIds") do
       {:ok, nil} ->
-        legacy_category_value(row, tag_map, user_id, current_tag_ids)
+        {:ok, :absent}
 
       {:ok, ids} when is_list(ids) ->
         mapped =
@@ -487,23 +487,26 @@ defmodule LanguageApp.MobileAPI.Sync do
       {:ok, client_id} when is_integer(client_id) ->
         case resolve_client_tag_id(tag_map, user_id, client_id) do
           nil ->
-            {:ok, {:set, []}}
+            # A deleted/unknown legacy category reference must not clear
+            # surviving tags.
+            {:ok, :absent}
 
           server_id ->
             sorted_current = Enum.sort(current_tag_ids)
 
             cond do
+              server_id in sorted_current ->
+                # Echoing any already-attached tag (including the primary
+                # lowest-id tag) must not drop other tags. This also makes
+                # retrying a legacy category change idempotent.
+                {:ok, :absent}
+
               sorted_current == [] ->
                 {:ok, {:set, [server_id]}}
 
-              List.first(sorted_current) == server_id ->
-                # An unchanged legacy category echo must not drop the word's
-                # other tags.
-                {:ok, :absent}
-
               true ->
                 # A deliberate legacy category change replaces the primary
-                # (lowest-id) tag while keeping the word's other tags.
+                # (lowest-id) tag once while keeping the word's other tags.
                 remaining = List.delete(sorted_current, List.first(sorted_current))
                 {:ok, {:set, Enum.uniq([server_id | remaining])}}
             end

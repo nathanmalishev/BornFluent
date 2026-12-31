@@ -67,13 +67,17 @@ defmodule LanguageAppWeb.ListeningGameLive do
       |> assign(:passing_score, @passing_score)
       |> assign(:max_answer_graphemes, @max_answer_graphemes)
       |> assign(:available_counts, %{})
+      |> assign(:route_prefix, "")
       |> assign_session_defaults()
 
     {:ok, socket}
   end
 
   @impl true
-  def handle_params(params, _uri, socket) do
+  def handle_params(params, uri, socket) do
+    prefix = route_prefix(URI.parse(uri).path || "/")
+    socket = assign(socket, :route_prefix, prefix)
+
     with level when not is_nil(level) <- parse_level(params["level"]),
          seed when not is_nil(seed) <- parse_seed(params["seed"]) do
       apply_session_params(socket, params, level, seed)
@@ -92,7 +96,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
 
       params = session_params(level, seed, 0, [], nil, nil, focus_ids, sentence_ids)
 
-      {:noreply, push_patch(socket, to: listening_path(params))}
+      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
     else
       _ -> {:noreply, socket}
     end
@@ -115,7 +119,10 @@ defmodule LanguageAppWeb.ListeningGameLive do
           socket.assigns.sentence_ids
         )
 
-      {:noreply, socket |> assign(:answer_error, nil) |> push_patch(to: listening_path(params))}
+      {:noreply,
+       socket
+       |> assign(:answer_error, nil)
+       |> push_patch(to: listening_path(params, socket.assigns.route_prefix))}
     else
       {:error, :invalid_answer} ->
         {:noreply, assign(socket, :answer_error, answer_error_message(raw))}
@@ -159,7 +166,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
           socket.assigns.sentence_ids
         )
 
-      {:noreply, push_patch(socket, to: listening_path(params))}
+      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
     else
       {:noreply, socket}
     end
@@ -172,14 +179,18 @@ defmodule LanguageAppWeb.ListeningGameLive do
       focus_ids = load_focus_ids(socket, level)
       sentence_ids = fresh_sentence_ids(socket, level, seed, focus_ids)
       params = session_params(level, seed, 0, [], nil, nil, focus_ids, sentence_ids)
-      {:noreply, push_patch(socket, to: listening_path(params))}
+      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
     else
       {:noreply, socket}
     end
   end
 
   def handle_event("change_level", _params, socket) do
-    {:noreply, push_patch(socket, to: scoped_path(@session_path))}
+    {:noreply,
+     push_patch(socket,
+       to:
+         route_language_path(socket.assigns.route_prefix, socket.assigns.language, @session_path)
+     )}
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
@@ -202,7 +213,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
           socket.assigns.sentence_ids
         )
 
-      {:noreply, push_patch(socket, to: listening_path(params))}
+      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
     else
       {:noreply, clear_grading_key(socket, key)}
     end
@@ -920,7 +931,16 @@ defmodule LanguageAppWeb.ListeningGameLive do
     if canonical_params_match?(params, %{}) do
       {:noreply, socket}
     else
-      {:noreply, push_patch(socket, to: scoped_path(@session_path), replace: true)}
+      {:noreply,
+       push_patch(socket,
+         to:
+           route_language_path(
+             socket.assigns.route_prefix,
+             socket.assigns.language,
+             @session_path
+           ),
+         replace: true
+       )}
     end
   end
 
@@ -1055,7 +1075,11 @@ defmodule LanguageAppWeb.ListeningGameLive do
     if canonical_params_match?(params, expected) do
       {:noreply, maybe_start_grading(socket)}
     else
-      {:noreply, push_patch(socket, to: listening_path(expected), replace: true)}
+      {:noreply,
+       push_patch(socket,
+         to: listening_path(expected, socket.assigns.route_prefix),
+         replace: true
+       )}
     end
   end
 
@@ -1204,14 +1228,14 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp maybe_put(params, _key, ""), do: params
   defp maybe_put(params, key, value), do: Map.put(params, key, value)
 
-  defp listening_path(params) do
+  defp listening_path(params, prefix) do
     path =
       case URI.encode_query(params) do
         "" -> @session_path
         query -> @session_path <> "?" <> query
       end
 
-    scoped_path(path)
+    route_language_path(prefix, "zh", path)
   end
 
   defp canonical_params_match?(params, expected) do

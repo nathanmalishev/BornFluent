@@ -15,6 +15,16 @@ defmodule LanguageAppWeb.ToneGuessLiveTest do
       %{user: user_fixture()}
     end
 
+    test "keeps /zh patch targets inside the zh live session", %{conn: conn, user: user} do
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live("/zh/vocab/tone-guess")
+
+      view |> element("#tone-guess-difficulty-easy") |> render_click()
+      path = assert_patch(view)
+      assert String.starts_with?(path, "/zh/vocab/tone-guess?")
+      assert has_element?(view, "#tone-guess-empty")
+    end
+
     test "shows the setup screen with difficulty pools and the user's words option", %{
       conn: conn,
       user: user

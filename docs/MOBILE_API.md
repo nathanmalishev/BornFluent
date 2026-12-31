@@ -657,15 +657,15 @@ Semantics (last-write-wins is fine; local-first):
   (`status, due_at, interval_days, ease_factor, reps, lapses, known_streak,
   last_reviewed_at`), update only if incoming `updatedAt` is newer than stored
   or always (LWW with timestamps; rows have `updated_at`). Apply tags from
-  `tagIds` (exact set of client tag IDs; unknown IDs are dropped; `null`
-  leaves tags unchanged) or the legacy single `categoryId`: `null` clears all
-  tags, an ID equal to the current primary (lowest) tag leaves the tag set
-  unchanged (so older clients echoing `categoryId` do not drop other tags), a
-  different ID replaces the primary tag while keeping other tags, and an
-  unknown ID clears tags. Malformed non-list `tagIds` or non-integer
-  `categoryId` values skip the row instead of clearing tags. Omit both keys to
-  leave tags unchanged. Map tag names/ids after upserting
-  `tags`/`categories`.
+  `tagIds` (`[]` clears all, `null` leaves tags unchanged, exact set of client
+  tag IDs otherwise, unknown IDs are dropped) or the legacy single
+  `categoryId`: `null` clears all tags; an ID already present in the word's
+  tags leaves the tag set unchanged (idempotent echo); a new ID replaces the
+  lowest-id primary tag once while keeping other tags (replays with the same
+  ID are idempotent); an unknown or deleted-category ID leaves surviving tags
+  unchanged. Malformed non-list `tagIds` or non-integer `categoryId` values
+  skip the row instead of clearing tags. Omit both keys to leave tags
+  unchanged. Map tag names/ids after upserting `tags`/`categories`.
 - Tags: `tags` (or legacy `categories`) are upserted by name for the user;
   client IDs are mapped to canonical server tag IDs in `serverState`, and
   stale snapshots respect rename/delete tombstones. App never sends
@@ -1118,9 +1118,10 @@ echoing allowed origins, include all of the above.)
   directly). Map `tagIds` (exact set) or legacy `categoryId`: if tags/categories
   were provided in the same request, resolve after upserting; unknown IDs are
   dropped; omitted leaves tags unchanged; malformed values skip the row.
-  Legacy `categoryId` preserves other tags when it echoes the current primary
-  or changes the primary as described in §3.8. `referenceSentenceId`: translate
-  mobile sentence ID (seed or custom offset) or nil; if unknown skip/nil.
+  Legacy `categoryId` preserves surviving tags when it echoes an existing tag,
+  references an already-deleted tag, or replaces the primary as described in
+  §3.8. `referenceSentenceId`: translate mobile sentence ID (seed or custom
+  offset) or nil; if unknown skip/nil.
 - Tags: local ids start at 1 for clients with no server tags; map by `name`
   per user: find existing `(user_id, name)` or create new; maintain a
   client-id → server-id map for the response and for word progress tag
