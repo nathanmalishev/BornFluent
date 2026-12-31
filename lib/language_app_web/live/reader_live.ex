@@ -663,7 +663,11 @@ defmodule LanguageAppWeb.ReaderLive do
 
     case socket.assigns[:word_sheet] do
       %{token_id: token_id} when is_integer(token_id) ->
-        case find_token(rendered_sentences(socket), token_id) do
+        sheet_token =
+          find_token(rendered_sentences(socket), token_id) ||
+            find_any_token(socket.assigns.chapter_sections, token_id)
+
+        case sheet_token do
           {sentence, token} ->
             {:noreply, assign(socket, :word_sheet, build_word_sheet(socket, sentence, token))}
 
@@ -1191,6 +1195,13 @@ defmodule LanguageAppWeb.ReaderLive do
     end)
   end
 
+  defp find_any_token(sections, token_id) do
+    case find_token_in_sections(sections, token_id) do
+      {_section, _section_index, sentence, token} -> {sentence, token}
+      nil -> nil
+    end
+  end
+
   defp activate_section_for_token(socket, section, section_index, sentence) do
     sentence_index = Enum.find_index(section.sentences, &(&1.id == sentence.id)) || 0
 
@@ -1514,13 +1525,21 @@ defmodule LanguageAppWeb.ReaderLive do
 
   defp card_dependency_ids(cards) do
     Enum.reduce(cards, MapSet.new(), fn {_key, card}, acc ->
-      acc = put_entry_id(acc, Map.get(card, :entry_id))
+      acc =
+        acc
+        |> put_entry_id(Map.get(card, :entry_id))
+        |> put_entry_ids(Map.get(card, :dependency_ids, []))
 
       Enum.reduce(Map.get(card, :chars, []), acc, fn char, acc ->
-        acc = put_entry_id(acc, Map.get(char, :entry_id))
+        acc =
+          acc
+          |> put_entry_id(Map.get(char, :entry_id))
+          |> put_entry_ids(Map.get(char, :dependency_ids, []))
 
         Enum.reduce(Map.get(char, :components, []), acc, fn component, acc ->
-          put_entry_id(acc, Map.get(component, :entry_id))
+          acc
+          |> put_entry_id(Map.get(component, :entry_id))
+          |> put_entry_ids(Map.get(component, :dependency_ids, []))
         end)
       end)
     end)
@@ -1528,6 +1547,12 @@ defmodule LanguageAppWeb.ReaderLive do
 
   defp put_entry_id(set, id) when is_integer(id), do: MapSet.put(set, id)
   defp put_entry_id(set, _id), do: set
+
+  defp put_entry_ids(set, ids) when is_list(ids) do
+    Enum.reduce(ids, set, fn id, acc -> put_entry_id(acc, id) end)
+  end
+
+  defp put_entry_ids(set, _ids), do: set
 
   defp do_assign_updated_entries(socket, updates) do
     update_sentences = fn sentences ->

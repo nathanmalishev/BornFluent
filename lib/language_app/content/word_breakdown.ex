@@ -217,7 +217,8 @@ defmodule LanguageApp.Content.WordBreakdown do
             char: component,
             pinyin: component_pinyin,
             definitions: component_definitions,
-            entry_id: component_entry_id
+            entry_id: component_entry_id,
+            dependency_ids: candidate_ids(Map.get(dict_chars, component, []))
           }
         end)
 
@@ -227,6 +228,7 @@ defmodule LanguageApp.Content.WordBreakdown do
         definitions: definitions,
         hsk_level: hsk_level,
         entry_id: dict_char && dict_char.id,
+        dependency_ids: candidate_ids(candidates),
         decomposition: decomposition,
         radical: meta && meta.radical,
         hint: meta && meta.hint,
@@ -508,6 +510,15 @@ defmodule LanguageApp.Content.WordBreakdown do
       end
     end
   end
+
+  defp candidate_ids(candidates) when is_list(candidates) do
+    candidates
+    |> Enum.map(& &1.id)
+    |> Enum.filter(&is_integer/1)
+    |> Enum.uniq()
+  end
+
+  defp candidate_ids(_candidates), do: []
 
   defp find_char_entry([], _pinyin, _mode), do: nil
 

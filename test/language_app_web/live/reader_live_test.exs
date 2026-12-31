@@ -2299,10 +2299,18 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       char_entry =
         dictionary_entry_fixture(%{
           simplified: "好",
-          pinyin: "hǎo",
-          definitions: ["old meaning"],
-          hsk_level: 1
+          pinyin: "",
+          definitions: [],
+          hsk_level: 3
         })
+
+      cedict_entry_fixture(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hǎo",
+        pinyin_numbered: "hao3",
+        definitions: ["cedict good"]
+      })
 
       sentence = sentence_fixture(chapter, %{zh_text: "你好"})
 
@@ -2321,17 +2329,78 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       card_selector =
         "#dictionary-card-store [data-dictionary-card='e#{word_entry.id}|你好|nǐ hǎo']"
 
-      assert view |> element(card_selector) |> render() =~ "old meaning"
+      assert view |> element(card_selector) |> render() =~ "cedict good"
 
       {:ok, _} =
-        Vocabulary.update_dictionary_entry(char_entry, %{definitions: ["fresh meaning"]})
+        Vocabulary.update_dictionary_entry(char_entry, %{
+          pinyin: "hǎo",
+          definitions: ["fresh meaning"]
+        })
 
       assert :ok = WordLookup.broadcast_updated([char_entry.id])
       _ = :sys.get_state(view.pid)
 
       card_html = view |> element(card_selector) |> render()
       assert card_html =~ "fresh meaning"
-      refute card_html =~ "old meaning"
+      assert card_html =~ "HSK 3"
+      refute card_html =~ "cedict good"
+    end
+
+    test "definition broadcasts refresh an open sheet for a non-rendered chapter token", %{
+      conn: conn
+    } do
+      story = published_story()
+      chapter_one = chapter_fixture(story, %{title_zh: "第一章"})
+      chapter_two = chapter_fixture(story, %{title_zh: "第二章"})
+
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "世界",
+          pinyin: "shì jiè",
+          definitions: ["old world"],
+          hsk_level: 1
+        })
+
+      sentence_one = sentence_fixture(chapter_one, %{zh_text: "你好"})
+
+      token_fixture(sentence_one, %{
+        position: 0,
+        surface: "你好",
+        pinyin: "nǐ hǎo",
+        char_start: 0,
+        char_end: 2
+      })
+
+      sentence_two = sentence_fixture(chapter_two, %{zh_text: "世界"})
+
+      token_two =
+        token_fixture(sentence_two, %{
+          position: 0,
+          surface: "世界",
+          pinyin: "shì jiè",
+          dictionary_entry_id: entry.id,
+          hsk_level: 1,
+          char_start: 0,
+          char_end: 2
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}?word=#{token_two.id}")
+
+      assert view |> element("#word-sheet-definitions") |> render() =~ "old world"
+
+      view |> element("#reader-settings-button") |> render_click()
+      view |> element("#continuous-reading-toggle") |> render_click()
+
+      refute has_element?(view, "#sentence-#{sentence_two.id}")
+      assert has_element?(view, "#word-sheet")
+
+      {:ok, _} =
+        Vocabulary.update_dictionary_entry(entry, %{definitions: ["new world"]})
+
+      assert :ok = WordLookup.broadcast_updated([entry.id])
+      _ = :sys.get_state(view.pid)
+
+      assert view |> element("#word-sheet-definitions") |> render() =~ "new world"
     end
 
     test "reloading a ?word= link queues missing definition lookup", %{conn: conn} do

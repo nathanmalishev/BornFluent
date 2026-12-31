@@ -226,6 +226,36 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert hang.definitions == ["row", "line"]
     end
 
+    test "exposes dictionary candidate dependency ids even when CC-CEDICT supplies content" do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "好",
+          pinyin: "",
+          definitions: [],
+          hsk_level: 3
+        })
+
+      cedict_entry_fixture(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hǎo",
+        pinyin_numbered: "hao3",
+        definitions: ["cedict good"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "好", pinyin: "hǎo", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|好|hǎo" => %{chars: [hao]}} = cards
+      assert hao.definitions == ["cedict good"]
+      assert hao.hsk_level == nil
+      assert hao.entry_id == nil
+      assert hao.dependency_ids == [entry.id]
+    end
+
     test "matches blank-pinyin character fallback definitions to the selected dictionary reading" do
       dictionary_entry_fixture(%{
         simplified: "行",
