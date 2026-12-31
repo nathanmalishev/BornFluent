@@ -267,6 +267,18 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert {ren.char, ren.pinyin, ren.definitions} == {"人", "rén", ["person"]}
     end
 
+    test "keeps independent er syllables when fallback alignment is used" do
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "而且", pinyin: "érqiě", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|而且|érqiě" => %{chars: [er, qie]}} = cards
+      assert er.pinyin == "ér"
+      assert qie.pinyin == "qiě"
+    end
+
     test "exposes dictionary candidate dependency ids even when CC-CEDICT supplies content" do
       entry =
         dictionary_entry_fixture(%{

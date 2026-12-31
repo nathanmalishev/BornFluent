@@ -616,7 +616,7 @@ defmodule LanguageApp.Content.WordBreakdown do
       next_char = Enum.at(han_chars, index + 1)
 
       String.length(trimmed) > 1 and String.ends_with?(String.downcase(trimmed), "r") and
-        next_char != "儿"
+        TonePairs.base_pinyin(trimmed) != "er" and next_char != "儿"
     end)
   end
 
