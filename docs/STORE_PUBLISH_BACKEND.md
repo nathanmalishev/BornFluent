@@ -72,7 +72,7 @@ Recommended order inside the transaction:
    - `user_settings`
    - `user_word_progress`
    - `user_story_progress` (remaining rows)
-   - `vocab_categories` and `vocab_category_tombstones`
+   - `vocab_tags`, `vocab_word_tags`, and `vocab_tag_tombstones`
    - `user_listening_misses`, `user_listening_history`,
      `user_listening_miss_tombstones`, `user_listening_clear_watermarks`
    - `user_sync_revisions`
@@ -92,7 +92,7 @@ new `delete_account_test.exs`):
 
 - Unauthenticated `DELETE /api/v1/me` → 401.
 - Wrong/missing `confirm` → 422 with `fields.confirm`, user still exists.
-- Valid deletion → 204; user row, tokens, settings, progress, categories,
+- Valid deletion → 204; user row, tokens, settings, progress, tags,
   listening rows, practice attempts, votes, custom requests, and authored
   stories/children are gone.
 - Authored community story is gone and no longer appears in
@@ -263,7 +263,7 @@ templates in `lib/language_app_web/controllers/legal_html/` (`support.html.heex`
 
 ### `/data-deletion`
 - In-app steps: Account → Delete account → type `DELETE` to confirm; what is
-  deleted (account, tokens, settings, progress, categories, listening data,
+  deleted (account, tokens, settings, progress, tags, listening data,
   practice attempts, votes, custom requests, authored stories) and that
   deletion invalidates login.
 - Email deletion requests to `support@bornfluent.app` for users who cannot sign

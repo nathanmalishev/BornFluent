@@ -167,7 +167,8 @@ defmodule LanguageAppWeb.Router do
         {LanguageAppWeb.UserAuth, :ensure_authenticated}
       ] do
       live "/vocab", VocabLive, :index
-      live "/vocab/categories", CategoriesLive, :index
+      live "/vocab/tags", TagsLive, :index
+      live "/vocab/categories", TagsLive, :legacy
       live "/vocab/review", FlashcardsLive, :review
       live "/vocab/tone-guess", ToneGuessLive, :index
       live "/vocab/listen", ListeningGameLive, :index
@@ -220,7 +221,8 @@ defmodule LanguageAppWeb.Router do
           {LanguageAppWeb.UserAuth, :ensure_authenticated}
         ] do
         live "/vocab", VocabLive, :index
-        live "/vocab/categories", CategoriesLive, :index
+        live "/vocab/tags", TagsLive, :index
+        live "/vocab/categories", TagsLive, :legacy
         live "/vocab/review", FlashcardsLive, :review
         live "/vocab/tone-guess", ToneGuessLive, :index
         live "/vocab/listen", ListeningGameLive, :index

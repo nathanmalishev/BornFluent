@@ -3,8 +3,11 @@ defmodule LanguageAppWeb.VocabLive do
   Vocabulary (`/vocab`), requires authentication.
 
   Shows due-word stats and a review call-to-action, then the signed-in user's
-  saved words with status filters and search. The word list is rendered with a
-  LiveView stream (reset on filter/search changes) and each card can mark a
+  saved words with status filters, multi-tag filters (ANY / ALL / untagged),
+  search, and per-word tag management. All filter and editor state is driven
+  through URL query params and restored in `handle_params/3` so reloading or
+  reconnecting restores the same screen. The word list is rendered with a
+  LiveView stream (reset on filter/search/tag changes) and each card can mark a
   word as known or needs practice via `LanguageApp.Vocabulary.mark_word/3`.
   """
   use LanguageAppWeb, :live_view
@@ -24,10 +27,17 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:noindex, true)
       |> assign(:filter, "all")
       |> assign(:query, "")
-      |> assign(:category_filter, "all")
+      |> assign(:tags, [])
+      |> assign(:selected_tags, [])
+      |> assign(:selected_tag_ids, [])
+      |> assign(:untagged?, false)
+      |> assign(:tag_match, "any")
+      |> assign(:edit_tags_entry_id, nil)
       |> assign(:import_open?, false)
       |> assign(:import_form, import_form(%{}))
-      |> load_vocab()
+      |> assign(:import_selected_tag_ids, [])
+      |> assign(:word_counts_by_tag, %{})
+      |> assign(:untagged_count, 0)
 
     if connected?(socket) do
       _ = WordLookup.subscribe()
@@ -37,42 +47,214 @@ defmodule LanguageAppWeb.VocabLive do
     {:ok, socket}
   end
 
+  def handle_params(params, _uri, socket) do
+    user = socket.assigns.current_user
+    language_code = socket.assigns.language_code || "zh"
+
+    owned_tags = Vocabulary.list_tags(user.id)
+    saved_all = Vocabulary.list_saved_words(user.id, status: :all, language: language_code)
+
+    filter = normalize_filter(Map.get(params, "filter"))
+    query = normalize_query(Map.get(params, "q"))
+    {tag_ids, untagged?} = parse_tags_param(Map.get(params, "tags"), owned_tags)
+    untagged? = untagged? and Enum.any?(saved_all, &(&1.tags == []))
+    tag_match = normalize_tag_match(Map.get(params, "tag_match"))
+    tag_match = if tag_ids == [] or untagged?, do: "any", else: tag_match
+    import_open? = truthy?(Map.get(params, "import"))
+    edit_tags_entry_id = parse_edit_tags(Map.get(params, "edit_tags"), saved_all)
+
+    canonical =
+      build_params(%{
+        filter: filter,
+        query: query,
+        selected_tag_ids: tag_ids,
+        untagged?: untagged?,
+        tag_match: tag_match,
+        import_open?: import_open?,
+        edit_tags_entry_id: edit_tags_entry_id
+      })
+
+    socket =
+      socket
+      |> assign(:filter, filter)
+      |> assign(:query, query)
+      |> assign(:tags, owned_tags)
+      |> assign(:selected_tag_ids, tag_ids)
+      |> assign(:selected_tags, Enum.filter(owned_tags, &(&1.id in tag_ids)))
+      |> assign(:untagged?, untagged?)
+      |> assign(:tag_match, tag_match)
+      |> assign(:import_open?, import_open?)
+      |> assign(:edit_tags_entry_id, edit_tags_entry_id)
+      |> load_vocab()
+
+    if canonical_params(params) == canonical or not connected?(socket) do
+      {:noreply, socket}
+    else
+      {:noreply,
+       push_patch(socket,
+         to: vocab_path(socket.assigns.language_code, canonical),
+         replace: true
+       )}
+    end
+  end
+
   def handle_info({:word_definitions_updated, _entry_ids}, socket) do
     {:noreply, load_vocab(socket)}
   end
 
   def handle_event("filter", %{"filter" => filter}, socket) when filter in @filters do
-    {:noreply, load_vocab(socket, filter: filter)}
+    {:noreply, push_vocab(socket, %{filter: filter})}
   end
 
   def handle_event("filter", _params, socket), do: {:noreply, socket}
 
   def handle_event("search", %{"query" => query}, socket) when is_binary(query) do
-    {:noreply, load_vocab(socket, query: String.slice(query, 0, 80))}
+    {:noreply, push_vocab(socket, %{query: String.slice(query, 0, 80)})}
   end
 
   def handle_event("search", _params, socket), do: {:noreply, socket}
 
   def handle_event("reset_filters", _params, socket) do
-    {:noreply, load_vocab(socket, filter: "all", query: "", category_filter: "all")}
+    {:noreply,
+     push_vocab(socket, %{
+       filter: "all",
+       query: "",
+       selected_tag_ids: [],
+       untagged?: false,
+       tag_match: "any",
+       edit_tags_entry_id: nil
+     })}
   end
+
+  def handle_event("toggle_tag_filter", %{"tag" => "all"}, socket) do
+    {:noreply, push_vocab(socket, %{selected_tag_ids: [], untagged?: false, tag_match: "any"})}
+  end
+
+  def handle_event("toggle_tag_filter", %{"tag" => "untagged"}, socket) do
+    {:noreply,
+     push_vocab(socket, %{
+       untagged?: not socket.assigns.untagged?,
+       selected_tag_ids: [],
+       tag_match: "any"
+     })}
+  end
+
+  def handle_event("toggle_tag_filter", %{"tag" => tag_id}, socket) do
+    case parse_id(tag_id) do
+      nil ->
+        {:noreply, socket}
+
+      id ->
+        selected =
+          if id in socket.assigns.selected_tag_ids do
+            List.delete(socket.assigns.selected_tag_ids, id)
+          else
+            Enum.sort(socket.assigns.selected_tag_ids ++ [id])
+          end
+
+        {:noreply, push_vocab(socket, %{selected_tag_ids: selected, untagged?: false})}
+    end
+  end
+
+  def handle_event("toggle_tag_filter", _params, socket), do: {:noreply, socket}
+
+  def handle_event("set_tag_match", %{"tag_match" => match}, socket)
+      when match in ["any", "all"] do
+    {:noreply, push_vocab(socket, %{tag_match: match})}
+  end
+
+  def handle_event("set_tag_match", _params, socket), do: {:noreply, socket}
+
+  def handle_event("toggle_tag_editor", %{"entry-id" => entry_id}, socket) do
+    case parse_id(entry_id) do
+      nil ->
+        {:noreply, socket}
+
+      id ->
+        next = if socket.assigns.edit_tags_entry_id == id, do: nil, else: id
+        {:noreply, push_vocab(socket, %{edit_tags_entry_id: next})}
+    end
+  end
+
+  def handle_event("toggle_tag_editor", _params, socket), do: {:noreply, socket}
 
   def handle_event(
-        "category_filter",
-        %{"category_filter" => %{"value" => value}},
+        "toggle_word_tag",
+        %{"entry-id" => entry_id, "tag-id" => tag_id},
         socket
       ) do
-    {:noreply, load_vocab(socket, category_filter: value)}
+    user = socket.assigns.current_user
+
+    with {entry_id, ""} <- Integer.parse(to_string(entry_id)),
+         {tag_id, ""} <- Integer.parse(to_string(tag_id)) do
+      case Vocabulary.toggle_word_tag(user.id, entry_id, tag_id) do
+        {:ok, _progress} ->
+          {:noreply, load_vocab(socket)}
+
+        {:error, :not_found} ->
+          {:noreply, put_flash(socket, :error, gettext("That word is no longer available."))}
+
+        {:error, :invalid_tag} ->
+          {:noreply, put_flash(socket, :error, gettext("That tag is no longer available."))}
+      end
+    else
+      _ -> {:noreply, socket}
+    end
   end
 
-  def handle_event("category_filter", _params, socket), do: {:noreply, socket}
+  def handle_event("toggle_word_tag", _params, socket), do: {:noreply, socket}
+
+  def handle_event(
+        "create_tag_for_word",
+        %{"entry_id" => entry_id, "tag" => %{"name" => name}},
+        socket
+      ) do
+    user = socket.assigns.current_user
+    name = name |> to_string() |> String.trim()
+
+    with {entry_id, ""} <- Integer.parse(to_string(entry_id)),
+         true <- name != "",
+         {:ok, tag} <- Vocabulary.get_or_create_tag(user.id, name) do
+      case Vocabulary.get_user_progress(user.id, entry_id) do
+        nil ->
+          {:noreply, put_flash(socket, :error, gettext("That word is no longer available."))}
+
+        progress ->
+          already_attached? = word_has_tag?(progress, tag.id)
+
+          case Vocabulary.add_word_tag(user.id, entry_id, tag.id) do
+            {:ok, _progress} ->
+              message =
+                if already_attached?,
+                  do: gettext("Tag \"%{name}\" is already on this word.", name: tag.name),
+                  else: gettext("Added tag \"%{name}\" to this word.", name: tag.name)
+
+              {:noreply, socket |> load_vocab() |> put_flash(:info, message)}
+
+            {:error, _reason} ->
+              {:noreply,
+               put_flash(socket, :error, gettext("Could not add that tag. Please try again."))}
+          end
+      end
+    else
+      false ->
+        {:noreply,
+         put_flash(socket, :error, gettext("Enter a tag name between 1 and 40 characters."))}
+
+      _ ->
+        {:noreply,
+         put_flash(socket, :error, gettext("Enter a tag name between 1 and 40 characters."))}
+    end
+  end
+
+  def handle_event("create_tag_for_word", _params, socket), do: {:noreply, socket}
 
   def handle_event("toggle_import", _params, socket) do
-    {:noreply, assign(socket, :import_open?, not socket.assigns.import_open?)}
+    {:noreply, push_vocab(socket, %{import_open?: not socket.assigns.import_open?})}
   end
 
   def handle_event("validate_import", %{"import" => params}, socket) when is_map(params) do
-    {:noreply, assign(socket, :import_form, import_form(params))}
+    {:noreply, put_import_form(socket, params)}
   end
 
   def handle_event("validate_import", _params, socket), do: {:noreply, socket}
@@ -80,85 +262,86 @@ defmodule LanguageAppWeb.VocabLive do
   def handle_event("import_words", %{"import" => params}, socket) when is_map(params) do
     user = socket.assigns.current_user
     words = Map.get(params, "words", "")
-    new_category = params |> Map.get("new_category", "") |> to_string() |> String.trim()
-    category_id = normalize_optional_id(Map.get(params, "category_id"))
     status = normalize_import_status(Map.get(params, "status"))
-
-    fill_category_first =
-      truthy_import_flag(Map.get(params, "fill_category_first"))
+    tag_ids = normalize_tag_id_list(Map.get(params, "tag_ids"))
+    new_tags = params |> Map.get("new_tags", "") |> to_string()
+    add_to_existing = truthy_import_flag(Map.get(params, "add_to_existing"))
 
     opts = [
-      category_id: category_id,
-      category_name: new_category,
+      tag_ids: tag_ids,
+      tag_names: new_tags,
       status: status,
-      fill_category_first: fill_category_first,
+      add_to_existing: add_to_existing,
       language: socket.assigns.language_code
     ]
 
     case Vocabulary.import_words(user.id, words, opts) do
-      {:ok, %{imported: imported} = report} ->
+      {:ok, %{imported: imported, updated: updated} = report} ->
         _ = enqueue_missing_word_audio(report)
 
         socket =
           socket
           |> assign(:import_form, import_form(%{}))
-          |> load_vocab(filter: "all", query: "", category_filter: "all")
-
-        moved = Map.get(report, :moved, 0)
+          |> assign(:import_selected_tag_ids, [])
 
         socket =
           cond do
-            imported > 0 or moved > 0 ->
+            imported > 0 or updated > 0 ->
               put_flash(socket, :info, import_success_message(report))
 
             report.duplicates != [] and report.invalid == [] ->
-              put_flash(
-                socket,
-                :info,
-                gettext("Those words are already in your vocabulary.")
-              )
+              put_flash(socket, :info, gettext("Those words are already in your vocabulary."))
 
             report.invalid != [] ->
-              put_flash(
-                socket,
-                :error,
-                import_copy(socket.assigns.language_code).invalid
-              )
+              put_flash(socket, :error, import_copy(socket.assigns.language_code).invalid)
 
             true ->
               put_flash(socket, :error, gettext("No words were imported."))
           end
 
-        {:noreply, socket}
+        {:noreply,
+         push_vocab(socket, %{
+           filter: "all",
+           query: "",
+           selected_tag_ids: [],
+           untagged?: false,
+           tag_match: "any",
+           edit_tags_entry_id: nil
+         })}
 
       {:error, :empty} ->
         {:noreply,
          socket
-         |> assign(:import_form, import_form(params))
+         |> put_import_form(params)
          |> put_flash(:error, import_copy(socket.assigns.language_code).empty)}
 
       {:error, :too_many} ->
         {:noreply,
          socket
-         |> assign(:import_form, import_form(params))
+         |> put_import_form(params)
          |> put_flash(:error, gettext("Import at most 500 words at a time."))}
 
-      {:error, :invalid_category} ->
+      {:error, :invalid_tag} ->
         {:noreply,
          socket
-         |> assign(:import_form, import_form(params))
-         |> put_flash(:error, gettext("That category is not available. Please choose another."))}
+         |> put_import_form(params)
+         |> put_flash(
+           :error,
+           gettext(
+             "That tag is not available. Use owned tags or valid new names (1–40 characters)."
+           )
+         )}
 
       {:error, :invalid_status} ->
         {:noreply,
          socket
-         |> assign(:import_form, import_form(params))
+         |> put_import_form(params)
          |> put_flash(:error, gettext("Choose a valid status: Saved, Learning, or Known."))}
 
       {:error, _reason} ->
         {:noreply,
          socket
-         |> assign(:import_form, import_form(params))
+         |> put_import_form(params)
          |> put_flash(:error, gettext("Could not import those words. Please try again."))}
     end
   end
@@ -178,19 +361,40 @@ defmodule LanguageAppWeb.VocabLive do
 
   def handle_event("mark_word", _params, socket), do: {:noreply, socket}
 
-  defp load_vocab(socket, opts \\ []) do
+  defp word_has_tag?(%{tags: tags}, tag_id) when is_list(tags) do
+    Enum.any?(tags, &(&1.id == tag_id))
+  end
+
+  defp word_has_tag?(_progress, _tag_id), do: false
+
+  defp push_vocab(socket, overrides) do
+    assigns = socket.assigns
+
+    params =
+      build_params(%{
+        filter: Map.get(overrides, :filter, assigns.filter),
+        query: Map.get(overrides, :query, assigns.query),
+        selected_tag_ids: Map.get(overrides, :selected_tag_ids, assigns.selected_tag_ids),
+        untagged?: Map.get(overrides, :untagged?, assigns.untagged?),
+        tag_match: Map.get(overrides, :tag_match, assigns.tag_match),
+        import_open?: Map.get(overrides, :import_open?, assigns.import_open?),
+        edit_tags_entry_id: Map.get(overrides, :edit_tags_entry_id, assigns.edit_tags_entry_id)
+      })
+
+    push_patch(socket, to: vocab_path(assigns.language_code, params))
+  end
+
+  defp load_vocab(socket) do
     user = socket.assigns.current_user
-    filter = Keyword.get(opts, :filter, socket.assigns.filter)
-    query = Keyword.get(opts, :query, socket.assigns.query)
+    language_code = socket.assigns.language_code || "zh"
+    filter = socket.assigns.filter
+    query = socket.assigns.query
+    selected_tag_ids = socket.assigns.selected_tag_ids
+    untagged? = socket.assigns.untagged?
+    tag_match = socket.assigns.tag_match
+    owned_tags = Vocabulary.list_tags(user.id)
 
-    category_filter =
-      opts
-      |> Keyword.get(:category_filter, Map.get(socket.assigns, :category_filter, "all"))
-      |> normalize_category_filter()
-
-    language_code = socket.assigns.language_code
     all = Vocabulary.list_saved_words(user.id, status: :all, language: language_code)
-    categories = Vocabulary.list_categories(user.id)
 
     counts = %{
       all: length(all),
@@ -199,26 +403,166 @@ defmodule LanguageAppWeb.VocabLive do
       known: Enum.count(all, &(&1.status == "known"))
     }
 
+    tag_scope =
+      cond do
+        untagged? -> :untagged
+        selected_tag_ids == [] -> :all
+        true -> {:tags, selected_tag_ids, String.to_atom(tag_match)}
+      end
+
     words =
       all
       |> Enum.filter(&matches_filter?(&1, filter))
       |> Enum.filter(&matches_query?(&1, query))
-      |> Enum.filter(&matches_category?(&1, category_filter))
+      |> Enum.filter(&Vocabulary.matches_tags?(&1, tag_scope))
 
-    socket
-    |> assign(:filter, filter)
-    |> assign(:query, query)
-    |> assign(:category_filter, category_filter)
-    |> assign(:categories, categories)
-    |> assign(:search_form, to_form(%{"query" => query}))
-    |> assign(:category_filter_form, to_form(%{"value" => category_filter}, as: :category_filter))
-    |> assign(:due_count, due_count_for(user.id, category_filter, language_code))
-    |> assign(:review_path, review_path(category_filter, socket.assigns.language_code))
-    |> assign(:counts, counts)
-    |> assign(:words_empty?, words == [])
-    |> assign(:has_saved_words?, counts.all > 0)
+    word_counts_by_tag =
+      Enum.reduce(all, %{}, fn progress, acc ->
+        Enum.reduce(progress.tags, acc, fn tag, acc ->
+          Map.update(acc, tag.id, 1, &(&1 + 1))
+        end)
+      end)
+
+    due_count =
+      Vocabulary.count_due_words(user.id,
+        tags: if(untagged?, do: :untagged, else: selected_tag_ids),
+        tag_match: tag_match,
+        language: language_code
+      )
+
+    assign(socket,
+      filter: filter,
+      query: query,
+      tags: owned_tags,
+      selected_tags: Enum.filter(owned_tags, &(&1.id in selected_tag_ids)),
+      selected_tag_ids: selected_tag_ids,
+      untagged?: untagged?,
+      tag_match: tag_match,
+      word_counts_by_tag: word_counts_by_tag,
+      untagged_count: Enum.count(all, &(&1.tags == [])),
+      search_form: to_form(%{"query" => query}),
+      due_count: due_count,
+      review_path: review_path(selected_tag_ids, untagged?, tag_match, language_code),
+      counts: counts,
+      words_empty?: words == [],
+      has_saved_words?: counts.all > 0
+    )
     |> stream(:words, words, reset: true, dom_id: &word_dom_id/1)
   end
+
+  defp build_params(state) do
+    %{}
+    |> maybe_put("filter", if(state.filter != "all", do: state.filter))
+    |> maybe_put("q", if(state.query != "", do: state.query))
+    |> maybe_put("tags", tags_param_value(state.selected_tag_ids, state.untagged?))
+    |> maybe_put(
+      "tag_match",
+      if(state.selected_tag_ids != [] and not state.untagged? and state.tag_match == "all",
+        do: "all"
+      )
+    )
+    |> maybe_put("import", if(state.import_open?, do: "1"))
+    |> maybe_put(
+      "edit_tags",
+      if(is_integer(state.edit_tags_entry_id), do: Integer.to_string(state.edit_tags_entry_id))
+    )
+  end
+
+  defp tags_param_value(_tag_ids, true), do: "untagged"
+
+  defp tags_param_value([], _untagged?) do
+    nil
+  end
+
+  defp tags_param_value(tag_ids, _untagged?) do
+    tag_ids |> Enum.sort() |> Enum.join(",")
+  end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, _key, ""), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
+  defp vocab_path(language_code, params) do
+    path = language_path(language_code, ~p"/vocab")
+
+    case URI.encode_query(params) do
+      "" -> path
+      query -> path <> "?" <> query
+    end
+  end
+
+  defp canonical_params(params) do
+    params
+    |> Map.take(~w(filter q tags tag_match import edit_tags))
+    |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
+    |> Map.new()
+  end
+
+  defp normalize_filter(filter) when filter in @filters, do: filter
+  defp normalize_filter(_filter), do: "all"
+
+  defp normalize_query(nil), do: ""
+
+  defp normalize_query(query) when is_binary(query) do
+    String.slice(query, 0, 80)
+  end
+
+  defp normalize_query(_query), do: ""
+
+  defp normalize_tag_match("all"), do: "all"
+  defp normalize_tag_match(_value), do: "any"
+
+  defp parse_tags_param(value, owned_tags) do
+    trimmed = value |> to_string() |> String.trim()
+
+    cond do
+      trimmed in ["", "all"] ->
+        {[], false}
+
+      trimmed == "untagged" ->
+        {[], true}
+
+      true ->
+        parts = String.split(trimmed, ~r/[,，]+/u, trim: true)
+
+        if Enum.any?(parts, &(String.trim(&1) == "untagged")) do
+          {[], true}
+        else
+          owned_ids = MapSet.new(owned_tags, & &1.id)
+
+          ids =
+            parts
+            |> Enum.map(&parse_id/1)
+            |> Enum.reject(&is_nil/1)
+            |> Enum.filter(&MapSet.member?(owned_ids, &1))
+            |> Enum.uniq()
+            |> Enum.sort()
+
+          {ids, false}
+        end
+    end
+  end
+
+  defp parse_edit_tags(value, saved_words) do
+    case parse_id(value) do
+      nil ->
+        nil
+
+      id ->
+        if Enum.any?(saved_words, &(&1.dictionary_entry_id == id)), do: id, else: nil
+    end
+  end
+
+  defp parse_id(value) when is_integer(value) and value > 0, do: value
+
+  defp parse_id(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {id, ""} when id > 0 -> id
+      _ -> nil
+    end
+  end
+
+  defp parse_id(_value), do: nil
 
   defp enqueue_missing_word_audio(%{imported_entry_ids: entry_ids}) do
     Enum.each(entry_ids, fn entry_id ->
@@ -236,26 +580,56 @@ defmodule LanguageAppWeb.VocabLive do
     defaults = %{
       "words" => "",
       "status" => "learning",
-      "category_id" => "",
-      "new_category" => "",
-      "fill_category_first" => false
+      "new_tags" => "",
+      "add_to_existing" => false,
+      "tag_ids" => []
     }
 
     values =
       params
-      |> Map.take(["words", "status", "category_id", "new_category", "fill_category_first"])
-      |> Map.new(fn {key, value} -> {key, value} end)
+      |> Map.take(["words", "status", "new_tags", "add_to_existing", "tag_ids"])
+      |> Map.put("tag_ids", normalize_tag_id_list(Map.get(params, "tag_ids")))
 
     values =
       defaults
       |> Map.merge(values)
-      |> Map.update!("fill_category_first", &truthy_import_flag/1)
+      |> Map.update!("add_to_existing", &truthy_import_flag/1)
 
     to_form(values, as: :import)
   end
 
+  defp put_import_form(socket, params) do
+    assign(socket,
+      import_form: import_form(params),
+      import_selected_tag_ids: normalize_tag_id_list(Map.get(params, "tag_ids"))
+    )
+  end
+
+  defp normalize_tag_id_list(nil), do: []
+
+  defp normalize_tag_id_list(values) when is_map(values) do
+    values |> Map.values() |> normalize_tag_id_list()
+  end
+
+  defp normalize_tag_id_list(values) when is_list(values) do
+    values
+    |> Enum.map(&parse_id/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
+  defp normalize_tag_id_list(value) do
+    case parse_id(value) do
+      nil -> []
+      id -> [id]
+    end
+  end
+
   defp truthy_import_flag(value) when value in [true, "true", "on", "1", 1], do: true
   defp truthy_import_flag(_value), do: false
+
+  defp truthy?(value) when value in [true, "true", "1", "on", 1], do: true
+  defp truthy?(_value), do: false
 
   defp normalize_import_status(status) when status in [nil, ""], do: "learning"
   defp normalize_import_status(status) when is_binary(status), do: String.trim(status)
@@ -269,62 +643,31 @@ defmodule LanguageAppWeb.VocabLive do
     ]
   end
 
-  defp normalize_optional_id(nil), do: nil
-  defp normalize_optional_id(""), do: nil
-
-  defp normalize_optional_id(value) when is_integer(value), do: value
-
-  defp normalize_optional_id(value) when is_binary(value) do
-    case Integer.parse(String.trim(value)) do
-      {parsed, ""} -> parsed
-      _ -> nil
-    end
-  end
-
-  defp normalize_optional_id(_value), do: nil
-
-  defp normalize_category_filter(value) when is_integer(value), do: to_string(value)
-
-  defp normalize_category_filter(value) when is_binary(value) do
-    trimmed = String.trim(value)
-
-    cond do
-      trimmed in ["", "all"] ->
-        "all"
-
-      trimmed == "uncategorized" ->
-        "uncategorized"
-
-      true ->
-        case Integer.parse(trimmed) do
-          {parsed, ""} -> to_string(parsed)
-          _ -> "all"
-        end
-    end
-  end
-
-  defp normalize_category_filter(_value), do: "all"
-
   defp import_success_message(report) do
     imported = report.imported
-    moved = Map.get(report, :moved, 0)
-    total = imported + moved
+    updated = Map.get(report, :updated, 0)
+    total = imported + updated
     word_label = if total == 1, do: "word", else: "words"
+    tag_names = Enum.map(Map.get(report, :tags, []), & &1.name)
+    tags_label = Enum.join(tag_names, ", ")
 
     message =
       cond do
-        moved > 0 and imported == 0 and report.category ->
-          gettext("Moved %{count} %{words} into %{category}",
-            count: moved,
-            words: if(moved == 1, do: "word", else: "words"),
-            category: report.category.name
+        updated > 0 and imported == 0 and tags_label != "" ->
+          gettext("Added tags to %{count} %{words}: %{tags}",
+            count: updated,
+            words: if(updated == 1, do: "word", else: "words"),
+            tags: tags_label
           )
 
-        report.category ->
-          gettext("Imported %{count} %{words} into %{category}",
+        updated > 0 and imported == 0 ->
+          gettext("Updated %{count} %{words}", count: updated, words: word_label)
+
+        tags_label != "" ->
+          gettext("Imported %{count} %{words} with tags: %{tags}",
             count: total,
             words: word_label,
-            category: report.category.name
+            tags: tags_label
           )
 
         true ->
@@ -348,45 +691,21 @@ defmodule LanguageAppWeb.VocabLive do
     end
   end
 
-  defp due_count_for(user_id, "all", language),
-    do: Vocabulary.count_due_words(user_id, language: language)
+  defp review_path(selected_tag_ids, untagged?, tag_match, language_code) do
+    params =
+      %{}
+      |> maybe_put("tags", tags_param_value(selected_tag_ids, untagged?))
+      |> maybe_put(
+        "tag_match",
+        if(selected_tag_ids != [] and not untagged? and tag_match == "all", do: "all")
+      )
 
-  defp due_count_for(user_id, "uncategorized", language),
-    do: Vocabulary.count_due_words(user_id, category: :uncategorized, language: language)
+    path = language_path(language_code, ~p"/vocab/review")
 
-  defp due_count_for(user_id, category_filter, language) do
-    case Integer.parse(category_filter) do
-      {category_id, ""} ->
-        Vocabulary.count_due_words(user_id, category: category_id, language: language)
-
-      _ ->
-        Vocabulary.count_due_words(user_id, language: language)
+    case URI.encode_query(params) do
+      "" -> path
+      query -> path <> "?" <> query
     end
-  end
-
-  defp review_path("all", language_code), do: language_path(language_code, "/vocab/review")
-
-  defp review_path(category_filter, language_code),
-    do: language_path(language_code, "/vocab/review?category=#{category_filter}")
-
-  defp category_options(categories) do
-    Enum.map(categories, &{&1.name, to_string(&1.id)})
-  end
-
-  defp category_filter_options(categories) do
-    [
-      {gettext("All categories"), "all"},
-      {gettext("Uncategorized"), "uncategorized"}
-      | category_options(categories)
-    ]
-  end
-
-  defp matches_category?(_progress, "all"), do: true
-  defp matches_category?(%{category_id: nil}, "uncategorized"), do: true
-  defp matches_category?(_progress, "uncategorized"), do: false
-
-  defp matches_category?(progress, category_filter) do
-    progress.category_id != nil and to_string(progress.category_id) == category_filter
   end
 
   defp word_dom_id(%{dictionary_entry_id: entry_id}), do: "vocab-word-#{entry_id}"
@@ -440,12 +759,12 @@ defmodule LanguageAppWeb.VocabLive do
           </div>
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <.link
-              id="vocab-manage-categories-link"
-              navigate={language_path(@language, ~p"/vocab/categories")}
+              id="vocab-manage-tags-link"
+              navigate={language_path(@language, ~p"/vocab/tags")}
               class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-200/60 px-3.5 py-2 text-sm font-semibold text-base-content/80 transition-all duration-150 hover:border-primary/40 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <.icon name="hero-folder" class="size-4" />
-              {gettext("Categories")}
+              <.icon name="hero-tag" class="size-4" />
+              {gettext("Tags")}
             </.link>
             <button
               id="vocab-import-toggle"
@@ -495,42 +814,69 @@ defmodule LanguageAppWeb.VocabLive do
               class="w-full textarea bg-base-100/60"
             />
 
-            <div class="grid gap-3 sm:grid-cols-2">
-              <.input
-                field={@import_form[:status]}
-                type="select"
-                id="vocab-import-status"
-                label={gettext("Status")}
-                options={import_status_options()}
-                class="w-full select bg-base-100/60"
-              />
-              <.input
-                field={@import_form[:category_id]}
-                type="select"
-                id="vocab-import-category"
-                label={gettext("Category")}
-                prompt={gettext("No category")}
-                options={category_options(@categories)}
-                class="w-full select bg-base-100/60"
-              />
-            </div>
+            <.input
+              field={@import_form[:status]}
+              type="select"
+              id="vocab-import-status"
+              label={gettext("Status")}
+              options={import_status_options()}
+              class="w-full select bg-base-100/60"
+            />
+
+            <fieldset id="vocab-import-tags" class="space-y-2">
+              <legend class="text-sm font-medium text-base-content/80">{gettext("Tags")}</legend>
+              <input type="hidden" name="import[tag_ids][]" value="" />
+              <p :if={@tags == []} class="text-xs text-base-content/55">
+                {gettext("No tags yet — create one below or on the Tags page.")}
+              </p>
+              <div :if={@tags != []} class="flex flex-wrap gap-1.5">
+                <label
+                  :for={tag <- @tags}
+                  id={"vocab-import-tag-label-#{tag.id}"}
+                  class="cursor-pointer select-none"
+                >
+                  <input
+                    type="checkbox"
+                    id={"vocab-import-tag-#{tag.id}"}
+                    name="import[tag_ids][]"
+                    value={tag.id}
+                    checked={tag.id in @import_selected_tag_ids}
+                    class="peer sr-only"
+                  />
+                  <span class={[
+                    "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 peer-checked:border-transparent peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary",
+                    if(tag.id in @import_selected_tag_ids,
+                      do: tag_chip_class(tag),
+                      else:
+                        "border-base-300/70 bg-base-100/50 text-base-content/65 hover:border-violet-500/35"
+                    )
+                  ]}>
+                    <.icon name="hero-tag" class="size-3" />
+                    {tag.name}
+                  </span>
+                </label>
+              </div>
+            </fieldset>
 
             <.input
-              field={@import_form[:new_category]}
+              field={@import_form[:new_tags]}
               type="text"
-              id="vocab-import-new-category"
-              label={gettext("Or create a new category")}
-              placeholder={gettext("e.g. Lesson 1")}
-              maxlength="40"
+              id="vocab-import-new-tags"
+              label={gettext("Or create new tags")}
+              placeholder={gettext("e.g. Class 5, Food")}
+              maxlength="200"
               autocomplete="off"
               class="w-full input bg-base-100/60"
             />
+            <p class="text-xs text-base-content/55">
+              {gettext("Separate multiple new tag names with commas (max 40 characters each).")}
+            </p>
 
             <.input
-              field={@import_form[:fill_category_first]}
+              field={@import_form[:add_to_existing]}
               type="checkbox"
-              id="vocab-import-fill-category"
-              label={gettext("Fill Category First")}
+              id="vocab-import-add-existing"
+              label={gettext("Add these tags to words already saved")}
               class="checkbox checkbox-sm"
             />
 
@@ -715,21 +1061,128 @@ defmodule LanguageAppWeb.VocabLive do
             <% end %>
           </div>
 
-          <.form
-            :if={@categories != []}
-            for={@category_filter_form}
-            id="vocab-category-filter-form"
-            phx-change="category_filter"
+          <section
+            :if={@tags != []}
+            id="vocab-tag-filters"
+            class="space-y-2.5 rounded-2xl border border-base-300/60 bg-base-100/40 p-3.5"
           >
-            <.input
-              field={@category_filter_form[:value]}
-              type="select"
-              id="vocab-category-filter"
-              label={gettext("Filter by category")}
-              options={category_filter_options(@categories)}
-              class="w-full select bg-base-100/60"
-            />
-          </.form>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/50">
+                  {gettext("Filter by tags")}
+                </p>
+                <p class="text-xs text-base-content/55">
+                  {gettext("Select one or more tags to combine them.")}
+                </p>
+              </div>
+              <div
+                :if={length(@selected_tag_ids) >= 2}
+                id="vocab-tag-match-toggle"
+                role="group"
+                aria-label={gettext("Combine tags")}
+                class="flex items-center gap-1 rounded-full border border-base-300/70 bg-base-200/50 p-0.5"
+              >
+                <button
+                  id="vocab-tag-match-any"
+                  type="button"
+                  phx-click="set_tag_match"
+                  phx-value-tag_match="any"
+                  aria-pressed={to_string(@tag_match == "any")}
+                  class={[
+                    "min-h-8 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold transition-colors",
+                    if(@tag_match == "any",
+                      do: "bg-primary text-primary-content shadow-sm",
+                      else: "text-base-content/60 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("Any")}
+                </button>
+                <button
+                  id="vocab-tag-match-all"
+                  type="button"
+                  phx-click="set_tag_match"
+                  phx-value-tag_match="all"
+                  aria-pressed={to_string(@tag_match == "all")}
+                  class={[
+                    "min-h-8 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold transition-colors",
+                    if(@tag_match == "all",
+                      do: "bg-primary text-primary-content shadow-sm",
+                      else: "text-base-content/60 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("All")}
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                id="vocab-tag-filter-all"
+                type="button"
+                phx-click="toggle_tag_filter"
+                phx-value-tag="all"
+                aria-pressed={to_string(@selected_tag_ids == [] and not @untagged?)}
+                class={[
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  if(@selected_tag_ids == [] and not @untagged?,
+                    do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
+                    else:
+                      "border-base-300/70 bg-base-100/50 text-base-content/65 hover:border-primary/30 hover:bg-base-200/70"
+                  )
+                ]}
+              >
+                {gettext("All")}
+                <span class="rounded-full bg-base-300/50 px-1.5 py-0.5 text-[0.62rem] tabular-nums">
+                  {@counts.all}
+                </span>
+              </button>
+              <button
+                :for={tag <- @tags}
+                id={"vocab-tag-filter-#{tag.id}"}
+                type="button"
+                phx-click="toggle_tag_filter"
+                phx-value-tag={tag.id}
+                aria-pressed={to_string(tag.id in @selected_tag_ids)}
+                class={[
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  if(tag.id in @selected_tag_ids,
+                    do: tag_chip_class(tag) <> " border-transparent shadow-sm",
+                    else:
+                      "border-base-300/70 bg-base-100/50 text-base-content/65 hover:border-violet-500/35 hover:bg-violet-500/10"
+                  )
+                ]}
+              >
+                <.icon name="hero-tag" class="size-3" />
+                {tag.name}
+                <span class="rounded-full bg-base-300/50 px-1.5 py-0.5 text-[0.62rem] tabular-nums">
+                  {Map.get(@word_counts_by_tag, tag.id, 0)}
+                </span>
+              </button>
+              <button
+                :if={@untagged_count > 0}
+                id="vocab-tag-filter-untagged"
+                type="button"
+                phx-click="toggle_tag_filter"
+                phx-value-tag="untagged"
+                aria-pressed={to_string(@untagged?)}
+                class={[
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  if(@untagged?,
+                    do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
+                    else:
+                      "border-base-300/70 bg-base-100/50 text-base-content/65 hover:border-primary/30 hover:bg-base-200/70"
+                  )
+                ]}
+              >
+                {gettext("Untagged")}
+                <span class="rounded-full bg-base-300/50 px-1.5 py-0.5 text-[0.62rem] tabular-nums">
+                  {@untagged_count}
+                </span>
+              </button>
+            </div>
+          </section>
 
           <.form
             for={@search_form}
@@ -755,6 +1208,8 @@ defmodule LanguageAppWeb.VocabLive do
             :for={{dom_id, progress} <- @streams.words}
             id={dom_id}
             progress={progress}
+            all_tags={@tags}
+            tag_editor_open?={@edit_tags_entry_id == progress.dictionary_entry_id}
           />
         </div>
 
@@ -797,7 +1252,8 @@ defmodule LanguageAppWeb.VocabLive do
 
   defp import_copy("ru") do
     %{
-      instruction: gettext("Paste Russian words separated by commas and choose a category."),
+      instruction:
+        gettext("Paste Russian words separated by commas and choose zero or more tags."),
       label: gettext("Russian words"),
       placeholder: "мама, папа, книга",
       invalid: gettext("No words were imported. Make sure each entry contains Cyrillic letters."),
@@ -807,7 +1263,8 @@ defmodule LanguageAppWeb.VocabLive do
 
   defp import_copy(_language_code) do
     %{
-      instruction: gettext("Paste Chinese words separated by commas and choose a category."),
+      instruction:
+        gettext("Paste Chinese words separated by commas and choose zero or more tags."),
       label: gettext("Chinese words"),
       placeholder: "苹果, 香蕉, 书",
       invalid:

@@ -20,7 +20,7 @@ defmodule LanguageAppWeb.MobileJSON do
   alias LanguageApp.Settings
   alias LanguageApp.Settings.UserSettings
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.{Category, DictionaryEntry, UserWordProgress}
+  alias LanguageApp.Vocabulary.{DictionaryEntry, Tag, UserWordProgress}
   alias LanguageApp.CustomStories.Vote
   alias LanguageApp.MobileAPI.ContentIds
 
@@ -331,18 +331,23 @@ defmodule LanguageAppWeb.MobileJSON do
   defp custom_story_id(story_id) when is_integer(story_id),
     do: ContentIds.custom_story_id(story_id)
 
-  @doc "Serializes a vocabulary category."
-  def category(%Category{} = category) do
+  @doc "Serializes a vocabulary tag."
+  def tag(%Tag{} = tag) do
     %{
-      id: category.id,
-      name: category.name,
-      createdAt: iso8601(category.inserted_at),
-      updatedAt: iso8601(category.updated_at)
+      id: tag.id,
+      name: tag.name,
+      createdAt: iso8601(tag.inserted_at),
+      updatedAt: iso8601(tag.updated_at)
     }
   end
 
+  @doc "Legacy alias for `tag/1` (mobile contract `categories`)."
+  def category(%Tag{} = tag), do: tag(tag)
+
   @doc "Serializes a word progress row (mobile dictionary/sentence IDs)."
   def word_progress(%UserWordProgress{} = progress) do
+    tag_ids = progress_tag_ids(progress)
+
     %{
       dictionaryEntryId: progress_dictionary_mobile_id(progress),
       status: progress.status,
@@ -353,11 +358,18 @@ defmodule LanguageAppWeb.MobileJSON do
       lapses: progress.lapses,
       knownStreak: progress.known_streak,
       lastReviewedAt: iso8601(progress.last_reviewed_at),
-      categoryId: progress.category_id,
+      categoryId: List.first(tag_ids),
+      tagIds: tag_ids,
       referenceSentenceId: optional_sentence_mobile_id(progress.reference_sentence_id),
       updatedAt: iso8601(progress.client_updated_at || progress.updated_at)
     }
   end
+
+  defp progress_tag_ids(%UserWordProgress{tags: tags}) when is_list(tags) do
+    tags |> Enum.map(& &1.id) |> Enum.sort()
+  end
+
+  defp progress_tag_ids(_progress), do: []
 
   defp progress_dictionary_mobile_id(%UserWordProgress{
          dictionary_entry: %DictionaryEntry{} = entry
@@ -411,10 +423,10 @@ defmodule LanguageAppWeb.MobileJSON do
       |> Enum.map(&word_progress/1)
       |> Enum.reject(&is_nil(&1.dictionaryEntryId))
 
-    categories =
+    tags =
       user_id
-      |> Vocabulary.list_categories()
-      |> Enum.map(&category/1)
+      |> Vocabulary.list_tags()
+      |> Enum.map(&tag/1)
 
     story_progress =
       user_id
@@ -445,7 +457,8 @@ defmodule LanguageAppWeb.MobileJSON do
       revision: Keyword.get(opts, :revision) || SyncRevision.snapshot(user_id),
       settings: settings(settings),
       wordProgress: word_progress,
-      categories: categories,
+      tags: tags,
+      categories: tags,
       storyProgress: story_progress,
       listeningMisses: listening_misses,
       votes: sync_votes(user_id)

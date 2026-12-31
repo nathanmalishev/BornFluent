@@ -557,6 +557,7 @@ defmodule LanguageAppWeb.MobileJSONTest do
       assert payload.knownStreak == 3
       assert payload.lastReviewedAt == "2026-12-23T23:00:00Z"
       assert payload.categoryId == nil
+      assert payload.tagIds == []
       assert payload.referenceSentenceId == 101_001
       assert payload.updatedAt =~ ~r/^\d{4}-\d{2}-\d{2}T/
     end
@@ -621,6 +622,7 @@ defmodule LanguageAppWeb.MobileJSONTest do
                  :revision,
                  :settings,
                  :wordProgress,
+                 :tags,
                  :categories,
                  :storyProgress,
                  :listeningMisses,
@@ -633,14 +635,20 @@ defmodule LanguageAppWeb.MobileJSONTest do
       assert [word] = state.wordProgress
       assert word.dictionaryEntryId == 271
       assert state.categories == []
+      assert state.tags == []
       assert state.storyProgress == []
       assert state.listeningMisses == []
       assert state.votes == []
       assert Repo.aggregate(UserSettings, :count, :id) == 0
     end
 
-    test "sync_state includes categories, story progress, and votes", %{user: user} do
-      {:ok, category} = Vocabulary.create_category(user.id, "Animals")
+    test "sync_state includes tags (and legacy categories), story progress, and votes", %{
+      user: user,
+      entry: entry
+    } do
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Animals")
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      {:ok, _} = Vocabulary.add_word_tag(user.id, entry.id, tag.id)
 
       story =
         story_fixture(%{
@@ -660,8 +668,12 @@ defmodule LanguageAppWeb.MobileJSONTest do
         })
 
       state = MobileJSON.sync_state(user.id)
-      assert [%{id: id, name: "Animals", createdAt: _}] = state.categories
-      assert id == category.id
+      assert [%{id: id, name: "Animals", createdAt: _}] = state.tags
+      assert state.categories == state.tags
+      assert id == tag.id
+
+      assert [%{tagIds: [^id], categoryId: ^id}] = state.wordProgress
+
       assert [%{storyId: 2, chapterId: 201, sentenceId: 201_001}] = state.storyProgress
     end
   end

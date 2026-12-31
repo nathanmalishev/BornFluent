@@ -15,7 +15,7 @@ defmodule LanguageApp.MobileAPI.SyncRevision do
   alias LanguageApp.MobileAPI.ListeningClearWatermark
   alias LanguageApp.Repo
   alias LanguageApp.Settings.UserSettings
-  alias LanguageApp.Vocabulary.{Category, UserWordProgress}
+  alias LanguageApp.Vocabulary.{Tag, UserWordProgress, WordTag}
 
   @type t :: %__MODULE__{}
 
@@ -184,9 +184,16 @@ defmodule LanguageApp.MobileAPI.SyncRevision do
           select: max(p.updated_at)
       ),
       scalar_timestamp(
-        from c in Category,
-          where: c.user_id == ^user_id,
-          select: max(c.updated_at)
+        from t in Tag,
+          where: t.user_id == ^user_id,
+          select: max(t.updated_at)
+      ),
+      scalar_timestamp(
+        from wt in WordTag,
+          join: p in UserWordProgress,
+          on: p.id == wt.user_word_progress_id,
+          where: p.user_id == ^user_id,
+          select: max(wt.updated_at)
       ),
       scalar_timestamp(
         from p in UserStoryProgress,

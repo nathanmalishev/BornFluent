@@ -11,14 +11,14 @@ defmodule LanguageAppWeb.FlashcardsLive do
   `hard`, `good`, and `easy` remove the card and schedule it for its next review
   via SRS. The review finishes once every card is removed.
 
-  The session can be scoped to one vocabulary category via the `category`
-  query param (`all`/omitted, `uncategorized`, or a user-owned category id)
-  and optionally narrowed to one HSK level via the `level` query param (1..9).
-  Invalid or foreign filter values canonicalize back to unfiltered, and
-  changing either filter starts a fresh session.
+  The session can be scoped to one or more vocabulary tags via the `tags`
+  query param (comma-separated user-owned tag ids, or `untagged`) and
+  combined with `tag_match=all` (default `any`) and an optional HSK level via
+  the `level` query param (1..9). Invalid or foreign filter values canonicalize
+  back to unfiltered, and changing any filter starts a fresh session.
 
   The review UI is URL/query-param driven so reloading or reconnecting restores
-  the exact place in the session: `mode`, `category`, `level`, `seed` (shuffle
+  the exact place in the session: `mode`, `tags`, `tag_match`, `level`, `seed` (shuffle
   seed for the session), `card` (current dictionary entry id or `"done"`), `revealed`,
   `completed`, `total`, rating counts (`again`, `hard`, `good`, `easy`),
   `requeue` (ids of pending retry cards), and `order` (the exact remaining queue
@@ -52,7 +52,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   @again_requeue_min_gap 4
   @again_requeue_max_gap 10
   @modes ~w(read listen both)
-  @url_param_keys ~w(mode category level seed card revealed completed total again hard good easy requeue order)
+  @url_param_keys ~w(mode tags tag_match level seed card revealed completed total again hard good easy requeue order)
 
   def mount(_params, _session, socket) do
     socket =
@@ -62,19 +62,19 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:rating_options, rating_options())
       |> assign(:mode_options, mode_options())
       |> assign(:mode, "read")
-      |> assign(:category, "all")
+      |> assign(:tags, [])
+      |> assign(:selected_tag_ids, [])
+      |> assign(:selected_tags, [])
+      |> assign(:untagged?, false)
+      |> assign(:tag_match, "any")
+      |> assign(:has_untagged?, false)
+      |> assign(:tag_counts, %{all: 0, untagged: 0, tags: %{}})
+      |> assign(:has_tag_picker?, false)
       |> assign(:selected_level, nil)
       |> assign(:levels, [])
       |> assign(:level_counts, %{all: 0, levels: %{}})
       |> assign(:seed, nil)
-      |> assign(:categories, [])
-      |> assign(:selected_category, nil)
-      |> assign(:category_label, nil)
-      |> assign(:category_options, [])
-      |> assign(:category_form, to_form(%{"value" => "all"}, as: :category))
-      |> assign(:has_category_picker?, false)
       |> assign(:show_settings?, false)
-      |> assign(:mobile_category_open?, false)
       |> assign(:queue, [])
       |> assign(:total, 0)
       |> assign(:completed, 0)
@@ -95,31 +95,36 @@ defmodule LanguageAppWeb.FlashcardsLive do
     settings = Settings.get_user_settings(user.id)
     mode = normalize_mode(params["mode"] || settings.flashcard_mode)
 
-    categories = Vocabulary.list_categories(user.id)
-    has_uncategorized? = Vocabulary.has_uncategorized_words?(user.id)
-    category = normalize_category(params["category"], categories, has_uncategorized?)
-    category_scope = category_scope(category)
-    selected_category = Enum.find(categories, &(to_string(&1.id) == category))
-    category_label = category_label(category, selected_category)
+    owned_tags = Vocabulary.list_tags(user.id)
+    has_untagged? = Vocabulary.has_untagged_words?(user.id)
+
+    {selected_tag_ids, untagged?} =
+      normalize_tags_param(params["tags"], owned_tags, has_untagged?)
+
+    tag_match = normalize_tag_match(params["tag_match"])
+    tag_match = if length(selected_tag_ids) < 2 or untagged?, do: "any", else: tag_match
+    selected_tags = Enum.filter(owned_tags, &(&1.id in selected_tag_ids))
     selected_level = normalize_level(params["level"])
     now = DateTime.utc_now()
 
     counts =
-      Vocabulary.due_category_counts(user.id,
+      Vocabulary.due_tag_counts(user.id,
         now: now,
         hsk_level: selected_level,
         language: language_code
       )
 
+    due_tags = due_tags_opt(selected_tag_ids, untagged?)
+
     level_counts =
       Vocabulary.due_level_counts(user.id,
         now: now,
-        category: category_scope,
+        tags: due_tags,
+        tag_match: tag_match,
         language: language_code
       )
 
     levels = level_options(level_counts, selected_level)
-
     ratings = parse_rating_counts(params)
 
     completed_total =
@@ -134,18 +139,21 @@ defmodule LanguageAppWeb.FlashcardsLive do
     requeued_ids = parse_id_list(params["requeue"])
     order_ids = parse_id_list(params["order"])
 
+    scope = tag_scope(selected_tag_ids, untagged?, tag_match)
+
     due =
       Vocabulary.due_words(
         user.id,
         limit: @session_limit,
-        category: category_scope,
+        tags: due_tags,
+        tag_match: tag_match,
         hsk_level: selected_level,
         now: now,
         language: language_code
       )
 
     requeued_entries =
-      load_entries(user.id, requeued_ids, category_scope, selected_level, language_code)
+      load_entries(user.id, requeued_ids, scope, selected_level, language_code)
 
     effective_requeued_ids = Enum.map(requeued_entries, & &1.dictionary_entry_id)
 
@@ -158,7 +166,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
         order_ids,
         completed,
         user.id,
-        category_scope,
+        scope,
         selected_level,
         language_code
       )
@@ -179,20 +187,28 @@ defmodule LanguageAppWeb.FlashcardsLive do
     revealed? =
       not finished? and current != nil and card_matched? and truthy?(params["revealed"])
 
+    filters = %{
+      tag_ids: selected_tag_ids,
+      untagged?: untagged?,
+      tag_match: tag_match,
+      level: selected_level
+    }
+
     socket =
       socket
       |> assign(:mode, mode)
-      |> assign(:category, category)
+      |> assign(:tags, owned_tags)
+      |> assign(:selected_tag_ids, selected_tag_ids)
+      |> assign(:selected_tags, selected_tags)
+      |> assign(:untagged?, untagged?)
+      |> assign(:tag_match, tag_match)
+      |> assign(:has_untagged?, has_untagged?)
+      |> assign(:tag_counts, counts)
+      |> assign(:has_tag_picker?, owned_tags != [])
       |> assign(:selected_level, selected_level)
       |> assign(:levels, levels)
       |> assign(:level_counts, level_counts)
       |> assign(:seed, seed)
-      |> assign(:categories, categories)
-      |> assign(:selected_category, selected_category)
-      |> assign(:category_label, category_label)
-      |> assign(:has_category_picker?, categories != [])
-      |> assign(:category_options, category_options(categories, counts, has_uncategorized?))
-      |> assign(:category_form, to_form(%{"value" => category}, as: :category))
       |> assign(:queue, queue)
       |> assign(:total, total)
       |> assign(:completed, completed)
@@ -207,8 +223,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     expected =
       build_review_params(
         mode,
-        category,
-        selected_level,
+        filters,
         card_param_value(current, finished?),
         revealed?,
         completed,
@@ -263,17 +278,68 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   def handle_event("set_mode", _params, socket), do: {:noreply, socket}
 
-  def handle_event("set_category", %{"category" => %{"value" => category}}, socket)
-      when is_binary(category) do
-    set_category(category, socket)
+  def handle_event("set_tag", %{"tag" => "all"}, socket) do
+    set_tags(socket, [], false, "any")
   end
 
-  def handle_event("set_category", %{"category" => category}, socket)
-      when is_binary(category) do
-    set_category(category, socket)
+  def handle_event("set_tag", %{"tag" => "untagged"}, socket) do
+    if socket.assigns.untagged? do
+      set_tags(socket, [], false, "any")
+    else
+      set_tags(socket, [], true, "any")
+    end
   end
 
-  def handle_event("set_category", _params, socket), do: {:noreply, socket}
+  def handle_event("set_tag", %{"tag" => tag_id}, socket) when is_binary(tag_id) do
+    case parse_positive_id(tag_id) do
+      nil ->
+        {:noreply, socket}
+
+      id ->
+        selected = socket.assigns.selected_tag_ids
+
+        {next_ids, next_match} =
+          cond do
+            socket.assigns.untagged? ->
+              {[id], "any"}
+
+            id in selected ->
+              next = List.delete(selected, id)
+              {next, if(length(next) < 2, do: "any", else: socket.assigns.tag_match)}
+
+            true ->
+              next = Enum.sort(selected ++ [id])
+              match = if length(next) < 2, do: "any", else: socket.assigns.tag_match
+              {next, match}
+          end
+
+        set_tags(socket, next_ids, false, next_match)
+    end
+  end
+
+  def handle_event("set_tag", _params, socket), do: {:noreply, socket}
+
+  def handle_event("set_tag_match", %{"tag_match" => match}, socket)
+      when match in ["any", "all"] do
+    cond do
+      length(socket.assigns.selected_tag_ids) < 2 or socket.assigns.untagged? ->
+        {:noreply, socket}
+
+      match == socket.assigns.tag_match ->
+        {:noreply, socket}
+
+      true ->
+        start_fresh_session(
+          socket,
+          socket.assigns.selected_tag_ids,
+          false,
+          match,
+          socket.assigns.selected_level
+        )
+    end
+  end
+
+  def handle_event("set_tag_match", _params, socket), do: {:noreply, socket}
 
   def handle_event("set_level", %{"level" => level}, socket) when is_binary(level) do
     level = normalize_level(level)
@@ -281,36 +347,31 @@ defmodule LanguageAppWeb.FlashcardsLive do
     if level == socket.assigns.selected_level do
       {:noreply, socket}
     else
-      start_fresh_session(socket, socket.assigns.category, level)
+      start_fresh_session(
+        socket,
+        socket.assigns.selected_tag_ids,
+        socket.assigns.untagged?,
+        socket.assigns.tag_match,
+        level
+      )
     end
   end
 
   def handle_event("clear_flashcard_filters", _params, socket) do
-    socket = assign(socket, :mobile_category_open?, false)
-
-    if socket.assigns.category == "all" and socket.assigns.selected_level == nil do
+    if socket.assigns.selected_tag_ids == [] and not socket.assigns.untagged? and
+         socket.assigns.selected_level == nil do
       {:noreply, socket}
     else
-      start_fresh_session(socket, "all", nil)
+      start_fresh_session(socket, [], false, "any", nil)
     end
   end
 
   def handle_event("open_settings", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:show_settings?, true)
-     |> assign(:mobile_category_open?, false)}
+    {:noreply, assign(socket, :show_settings?, true)}
   end
 
   def handle_event("close_settings", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:show_settings?, false)
-     |> assign(:mobile_category_open?, false)}
-  end
-
-  def handle_event("toggle_category_dropdown", _params, socket) do
-    {:noreply, assign(socket, :mobile_category_open?, not socket.assigns.mobile_category_open?)}
+    {:noreply, assign(socket, :show_settings?, false)}
   end
 
   def handle_event("rate", %{"rating" => rating} = params, socket)
@@ -369,8 +430,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
           params =
             build_review_params(
               socket.assigns.mode,
-              socket.assigns.category,
-              socket.assigns.selected_level,
+              filter_state(socket.assigns),
               card_value,
               false,
               completed,
@@ -405,27 +465,50 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   def handle_event("rate", _params, socket), do: {:noreply, socket}
 
-  defp set_category(category, socket) do
-    socket = assign(socket, :mobile_category_open?, false)
+  defp set_tags(socket, tag_ids, untagged?, tag_match) do
     user = socket.assigns.current_user
+    owned_tags = Vocabulary.list_tags(user.id)
+    owned_ids = MapSet.new(owned_tags, & &1.id)
+    has_untagged? = Vocabulary.has_untagged_words?(user.id)
 
-    canonical =
-      normalize_category(
-        category,
-        socket.assigns.categories,
-        Vocabulary.has_uncategorized_words?(user.id)
-      )
+    canonical_ids =
+      tag_ids
+      |> Enum.filter(&MapSet.member?(owned_ids, &1))
+      |> Enum.uniq()
+      |> Enum.sort()
 
-    if canonical == socket.assigns.category do
+    canonical_untagged? = untagged? and has_untagged?
+    canonical_match = normalize_tag_match(tag_match)
+
+    canonical_match =
+      if length(canonical_ids) < 2 or canonical_untagged?, do: "any", else: canonical_match
+
+    if canonical_ids == socket.assigns.selected_tag_ids and
+         canonical_untagged? == socket.assigns.untagged? and
+         canonical_match == socket.assigns.tag_match do
       {:noreply, socket}
     else
-      start_fresh_session(socket, canonical, socket.assigns.selected_level)
+      start_fresh_session(
+        socket,
+        canonical_ids,
+        canonical_untagged?,
+        canonical_match,
+        socket.assigns.selected_level
+      )
     end
   end
 
-  defp start_fresh_session(socket, category, level) do
+  defp filter_state(assigns) do
+    %{
+      tag_ids: assigns.selected_tag_ids,
+      untagged?: assigns.untagged?,
+      tag_match: assigns.tag_match,
+      level: assigns.selected_level
+    }
+  end
+
+  defp start_fresh_session(socket, tag_ids, untagged?, tag_match, level) do
     user = socket.assigns.current_user
-    scope = category_scope(category)
     now = DateTime.utc_now()
     seed = random_seed()
 
@@ -433,7 +516,8 @@ defmodule LanguageAppWeb.FlashcardsLive do
       Vocabulary.due_words(
         user.id,
         limit: @session_limit,
-        category: scope,
+        tags: due_tags_opt(tag_ids, untagged?),
+        tag_match: tag_match,
         hsk_level: level,
         now: now,
         language: socket.assigns.language_code || "zh"
@@ -447,11 +531,17 @@ defmodule LanguageAppWeb.FlashcardsLive do
         [] -> nil
       end
 
+    filters = %{
+      tag_ids: tag_ids,
+      untagged?: untagged?,
+      tag_match: tag_match,
+      level: level
+    }
+
     params =
       build_review_params(
         socket.assigns.mode,
-        category,
-        level,
+        filters,
         card_id,
         false,
         0,
@@ -554,7 +644,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     entry_ids
     |> Enum.map(&Vocabulary.get_user_progress(user_id, &1))
     |> Enum.reject(&is_nil/1)
-    |> Enum.filter(&in_category_scope?(&1, scope))
+    |> Enum.filter(&in_tag_scope?(&1, scope))
     |> Enum.filter(&in_hsk_scope?(&1, level))
     |> Enum.filter(&in_language_scope?(&1, language_code))
   end
@@ -566,15 +656,9 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp in_language_scope?(_progress, _language), do: false
 
-  defp in_category_scope?(_progress, :all), do: true
-  defp in_category_scope?(%{category_id: nil}, :uncategorized), do: true
-  defp in_category_scope?(%{category_id: _id}, :uncategorized), do: false
+  defp in_tag_scope?(_progress, :all), do: true
 
-  defp in_category_scope?(%{category_id: category_id}, scope) when is_integer(scope) do
-    category_id == scope
-  end
-
-  defp in_category_scope?(_progress, _scope), do: false
+  defp in_tag_scope?(progress, scope), do: Vocabulary.matches_tags?(progress, scope)
 
   defp in_hsk_scope?(_progress, nil), do: true
 
@@ -619,24 +703,89 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp resolve_queue(due, nil, _completed), do: {due, false, false}
 
-  defp normalize_category(value, categories, has_uncategorized?) do
+  defp normalize_tags_param(value, owned_tags, has_untagged?) do
     trimmed = value |> to_string() |> String.trim()
 
     cond do
       trimmed in ["", "all"] ->
-        "all"
+        {[], false}
 
-      trimmed == "uncategorized" ->
-        if has_uncategorized?, do: "uncategorized", else: "all"
+      trimmed == "untagged" ->
+        if has_untagged?, do: {[], true}, else: {[], false}
 
       true ->
-        case Integer.parse(trimmed) do
-          {id, ""} ->
-            if Enum.any?(categories, &(&1.id == id)), do: to_string(id), else: "all"
+        parts = String.split(trimmed, ~r/[,，]+/u, trim: true)
 
-          _ ->
-            "all"
+        if Enum.any?(parts, &(String.trim(&1) == "untagged")) do
+          if has_untagged?, do: {[], true}, else: {[], false}
+        else
+          owned_ids = MapSet.new(owned_tags, & &1.id)
+
+          ids =
+            parts
+            |> Enum.map(&parse_positive_id/1)
+            |> Enum.reject(&is_nil/1)
+            |> Enum.filter(&MapSet.member?(owned_ids, &1))
+            |> Enum.uniq()
+            |> Enum.sort()
+
+          {ids, false}
         end
+    end
+  end
+
+  defp normalize_tag_match("all"), do: "all"
+  defp normalize_tag_match(_value), do: "any"
+
+  defp parse_positive_id(value) when is_integer(value) and value > 0, do: value
+
+  defp parse_positive_id(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {id, ""} when id > 0 -> id
+      _ -> nil
+    end
+  end
+
+  defp parse_positive_id(_value), do: nil
+
+  defp due_tags_opt(_tag_ids, true), do: :untagged
+  defp due_tags_opt(tag_ids, _untagged?), do: tag_ids
+
+  defp tag_scope(_tag_ids, true, _tag_match), do: :untagged
+  defp tag_scope([], false, _tag_match), do: :all
+
+  defp tag_scope(tag_ids, false, tag_match) do
+    {:tags, tag_ids, String.to_atom(normalize_tag_match(tag_match))}
+  end
+
+  defp tag_filter_label(_selected_tags, true), do: gettext("Untagged")
+
+  defp tag_filter_label(selected_tags, _untagged?) do
+    case selected_tags do
+      [] -> nil
+      tags -> Enum.map_join(tags, ", ", & &1.name)
+    end
+  end
+
+  defp empty_state_title(selected_tags, untagged?, level, language) do
+    level_label = if is_integer(level), do: LanguageApp.Languages.level_label(language, level)
+    tag_label = tag_filter_label(selected_tags, untagged?)
+
+    cond do
+      is_integer(level) and is_binary(tag_label) ->
+        gettext("No %{level} words due in %{tags}",
+          level: level_label,
+          tags: tag_label
+        )
+
+      is_integer(level) ->
+        gettext("No %{level} words due", level: level_label)
+
+      is_binary(tag_label) ->
+        gettext("No words due in %{tags}", tags: tag_label)
+
+      true ->
+        gettext("No words due")
     end
   end
 
@@ -661,42 +810,6 @@ defmodule LanguageAppWeb.FlashcardsLive do
     Enum.sort(levels)
   end
 
-  defp category_scope("all"), do: :all
-  defp category_scope("uncategorized"), do: :uncategorized
-
-  defp category_scope(category) when is_binary(category) do
-    case Integer.parse(category) do
-      {id, ""} -> id
-      _ -> :all
-    end
-  end
-
-  defp category_label("all", _category), do: nil
-  defp category_label("uncategorized", _category), do: gettext("Uncategorized")
-  defp category_label(_category, %{name: name}), do: name
-  defp category_label(_category, _selected), do: nil
-
-  defp empty_state_title(category, category_label, level, language) do
-    level_label = if is_integer(level), do: LanguageApp.Languages.level_label(language, level)
-
-    cond do
-      is_integer(level) and category != "all" and is_binary(category_label) ->
-        gettext("No %{level} words due in %{category}",
-          level: level_label,
-          category: category_label
-        )
-
-      is_integer(level) ->
-        gettext("No %{level} words due", level: level_label)
-
-      category != "all" and is_binary(category_label) ->
-        gettext("No words due in %{category}", category: category_label)
-
-      true ->
-        gettext("No words due")
-    end
-  end
-
   defp level_dot_class(1), do: "bg-sky-400"
   defp level_dot_class(2), do: "bg-emerald-400"
   defp level_dot_class(3), do: "bg-amber-400"
@@ -708,60 +821,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
   defp level_dot_class(9), do: "bg-red-400"
   defp level_dot_class(_), do: "bg-primary"
 
-  defp category_option_label(options, category) do
-    case Enum.find(options, &(&1.id == category)) do
-      %{label: label} -> label
-      nil -> gettext("All categories")
-    end
-  end
-
-  defp category_option_count(options, category) do
-    case Enum.find(options, &(&1.id == category)) do
-      %{count: count} -> count
-      nil -> 0
-    end
-  end
-
-  defp category_dropdown_option_class(true) do
-    "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-primary/10 px-2.5 py-2 text-left text-xs font-semibold text-primary"
-  end
-
-  defp category_dropdown_option_class(false) do
-    "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content"
-  end
-
   defp level_pill_class(true) do
     "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[0.68rem] font-semibold text-primary-content shadow-sm transition-all duration-200 sm:min-h-9 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
   end
 
   defp level_pill_class(false) do
     "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-base-300/70 bg-base-100/60 px-2.5 py-1 text-[0.68rem] font-medium text-base-content/70 transition-all duration-200 hover:border-primary/30 hover:bg-base-200/70 hover:text-base-content active:scale-95 sm:min-h-9 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-  end
-
-  defp category_options(categories, counts, has_uncategorized?) do
-    all = [%{id: "all", label: gettext("All categories"), count: counts.all}]
-
-    uncategorized =
-      if has_uncategorized? do
-        [%{id: "uncategorized", label: gettext("Uncategorized"), count: counts.uncategorized}]
-      else
-        []
-      end
-
-    categories =
-      Enum.map(categories, fn category ->
-        %{
-          id: to_string(category.id),
-          label: category.name,
-          count: Map.get(counts.categories, category.id, 0)
-        }
-      end)
-
-    all ++ uncategorized ++ categories
-  end
-
-  defp category_select_options(options) do
-    Enum.map(options, fn option -> {"#{option.label} (#{option.count})", option.id} end)
   end
 
   defp parse_card_param("done"), do: :done
@@ -808,9 +873,15 @@ defmodule LanguageAppWeb.FlashcardsLive do
     total = assigns.total
     ratings = Keyword.get(overrides, :ratings, assigns.ratings)
     requeued_ids = Keyword.get(overrides, :requeued_ids, assigns.requeued_ids)
-    category = Keyword.get(overrides, :category, assigns.category)
-    level = Keyword.get(overrides, :level, assigns.selected_level)
     seed = Keyword.get(overrides, :seed, assigns.seed)
+
+    filters = %{
+      tag_ids: Keyword.get(overrides, :tag_ids, assigns.selected_tag_ids),
+      untagged?: Keyword.get(overrides, :untagged?, assigns.untagged?),
+      tag_match: Keyword.get(overrides, :tag_match, assigns.tag_match),
+      level: Keyword.get(overrides, :level, assigns.selected_level)
+    }
+
     queue_ids = Enum.map(assigns.queue, & &1.dictionary_entry_id)
     ordered_queue_ids = if requeued_ids != [], do: queue_ids, else: []
 
@@ -823,8 +894,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
     build_review_params(
       mode,
-      category,
-      level,
+      filters,
       card_value,
       revealed?,
       completed,
@@ -838,8 +908,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
   defp build_review_params(
          mode,
-         category,
-         level,
+         filters,
          card_value,
          revealed?,
          completed,
@@ -849,13 +918,22 @@ defmodule LanguageAppWeb.FlashcardsLive do
          queue_ids,
          seed
        ) do
+    tag_ids = Map.get(filters, :tag_ids, [])
+    untagged? = Map.get(filters, :untagged?, false)
+    tag_match = Map.get(filters, :tag_match, "any")
+    level = Map.get(filters, :level)
+
     params =
       %{
         "mode" => mode,
         "completed" => Integer.to_string(completed),
         "total" => Integer.to_string(total)
       }
-      |> maybe_put("category", if(category not in ["all", nil], do: category))
+      |> maybe_put("tags", tags_param_value(tag_ids, untagged?))
+      |> maybe_put(
+        "tag_match",
+        if(length(tag_ids) >= 2 and not untagged? and tag_match == "all", do: "all")
+      )
       |> maybe_put("level", if(is_integer(level), do: Integer.to_string(level)))
       |> maybe_put("seed", seed && Integer.to_string(seed))
       |> maybe_put("card", card_value && to_string(card_value))
@@ -873,6 +951,13 @@ defmodule LanguageAppWeb.FlashcardsLive do
       count = Map.get(ratings, key, 0)
       maybe_put(acc, key, if(count > 0, do: Integer.to_string(count)))
     end)
+  end
+
+  defp tags_param_value(_tag_ids, true), do: "untagged"
+  defp tags_param_value([], _untagged?), do: nil
+
+  defp tags_param_value(tag_ids, _untagged?) do
+    tag_ids |> Enum.sort() |> Enum.join(",")
   end
 
   defp maybe_put(map, _key, nil), do: map
@@ -1031,110 +1116,138 @@ defmodule LanguageAppWeb.FlashcardsLive do
     ]
   end
 
-  attr :category_form, :any, required: true
-  attr :category_options, :list, required: true
-  attr :category, :string, required: true
-  attr :has_category_picker?, :boolean, required: true
+  attr :tags, :list, required: true
+  attr :selected_tag_ids, :list, required: true
+  attr :untagged?, :boolean, required: true
+  attr :tag_match, :string, required: true
+  attr :tag_counts, :map, required: true
+  attr :has_untagged?, :boolean, default: false
   attr :levels, :list, required: true
   attr :selected_level, :any, required: true
   attr :level_counts, :map, required: true
   attr :language, :any, default: nil
   attr :id_prefix, :string, default: "flashcard-"
   attr :stacked?, :boolean, default: false
-  attr :category_open?, :boolean, default: false
 
   defp flashcard_filter_fields(assigns) do
     ~H"""
-    <div class={[
-      "flex gap-2 sm:items-end sm:gap-3",
-      if(@stacked?, do: "flex-col", else: "items-center")
-    ]}>
-      <%= if @has_category_picker? do %>
-        <%= if @stacked? do %>
-          <div id={"#{@id_prefix}category-picker"} class="relative w-full space-y-1.5">
-            <p class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45">
-              {gettext("Category")}
-            </p>
-            <button
-              type="button"
-              id={"#{@id_prefix}category-button"}
-              phx-click="toggle_category_dropdown"
-              aria-haspopup="listbox"
-              aria-expanded={to_string(@category_open?)}
-              class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-base-300/70 bg-base-100 px-3 py-2 text-left text-sm font-semibold text-base-content transition-colors hover:border-primary/35 focus:border-primary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span class="truncate">{category_option_label(@category_options, @category)}</span>
-              <span class="flex shrink-0 items-center gap-1.5 text-base-content/45">
-                <span class="text-xs font-medium tabular-nums">
-                  {category_option_count(@category_options, @category)}
-                </span>
-                <.icon
-                  name="hero-chevron-down"
-                  class={["size-4 transition-transform", @category_open? && "rotate-180"]}
-                />
-              </span>
-            </button>
-            <div
-              :if={@category_open?}
-              id={"#{@id_prefix}category-menu"}
-              role="listbox"
-              aria-label={gettext("Review category")}
-              class="absolute inset-x-0 top-full z-30 mt-1 max-h-[min(18rem,45vh)] overflow-y-auto rounded-xl border border-base-300/70 bg-base-100 p-1 shadow-2xl"
-            >
-              <button
-                :for={option <- @category_options}
-                type="button"
-                id={"#{@id_prefix}category-option-#{option.id}"}
-                role="option"
-                phx-click="set_category"
-                phx-value-category={option.id}
-                aria-selected={to_string(@category == option.id)}
-                class={category_dropdown_option_class(@category == option.id)}
-              >
-                <span class="flex min-w-0 items-center gap-2">
-                  <.icon
-                    :if={@category == option.id}
-                    name="hero-check"
-                    class="size-4 shrink-0 text-primary"
-                  />
-                  <span class="truncate">{option.label}</span>
-                </span>
-                <span class="shrink-0 text-xs font-medium tabular-nums text-base-content/45">
-                  {option.count}
-                </span>
-              </button>
-            </div>
-          </div>
-        <% else %>
-          <.form
-            for={@category_form}
-            id={"#{@id_prefix}category-picker"}
-            phx-change="set_category"
-            class="w-[38%] max-w-[9rem] shrink-0 [&_.fieldset]:mb-0 sm:w-auto sm:max-w-xs"
+    <div class="space-y-3">
+      <div :if={@tags != []} id={"#{@id_prefix}tag-filters"} class="space-y-2">
+        <p class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45">
+          {gettext("Tags")}
+        </p>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            id={"#{@id_prefix}tag-all"}
+            phx-click="set_tag"
+            phx-value-tag="all"
+            aria-pressed={to_string(@selected_tag_ids == [] and not @untagged?)}
+            class={[
+              "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              if(@selected_tag_ids == [] and not @untagged?,
+                do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
+                else:
+                  "border-base-300/70 bg-base-100/60 text-base-content/70 hover:border-primary/30 hover:bg-base-200/70"
+              )
+            ]}
           >
-            <.input
-              field={@category_form[:value]}
-              type="select"
-              id={"#{@id_prefix}category-select"}
-              options={category_select_options(@category_options)}
-              aria-label={gettext("Review category")}
-              class="min-h-9 w-full rounded-xl border border-base-300/70 bg-base-200/40 px-2.5 py-1.5 text-xs font-semibold text-base-content focus:border-primary focus:outline-none sm:min-h-11 sm:px-3 sm:py-2 sm:text-sm"
-            />
-          </.form>
-        <% end %>
-      <% end %>
+            {gettext("All")}
+            <span class="tabular-nums opacity-70">{@tag_counts.all}</span>
+          </button>
+          <button
+            :for={tag <- @tags}
+            type="button"
+            id={"#{@id_prefix}tag-#{tag.id}"}
+            phx-click="set_tag"
+            phx-value-tag={tag.id}
+            aria-pressed={to_string(tag.id in @selected_tag_ids)}
+            class={[
+              "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              if(tag.id in @selected_tag_ids,
+                do: tag_chip_class(tag) <> " border-transparent shadow-sm",
+                else:
+                  "border-base-300/70 bg-base-100/60 text-base-content/70 hover:border-violet-500/35 hover:bg-violet-500/10"
+              )
+            ]}
+          >
+            <.icon name="hero-tag" class="size-3" />
+            {tag.name}
+            <span class="tabular-nums opacity-70">
+              {Map.get(@tag_counts.tags, tag.id, 0)}
+            </span>
+          </button>
+          <button
+            :if={@has_untagged? or @tag_counts.untagged > 0}
+            type="button"
+            id={"#{@id_prefix}tag-untagged"}
+            phx-click="set_tag"
+            phx-value-tag="untagged"
+            aria-pressed={to_string(@untagged?)}
+            class={[
+              "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              if(@untagged?,
+                do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
+                else:
+                  "border-base-300/70 bg-base-100/60 text-base-content/70 hover:border-primary/30 hover:bg-base-200/70"
+              )
+            ]}
+          >
+            {gettext("Untagged")}
+            <span class="tabular-nums opacity-70">{@tag_counts.untagged}</span>
+          </button>
+        </div>
+
+        <div
+          :if={length(@selected_tag_ids) >= 2}
+          id={"#{@id_prefix}tag-match"}
+          role="group"
+          aria-label={gettext("Combine selected tags")}
+          class="inline-flex items-center gap-1 rounded-full border border-base-300/70 bg-base-200/50 p-0.5"
+        >
+          <button
+            type="button"
+            id={"#{@id_prefix}tag-match-any"}
+            phx-click="set_tag_match"
+            phx-value-tag_match="any"
+            aria-pressed={to_string(@tag_match == "any")}
+            class={[
+              "min-h-8 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold transition-colors",
+              if(@tag_match == "any",
+                do: "bg-primary text-primary-content shadow-sm",
+                else: "text-base-content/60 hover:text-base-content"
+              )
+            ]}
+          >
+            {gettext("Match any")}
+          </button>
+          <button
+            type="button"
+            id={"#{@id_prefix}tag-match-all"}
+            phx-click="set_tag_match"
+            phx-value-tag_match="all"
+            aria-pressed={to_string(@tag_match == "all")}
+            class={[
+              "min-h-8 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold transition-colors",
+              if(@tag_match == "all",
+                do: "bg-primary text-primary-content shadow-sm",
+                else: "text-base-content/60 hover:text-base-content"
+              )
+            ]}
+          >
+            {gettext("Match all")}
+          </button>
+        </div>
+      </div>
 
       <div
         :if={@levels != []}
         class={[
-          "min-w-0 flex-1",
-          if(@stacked?, do: "w-full space-y-1.5", else: "sm:space-y-1.5")
+          "min-w-0",
+          if(@stacked?, do: "w-full space-y-1.5", else: "space-y-1.5")
         ]}
       >
-        <p class={[
-          "text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45",
-          if(@stacked?, do: "", else: "sr-only sm:not-sr-only sm:block")
-        ]}>
+        <p class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/45">
           {gettext("Level")}
         </p>
         <nav
@@ -1225,14 +1338,41 @@ defmodule LanguageAppWeb.FlashcardsLive do
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <h1 class="text-2xl font-semibold tracking-tight">{gettext("Flashcards")}</h1>
-              <span
-                :if={@category_label}
-                id="flashcard-category-label"
-                class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300"
+              <div
+                :if={@selected_tag_ids != [] or @untagged?}
+                id="flashcard-tag-labels"
+                class="flex flex-wrap items-center gap-1.5"
               >
-                <.icon name="hero-folder" class="size-3.5" />
-                {@category_label}
-              </span>
+                <button
+                  :for={tag <- @selected_tags}
+                  id={"flashcard-tag-label-#{tag.id}"}
+                  type="button"
+                  phx-click="set_tag"
+                  phx-value-tag={tag.id}
+                  aria-label={gettext("Remove %{name} tag filter", name: tag.name)}
+                  class={[
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition-all hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                    tag_chip_class(tag)
+                  ]}
+                >
+                  <.icon name="hero-tag" class="size-3.5" />
+                  {tag.name}
+                  <.icon name="hero-x-mark" class="size-3" />
+                </button>
+                <button
+                  :if={@untagged?}
+                  id="flashcard-tag-label-untagged"
+                  type="button"
+                  phx-click="set_tag"
+                  phx-value-tag="untagged"
+                  aria-label={gettext("Remove Untagged filter")}
+                  class="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary transition-all hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <.icon name="hero-tag" class="size-3.5" />
+                  {gettext("Untagged")}
+                  <.icon name="hero-x-mark" class="size-3" />
+                </button>
+              </div>
               <span
                 :if={@selected_level}
                 id="flashcard-level-label"
@@ -1248,7 +1388,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
           <div class="flex shrink-0 items-center gap-2">
             <button
               :if={
-                @has_category_picker? or @levels != [] or
+                @tags != [] or @levels != [] or
                   (@current != nil and not @finished?)
               }
               type="button"
@@ -1259,7 +1399,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
             >
               <.icon name="hero-cog-6-tooth" class="size-5" />
               <span
-                :if={@category != "all" or @selected_level != nil}
+                :if={@selected_tag_ids != [] or @untagged? or @selected_level != nil}
                 class="absolute right-2 top-2 size-2 rounded-full bg-primary ring-2 ring-base-100"
               ></span>
             </button>
@@ -1275,7 +1415,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
         </header>
 
         <section
-          :if={@has_category_picker? or @levels != []}
+          :if={@tags != [] or @levels != []}
           id="flashcard-filters"
           class="hidden space-y-3 rounded-3xl border border-base-300/60 bg-base-100/50 p-4 shadow-sm sm:block"
         >
@@ -1289,12 +1429,12 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   {gettext("Deck filters")}
                 </p>
                 <p class="hidden truncate text-xs text-base-content/60 sm:block">
-                  {gettext("Focus your review by category and level")}
+                  {gettext("Combine tags and level to focus your review")}
                 </p>
               </div>
             </div>
             <button
-              :if={@category != "all" or @selected_level != nil}
+              :if={@selected_tag_ids != [] or @untagged? or @selected_level != nil}
               type="button"
               id="flashcard-filter-reset"
               phx-click="clear_flashcard_filters"
@@ -1305,19 +1445,19 @@ defmodule LanguageAppWeb.FlashcardsLive do
             </button>
           </div>
 
-          <div class="flex items-center gap-2 sm:items-end sm:gap-3">
-            <.flashcard_filter_fields
-              category_form={@category_form}
-              category_options={@category_options}
-              category={@category}
-              has_category_picker?={@has_category_picker?}
-              levels={@levels}
-              selected_level={@selected_level}
-              level_counts={@level_counts}
-              language={@language}
-              id_prefix="flashcard-"
-            />
-          </div>
+          <.flashcard_filter_fields
+            tags={@tags}
+            selected_tag_ids={@selected_tag_ids}
+            untagged?={@untagged?}
+            tag_match={@tag_match}
+            tag_counts={@tag_counts}
+            has_untagged?={@has_untagged?}
+            levels={@levels}
+            selected_level={@selected_level}
+            level_counts={@level_counts}
+            language={@language}
+            id_prefix="flashcard-"
+          />
         </section>
 
         <%= cond do %>
@@ -1381,20 +1521,20 @@ defmodule LanguageAppWeb.FlashcardsLive do
                 <.icon name="hero-check-circle" class="size-7" />
               </div>
               <h2 class="mt-4 text-lg font-semibold">
-                {empty_state_title(@category, @category_label, @selected_level, @language)}
+                {empty_state_title(@selected_tags, @untagged?, @selected_level, @language)}
               </h2>
               <p class="mt-1 text-sm text-base-content/65">
                 {gettext("You're all caught up. Save new words while reading or come back later.")}
               </p>
               <div class="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
                 <.link
-                  :if={@category != "all"}
-                  id="review-all-categories"
+                  :if={@selected_tag_ids != [] or @untagged?}
+                  id="review-all-tags"
                   navigate={language_path(@language, ~p"/vocab/review")}
                   class="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <.icon name="hero-rectangle-stack" class="size-4" />
-                  {gettext("Review all categories")}
+                  {gettext("Review all words")}
                 </.link>
                 <.link
                   id="flashcards-empty-back-link"
@@ -1480,6 +1620,24 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   </div>
                   <span class="text-xs font-medium tabular-nums text-base-content/45">
                     {gettext("Card")} {min(@reviewed_count + 1, max(@total, 1))}
+                  </span>
+                </div>
+
+                <div
+                  :if={sorted_progress_tags(@current) != []}
+                  id="flashcard-card-tags"
+                  class="mt-2 flex flex-wrap items-center gap-1.5"
+                >
+                  <span
+                    :for={tag <- sorted_progress_tags(@current)}
+                    id={"flashcard-card-tag-#{tag.id}"}
+                    class={[
+                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.65rem] font-semibold",
+                      tag_chip_class(tag)
+                    ]}
+                  >
+                    <.icon name="hero-tag" class="size-3" />
+                    {tag.name}
                   </span>
                 </div>
 
@@ -1815,7 +1973,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
               </div>
               <div class="flex shrink-0 items-center gap-1.5">
                 <button
-                  :if={@category != "all" or @selected_level != nil}
+                  :if={@selected_tag_ids != [] or @untagged? or @selected_level != nil}
                   type="button"
                   id="flashcard-mobile-filter-reset"
                   phx-click="clear_flashcard_filters"
@@ -1838,24 +1996,25 @@ defmodule LanguageAppWeb.FlashcardsLive do
 
             <div class="mt-4 space-y-4">
               <section
-                :if={@has_category_picker? or @levels != []}
+                :if={@tags != [] or @levels != []}
                 class="space-y-2 rounded-2xl border border-base-300/60 bg-base-200/30 p-3"
               >
                 <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-base-content/45">
                   {gettext("Focus")}
                 </p>
                 <.flashcard_filter_fields
-                  category_form={@category_form}
-                  category_options={@category_options}
-                  category={@category}
-                  has_category_picker?={@has_category_picker?}
+                  tags={@tags}
+                  selected_tag_ids={@selected_tag_ids}
+                  untagged?={@untagged?}
+                  tag_match={@tag_match}
+                  tag_counts={@tag_counts}
+                  has_untagged?={@has_untagged?}
                   levels={@levels}
                   selected_level={@selected_level}
                   level_counts={@level_counts}
                   language={@language}
                   id_prefix="flashcard-mobile-"
                   stacked?={true}
-                  category_open?={@mobile_category_open?}
                 />
               </section>
 

@@ -18,7 +18,7 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
   import Ecto.Changeset
 
   alias LanguageApp.Library.Sentence
-  alias LanguageApp.Vocabulary.{Category, DictionaryEntry}
+  alias LanguageApp.Vocabulary.{DictionaryEntry, WordTag}
 
   @statuses ~w(new saved learning known needs_practice)
 
@@ -28,8 +28,10 @@ defmodule LanguageApp.Vocabulary.UserWordProgress do
   schema "user_word_progress" do
     belongs_to :user, LanguageApp.Accounts.User
     belongs_to :dictionary_entry, DictionaryEntry
-    belongs_to :category, Category, foreign_key: :category_id
     belongs_to :reference_sentence, Sentence
+
+    has_many :word_tags, WordTag, foreign_key: :user_word_progress_id, on_delete: :delete_all
+    has_many :tags, through: [:word_tags, :tag]
 
     field :status, :string, default: "new"
     field :due_at, :utc_datetime

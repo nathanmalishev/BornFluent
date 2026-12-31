@@ -31,11 +31,12 @@ defmodule LanguageApp.Vocabulary do
   alias LanguageApp.Repo
 
   alias LanguageApp.Vocabulary.{
-    Category,
-    CategoryTombstone,
     DictionaryEntry,
     SRS,
-    UserWordProgress
+    Tag,
+    TagTombstone,
+    UserWordProgress,
+    WordTag
   }
 
   @type progress_status :: String.t()
@@ -43,64 +44,72 @@ defmodule LanguageApp.Vocabulary do
   @max_import_words 500
   @max_import_token_length 16
 
-  ## Categories
+  ## Tags
 
-  @doc "Lists a user's vocabulary categories, ordered by name."
-  @spec list_categories(integer()) :: [Category.t()]
-  def list_categories(user_id) when is_integer(user_id) do
+  @doc "Lists a user's vocabulary tags, ordered by name."
+  @spec list_tags(integer()) :: [Tag.t()]
+  def list_tags(user_id) when is_integer(user_id) do
     Repo.all(
-      from c in Category,
-        where: c.user_id == ^user_id,
-        order_by: [asc: c.name, asc: c.id]
+      from t in Tag,
+        where: t.user_id == ^user_id,
+        order_by: [asc: t.name, asc: t.id]
     )
   end
 
-  @doc "Gets a category owned by the user, or nil."
-  @spec get_category(integer(), integer() | term()) :: Category.t() | nil
-  def get_category(user_id, category_id)
-      when is_integer(user_id) and is_integer(category_id) do
-    Repo.get_by(Category, id: category_id, user_id: user_id)
+  @doc "Gets a tag owned by the user, or nil."
+  @spec get_tag(integer(), integer() | term()) :: Tag.t() | nil
+  def get_tag(user_id, tag_id) when is_integer(user_id) and is_integer(tag_id) do
+    Repo.get_by(Tag, id: tag_id, user_id: user_id)
   end
 
-  def get_category(_user_id, _category_id), do: nil
+  def get_tag(_user_id, _tag_id), do: nil
 
-  @doc "Creates a category for a user. Returns `{:ok, category}` or `{:error, changeset}`."
-  @spec create_category(integer(), String.t()) ::
-          {:ok, Category.t()} | {:error, Ecto.Changeset.t()}
-  def create_category(user_id, name) when is_integer(user_id) do
-    %Category{user_id: user_id}
-    |> Category.changeset(%{name: name})
-    |> Repo.insert()
+  @doc "Creates a tag for a user. Returns `{:ok, tag}` or `{:error, changeset}`."
+  @spec create_tag(integer(), String.t()) :: {:ok, Tag.t()} | {:error, Ecto.Changeset.t()}
+  def create_tag(user_id, name) when is_integer(user_id) do
+    result =
+      %Tag{user_id: user_id}
+      |> Tag.changeset(%{name: name})
+      |> Repo.insert()
+
+    case result do
+      {:ok, _tag} ->
+        _ = SyncRevision.bump(user_id)
+        result
+
+      other ->
+        other
+    end
   end
 
-  @doc "Returns a changeset for a category."
-  @spec change_category(Category.t(), map()) :: Ecto.Changeset.t()
-  def change_category(%Category{} = category, attrs \\ %{}) do
-    Category.changeset(category, attrs)
+  @doc "Returns a changeset for a tag."
+  @spec change_tag(Tag.t(), map()) :: Ecto.Changeset.t()
+  def change_tag(%Tag{} = tag, attrs \\ %{}) do
+    Tag.changeset(tag, attrs)
   end
 
   @doc """
-  Updates a category owned by the user (currently only its name).
+  Updates a tag owned by the user (currently only its name).
 
-  Returns `{:ok, category}`, `{:error, changeset}` for invalid/duplicate names,
-  or `{:error, :not_found}` when the category does not exist or belongs to
+  Returns `{:ok, tag}`, `{:error, changeset}` for invalid/duplicate names,
+  or `{:error, :not_found}` when the tag does not exist or belongs to
   another user.
   """
-  @spec update_category(integer(), integer() | term(), map()) ::
-          {:ok, Category.t()} | {:error, Ecto.Changeset.t()} | {:error, :not_found}
-  def update_category(user_id, category_id, attrs) when is_integer(user_id) do
+  @spec update_tag(integer(), integer() | term(), map()) ::
+          {:ok, Tag.t()} | {:error, Ecto.Changeset.t()} | {:error, :not_found}
+  def update_tag(user_id, tag_id, attrs) when is_integer(user_id) do
     Repo.transaction(fn ->
-      case get_category(user_id, category_id) do
+      case get_tag(user_id, tag_id) do
         nil ->
           Repo.rollback(:not_found)
 
-        %Category{} = category ->
-          old_name = category.name
+        %Tag{} = tag ->
+          old_name = tag.name
 
-          case category |> Category.changeset(attrs) |> Repo.update() do
+          case tag |> Tag.changeset(attrs) |> Repo.update() do
             {:ok, updated} ->
               if updated.name != old_name do
-                _ = put_category_tombstone(user_id, old_name, updated.id, DateTime.utc_now())
+                _ = put_tag_tombstone(user_id, old_name, updated.id, DateTime.utc_now())
               end
 
               _ = SyncRevision.bump(user_id)
@@ -112,34 +121,33 @@ defmodule LanguageApp.Vocabulary do
       end
     end)
     |> case do
-      {:ok, category} -> {:ok, category}
+      {:ok, tag} -> {:ok, tag}
       {:error, reason} -> {:error, reason}
     end
   end
 
   @doc """
-  Deletes a category owned by the user.
+  Deletes a tag owned by the user.
 
-  Word-progress rows assigned to the category are kept and become
-  uncategorized (`category_id` is nilified by the database foreign key).
-  Returns `{:ok, category}` or `{:error, :not_found}` when the category does
-  not exist or belongs to another user.
+  Join rows referencing the tag are removed by the database; the words keep
+  their remaining tags (or become untagged). Returns `{:ok, tag}` or
+  `{:error, :not_found}` when the tag does not exist or belongs to another
+  user.
   """
-  @spec delete_category(integer(), integer() | term()) ::
-          {:ok, Category.t()} | {:error, :not_found}
-  def delete_category(user_id, category_id) when is_integer(user_id) do
+  @spec delete_tag(integer(), integer() | term()) :: {:ok, Tag.t()} | {:error, :not_found}
+  def delete_tag(user_id, tag_id) when is_integer(user_id) do
     Repo.transaction(fn ->
-      case get_category(user_id, category_id) do
+      case get_tag(user_id, tag_id) do
         nil ->
           Repo.rollback(:not_found)
 
-        %Category{} = category ->
+        %Tag{} = tag ->
           # Persist the pre-delete timestamp floor before removing the row so a
           # GET /sync after deletion cannot return a lower revision.
           _ = SyncRevision.current(user_id)
-          _ = put_category_tombstone(user_id, category.name, nil, DateTime.utc_now())
+          _ = put_tag_tombstone(user_id, tag.name, nil, DateTime.utc_now())
 
-          case Repo.delete(category) do
+          case Repo.delete(tag) do
             {:ok, deleted} ->
               _ = SyncRevision.bump(user_id)
               deleted
@@ -150,23 +158,22 @@ defmodule LanguageApp.Vocabulary do
       end
     end)
     |> case do
-      {:ok, category} -> {:ok, category}
+      {:ok, tag} -> {:ok, tag}
       {:error, reason} -> {:error, reason}
     end
   end
 
   @doc """
-  Resolves the historical reconciliation mapping for a category `name` at the
+  Resolves the historical reconciliation mapping for a tag `name` at the
   mobile snapshot timestamp. Returns the earliest tombstone at or after the
   snapshot (so reused names keep their historical identity mapping), or nil
   when the snapshot is newer than all tombstones and may create/reuse the name.
   """
-  @spec resolve_category_tombstone(integer(), String.t(), DateTime.t() | nil) ::
-          CategoryTombstone.t() | nil
-  def resolve_category_tombstone(user_id, name, snapshot_at)
+  @spec resolve_tag_tombstone(integer(), String.t(), DateTime.t() | nil) :: TagTombstone.t() | nil
+  def resolve_tag_tombstone(user_id, name, snapshot_at)
       when is_integer(user_id) and is_binary(name) do
     query =
-      from t in CategoryTombstone,
+      from t in TagTombstone,
         where: t.user_id == ^user_id and t.name == ^String.trim(name)
 
     case snapshot_at do
@@ -187,14 +194,14 @@ defmodule LanguageApp.Vocabulary do
     end
   end
 
-  def resolve_category_tombstone(_user_id, _name, _snapshot_at), do: nil
+  def resolve_tag_tombstone(_user_id, _name, _snapshot_at), do: nil
 
   @doc false
-  def put_category_tombstone(user_id, name, replacement_category_id, %DateTime{} = changed_at) do
-    %CategoryTombstone{user_id: user_id}
-    |> CategoryTombstone.changeset(%{
+  def put_tag_tombstone(user_id, name, replacement_tag_id, %DateTime{} = changed_at) do
+    %TagTombstone{user_id: user_id}
+    |> TagTombstone.changeset(%{
       name: String.trim(name),
-      replacement_category_id: replacement_category_id,
+      replacement_tag_id: replacement_tag_id,
       changed_at: changed_at
     })
     |> Repo.insert!()
@@ -203,28 +210,27 @@ defmodule LanguageApp.Vocabulary do
   end
 
   @doc """
-  Finds an existing category by trimmed name for the user, or creates it.
+  Finds an existing tag by trimmed name for the user, or creates it.
 
-  Returns `{:ok, category}` or `{:error, changeset}`.
+  Returns `{:ok, tag}` or `{:error, changeset}`.
   """
-  @spec get_or_create_category(integer(), String.t()) ::
-          {:ok, Category.t()} | {:error, Ecto.Changeset.t()}
-  def get_or_create_category(user_id, name) when is_integer(user_id) do
+  @spec get_or_create_tag(integer(), String.t()) :: {:ok, Tag.t()} | {:error, Ecto.Changeset.t()}
+  def get_or_create_tag(user_id, name) when is_integer(user_id) do
     trimmed = name |> to_string() |> String.trim()
 
-    case Repo.get_by(Category, user_id: user_id, name: trimmed) do
-      %Category{} = category ->
-        {:ok, category}
+    case Repo.get_by(Tag, user_id: user_id, name: trimmed) do
+      %Tag{} = tag ->
+        {:ok, tag}
 
       nil ->
-        case create_category(user_id, trimmed) do
-          {:ok, category} ->
-            {:ok, category}
+        case create_tag(user_id, trimmed) do
+          {:ok, tag} ->
+            {:ok, tag}
 
           {:error, changeset} ->
             if unique_error?(changeset) do
-              case Repo.get_by(Category, user_id: user_id, name: trimmed) do
-                %Category{} = category -> {:ok, category}
+              case Repo.get_by(Tag, user_id: user_id, name: trimmed) do
+                %Tag{} = tag -> {:ok, tag}
                 nil -> {:error, changeset}
               end
             else
@@ -234,8 +240,246 @@ defmodule LanguageApp.Vocabulary do
     end
   end
 
+  ## Word tags
+
   @doc """
-  Mass-imports Chinese words into a user's vocabulary.
+  Replaces the tags on a user's saved word.
+
+  Options:
+
+    * `:touch_progress` - update the progress row timestamp / clear
+      `client_updated_at` (default `true`)
+    * `:bump_revision` - bump the user's mobile sync revision (default `true`)
+  """
+  @spec set_word_tags(integer(), integer(), [integer() | String.t()], keyword()) ::
+          {:ok, UserWordProgress.t()} | {:error, :not_found | :invalid_tag}
+  def set_word_tags(user_id, dictionary_entry_id, tag_ids, opts \\ [])
+      when is_integer(user_id) and is_integer(dictionary_entry_id) do
+    touch_progress? = Keyword.get(opts, :touch_progress, true)
+    bump_revision? = Keyword.get(opts, :bump_revision, true)
+
+    case parse_tag_ids(tag_ids) do
+      :error ->
+        {:error, :invalid_tag}
+
+      {:ok, ids} ->
+        result =
+          Repo.transaction(fn ->
+            case Repo.get_by(UserWordProgress,
+                   user_id: user_id,
+                   dictionary_entry_id: dictionary_entry_id
+                 ) do
+              nil ->
+                Repo.rollback(:not_found)
+
+              %UserWordProgress{} = progress ->
+                tags = load_owned_tags!(user_id, ids)
+
+                Repo.delete_all(
+                  from wt in WordTag, where: wt.user_word_progress_id == ^progress.id
+                )
+
+                Enum.each(tags, fn tag ->
+                  %WordTag{user_word_progress_id: progress.id, tag_id: tag.id}
+                  |> WordTag.changeset(%{})
+                  |> Repo.insert!()
+                end)
+
+                if touch_progress?, do: touch_progress(progress.id)
+                if bump_revision?, do: SyncRevision.bump(user_id)
+
+                get_user_progress(user_id, dictionary_entry_id)
+            end
+          end)
+
+        case result do
+          {:ok, progress} -> {:ok, progress}
+          {:error, reason} -> {:error, reason}
+        end
+    end
+  end
+
+  @doc "Attaches a tag to a saved word (idempotent)."
+  @spec add_word_tag(integer(), integer(), integer() | term()) ::
+          {:ok, UserWordProgress.t()} | {:error, :not_found | :invalid_tag}
+  def add_word_tag(user_id, dictionary_entry_id, tag_id) do
+    update_word_tag_state(user_id, dictionary_entry_id, tag_id, :add)
+  end
+
+  @doc "Removes a tag from a saved word (idempotent)."
+  @spec remove_word_tag(integer(), integer(), integer() | term()) ::
+          {:ok, UserWordProgress.t()} | {:error, :not_found | :invalid_tag}
+  def remove_word_tag(user_id, dictionary_entry_id, tag_id) do
+    update_word_tag_state(user_id, dictionary_entry_id, tag_id, :remove)
+  end
+
+  @doc "Toggles a tag on a saved word."
+  @spec toggle_word_tag(integer(), integer(), integer() | term()) ::
+          {:ok, UserWordProgress.t()} | {:error, :not_found | :invalid_tag}
+  def toggle_word_tag(user_id, dictionary_entry_id, tag_id) do
+    update_word_tag_state(user_id, dictionary_entry_id, tag_id, :toggle)
+  end
+
+  @doc "Returns true when a word progress struct matches a tag scope."
+  @spec matches_tags?(UserWordProgress.t() | map(), term()) :: boolean()
+  def matches_tags?(_progress, nil), do: true
+  def matches_tags?(_progress, :all), do: true
+  def matches_tags?(_progress, :none), do: false
+
+  def matches_tags?(progress, :untagged) do
+    progress_tag_ids(progress) == []
+  end
+
+  def matches_tags?(_progress, {:tags, [], _match}), do: true
+
+  def matches_tags?(progress, {:tags, tag_ids, :all}) do
+    ids = progress_tag_ids(progress)
+    Enum.all?(tag_ids, &(&1 in ids))
+  end
+
+  def matches_tags?(progress, {:tags, tag_ids, _match}) do
+    ids = progress_tag_ids(progress)
+    Enum.any?(tag_ids, &(&1 in ids))
+  end
+
+  @doc "Builds the normalized tag scope used by filters and queries."
+  @spec tag_scope(integer(), term(), term()) ::
+          :all | :untagged | :none | {:tags, [integer()], :any | :all}
+  def tag_scope(_user_id, tags, tag_match \\ :any) do
+    cond do
+      tags in [:untagged, "untagged"] ->
+        :untagged
+
+      tags in [nil, [], "", :all, "all"] ->
+        :all
+
+      true ->
+        case normalize_scope_tag_ids(tags) do
+          {:ok, []} -> :all
+          {:ok, ids} -> {:tags, ids, normalize_tag_match(tag_match)}
+          :error -> :none
+        end
+    end
+  end
+
+  defp normalize_scope_tag_ids(tags) when is_binary(tags) do
+    tags
+    |> String.split(~r/[,，]+/u, trim: true)
+    |> normalize_scope_tag_ids()
+  end
+
+  defp normalize_scope_tag_ids(tags) when is_list(tags), do: parse_tag_ids(tags)
+  defp normalize_scope_tag_ids(tag), do: parse_tag_ids([tag])
+
+  defp update_word_tag_state(user_id, dictionary_entry_id, tag_id, action)
+       when is_integer(user_id) and is_integer(dictionary_entry_id) do
+    result =
+      Repo.transaction(fn ->
+        case Repo.get_by(UserWordProgress,
+               user_id: user_id,
+               dictionary_entry_id: dictionary_entry_id
+             ) do
+          nil ->
+            Repo.rollback(:not_found)
+
+          %UserWordProgress{} = progress ->
+            case get_tag(user_id, tag_id) do
+              nil ->
+                Repo.rollback(:invalid_tag)
+
+              %Tag{} = tag ->
+                existing =
+                  Repo.get_by(WordTag,
+                    user_word_progress_id: progress.id,
+                    tag_id: tag.id
+                  )
+
+                should_insert? =
+                  case {action, existing} do
+                    {:add, nil} -> true
+                    {:remove, nil} -> false
+                    {:remove, _} -> false
+                    {:toggle, nil} -> true
+                    {:toggle, _} -> false
+                    {:add, _} -> false
+                  end
+
+                case {should_insert?, existing} do
+                  {true, nil} ->
+                    %WordTag{user_word_progress_id: progress.id, tag_id: tag.id}
+                    |> WordTag.changeset(%{})
+                    |> Repo.insert!()
+
+                  {false, %WordTag{} = word_tag} when action != :add ->
+                    Repo.delete!(word_tag)
+
+                  _ ->
+                    :ok
+                end
+
+                touch_progress(progress.id)
+                SyncRevision.bump(user_id)
+                get_user_progress(user_id, dictionary_entry_id)
+            end
+        end
+      end)
+
+    case result do
+      {:ok, progress} -> {:ok, progress}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp load_owned_tags!(user_id, ids) do
+    tags = Repo.all(from t in Tag, where: t.user_id == ^user_id and t.id in ^ids)
+
+    if length(tags) == length(ids) do
+      tags
+    else
+      Repo.rollback(:invalid_tag)
+    end
+  end
+
+  defp touch_progress(progress_id) do
+    now = DateTime.utc_now()
+
+    Repo.update_all(
+      from(p in UserWordProgress, where: p.id == ^progress_id),
+      set: [updated_at: now, client_updated_at: nil]
+    )
+  end
+
+  defp parse_tag_ids(ids) when is_list(ids) do
+    parsed = Enum.map(ids, &parse_tag_id/1)
+
+    if Enum.any?(parsed, &is_nil/1) do
+      :error
+    else
+      {:ok, Enum.uniq(parsed)}
+    end
+  end
+
+  defp parse_tag_ids(id), do: parse_tag_ids([id])
+
+  defp parse_tag_id(id) when is_integer(id) and id > 0, do: id
+
+  defp parse_tag_id(id) when is_binary(id) do
+    case Integer.parse(String.trim(id)) do
+      {parsed, ""} when parsed > 0 -> parsed
+      _ -> nil
+    end
+  end
+
+  defp parse_tag_id(_id), do: nil
+
+  defp normalize_tag_match(value) when value in [:all, "all"], do: :all
+  defp normalize_tag_match(_value), do: :any
+
+  defp progress_tag_ids(%{tags: tags}) when is_list(tags), do: Enum.map(tags, & &1.id)
+  defp progress_tag_ids(_progress), do: []
+
+  @doc """
+  Mass-imports words into a user's vocabulary.
 
   `input` is a comma-separated string (ASCII or full-width commas, `、`, or
   newlines) or a list of words. Whitespace is trimmed and duplicates within the
@@ -245,40 +489,39 @@ defmodule LanguageApp.Vocabulary do
   Words already in the user's vocabulary (any status other than `"new"`) are
   skipped and reported in `:duplicates` so a user never gets repeated words.
   New words are saved with the given `:status`; an existing `"new"` progress row
-  is promoted to the requested status. When a category is supplied (via
-  `:category_id` owned by the user or `:category_name`), every newly imported
-  word is placed in that category.
+  is promoted to the requested status. Every newly imported word is attached to
+  the resolved tags (zero or more).
 
-  With `:fill_category_first` enabled and a category supplied, words already in
-  the user's vocabulary are moved into that category (their progress row's
-  `category_id` is reassigned, so they are never duplicated in two categories)
-  instead of being skipped as duplicates. Their status and scheduling are left
-  untouched.
+  With `:add_to_existing` enabled, words already in the user's vocabulary are
+  also given any missing resolved tags (their status and scheduling are left
+  untouched) and reported in `:updated` instead of being skipped as duplicates.
+  If they already carry all the target tags they are still duplicates.
 
   Options:
 
-    * `:category_id` - existing category id owned by the user
-    * `:category_name` - category name to find or create
+    * `:tag_ids` - existing tag ids owned by the user (list or single id)
+    * `:tag_names` - tag name(s) to find or create; accepts a comma/newline
+      separated string or a list of names
     * `:status` - status for newly saved words: `"saved"`, `"learning"`
       (default), or `"known"`
-    * `:fill_category_first` - when `true`, reassign existing words in the
-      target category instead of treating them as duplicates (default `false`)
+    * `:add_to_existing` - when `true`, attach missing tags to already-saved
+      words instead of treating them as duplicates (default `false`)
 
   Returns `{:ok, report}` where the report contains `:imported` (newly added
-  to the user's vocabulary), `:moved` (existing words moved into the target
-  category), `:created_entries`, `:invalid` (skipped tokens), `:duplicates`
-  (tokens already in the user's vocabulary), `:category`, `:imported_entry_ids`
-  (newly matched/created dictionary entry ids only), and `:entry_ids` (all
-  matched/created/moved dictionary entry ids).
+  to the user's vocabulary), `:updated` (existing words that received tags),
+  `:created_entries`, `:invalid` (skipped tokens), `:duplicates` (tokens
+  already in the user's vocabulary), `:tags` (resolved tag structs),
+  `:imported_entry_ids` (newly matched/created dictionary entry ids only), and
+  `:entry_ids` (all matched/created/updated dictionary entry ids).
   """
   @spec import_words(integer(), String.t() | [String.t()], keyword()) ::
           {:ok, map()} | {:error, term()}
   def import_words(user_id, input, opts \\ []) when is_integer(user_id) do
     status = normalize_status(Keyword.get(opts, :status, "learning"))
-    fill_category_first = truthy_import_flag(Keyword.get(opts, :fill_category_first, false))
+    add_to_existing = truthy_import_flag(Keyword.get(opts, :add_to_existing, false))
     language = LanguageApp.Languages.code_or_default(Keyword.get(opts, :language, "zh"))
 
-    with {:ok, category} <- resolve_import_category(user_id, opts),
+    with {:ok, tags} <- resolve_import_tags(user_id, opts),
          :ok <- validate_import_status(status),
          tokens = parse_import_tokens(input),
          :ok <- validate_import_count(tokens),
@@ -288,11 +531,11 @@ defmodule LanguageApp.Vocabulary do
                tokens,
                %{
                  imported: 0,
-                 moved: 0,
+                 updated: 0,
                  created_entries: 0,
                  invalid: [],
                  duplicates: [],
-                 category: category,
+                 tags: tags,
                  imported_entry_ids: [],
                  entry_ids: []
                },
@@ -300,19 +543,19 @@ defmodule LanguageApp.Vocabulary do
                  case import_single_word(
                         user_id,
                         token,
-                        category,
+                        tags,
                         status,
-                        fill_category_first,
+                        add_to_existing,
                         language
                       ) do
-                   {:ok, _created_entry?, entry_id, true} ->
+                   {:ok, _created_entry?, entry_id, :updated} ->
                      %{
                        report
-                       | moved: report.moved + 1,
+                       | updated: report.updated + 1,
                          entry_ids: report.entry_ids ++ [entry_id]
                      }
 
-                   {:ok, created_entry?, entry_id, false} ->
+                   {:ok, created_entry?, entry_id, :imported} ->
                      %{
                        report
                        | imported: report.imported + 1,
@@ -337,6 +580,11 @@ defmodule LanguageApp.Vocabulary do
            end) do
         {:ok, report} ->
           _ = WordLookup.enqueue_entries(report.entry_ids)
+
+          if report.imported + report.updated > 0 do
+            _ = SyncRevision.bump(user_id)
+          end
+
           {:ok, report}
 
         {:error, reason} ->
@@ -589,8 +837,8 @@ defmodule LanguageApp.Vocabulary do
   ## User word progress
 
   @doc """
-  Lists all word-progress rows for a user (with dictionary entries preloaded),
-  most recently updated first.
+  Lists all word-progress rows for a user (with dictionary entries and tags
+  preloaded), most recently updated first.
   """
   @spec get_user_progress(integer()) :: [UserWordProgress.t()]
   def get_user_progress(user_id) when is_integer(user_id) do
@@ -598,12 +846,13 @@ defmodule LanguageApp.Vocabulary do
       from p in UserWordProgress,
         where: p.user_id == ^user_id,
         order_by: [desc: p.updated_at, desc: p.id],
-        preload: [:dictionary_entry, :category]
+        preload: [:dictionary_entry, :tags]
     )
   end
 
   @doc """
-  Gets a single user word-progress row (with dictionary entry preloaded), or nil.
+  Gets a single user word-progress row (with dictionary entry and tags
+  preloaded), or nil.
   """
   @spec get_user_progress(integer(), integer()) :: UserWordProgress.t() | nil
   def get_user_progress(user_id, dictionary_entry_id)
@@ -611,7 +860,7 @@ defmodule LanguageApp.Vocabulary do
     Repo.one(
       from p in UserWordProgress,
         where: p.user_id == ^user_id and p.dictionary_entry_id == ^dictionary_entry_id,
-        preload: [:dictionary_entry, :category, :reference_sentence]
+        preload: [:dictionary_entry, :tags, :reference_sentence]
     )
   end
 
@@ -690,23 +939,24 @@ defmodule LanguageApp.Vocabulary do
     |> filter_progress_language(opts[:language])
     |> filter_status(opts[:status])
     |> order_by([p], desc: p.updated_at, desc: p.id)
-    |> preload([:dictionary_entry, :category, :reference_sentence])
+    |> preload([:dictionary_entry, :tags, :reference_sentence])
     |> Repo.all()
   end
 
   @doc """
   Returns word-progress rows due for review at or before `now` (defaults to the
-  current UTC time), ordered by `due_at` ascending, with dictionary entries
-  preloaded.
+  current UTC time), ordered by `due_at` ascending, with dictionary entries and
+  tags preloaded.
 
   Only rows with status `"learning"` or `"needs_practice"` are included.
-  Options: `:now`, `:limit`, `:category` (`:all`/omitted, `:uncategorized`, or a
-  category id — the `:limit` applies after the category filter), and
-  `:hsk_level` (integer 1..9 to filter by the word's HSK level).
+  Options: `:now`, `:limit`, `:tags` (`:untagged`, a tag id list, or empty for
+  all — the `:limit` applies after tag filtering), `:tag_match` (`:any` default
+  or `:all`), and `:hsk_level` (integer 1..9 to filter by the word's HSK level).
   """
   @spec due_words(integer(), keyword()) :: [UserWordProgress.t()]
   def due_words(user_id, opts \\ []) when is_integer(user_id) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
+    scope = tag_scope(user_id, opts[:tags], opts[:tag_match])
 
     UserWordProgress
     |> where(
@@ -715,11 +965,11 @@ defmodule LanguageApp.Vocabulary do
         not is_nil(p.due_at) and p.due_at <= ^now
     )
     |> filter_due_language(opts[:language])
-    |> filter_due_category(opts[:category])
+    |> filter_tags(scope)
     |> filter_due_hsk_level(opts[:hsk_level])
     |> order_by([p], asc: p.due_at, asc: p.id)
     |> maybe_limit(opts[:limit])
-    |> preload([:dictionary_entry, :reference_sentence])
+    |> preload([:dictionary_entry, :tags, :reference_sentence])
     |> Repo.all()
   end
 
@@ -727,6 +977,7 @@ defmodule LanguageApp.Vocabulary do
   @spec count_due_words(integer(), keyword()) :: non_neg_integer()
   def count_due_words(user_id, opts \\ []) when is_integer(user_id) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
+    scope = tag_scope(user_id, opts[:tags], opts[:tag_match])
 
     UserWordProgress
     |> where(
@@ -735,57 +986,94 @@ defmodule LanguageApp.Vocabulary do
         not is_nil(p.due_at) and p.due_at <= ^now
     )
     |> filter_due_language(opts[:language])
-    |> filter_due_category(opts[:category])
+    |> filter_tags(scope)
     |> filter_due_hsk_level(opts[:hsk_level])
     |> select([p], count(p.id))
     |> Repo.one()
   end
 
   @doc """
-  Returns due-word counts grouped for the review category picker.
+  Returns due-word counts grouped for the review tag picker.
 
-  Returns `%{all: total, uncategorized: n, categories: %{category_id => n}}`
-  using the same due predicate as `due_words/2`. Accepts `:now` and
+  Returns `%{all: total, untagged: n, tags: %{tag_id => n}}` using the same due
+  predicate as `due_words/2`. A word with multiple tags contributes to each
+  tag's count; `all` counts distinct words. Accepts `:now`, `:language`, and
   `:hsk_level` (to count only words at that HSK level).
   """
-  @spec due_category_counts(integer(), keyword()) :: %{
+  @spec due_tag_counts(integer(), keyword()) :: %{
           all: non_neg_integer(),
-          uncategorized: non_neg_integer(),
-          categories: %{integer() => non_neg_integer()}
+          untagged: non_neg_integer(),
+          tags: %{integer() => non_neg_integer()}
         }
-  def due_category_counts(user_id, opts \\ []) when is_integer(user_id) do
+  def due_tag_counts(user_id, opts \\ []) when is_integer(user_id) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
 
-    rows =
-      UserWordProgress
-      |> where(
-        [p],
-        p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
-          not is_nil(p.due_at) and p.due_at <= ^now
-      )
-      |> filter_due_language(opts[:language])
-      |> filter_due_hsk_level(opts[:hsk_level])
-      |> group_by([p], p.category_id)
-      |> select([p], {p.category_id, count(p.id)})
-      |> Repo.all()
+    base =
+      from p in UserWordProgress,
+        as: :progress,
+        where:
+          p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
+            not is_nil(p.due_at) and p.due_at <= ^now
 
-    categories =
-      for {category_id, count} <- rows, is_integer(category_id), into: %{} do
-        {category_id, count}
+    language = opts[:language]
+    hsk_level = opts[:hsk_level]
+
+    base =
+      if language not in [nil, :all] or is_integer(hsk_level) do
+        from [progress: p] in base, join: d in assoc(p, :dictionary_entry), as: :entry
+      else
+        base
       end
 
-    uncategorized = Enum.find_value(rows, 0, fn {id, count} -> if is_nil(id), do: count end)
-    all = rows |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+    base =
+      case language do
+        lang when lang in [nil, :all] -> base
+        lang -> where(base, [entry: d], d.language_code == ^lang)
+      end
 
-    %{all: all, uncategorized: uncategorized, categories: categories}
+    base =
+      if is_integer(hsk_level) do
+        where(base, [entry: d], d.hsk_level == ^hsk_level)
+      else
+        base
+      end
+
+    all = base |> select([progress: p], count(p.id)) |> Repo.one()
+
+    untagged =
+      base
+      |> where(
+        [progress: p],
+        p.id not in subquery(from wt in WordTag, select: wt.user_word_progress_id)
+      )
+      |> select([progress: p], count(p.id))
+      |> Repo.one()
+
+    tag_rows =
+      base
+      |> join(:inner, [progress: p], wt in WordTag,
+        on: wt.user_word_progress_id == p.id,
+        as: :word_tag
+      )
+      |> group_by([word_tag: wt], wt.tag_id)
+      |> select([word_tag: wt, progress: p], {wt.tag_id, count(p.id)})
+      |> Repo.all()
+
+    tags =
+      for {tag_id, count} <- tag_rows, is_integer(tag_id), into: %{} do
+        {tag_id, count}
+      end
+
+    %{all: all, untagged: untagged, tags: tags}
   end
 
   @doc """
   Returns due-word counts grouped by the word's dictionary HSK level within an
-  optional category scope.
+  optional tag scope.
 
   Returns `%{all: total, levels: %{hsk_level => count}}` using the same due
-  predicate as `due_words/2`. Accepts `:now` and `:category`.
+  predicate as `due_words/2`. Accepts `:now`, `:language`, `:tags`, and
+  `:tag_match`.
   """
   @spec due_level_counts(integer(), keyword()) :: %{
           all: non_neg_integer(),
@@ -793,6 +1081,7 @@ defmodule LanguageApp.Vocabulary do
         }
   def due_level_counts(user_id, opts \\ []) when is_integer(user_id) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
+    scope = tag_scope(user_id, opts[:tags], opts[:tag_match])
 
     rows =
       UserWordProgress
@@ -801,8 +1090,7 @@ defmodule LanguageApp.Vocabulary do
         p.user_id == ^user_id and p.status in ["learning", "needs_practice"] and
           not is_nil(p.due_at) and p.due_at <= ^now
       )
-      |> filter_due_language(opts[:language])
-      |> filter_due_category(opts[:category])
+      |> filter_tags(scope)
       |> join(:inner, [p], d in assoc(p, :dictionary_entry))
       |> then(fn q ->
         case opts[:language] do
@@ -825,12 +1113,14 @@ defmodule LanguageApp.Vocabulary do
     %{all: all, levels: levels}
   end
 
-  @doc "Returns true when the user has any word-progress row without a category."
-  @spec has_uncategorized_words?(integer()) :: boolean()
-  def has_uncategorized_words?(user_id) when is_integer(user_id) do
+  @doc "Returns true when the user has any word-progress row without a tag."
+  @spec has_untagged_words?(integer()) :: boolean()
+  def has_untagged_words?(user_id) when is_integer(user_id) do
     Repo.exists?(
       from p in UserWordProgress,
-        where: p.user_id == ^user_id and is_nil(p.category_id)
+        where:
+          p.user_id == ^user_id and
+            p.id not in subquery(from wt in WordTag, select: wt.user_word_progress_id)
     )
   end
 
@@ -937,36 +1227,72 @@ defmodule LanguageApp.Vocabulary do
     end
   end
 
-  defp resolve_import_category(user_id, opts) do
-    name = opts[:category_name] || opts[:category]
-    name = if is_binary(name), do: String.trim(name), else: nil
+  defp resolve_import_tags(user_id, opts) do
+    raw_ids = Keyword.get(opts, :tag_ids, [])
+    raw_names = Keyword.get(opts, :tag_names) || Keyword.get(opts, :new_tags)
 
-    cond do
-      is_binary(name) and name != "" ->
-        get_or_create_category(user_id, name)
-
-      true ->
-        resolve_category_id(user_id, Keyword.get(opts, :category_id))
+    with {:ok, id_tags} <- resolve_import_tag_ids(user_id, raw_ids),
+         {:ok, name_tags} <- resolve_import_tag_names(user_id, raw_names) do
+      {:ok, Enum.uniq_by(id_tags ++ name_tags, & &1.id)}
     end
   end
 
-  defp resolve_category_id(_user_id, id) when id in [nil, ""], do: {:ok, nil}
+  defp resolve_import_tag_ids(_user_id, nil), do: {:ok, []}
 
-  defp resolve_category_id(user_id, id) when is_integer(id) do
-    case get_category(user_id, id) do
-      %Category{} = category -> {:ok, category}
-      nil -> {:error, :invalid_category}
+  defp resolve_import_tag_ids(user_id, ids) do
+    cleaned =
+      ids
+      |> List.wrap()
+      |> Enum.reject(fn id ->
+        id in [nil, ""] or (is_binary(id) and String.trim(id) == "")
+      end)
+
+    case parse_tag_ids(cleaned) do
+      :error ->
+        {:error, :invalid_tag}
+
+      {:ok, []} ->
+        {:ok, []}
+
+      {:ok, parsed} ->
+        tags = Repo.all(from t in Tag, where: t.user_id == ^user_id and t.id in ^parsed)
+
+        if length(tags) == length(parsed) do
+          {:ok, tags}
+        else
+          {:error, :invalid_tag}
+        end
     end
   end
 
-  defp resolve_category_id(user_id, id) when is_binary(id) do
-    case Integer.parse(String.trim(id)) do
-      {parsed, ""} -> resolve_category_id(user_id, parsed)
-      _ -> {:error, :invalid_category}
-    end
+  defp resolve_import_tag_names(_user_id, nil), do: {:ok, []}
+
+  defp resolve_import_tag_names(user_id, names) do
+    names
+    |> parse_tag_names()
+    |> Enum.reduce_while({:ok, []}, fn name, {:ok, acc} ->
+      case get_or_create_tag(user_id, name) do
+        {:ok, tag} -> {:cont, {:ok, acc ++ [tag]}}
+        {:error, _changeset} -> {:halt, {:error, :invalid_tag}}
+      end
+    end)
   end
 
-  defp resolve_category_id(_user_id, _id), do: {:error, :invalid_category}
+  defp parse_tag_names(input) when is_binary(input) do
+    input
+    |> String.split(~r/[,，\r\n]+/u)
+    |> parse_tag_names()
+  end
+
+  defp parse_tag_names(input) when is_list(input) do
+    input
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+  end
+
+  defp parse_tag_names(_input), do: []
 
   defp parse_import_tokens(input) when is_binary(input) do
     input
@@ -1000,7 +1326,7 @@ defmodule LanguageApp.Vocabulary do
     if length(tokens) > @max_import_words, do: {:error, :too_many}, else: :ok
   end
 
-  defp import_single_word(user_id, token, category, status, fill_category_first, language) do
+  defp import_single_word(user_id, token, tags, status, add_to_existing, language) do
     if valid_import_token?(token, language) do
       with {:ok, entry, created_entry?} <- find_or_create_import_entry(token, language) do
         case Repo.get_by(UserWordProgress,
@@ -1008,24 +1334,59 @@ defmodule LanguageApp.Vocabulary do
                dictionary_entry_id: entry.id
              ) do
           %UserWordProgress{status: existing_status} = progress when existing_status != "new" ->
-            if fill_category_first and category != nil and progress.category_id != category.id do
-              with {:ok, _progress} <- set_progress_category(progress, category) do
-                {:ok, false, entry.id, true}
+            if add_to_existing and tags != [] do
+              existing_ids = progress_tag_ids_by_id(progress.id)
+              new_tags = Enum.reject(tags, &(&1.id in existing_ids))
+
+              if new_tags != [] do
+                Enum.each(new_tags, fn tag -> insert_word_tag!(progress.id, tag.id) end)
+                touch_progress(progress.id)
+                {:ok, false, entry.id, :updated}
+              else
+                {:duplicate, token}
               end
             else
               {:duplicate, token}
             end
 
           progress ->
-            with {:ok, progress} <- import_progress(user_id, entry.id, status, progress),
-                 {:ok, _progress} <- set_progress_category(progress, category) do
-              {:ok, created_entry?, entry.id, false}
+            with {:ok, progress} <- import_progress(user_id, entry.id, status, progress) do
+              attach_import_tags!(progress.id, tags)
+              {:ok, created_entry?, entry.id, :imported}
             end
         end
       end
     else
       {:error, :invalid_token}
     end
+  end
+
+  defp progress_tag_ids_by_id(progress_id) do
+    Repo.all(
+      from wt in WordTag,
+        where: wt.user_word_progress_id == ^progress_id,
+        select: wt.tag_id
+    )
+  end
+
+  defp insert_word_tag!(progress_id, tag_id) do
+    %WordTag{user_word_progress_id: progress_id, tag_id: tag_id}
+    |> WordTag.changeset(%{})
+    |> Repo.insert!()
+  end
+
+  defp attach_import_tags!(_progress_id, []), do: :ok
+
+  defp attach_import_tags!(progress_id, tags) do
+    existing_ids = progress_tag_ids_by_id(progress_id)
+    missing = Enum.reject(tags, &(&1.id in existing_ids))
+
+    if missing != [] do
+      Enum.each(missing, fn tag -> insert_word_tag!(progress_id, tag.id) end)
+      touch_progress(progress_id)
+    end
+
+    :ok
   end
 
   defp valid_import_token?(token, language) do
@@ -1074,14 +1435,6 @@ defmodule LanguageApp.Vocabulary do
 
   defp maybe_enqueue_definition_lookup(result, _dictionary_entry_id, _opts), do: result
 
-  defp set_progress_category(progress, nil), do: {:ok, progress}
-
-  defp set_progress_category(%UserWordProgress{} = progress, %Category{id: category_id}) do
-    progress
-    |> Ecto.Changeset.change(category_id: category_id, client_updated_at: nil)
-    |> Repo.update()
-  end
-
   defp filter_dictionary_language(query, language) when language in [nil, :all], do: query
 
   defp filter_dictionary_language(query, language),
@@ -1127,24 +1480,39 @@ defmodule LanguageApp.Vocabulary do
     |> where([p, d], d.language_code == ^language)
   end
 
-  defp filter_due_category(query, category) when category in [nil, :all, "all"], do: query
+  defp filter_tags(query, :all), do: query
+  defp filter_tags(query, :none), do: where(query, false)
 
-  defp filter_due_category(query, category) when category in [:uncategorized, "uncategorized"] do
-    where(query, [p], is_nil(p.category_id))
+  defp filter_tags(query, :untagged) do
+    where(
+      query,
+      [p],
+      p.id not in subquery(from wt in WordTag, select: wt.user_word_progress_id)
+    )
   end
 
-  defp filter_due_category(query, category) when is_integer(category) do
-    where(query, [p], p.category_id == ^category)
+  defp filter_tags(query, {:tags, [], _match}), do: query
+
+  defp filter_tags(query, {:tags, ids, :any}) do
+    subquery =
+      from wt in WordTag,
+        where: wt.tag_id in ^ids,
+        distinct: true,
+        select: wt.user_word_progress_id
+
+    where(query, [p], p.id in subquery(subquery))
   end
 
-  defp filter_due_category(query, category) when is_binary(category) do
-    case Integer.parse(String.trim(category)) do
-      {id, ""} -> where(query, [p], p.category_id == ^id)
-      _ -> where(query, false)
-    end
-  end
+  defp filter_tags(query, {:tags, ids, :all}) do
+    subquery =
+      from wt in WordTag,
+        where: wt.tag_id in ^ids,
+        group_by: wt.user_word_progress_id,
+        having: count(wt.tag_id) == ^length(ids),
+        select: wt.user_word_progress_id
 
-  defp filter_due_category(query, _category), do: where(query, false)
+    where(query, [p], p.id in subquery(subquery))
+  end
 
   defp filter_due_hsk_level(query, nil), do: query
 

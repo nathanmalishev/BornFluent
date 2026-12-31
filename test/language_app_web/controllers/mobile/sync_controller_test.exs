@@ -73,14 +73,14 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       story2: story2,
       chapter2: chapter2
     } do
-      {:ok, category} = Vocabulary.create_category(user.id, "Animals")
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Animals")
 
       {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
       {:ok, xie_progress} = Vocabulary.mark_word(user.id, entry_xie.id, "known")
 
       {:ok, _} = Vocabulary.review_word(user.id, entry_peng.id, :good)
 
-      # Mark learning word now due and reference sentence; category attached directly.
+      # Mark learning word now due and reference sentence; attach the tag.
       now = ~U[2026-12-23 23:00:00Z]
 
       Repo.update_all(
@@ -90,10 +90,11 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         set: [
           due_at: now,
           reference_sentence_id: sentence1.id,
-          category_id: category.id,
           updated_at: now
         ]
       )
+
+      {:ok, _progress} = Vocabulary.add_word_tag(user.id, entry_ni.id, tag.id)
 
       {:ok, _} =
         Library.update_user_story_progress(user.id, story1.id, %{
@@ -142,6 +143,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
                  "revision",
                  "settings",
                  "wordProgress",
+                 "tags",
                  "categories",
                  "storyProgress",
                  "listeningMisses",
@@ -155,7 +157,8 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert [%{"id" => cat_id, "name" => "Animals", "createdAt" => created_at}] =
                body["categories"]
 
-      assert cat_id == category.id
+      assert body["tags"] == body["categories"]
+      assert cat_id == tag.id
       assert is_binary(created_at)
 
       words = Map.new(body["wordProgress"], &{&1["dictionaryEntryId"], &1})
@@ -163,7 +166,8 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
 
       assert words[271]["status"] == "learning"
       assert words[271]["dueAt"] == "2026-12-23T23:00:00Z"
-      assert words[271]["categoryId"] == category.id
+      assert words[271]["categoryId"] == tag.id
+      assert words[271]["tagIds"] == [tag.id]
       assert words[271]["referenceSentenceId"] == 101_001
       assert is_binary(words[271]["updatedAt"])
 
@@ -253,11 +257,11 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       second = json_response(get(auth, "/api/v1/sync"), 200)
       assert first["revision"] == second["revision"]
 
-      {:ok, _category} = Vocabulary.create_category(user.id, "Later")
+      {:ok, _tag} = Vocabulary.create_tag(user.id, "Later")
       future = DateTime.add(DateTime.utc_now(), 60, :second)
 
       Repo.update_all(
-        from(c in Vocabulary.Category, where: c.user_id == ^user.id),
+        from(t in Vocabulary.Tag, where: t.user_id == ^user.id),
         set: [updated_at: future]
       )
 
@@ -397,8 +401,9 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert state["settings"]["playbackSpeed"] == 1.0
       assert Repo.aggregate(UserSettings, :count, :id) == 1
 
-      # Category is created once and referenced by its canonical DB id.
+      # Category/tag is created once and referenced by its canonical DB id.
       assert [%{"id" => category_id, "name" => "Animals"}] = state["categories"]
+      assert state["tags"] == state["categories"]
 
       assert [word] = state["wordProgress"]
       assert word["dictionaryEntryId"] == 271
@@ -411,6 +416,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert word["knownStreak"] == 2
       assert word["lastReviewedAt"] == "2026-12-22T10:00:00Z"
       assert word["categoryId"] == category_id
+      assert word["tagIds"] == [category_id]
       assert word["referenceSentenceId"] == 101_001
 
       db_progress =
@@ -419,7 +425,10 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
           dictionary_entry_id: entry_ni.id
         )
 
-      assert db_progress.category_id == category_id
+      assert Enum.map(Vocabulary.get_user_progress(user.id, entry_ni.id).tags, & &1.id) == [
+               category_id
+             ]
+
       assert db_progress.reference_sentence_id == sentence1.id
       assert db_progress.ease_factor == 2.5
       assert db_progress.reps == 3
@@ -547,7 +556,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       entry_ni: entry_ni,
       entry_xie: entry_xie
     } do
-      {:ok, existing_category} = Vocabulary.create_category(user.id, "Animals")
+      {:ok, existing_tag} = Vocabulary.create_tag(user.id, "Animals")
 
       payload = %{
         "categories" => [%{"id" => 99, "name" => "Animals"}],
@@ -584,12 +593,14 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         |> post("/api/v1/sync", payload)
         |> json_response(200)
 
-      # One category processed + 2 word rows (invalid rows skipped).
+      # One tag processed + 2 word rows (invalid rows skipped).
       assert body["applied"] == 3
 
       words = Map.new(body["serverState"]["wordProgress"], &{&1["dictionaryEntryId"], &1})
-      assert words[271]["categoryId"] == existing_category.id
+      assert words[271]["categoryId"] == existing_tag.id
+      assert words[271]["tagIds"] == [existing_tag.id]
       assert words[410]["categoryId"] == nil
+      assert words[410]["tagIds"] == []
 
       db_ni =
         Repo.get_by(LanguageApp.Vocabulary.UserWordProgress,
@@ -598,16 +609,58 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         )
 
       assert db_ni.status == "learning"
-      assert db_ni.category_id == existing_category.id
 
-      db_xie =
-        Repo.get_by(LanguageApp.Vocabulary.UserWordProgress,
-          user_id: user.id,
-          dictionary_entry_id: entry_xie.id
-        )
+      assert Enum.map(Vocabulary.get_user_progress(user.id, entry_ni.id).tags, & &1.id) == [
+               existing_tag.id
+             ]
 
-      assert db_xie.category_id == nil
+      assert Vocabulary.get_user_progress(user.id, entry_xie.id).tags == []
+      assert length(body["serverState"]["tags"]) == 1
       assert length(body["serverState"]["categories"]) == 1
+    end
+
+    test "syncs multiple tagIds via the tags field", %{
+      user: user,
+      token: token,
+      entry_ni: entry_ni
+    } do
+      payload = %{
+        "tags" => [
+          %{"id" => 7, "name" => "Class 5"},
+          %{"id" => 8, "name" => "Teacher Mary"}
+        ],
+        "wordProgress" => [
+          %{
+            "dictionaryEntryId" => 271,
+            "status" => "learning",
+            "tagIds" => [7, 8, 999],
+            "updatedAt" => "2026-12-23T23:00:00Z"
+          }
+        ]
+      }
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/sync", payload)
+        |> json_response(200)
+
+      assert body["applied"] == 3
+      state = body["serverState"]
+      assert Enum.map(state["tags"], & &1["name"]) |> Enum.sort() == ["Class 5", "Teacher Mary"]
+      assert state["categories"] == state["tags"]
+
+      class = Enum.find(state["tags"], &(&1["name"] == "Class 5"))
+      teacher = Enum.find(state["tags"], &(&1["name"] == "Teacher Mary"))
+
+      [word] = state["wordProgress"]
+      assert Enum.sort(word["tagIds"]) == Enum.sort([class["id"], teacher["id"]])
+      assert word["categoryId"] == hd(Enum.sort(word["tagIds"]))
+
+      progress = Vocabulary.get_user_progress(user.id, entry_ni.id)
+
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) ==
+               Enum.sort([class["id"], teacher["id"]])
     end
 
     test "empty Russian snapshot preserves Chinese listening misses and clear watermarks", %{
@@ -691,15 +744,10 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       token: token,
       entry_ni: entry_ni
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
       {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
 
-      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
-        user_id: user.id,
-        dictionary_entry_id: entry_ni.id
-      )
-      |> Ecto.Changeset.change(category_id: food.id)
-      |> Repo.update!()
+      {:ok, _progress} = Vocabulary.set_word_tags(user.id, entry_ni.id, [food.id])
 
       snapshot =
         build_conn()
@@ -712,7 +760,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       word_snapshot =
         Enum.find(snapshot["wordProgress"], &(&1["dictionaryEntryId"] == 271))
 
-      {:ok, _renamed} = Vocabulary.update_category(user.id, food.id, %{name: "Meals"})
+      {:ok, _renamed} = Vocabulary.update_tag(user.id, food.id, %{name: "Meals"})
 
       body =
         build_conn()
@@ -725,12 +773,10 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
 
       assert [%{"id" => id, "name" => "Meals"}] = body["serverState"]["categories"]
       assert id == food.id
-      assert Enum.map(Vocabulary.list_categories(user.id), & &1.name) == ["Meals"]
+      assert Enum.map(Vocabulary.list_tags(user.id), & &1.name) == ["Meals"]
 
-      progress =
-        Vocabulary.get_user_progress(user.id, entry_ni.id)
-
-      assert progress.category_id == food.id
+      progress = Vocabulary.get_user_progress(user.id, entry_ni.id)
+      assert Enum.map(progress.tags, & &1.id) == [food.id]
     end
 
     test "stale category snapshot cannot recreate a deleted category", %{
@@ -738,15 +784,10 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       token: token,
       entry_ni: entry_ni
     } do
-      {:ok, hobby} = Vocabulary.create_category(user.id, "Hobby")
+      {:ok, hobby} = Vocabulary.create_tag(user.id, "Hobby")
       {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
 
-      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
-        user_id: user.id,
-        dictionary_entry_id: entry_ni.id
-      )
-      |> Ecto.Changeset.change(category_id: hobby.id)
-      |> Repo.update!()
+      {:ok, _progress} = Vocabulary.set_word_tags(user.id, entry_ni.id, [hobby.id])
 
       snapshot =
         build_conn()
@@ -754,7 +795,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         |> get("/api/v1/sync")
         |> json_response(200)
 
-      {:ok, _deleted} = Vocabulary.delete_category(user.id, hobby.id)
+      {:ok, _deleted} = Vocabulary.delete_tag(user.id, hobby.id)
 
       body =
         build_conn()
@@ -766,15 +807,16 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         |> json_response(200)
 
       assert body["serverState"]["categories"] == []
-      assert Vocabulary.list_categories(user.id) == []
-      assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == nil
+      assert body["serverState"]["tags"] == []
+      assert Vocabulary.list_tags(user.id) == []
+      assert Vocabulary.get_user_progress(user.id, entry_ni.id).tags == []
     end
 
     test "same-second newer category snapshot can recreate a deleted category name", %{
       user: user,
       token: token
     } do
-      Vocabulary.put_category_tombstone(
+      Vocabulary.put_tag_tombstone(
         user.id,
         "Food",
         nil,
@@ -792,7 +834,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         |> json_response(200)
 
       assert stale["serverState"]["categories"] == []
-      assert Vocabulary.list_categories(user.id) == []
+      assert Vocabulary.list_tags(user.id) == []
 
       newer =
         build_conn()
@@ -805,7 +847,7 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
         |> json_response(200)
 
       assert [%{"name" => "Food"}] = newer["serverState"]["categories"]
-      assert Enum.map(Vocabulary.list_categories(user.id), & &1.name) == ["Food"]
+      assert Enum.map(Vocabulary.list_tags(user.id), & &1.name) == ["Food"]
     end
 
     test "GET round-trip preserves category identity during same-second name reuse", %{
@@ -813,34 +855,29 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       token: token,
       entry_ni: entry_ni
     } do
-      {:ok, original_food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, original_food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
       {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
 
-      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
-        user_id: user.id,
-        dictionary_entry_id: entry_ni.id
-      )
-      |> Ecto.Changeset.change(category_id: travel.id)
-      |> Repo.update!()
+      {:ok, _progress} = Vocabulary.set_word_tags(user.id, entry_ni.id, [travel.id])
 
-      {:ok, _meals} = Vocabulary.update_category(user.id, original_food.id, %{name: "Meals"})
-      {:ok, reused} = Vocabulary.update_category(user.id, travel.id, %{name: "Food"})
+      {:ok, _meals} = Vocabulary.update_tag(user.id, original_food.id, %{name: "Meals"})
+      {:ok, reused} = Vocabulary.update_tag(user.id, travel.id, %{name: "Food"})
 
       Repo.update_all(
-        from(t in LanguageApp.Vocabulary.CategoryTombstone,
+        from(t in LanguageApp.Vocabulary.TagTombstone,
           where: t.user_id == ^user.id and t.name == "Food"
         ),
         set: [changed_at: ~U[2026-12-29 12:00:00.100000Z]]
       )
 
       Repo.update_all(
-        from(c in LanguageApp.Vocabulary.Category, where: c.id == ^original_food.id),
+        from(c in LanguageApp.Vocabulary.Tag, where: c.id == ^original_food.id),
         set: [updated_at: ~U[2026-12-29 12:00:00.100000Z]]
       )
 
       Repo.update_all(
-        from(c in LanguageApp.Vocabulary.Category, where: c.id == ^reused.id),
+        from(c in LanguageApp.Vocabulary.Tag, where: c.id == ^reused.id),
         set: [updated_at: ~U[2026-12-29 12:00:00.900000Z]]
       )
 
@@ -873,8 +910,9 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       assert Enum.map(body["serverState"]["categories"], & &1["name"]) |> Enum.sort() ==
                ["Food", "Meals"]
 
-      assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == reused.id
-      refute Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == original_food.id
+      tag_ids = Enum.map(Vocabulary.get_user_progress(user.id, entry_ni.id).tags, & &1.id)
+      assert tag_ids == [reused.id]
+      refute original_food.id in tag_ids
     end
 
     test "GET round-trip keeps a recreated category after same-second deletion", %{
@@ -882,28 +920,23 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       token: token,
       entry_ni: entry_ni
     } do
-      {:ok, original_food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, _deleted} = Vocabulary.delete_category(user.id, original_food.id)
-      {:ok, recreated} = Vocabulary.create_category(user.id, "Food")
+      {:ok, original_food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, _deleted} = Vocabulary.delete_tag(user.id, original_food.id)
+      {:ok, recreated} = Vocabulary.create_tag(user.id, "Food")
 
       {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
 
-      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
-        user_id: user.id,
-        dictionary_entry_id: entry_ni.id
-      )
-      |> Ecto.Changeset.change(category_id: recreated.id)
-      |> Repo.update!()
+      {:ok, _progress} = Vocabulary.set_word_tags(user.id, entry_ni.id, [recreated.id])
 
       Repo.update_all(
-        from(t in LanguageApp.Vocabulary.CategoryTombstone,
+        from(t in LanguageApp.Vocabulary.TagTombstone,
           where: t.user_id == ^user.id and t.name == "Food"
         ),
         set: [changed_at: ~U[2026-12-29 12:00:00.100000Z]]
       )
 
       Repo.update_all(
-        from(c in LanguageApp.Vocabulary.Category, where: c.id == ^recreated.id),
+        from(c in LanguageApp.Vocabulary.Tag, where: c.id == ^recreated.id),
         set: [updated_at: ~U[2026-12-29 12:00:00.900000Z]]
       )
 
@@ -935,7 +968,10 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
 
       assert [%{"id" => id, "name" => "Food"}] = body["serverState"]["categories"]
       assert id == recreated.id
-      assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == recreated.id
+
+      assert Enum.map(Vocabulary.get_user_progress(user.id, entry_ni.id).tags, & &1.id) == [
+               recreated.id
+             ]
     end
 
     test "retains historical category mapping after a name is created or renamed again", %{
@@ -943,19 +979,14 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       token: token,
       entry_ni: entry_ni
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
       {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
 
-      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
-        user_id: user.id,
-        dictionary_entry_id: entry_ni.id
-      )
-      |> Ecto.Changeset.change(category_id: food.id)
-      |> Repo.update!()
+      {:ok, _progress} = Vocabulary.set_word_tags(user.id, entry_ni.id, [food.id])
 
-      {:ok, _} = Vocabulary.update_category(user.id, food.id, %{name: "Meals"})
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
-      {:ok, reused} = Vocabulary.update_category(user.id, travel.id, %{name: "Food"})
+      {:ok, _} = Vocabulary.update_tag(user.id, food.id, %{name: "Meals"})
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
+      {:ok, reused} = Vocabulary.update_tag(user.id, travel.id, %{name: "Food"})
 
       old_snapshot = %{
         "categories" => [
@@ -984,8 +1015,9 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
                "categoryId"
              ] == food.id
 
-      assert Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == food.id
-      refute Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == reused.id
+      tag_ids = Enum.map(Vocabulary.get_user_progress(user.id, entry_ni.id).tags, & &1.id)
+      assert tag_ids == [food.id]
+      refute reused.id in tag_ids
     end
 
     test "web creation of a reused category name retains historical mapping for old snapshots", %{
@@ -993,18 +1025,13 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
       token: token,
       entry_ni: entry_ni
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
       {:ok, _} = Vocabulary.mark_word(user.id, entry_ni.id, "learning")
 
-      Repo.get_by!(LanguageApp.Vocabulary.UserWordProgress,
-        user_id: user.id,
-        dictionary_entry_id: entry_ni.id
-      )
-      |> Ecto.Changeset.change(category_id: food.id)
-      |> Repo.update!()
+      {:ok, _progress} = Vocabulary.set_word_tags(user.id, entry_ni.id, [food.id])
 
-      {:ok, _} = Vocabulary.update_category(user.id, food.id, %{name: "Meals"})
-      {:ok, new_food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, _} = Vocabulary.update_tag(user.id, food.id, %{name: "Meals"})
+      {:ok, new_food} = Vocabulary.create_tag(user.id, "Food")
       assert new_food.id != food.id
 
       body =
@@ -1029,15 +1056,18 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
                "categoryId"
              ] == food.id
 
-      refute Vocabulary.get_user_progress(user.id, entry_ni.id).category_id == new_food.id
+      refute new_food.id in Enum.map(
+               Vocabulary.get_user_progress(user.id, entry_ni.id).tags,
+               & &1.id
+             )
     end
 
     test "unchanged older snapshot keeps historical mapping after newer sync reuses name", %{
       user: user,
       token: token
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, _} = Vocabulary.update_category(user.id, food.id, %{name: "Meals"})
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, _} = Vocabulary.update_tag(user.id, food.id, %{name: "Meals"})
 
       newer =
         build_conn()
@@ -1080,12 +1110,12 @@ defmodule LanguageAppWeb.Mobile.SyncControllerTest do
     test "deleting a category advances durable revision after GET-only sync" do
       user = user_fixture()
       {token, _} = Accounts.generate_mobile_token(user)
-      {:ok, category} = Vocabulary.create_category(user.id, "Temp")
+      {:ok, category} = Vocabulary.create_tag(user.id, "Temp")
 
       auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
       before_revision = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
 
-      {:ok, _deleted} = Vocabulary.delete_category(user.id, category.id)
+      {:ok, _deleted} = Vocabulary.delete_tag(user.id, category.id)
 
       auth = put_req_header(build_conn(), "authorization", "Bearer #{token}")
       after_revision = json_response(get(auth, "/api/v1/sync"), 200)["revision"]
