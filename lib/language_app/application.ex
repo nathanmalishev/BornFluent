@@ -19,6 +19,10 @@ defmodule LanguageApp.Application do
       LanguageApp.MobileAPI.SeedReadiness.mark_unready()
     end
 
+    # Load the static Chinese component/etymology dataset once at boot so the
+    # first reader request never pays JSON file parsing on the hot path.
+    _ = LanguageApp.Content.HanziComponents.all()
+
     children = [
       LanguageAppWeb.Telemetry,
       LanguageApp.Repo,

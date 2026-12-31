@@ -1,0 +1,332 @@
+defmodule LanguageApp.Content.WordBreakdownTest do
+  use LanguageApp.DataCase, async: false
+
+  alias LanguageApp.Content.WordBreakdown
+
+  defp seed_haoxiang_data do
+    cedict_entry_fixture(%{
+      traditional: "好像",
+      simplified: "好像",
+      pinyin: "hǎo xiàng",
+      pinyin_numbered: "hao3 xiang4",
+      definitions: ["to seem", "to be like"]
+    })
+
+    cedict_entry_fixture(%{
+      traditional: "好",
+      simplified: "好",
+      pinyin: "hǎo",
+      pinyin_numbered: "hao3",
+      definitions: ["good", "well"]
+    })
+
+    cedict_entry_fixture(%{
+      traditional: "像",
+      simplified: "像",
+      pinyin: "xiàng",
+      pinyin_numbered: "xiang4",
+      definitions: ["to resemble", "image"]
+    })
+
+    cedict_entry_fixture(%{
+      traditional: "女",
+      simplified: "女",
+      pinyin: "nǚ",
+      pinyin_numbered: "nv3",
+      definitions: ["female", "woman"]
+    })
+
+    cedict_entry_fixture(%{
+      traditional: "子",
+      simplified: "子",
+      pinyin: "zǐ",
+      pinyin_numbered: "zi3",
+      definitions: ["son", "child"]
+    })
+
+    cedict_entry_fixture(%{
+      traditional: "亻",
+      simplified: "亻",
+      pinyin: "rén",
+      pinyin_numbered: "ren2",
+      definitions: ["person radical"]
+    })
+
+    cedict_entry_fixture(%{
+      traditional: "象",
+      simplified: "象",
+      pinyin: "xiàng",
+      pinyin_numbered: "xiang4",
+      definitions: ["elephant", "shape"]
+    })
+  end
+
+  describe "build_cards/2" do
+    test "builds a card with aligned character pinyin, components, and etymology" do
+      seed_haoxiang_data()
+
+      cards =
+        WordBreakdown.build_cards(
+          [
+            %{
+              surface: "好像",
+              pinyin: "hǎo xiàng",
+              definitions: ["to seem", "to be like"],
+              hsk_level: 2,
+              entry_id: 42
+            }
+          ],
+          "zh"
+        )
+
+      assert %{"e42:好像" => card} = cards
+      assert card.surface == "好像"
+      assert card.pinyin == "hǎo xiàng"
+      assert card.definitions == ["to seem", "to be like"]
+      assert card.hsk_level == 2
+      assert card.traditional == "好像"
+      assert card.language == "zh"
+      assert length(card.chars) == 2
+
+      [hao, xiang] = card.chars
+
+      assert hao.char == "好"
+      assert hao.pinyin == "hǎo"
+      assert "good" in hao.definitions
+      assert hao.decomposition == "⿰女子"
+      assert hao.radical == "女"
+      assert hao.hint =~ "woman"
+      assert hao.etymology_type == "ideographic"
+
+      assert [%{char: "女", pinyin: "nǚ"}, %{char: "子", pinyin: "zǐ"}] = hao.components
+      assert Enum.any?(hao.components, &(&1.definitions |> Enum.join(" ") =~ "woman"))
+
+      assert xiang.char == "像"
+      assert xiang.pinyin == "xiàng"
+      assert "to resemble" in xiang.definitions
+      assert xiang.decomposition == "⿰亻象"
+      assert xiang.radical == "亻"
+
+      assert [%{char: "亻", pinyin: "rén"}, %{char: "象", pinyin: "xiàng"}] =
+               xiang.components
+    end
+
+    test "falls back to CC-CEDICT for words without a dictionary entry" do
+      seed_haoxiang_data()
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "好像", pinyin: "", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s:好像" => card} = cards
+      assert card.pinyin == "hǎo xiàng"
+      assert card.definitions == ["to seem", "to be like"]
+      assert [%{char: "好", pinyin: "hǎo"}, %{char: "像", pinyin: "xiàng"}] = card.chars
+    end
+
+    test "prefers provided token pinyin, definition, and HSK level over CC-CEDICT" do
+      seed_haoxiang_data()
+
+      cards =
+        WordBreakdown.build_cards(
+          [
+            %{
+              surface: "好像",
+              pinyin: "token-reading",
+              definitions: ["token definition"],
+              hsk_level: 1,
+              entry_id: 7
+            }
+          ],
+          "zh"
+        )
+
+      assert %{"e7:好像" => card} = cards
+      assert card.pinyin == "token-reading"
+      assert card.definitions == ["token definition"]
+      assert card.hsk_level == 1
+    end
+
+    test "uses the token reading to pick the right CC-CEDICT polyphone definitions" do
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "xíng",
+        pinyin_numbered: "xing2",
+        definitions: ["to walk", "to go"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "háng",
+        pinyin_numbered: "hang2",
+        definitions: ["row", "line"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "行", pinyin: "háng", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s:行" => card} = cards
+      assert card.definitions == ["row", "line"]
+      assert [%{char: "行", pinyin: "háng"}] = card.chars
+    end
+
+    test "handles missing entries, punctuation, and duplicates without crashing" do
+      cards =
+        WordBreakdown.build_cards(
+          [
+            %{surface: "未知", pinyin: "", definitions: [], hsk_level: nil, entry_id: nil},
+            %{surface: "未知", pinyin: "", definitions: [], hsk_level: nil, entry_id: nil},
+            %{surface: "！", pinyin: "", definitions: [], hsk_level: nil, entry_id: nil}
+          ],
+          "zh"
+        )
+
+      assert map_size(cards) == 2
+      assert %{definitions: [], chars: [wu, zhi]} = cards["s:未知"]
+      assert wu.char == "未"
+      assert zhi.char == "知"
+      assert %{chars: []} = cards["s:！"]
+    end
+
+    test "returns no character breakdown for non-Chinese languages" do
+      cards =
+        WordBreakdown.build_cards(
+          [
+            %{
+              surface: "привет",
+              pinyin: "",
+              definitions: ["hello"],
+              hsk_level: 1,
+              entry_id: 9,
+              lemma: "привет"
+            }
+          ],
+          "ru"
+        )
+
+      assert %{"e9:привет" => card} = cards
+      assert card.language == "ru"
+      assert card.lemma == "привет"
+      assert card.definitions == ["hello"]
+      assert card.chars == []
+    end
+
+    test "keys cards by entry id and surface so shared entries keep distinct surfaces" do
+      cards =
+        WordBreakdown.build_cards(
+          [
+            %{
+              surface: "привет",
+              pinyin: "",
+              definitions: ["hello"],
+              hsk_level: 1,
+              entry_id: 5
+            },
+            %{
+              surface: "привета",
+              pinyin: "",
+              definitions: ["hello"],
+              hsk_level: 1,
+              entry_id: 5
+            }
+          ],
+          "ru"
+        )
+
+      assert %{"e5:привет" => %{surface: "привет"}, "e5:привета" => %{surface: "привета"}} =
+               cards
+    end
+
+    test "prefers single-character dictionary entries and picks the best duplicate" do
+      # Lower HSK level wins even when inserted later.
+      dictionary_entry_fixture(%{
+        simplified: "好",
+        pinyin: "hào",
+        definitions: ["to like"],
+        hsk_level: 5
+      })
+
+      dictionary_entry_fixture(%{
+        simplified: "好",
+        pinyin: "hǎo",
+        definitions: ["dictionary good"],
+        hsk_level: 1
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hǎo",
+        pinyin_numbered: "hao3",
+        definitions: ["cedict good"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "好", pinyin: "hǎo", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s:好" => %{chars: [hao]}} = cards
+      assert hao.definitions == ["dictionary good"]
+      assert hao.hsk_level == 1
+    end
+
+    test "uses dictionary char readings when word pinyin is missing and cedict fallback for empty char glosses" do
+      dictionary_entry_fixture(%{
+        simplified: "你",
+        pinyin: "nǐ",
+        definitions: ["you"],
+        hsk_level: 1
+      })
+
+      dictionary_entry_fixture(%{
+        simplified: "好",
+        pinyin: "hǎo",
+        definitions: [],
+        hsk_level: 1
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hǎo",
+        pinyin_numbered: "hao3",
+        definitions: ["cedict good"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "你好", pinyin: "", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s:你好" => %{pinyin: "", chars: [ni, hao]}} = cards
+      assert ni.pinyin == "nǐ"
+      assert ni.definitions == ["you"]
+      assert hao.pinyin == "hǎo"
+      assert hao.definitions == ["cedict good"]
+      assert hao.hsk_level == 1
+    end
+
+    test "empty input returns an empty map" do
+      assert WordBreakdown.build_cards([], "zh") == %{}
+      assert WordBreakdown.build_cards([%{surface: ""}], "zh") == %{}
+    end
+  end
+
+  describe "card_key/2" do
+    test "keys dictionary entries and raw surfaces distinctly" do
+      assert WordBreakdown.card_key(12, "你好") == "e12:你好"
+      assert WordBreakdown.card_key(nil, "你好") == "s:你好"
+      assert WordBreakdown.card_key(nil, nil) == "s:"
+    end
+  end
+end

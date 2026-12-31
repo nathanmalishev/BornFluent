@@ -128,30 +128,34 @@ defmodule LanguageAppWeb.ReaderLiveTest do
         audio_end_ms: 1500
       })
 
-    token_fixture(sentence_one, %{
-      position: 0,
-      surface: "第一",
-      char_start: 0,
-      char_end: 2,
-      start_ms: 0,
-      end_ms: 600
-    })
+    token_one =
+      token_fixture(sentence_one, %{
+        position: 0,
+        surface: "第一",
+        char_start: 0,
+        char_end: 2,
+        start_ms: 0,
+        end_ms: 600
+      })
 
-    token_fixture(sentence_two, %{
-      position: 0,
-      surface: "第二",
-      char_start: 0,
-      char_end: 2,
-      start_ms: 0,
-      end_ms: 500
-    })
+    token_two =
+      token_fixture(sentence_two, %{
+        position: 0,
+        surface: "第二",
+        char_start: 0,
+        char_end: 2,
+        start_ms: 0,
+        end_ms: 500
+      })
 
     %{
       story: story,
       chapter_one: chapter_one,
       chapter_two: chapter_two,
       sentence_one: sentence_one,
-      sentence_two: sentence_two
+      sentence_two: sentence_two,
+      token_one: token_one,
+      token_two: token_two
     }
   end
 
@@ -302,7 +306,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       conn: conn
     } do
       user = user_fixture()
-      %{story: story} = basic_story(%{source: "custom"})
+      %{story: story, entry1: entry1, token1: token1} = basic_story(%{source: "custom"})
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
@@ -310,6 +314,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#reader-terms-form[phx-submit='accept_terms']")
       refute has_element?(view, "#reader-content")
       refute has_element?(view, "#audio-player")
+      refute has_element?(view, "#dictionary-card-store")
       refute Accounts.terms_accepted?(Accounts.get_user(user.id))
 
       view |> form("#reader-terms-form", %{"terms_accepted" => "true"}) |> render_submit()
@@ -318,6 +323,17 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#reader-content")
       assert has_element?(view, "#audio-player")
       refute has_element?(view, "#reader-terms-gate")
+
+      assert has_element?(
+               view,
+               "#token-#{token1.id}[data-card-key='e#{entry1.id}:你好']"
+             )
+
+      assert has_element?(
+               view,
+               "#dictionary-card-store [data-dictionary-card='e#{entry1.id}:你好']"
+             )
+
       assert Accounts.terms_accepted?(Accounts.get_user(user.id))
     end
 
@@ -344,6 +360,28 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#reader-upvote-button[aria-pressed='false']")
       assert has_element?(view, "#reader-upvote-count", "0")
       refute CustomStories.upvoted?(story.id, user.id)
+    end
+
+    test "word params on a gated custom story canonicalize without leaking definitions", %{
+      conn: conn
+    } do
+      %{story: story, token1: token1} = basic_story(%{source: "custom"})
+      canonical = "/stories/#{story.id}"
+
+      assert {:error, {:live_redirect, %{to: ^canonical}}} =
+               live(conn, ~p"/stories/#{story.id}?word=#{token1.id}")
+
+      {:ok, view, _html} = live(conn, canonical)
+
+      assert has_element?(view, "#reader-terms-gate")
+      refute has_element?(view, "#word-sheet")
+      refute has_element?(view, "#dictionary-card-store")
+
+      render_patch(view, "/stories/#{story.id}?word=#{token1.id}")
+      assert_patch(view, canonical)
+      assert has_element?(view, "#reader-terms-gate")
+      refute has_element?(view, "#word-sheet")
+      refute has_element?(view, "#dictionary-card-store")
     end
 
     test "seed stories do not show the custom terms gate or upvote button", %{conn: conn} do
@@ -804,6 +842,14 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert view |> element("#word-sheet-pinyin") |> render() =~ "píng guǒ"
       assert view |> element("#token-#{token.id}-pinyin") |> render() =~ "píng guǒ"
+
+      card_html =
+        view
+        |> element("#dictionary-card-store [data-dictionary-card='e#{entry.id}:苹果']")
+        |> render()
+
+      assert card_html =~ "píng guǒ"
+      assert card_html =~ "apple"
     end
 
     test "handles a token with no dictionary entry rendering no definition", %{conn: conn} do
@@ -2046,6 +2092,318 @@ defmodule LanguageAppWeb.ReaderLiveTest do
                view,
                "#audio-player[data-chapter-id='#{chapter_one.id}'][data-chapter-index='0']"
              )
+    end
+  end
+
+  describe "hover dictionary" do
+    test "token click patches ?word=, reload restores the sheet, and back/forward follows the URL",
+         %{
+           conn: conn
+         } do
+      %{story: story, entry1: entry1, token1: token1, token2: token2} = basic_story()
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-page[phx-hook='HoverDictionary']")
+      assert has_element?(view, "#token-#{token1.id}[data-card-key='e#{entry1.id}:你好']")
+
+      view |> element("#token-#{token1.id}") |> render_click()
+      assert_patch(view, "/stories/#{story.id}?word=#{token1.id}")
+
+      assert has_element?(view, "#word-sheet")
+      assert view |> element("#word-sheet-surface") |> render() =~ "你好"
+
+      {:ok, reloaded, _html} = live(conn, ~p"/stories/#{story.id}?word=#{token1.id}")
+      assert has_element?(reloaded, "#word-sheet")
+      assert reloaded |> element("#word-sheet-surface") |> render() =~ "你好"
+
+      reloaded |> element("#word-sheet-close") |> render_click()
+      assert_patch(reloaded, "/stories/#{story.id}")
+      refute has_element?(reloaded, "#word-sheet")
+
+      # Browser back/forward style live patches restore/clear the sheet.
+      render_patch(view, "/stories/#{story.id}")
+      refute has_element?(view, "#word-sheet")
+
+      render_patch(view, "/stories/#{story.id}?word=#{token2.id}")
+      assert has_element?(view, "#word-sheet")
+      assert view |> element("#word-sheet-surface") |> render() =~ "世界"
+    end
+
+    test "canonicalizes invalid or unknown word params back to the story URL", %{conn: conn} do
+      %{story: story} = basic_story()
+      canonical = "/stories/#{story.id}"
+
+      # An invalid param on the initial request canonicalizes via redirect.
+      assert {:error, {:live_redirect, %{to: ^canonical}}} =
+               live(conn, ~p"/stories/#{story.id}?word=bogus")
+
+      assert {:error, {:live_redirect, %{to: ^canonical}}} =
+               live(conn, ~p"/stories/#{story.id}?word=999999")
+
+      # An invalid param on a live patch canonicalizes back to the story URL.
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      render_patch(view, "/stories/#{story.id}?word=bogus")
+      refute has_element?(view, "#word-sheet")
+      assert_patch(view, canonical)
+    end
+
+    test "renders hidden hover cards with definitions and character breakdown", %{
+      conn: conn
+    } do
+      %{story: story, entry1: entry1, entry2: entry2} = basic_story()
+      seed_breakdown_cedict_entries()
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry1.id}:你好']"
+
+      assert has_element?(view, card_selector)
+      assert has_element?(view, card_selector <> " [data-character-breakdown]")
+      assert has_element?(view, card_selector <> " [data-breakdown-char='你']")
+      assert has_element?(view, card_selector <> " [data-breakdown-char='好']")
+
+      assert has_element?(
+               view,
+               "#dictionary-card-store [data-dictionary-card='e#{entry2.id}:世界']"
+             )
+
+      card_html = view |> element(card_selector) |> render()
+      assert card_html =~ "你好"
+      assert card_html =~ "nǐ hǎo"
+      assert card_html =~ "hello"
+      assert card_html =~ "you"
+      assert card_html =~ "good"
+      assert card_html =~ "Radical"
+      assert card_html =~ "woman"
+      assert card_html =~ "son"
+    end
+
+    test "word sheet includes character and component breakdown", %{conn: conn} do
+      %{story: story, token1: token1} = basic_story()
+      seed_breakdown_cedict_entries()
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}?word=#{token1.id}")
+
+      assert has_element?(view, "#word-sheet-breakdown[data-character-breakdown='true']")
+      assert has_element?(view, "#word-sheet-char-0[data-breakdown-char='你']")
+      assert has_element?(view, "#word-sheet-char-1[data-breakdown-char='好']")
+
+      breakdown = view |> element("#word-sheet-breakdown") |> render()
+      assert breakdown =~ "nǐ"
+      assert breakdown =~ "hǎo"
+      assert breakdown =~ "you"
+      assert breakdown =~ "good"
+      assert breakdown =~ "Radical"
+      assert breakdown =~ "女"
+      assert breakdown =~ "子"
+      assert breakdown =~ "woman"
+      assert breakdown =~ "son"
+    end
+
+    test "hover cards exist for tokens without a dictionary entry", %{conn: conn} do
+      story = published_story()
+      chapter = chapter_fixture(story)
+      sentence = sentence_fixture(chapter, %{zh_text: "你好"})
+
+      token =
+        token_fixture(sentence, %{
+          position: 0,
+          surface: "你好",
+          pinyin: "nǐ hǎo",
+          char_start: 0,
+          char_end: 2
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#token-#{token.id}[data-card-key='s:你好']")
+
+      assert has_element?(
+               view,
+               "#dictionary-card-store [data-dictionary-card='s:你好']"
+             )
+
+      card_html =
+        view
+        |> element("#dictionary-card-store [data-dictionary-card='s:你好']")
+        |> render()
+
+      assert card_html =~ "No definition available."
+
+      view |> element("#token-#{token.id}") |> render_click()
+      assert has_element?(view, "#word-sheet-no-definition")
+    end
+
+    test "hover cards reflect word status changes", %{conn: conn} do
+      user = user_fixture()
+      %{story: story, entry1: entry1, token1: token1} = basic_story()
+      seed_breakdown_cedict_entries()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry1.id}:你好']"
+
+      refute has_element?(view, card_selector <> " [data-word-status='known']")
+
+      view |> element("#token-#{token1.id}") |> render_click()
+      view |> element("#mark-known-button") |> render_click()
+
+      assert has_element?(view, card_selector <> " [data-word-status='known']")
+    end
+
+    test "hover cards refresh when async definitions arrive", %{conn: conn} do
+      %{story: story, entry1: entry1} = basic_story()
+      {:ok, _} = Vocabulary.update_dictionary_entry(entry1, %{definitions: []})
+      entry = Vocabulary.get_dictionary_entry!(entry1.id)
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry.id}:你好']"
+
+      refute view |> element(card_selector) |> render() =~ "hello fresh"
+
+      {:ok, _} = Vocabulary.update_dictionary_entry(entry, %{definitions: ["hello fresh"]})
+      assert :ok = WordLookup.broadcast_updated([entry.id])
+      _ = :sys.get_state(view.pid)
+
+      assert view |> element(card_selector) |> render() =~ "hello fresh"
+    end
+
+    test "reloading a ?word= link queues missing definition lookup", %{conn: conn} do
+      %{story: story, entry1: entry1, token1: token1} = basic_story()
+      {:ok, _} = Vocabulary.update_dictionary_entry(entry1, %{definitions: []})
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}?word=#{token1.id}")
+
+      assert has_element?(view, "#word-sheet")
+      assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
+      assert job.args["entry_ids"] == [entry1.id]
+    end
+
+    test "multi-chapter ?word= deep links switch to the token's chapter", %{conn: conn} do
+      user = user_fixture()
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
+
+      %{
+        story: story,
+        chapter_two: chapter_two,
+        sentence_two: sentence_two,
+        token_two: token_two
+      } = two_chapter_story()
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/stories/#{story.id}?word=#{token_two.id}")
+
+      assert has_element?(view, "#word-sheet")
+      assert view |> element("#word-sheet-surface") |> render() =~ "第二"
+      assert has_element?(view, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
+      assert has_element?(view, "#sentence-#{sentence_two.id}")
+    end
+
+    test "navigating to another chapter clears ?word=", %{conn: conn} do
+      user = user_fixture()
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
+      %{story: story, chapter_two: chapter_two, token_one: token_one} = two_chapter_story()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      view |> element("#token-#{token_one.id}") |> render_click()
+      assert_patch(view, "/stories/#{story.id}?word=#{token_one.id}")
+      assert has_element?(view, "#word-sheet")
+
+      view |> element("#chapter-next-button") |> render_click()
+      assert_patch(view, "/stories/#{story.id}")
+      refute has_element?(view, "#word-sheet")
+      assert has_element?(view, "#chapter-tab-#{chapter_two.id}[aria-selected='true']")
+    end
+
+    test "moving sentences and closing without a selection keep the URL canonical", %{
+      conn: conn
+    } do
+      %{story: story, chapter: chapter, token1: token1} = basic_story()
+
+      second_sentence = sentence_fixture(chapter, %{zh_text: "第二句。"})
+
+      token_fixture(second_sentence, %{
+        position: 0,
+        surface: "第二",
+        char_start: 0,
+        char_end: 2
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+
+      render_hook(view, "select_token", %{"token-id" => "999999"})
+      refute has_element?(view, "#word-sheet")
+
+      view |> element("#token-#{token1.id}") |> render_click()
+      assert_patch(view, "/stories/#{story.id}?word=#{token1.id}")
+
+      render_hook(view, "next_sentence", %{})
+      assert_patch(view, "/stories/#{story.id}")
+      refute has_element?(view, "#word-sheet")
+
+      render_hook(view, "close_word_sheet", %{})
+      refute has_element?(view, "#word-sheet")
+    end
+
+    test "hover card store only contains cards for rendered sentences", %{conn: conn} do
+      user = user_fixture()
+      {:ok, _} = Settings.update_user_settings(user.id, %{continuous_reading: false})
+      %{story: story} = two_chapter_story()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
+
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第一']")
+      refute has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第二']")
+
+      view |> element("#chapter-next-button") |> render_click()
+
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第二']")
+      refute has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第一']")
+
+      view |> element("#reader-settings-button") |> render_click()
+      view |> element("#continuous-reading-toggle") |> render_click()
+      view |> element("#reader-settings-close") |> render_click()
+
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第一']")
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第二']")
+    end
+
+    defp seed_breakdown_cedict_entries do
+      cedict_entry_fixture(%{
+        traditional: "你",
+        simplified: "你",
+        pinyin: "nǐ",
+        pinyin_numbered: "ni3",
+        definitions: ["you"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hǎo",
+        pinyin_numbered: "hao3",
+        definitions: ["good", "well"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "女",
+        simplified: "女",
+        pinyin: "nǚ",
+        pinyin_numbered: "nv3",
+        definitions: ["female", "woman"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "子",
+        simplified: "子",
+        pinyin: "zǐ",
+        pinyin_numbered: "zi3",
+        definitions: ["son", "child"]
+      })
     end
   end
 

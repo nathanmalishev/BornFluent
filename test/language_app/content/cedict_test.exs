@@ -77,4 +77,89 @@ defmodule LanguageApp.Content.CedictTest do
     assert :not_found = Cedict.lookup("不存在词")
     assert :not_found = Cedict.lookup("")
   end
+
+  describe "lookup_many/1" do
+    test "batches simplified, traditional, and character lookups" do
+      insert_cedict!(%{
+        traditional: "同學",
+        simplified: "同学",
+        pinyin: "tóng xué",
+        pinyin_numbered: "tong2 xue2",
+        definitions: ["classmate"]
+      })
+
+      insert_cedict!(%{
+        traditional: "好",
+        simplified: "好",
+        pinyin: "hǎo",
+        pinyin_numbered: "hao3",
+        definitions: ["good"]
+      })
+
+      result = Cedict.lookup_many(["同学", "同學", "好", "同学", "", "不存在"])
+
+      assert map_size(result) == 3
+      assert result["同学"].simplified == "同学"
+      assert result["同學"].traditional == "同學"
+      assert result["同學"].simplified == "同学"
+      assert result["好"].definitions == ["good"]
+      refute Map.has_key?(result, "不存在")
+    end
+
+    test "returns an empty map for no usable terms" do
+      assert Cedict.lookup_many([]) == %{}
+      assert Cedict.lookup_many(["", "   "]) == %{}
+    end
+
+    test "prefers the known reading for polyphonic terms" do
+      insert_cedict!(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "xíng",
+        pinyin_numbered: "xing2",
+        definitions: ["to walk"]
+      })
+
+      insert_cedict!(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "háng",
+        pinyin_numbered: "hang2",
+        definitions: ["row", "line"]
+      })
+
+      assert %{"行" => %{definitions: ["row", "line"]}} =
+               Cedict.lookup_many(["行"], readings: %{"行" => "háng"})
+
+      assert %{"行" => %{definitions: ["to walk"]}} =
+               Cedict.lookup_many(["行"], readings: %{"行" => "xíng"})
+
+      # A reading that matches neither entry falls back to deterministic order.
+      assert %{"行" => %{definitions: ["to walk"]}} =
+               Cedict.lookup_many(["行"], readings: %{"行" => "bù"})
+    end
+
+    test "chunks large term lists and resolves terms in earlier and later chunks" do
+      insert_cedict!(%{
+        traditional: "词",
+        simplified: "词",
+        pinyin: "cí",
+        pinyin_numbered: "ci2",
+        definitions: ["word"]
+      })
+
+      insert_cedict!(%{
+        traditional: "语",
+        simplified: "语",
+        pinyin: "yǔ",
+        pinyin_numbered: "yu3",
+        definitions: ["language"]
+      })
+
+      terms = ["词"] ++ Enum.map(1..299, &"missing#{&1}") ++ ["语"]
+
+      assert %{"词" => %{definitions: ["word"]}, "语" => %{definitions: ["language"]}} =
+               Cedict.lookup_many(terms)
+    end
+  end
 end

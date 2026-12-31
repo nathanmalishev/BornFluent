@@ -45,16 +45,70 @@ defmodule LanguageApp.Content.Cedict do
           :not_found
 
         entry ->
-          {:ok,
-           %{
-             simplified: entry.simplified,
-             traditional: entry.traditional,
-             pinyin: entry.pinyin,
-             definitions: entry.definitions,
-             hsk_level: nil
-           }}
+          {:ok, to_result(entry)}
       end
     end
+  end
+
+  @doc """
+  Batched CC-CEDICT lookup for many words/characters.
+
+  Runs at most one query per chunk of 300 terms and returns a map of trimmed
+  term to the same result shape as `lookup/2`. Missing terms are omitted.
+
+  Options: `:readings` - a map of term to known pinyin reading used to prefer
+  the matching polyphone entry (same semantics as `lookup/2`'s `:pinyin`).
+  """
+  @spec lookup_many([String.t()], keyword()) :: %{String.t() => result()}
+  def lookup_many(words, opts \\ []) when is_list(words) do
+    readings = Keyword.get(opts, :readings, %{})
+
+    terms =
+      words
+      |> Enum.filter(&is_binary/1)
+      |> Enum.map(&String.trim/1)
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.uniq()
+
+    terms
+    |> Enum.chunk_every(300)
+    |> Enum.reduce(%{}, fn chunk, acc ->
+      entries =
+        Repo.all(
+          from c in CedictEntry,
+            where: c.simplified in ^chunk or c.traditional in ^chunk
+        )
+
+      by_term =
+        Enum.reduce(entries, %{}, fn entry, grouped ->
+          grouped = Map.update(grouped, entry.simplified, [entry], &[entry | &1])
+
+          if entry.traditional == entry.simplified do
+            grouped
+          else
+            Map.update(grouped, entry.traditional, [entry], &[entry | &1])
+          end
+        end)
+
+      Enum.reduce(chunk, acc, fn term, acc ->
+        pinyin = Map.get(readings, term)
+
+        case choose(Map.get(by_term, term, []), term, pinyin: pinyin) do
+          nil -> acc
+          entry -> Map.put(acc, term, to_result(entry))
+        end
+      end)
+    end)
+  end
+
+  defp to_result(entry) do
+    %{
+      simplified: entry.simplified,
+      traditional: entry.traditional,
+      pinyin: entry.pinyin,
+      definitions: entry.definitions,
+      hsk_level: nil
+    }
   end
 
   defp choose([], _word, _opts), do: nil

@@ -133,6 +133,33 @@ SOFTWARE.
 
 ---
 
+## makemeahanzi — character decomposition and etymology hints (LGPL-3.0)
+
+`priv/data/hanzi_components.json` is a generated derivative of
+**makemeahanzi** `dictionary.txt`. It stores, for each single Chinese
+character, the IDS decomposition string, Kangxi radical, and etymology
+hint/type used by the reader's hover dictionary breakdown.
+
+- Project: https://github.com/skishore/makemeahanzi
+- Snapshot: commit `00a40192cc20ebf7d44fcd2978fba3a72cee798a`
+- Upstream `dictionary.txt` is derived from Unihan
+  (http://unicode.org/charts/unihan.html) and CJKlib
+  (https://github.com/cburgmer/cjklib)
+- License: GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later),
+  plus the Unihan copyright and permission notice
+- Full notice and license text: `priv/data/licenses/makemeahanzi-LICENSE.txt`
+- Generator: `scripts/generate_hanzi_components.py` (keeps single characters,
+  drops unknown `？` decompositions, normalizes whitespace, and emits compact
+  sorted JSON)
+
+Changes made: extracted a subset of fields (decomposition, radical, etymology
+hint and type) for single characters, normalized non-breaking spaces, and
+reformatted as a compact JSON object keyed by character. The derived data is
+shared under the same LGPL-3.0-or-later terms. Attribution, the license text,
+and this change notice must be preserved with redistributions.
+
+---
+
 ## Note on the HSK 7–9 split
 
 The official HSK 3.0 list groups levels 7, 8, and 9 together (5,636 terms).

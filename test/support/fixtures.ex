@@ -19,6 +19,7 @@ defmodule LanguageApp.Fixtures do
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
   alias LanguageApp.Repo
   alias LanguageApp.Vocabulary
+  alias LanguageApp.Vocabulary.CedictEntry
 
   @doc "Returns a unique numeric suffix for generating fixture names."
   def unique_suffix, do: Integer.to_string(System.unique_integer([:positive]))
@@ -61,6 +62,32 @@ defmodule LanguageApp.Fixtures do
 
     {:ok, entry} = Vocabulary.create_dictionary_entry(attrs)
     entry
+  end
+
+  @doc """
+  Creates a CC-CEDICT entry via `CedictEntry.changeset/2` and inserts it.
+
+  Defaults: unique simplified/traditional form, tone-marked pinyin, numbered
+  pinyin, and a single definition.
+  """
+  def cedict_entry_fixture(attrs \\ %{}) do
+    n = unique_suffix()
+
+    attrs =
+      Map.merge(
+        %{
+          traditional: "詞#{n}",
+          simplified: "词#{n}",
+          pinyin: "cí#{n}",
+          pinyin_numbered: "ci2#{n}",
+          definitions: ["word #{n}"]
+        },
+        Map.new(attrs)
+      )
+
+    %CedictEntry{}
+    |> CedictEntry.changeset(attrs)
+    |> Repo.insert!()
   end
 
   @doc """
