@@ -90,8 +90,8 @@ defmodule LanguageApp.Content.WordBreakdown do
       %{}
     else
       language = normalize_language(language_code)
-      cedict = lookup_cedict(entries, language)
       dict_chars = lookup_dictionary_chars(entries, language)
+      cedict = lookup_cedict(entries, language, dict_chars)
 
       Map.new(entries, fn {key, word} ->
         {key, build_card(word, language, cedict, dict_chars)}
@@ -202,27 +202,8 @@ defmodule LanguageApp.Content.WordBreakdown do
         |> Enum.reject(&(&1 == grapheme))
         |> Enum.take(@max_components)
         |> Enum.map(fn component ->
-          component_dict = List.first(Map.get(dict_chars, component, []))
-          component_cedict = Map.get(cedict, {component, ""})
-
-          component_pinyin =
-            first_present(
-              component_dict && component_dict.pinyin,
-              component_cedict && component_cedict.pinyin
-            )
-
-          component_dict_definitions =
-            normalize_definitions(component_dict && component_dict.definitions)
-
-          component_cedict_definitions =
-            normalize_definitions(component_cedict && component_cedict.definitions)
-
-          component_definitions =
-            if(component_dict_definitions != [],
-              do: component_dict_definitions,
-              else: component_cedict_definitions
-            )
-            |> Enum.take(@max_component_definitions)
+          {component_pinyin, component_definitions} =
+            component_content(component, cedict, dict_chars)
 
           %{
             char: component,
@@ -298,9 +279,30 @@ defmodule LanguageApp.Content.WordBreakdown do
 
   defp cedict_exact_reading?(_cedict_char, _contextual), do: false
 
-  defp lookup_cedict(_entries, language) when language != "zh", do: %{}
+  defp component_content(component, cedict, dict_chars) do
+    component_dict = List.first(Map.get(dict_chars, component, []))
+    dict_pinyin = component_dict && normalize_text(component_dict.pinyin)
+    dict_definitions = normalize_definitions(component_dict && component_dict.definitions)
 
-  defp lookup_cedict(entries, "zh") do
+    cond do
+      dict_definitions != [] ->
+        {dict_pinyin, Enum.take(dict_definitions, @max_component_definitions)}
+
+      true ->
+        cedict_entry =
+          (dict_pinyin != "" && Map.get(cedict, {component, dict_pinyin})) ||
+            Map.get(cedict, {component, ""})
+
+        pinyin = first_present(cedict_entry && cedict_entry.pinyin, dict_pinyin)
+        definitions = normalize_definitions(cedict_entry && cedict_entry.definitions)
+
+        {pinyin, Enum.take(definitions, @max_component_definitions)}
+    end
+  end
+
+  defp lookup_cedict(_entries, language, _dict_chars) when language != "zh", do: %{}
+
+  defp lookup_cedict(entries, "zh", dict_chars) do
     words = Map.values(entries)
 
     word_pairs =
@@ -337,7 +339,16 @@ defmodule LanguageApp.Content.WordBreakdown do
         component_pairs =
           han_chars
           |> Enum.flat_map(&component_chars/1)
-          |> Enum.map(&{&1, ""})
+          |> Enum.flat_map(fn component ->
+            readings =
+              dict_chars
+              |> Map.get(component, [])
+              |> Enum.map(&normalize_text(&1.pinyin))
+              |> Enum.reject(&(&1 == ""))
+              |> Enum.uniq()
+
+            [{component, ""} | Enum.map(readings, &{component, &1})]
+          end)
 
         char_pairs ++ component_pairs
       end)

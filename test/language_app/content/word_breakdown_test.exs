@@ -226,6 +226,44 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert hang.definitions == ["row", "line"]
     end
 
+    test "keeps component pinyin and fallback definitions on the same reading" do
+      dictionary_entry_fixture(%{
+        simplified: "行",
+        pinyin: "xíng",
+        definitions: [],
+        hsk_level: 1
+      })
+
+      # Insert the other reading first so a reading-free fallback would pick it.
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "háng",
+        pinyin_numbered: "hang2",
+        definitions: ["row", "line"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "xíng",
+        pinyin_numbered: "xing2",
+        definitions: ["to walk"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "街", pinyin: "jiē", definitions: ["street"], hsk_level: 2, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|街|jiē" => %{chars: [jie]}} = cards
+      component = Enum.find(jie.components, &(&1.char == "行"))
+
+      assert component.pinyin == "xíng"
+      assert component.definitions == ["to walk"]
+    end
+
     test "uses suffixless lookup readings for erhua while preserving display readings" do
       # Insert the wrong-tone entry first so a bad lookup would pick kōng.
       dictionary_entry_fixture(%{
