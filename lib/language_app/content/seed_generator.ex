@@ -464,6 +464,42 @@ defmodule LanguageApp.Content.SeedGenerator do
     end
   end
 
+  @doc """
+  Validates that a planned coverage batch fits the story's maximum grapheme
+  capacity, accounting for the length of every required word plus the minimum
+  token budget (non-required tokens need at least one grapheme each).
+  """
+  @spec validate_batch_grapheme_budget!([map() | String.t()], keyword()) :: :ok
+  def validate_batch_grapheme_budget!(words, pipeline_opts \\ []) when is_list(words) do
+    chapter_count = Keyword.get(pipeline_opts, :chapter_count) || 3
+    max_sentences = Keyword.get(pipeline_opts, :max_sentences_per_chapter) || 7
+    capacity = chapter_count * max_sentences * Validator.max_sentence_graphemes()
+
+    word_count = length(words)
+    minimum_tokens = Keyword.get(pipeline_opts, :min_tokens_total) || max(24, word_count * 4)
+
+    required_graphemes =
+      words
+      |> Enum.map(fn word -> word |> required_word_simplified() |> String.length() end)
+      |> Enum.sum()
+
+    lower_bound = required_graphemes + max(0, minimum_tokens - word_count)
+
+    if lower_bound > capacity do
+      raise ArgumentError,
+            "coverage batch of #{word_count} words needs at least #{lower_bound} graphemes, " <>
+              "but the story limits allow at most #{capacity}; reduce --words-per-story"
+    end
+
+    :ok
+  end
+
+  defp required_word_simplified(word) when is_binary(word), do: word
+
+  defp required_word_simplified(%{} = word) do
+    Map.get(word, :simplified) || Map.get(word, "simplified") || ""
+  end
+
   defp put_coverage_options!(opts, progress) do
     coverage? = Keyword.get(opts, :coverage, false)
     language = Keyword.get(opts, :language, "zh")
@@ -517,6 +553,9 @@ defmodule LanguageApp.Content.SeedGenerator do
 
       batches =
         Coverage.plan_batches(stories, level, entries, batch_size, max_batches: length(tasks))
+
+      pipeline_opts = Keyword.get(opts, :pipeline_opts, [])
+      Enum.each(batches, &validate_batch_grapheme_budget!(&1, pipeline_opts))
 
       tasks
       |> Enum.with_index()

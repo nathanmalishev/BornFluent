@@ -564,6 +564,16 @@ defmodule Mix.Tasks.ContentTasksTest do
         SeedGenerator.validate_coverage_batch_size!(30, max_tokens_total: 100)
       end
     end
+
+    test "validate_batch_grapheme_budget!/2 accounts for required word lengths" do
+      words = fn count -> List.duplicate(%{simplified: "二字"}, count) end
+
+      assert :ok = SeedGenerator.validate_batch_grapheme_budget!(words.(336), [])
+
+      assert_raise ArgumentError, ~r/needs at least 1685 graphemes/, fn ->
+        SeedGenerator.validate_batch_grapheme_budget!(words.(337), [])
+      end
+    end
   end
 
   defp restore_env(module, nil), do: Application.delete_env(:language_app, module)
