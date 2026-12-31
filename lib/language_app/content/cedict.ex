@@ -63,24 +63,47 @@ defmodule LanguageApp.Content.Cedict do
   def lookup_many(words, opts \\ []) when is_list(words) do
     readings = Keyword.get(opts, :readings, %{})
 
-    terms =
-      words
-      |> Enum.filter(&is_binary/1)
-      |> Enum.map(&String.trim/1)
-      |> Enum.reject(&(&1 == ""))
+    words
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+    |> Enum.map(fn term -> {term, normalize_reading(Map.get(readings, term))} end)
+    |> lookup_many_by_reading()
+    |> Map.new(fn {{term, _reading}, result} -> {term, result} end)
+  end
+
+  @doc """
+  Batched CC-CEDICT lookup keyed by `{term, reading}` pairs.
+
+  Tokens with the same surface but different readings (for example `行/háng`
+  and `行/xíng`) each get their own selected entry while still sharing the
+  same chunked database queries. Returns `%{{term, reading} => result}`.
+  """
+  @spec lookup_many_by_reading([{String.t(), String.t() | nil}]) ::
+          %{{String.t(), String.t()} => result()}
+  def lookup_many_by_reading(pairs) when is_list(pairs) do
+    normalized_pairs =
+      pairs
+      |> Enum.map(fn {term, reading} ->
+        {term |> to_string() |> String.trim(), normalize_reading(reading)}
+      end)
+      |> Enum.reject(fn {term, _reading} -> term == "" end)
       |> Enum.uniq()
 
-    terms
-    |> Enum.chunk_every(300)
-    |> Enum.reduce(%{}, fn chunk, acc ->
-      entries =
-        Repo.all(
-          from c in CedictEntry,
-            where: c.simplified in ^chunk or c.traditional in ^chunk
-        )
+    by_term =
+      normalized_pairs
+      |> Enum.map(&elem(&1, 0))
+      |> Enum.uniq()
+      |> Enum.chunk_every(300)
+      |> Enum.reduce(%{}, fn chunk, acc ->
+        entries =
+          Repo.all(
+            from c in CedictEntry,
+              where: c.simplified in ^chunk or c.traditional in ^chunk
+          )
 
-      by_term =
-        Enum.reduce(entries, %{}, fn entry, grouped ->
+        Enum.reduce(entries, acc, fn entry, grouped ->
           grouped = Map.update(grouped, entry.simplified, [entry], &[entry | &1])
 
           if entry.traditional == entry.simplified do
@@ -89,17 +112,20 @@ defmodule LanguageApp.Content.Cedict do
             Map.update(grouped, entry.traditional, [entry], &[entry | &1])
           end
         end)
-
-      Enum.reduce(chunk, acc, fn term, acc ->
-        pinyin = Map.get(readings, term)
-
-        case choose(Map.get(by_term, term, []), term, pinyin: pinyin) do
-          nil -> acc
-          entry -> Map.put(acc, term, to_result(entry))
-        end
       end)
+
+    Enum.reduce(normalized_pairs, %{}, fn {term, reading} = pair, acc ->
+      pinyin = if reading == "", do: nil, else: reading
+
+      case choose(Map.get(by_term, term, []), term, pinyin: pinyin) do
+        nil -> acc
+        entry -> Map.put(acc, pair, to_result(entry))
+      end
     end)
   end
+
+  defp normalize_reading(value) when is_binary(value), do: String.trim(value)
+  defp normalize_reading(_value), do: ""
 
   defp to_result(entry) do
     %{

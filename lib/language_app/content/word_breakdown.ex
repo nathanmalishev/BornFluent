@@ -6,17 +6,18 @@ defmodule LanguageApp.Content.WordBreakdown do
   local CC-CEDICT table and breaks Chinese words into characters, components,
   radicals, and etymology hints (`LanguageApp.Content.HanziComponents`).
 
-  All database work is batched per story: one CC-CEDICT query for every unique
-  word/character term and one query for single-character dictionary entries.
-  The reader embeds the resulting cards as server-rendered hover templates so
-  desktop hovers never hit the network or database.
+  All database work is batched per story: one CC-CEDICT query set covering every
+  unique word/character reading and one query set for single-character
+  dictionary entries. The reader embeds the resulting cards as server-rendered
+  hidden nodes so desktop hovers never hit the network or database.
   """
 
   import Ecto.Query
 
   alias LanguageApp.Content.{Cedict, HanziComponents, Tokenizer}
+  alias LanguageApp.Practice.Pinyin
   alias LanguageApp.Repo
-  alias LanguageApp.Vocabulary.DictionaryEntry
+  alias LanguageApp.Vocabulary.{DictionaryEntry, TonePairs}
 
   @max_char_definitions 3
   @max_component_definitions 2
@@ -56,17 +57,20 @@ defmodule LanguageApp.Content.WordBreakdown do
   @doc """
   Stable client/server key for a token's hover card.
 
-  Includes the token surface as well as the dictionary entry id because an
-  entry can be shared by multiple inflected forms (e.g. Russian case forms) and
-  each surface must show its own headword/reading.
+  Includes the token surface, reading, and dictionary entry id: an entry can be
+  shared by multiple inflected forms (e.g. Russian case forms), and the same
+  surface can appear with different readings (e.g. 行/xíng vs 行/háng).
   """
-  @spec card_key(integer() | nil, String.t() | nil) :: String.t()
-  def card_key(entry_id, surface) when is_integer(entry_id) and is_binary(surface),
-    do: "e#{entry_id}:#{String.trim(surface)}"
+  @spec card_key(integer() | nil, String.t() | nil, String.t() | nil) :: String.t()
+  def card_key(entry_id, surface, pinyin \\ "") do
+    surface = normalize_text(surface)
+    pinyin = normalize_text(pinyin)
 
-  def card_key(entry_id, _surface) when is_integer(entry_id), do: "e#{entry_id}:"
-  def card_key(_entry_id, surface) when is_binary(surface), do: "s:" <> String.trim(surface)
-  def card_key(_entry_id, _surface), do: "s:"
+    case entry_id do
+      id when is_integer(id) -> "e#{id}|#{surface}|#{pinyin}"
+      _ -> "s|#{surface}|#{pinyin}"
+    end
+  end
 
   @doc """
   Builds a map of `card_key => card` for a list of token-like maps.
@@ -99,13 +103,14 @@ defmodule LanguageApp.Content.WordBreakdown do
   defp normalize_language(language), do: language |> to_string() |> String.trim()
 
   defp normalize_word(word) do
-    surface = word |> Map.get(:surface) |> to_string() |> String.trim()
+    surface = word |> Map.get(:surface) |> normalize_text()
+    pinyin = word |> Map.get(:pinyin) |> normalize_text()
     entry_id = Map.get(word, :entry_id)
 
     %{
-      key: card_key(entry_id, surface),
+      key: card_key(entry_id, surface, pinyin),
       surface: surface,
-      pinyin: word |> Map.get(:pinyin) |> to_string() |> String.trim(),
+      pinyin: pinyin,
       definitions: normalize_definitions(Map.get(word, :definitions)),
       hsk_level: Map.get(word, :hsk_level),
       entry_id: entry_id,
@@ -114,7 +119,10 @@ defmodule LanguageApp.Content.WordBreakdown do
   end
 
   defp build_card(word, language, cedict, dict_chars) do
-    cedict_word = Map.get(cedict, word.surface)
+    cedict_word =
+      Map.get(cedict, {word.surface, word.pinyin}) ||
+        Map.get(cedict, {word.surface, ""})
+
     pinyin = first_present(word.pinyin, cedict_word && cedict_word.pinyin)
 
     definitions =
@@ -152,21 +160,29 @@ defmodule LanguageApp.Content.WordBreakdown do
   end
 
   defp build_chars(surface, word_pinyin, cedict, dict_chars) do
-    graphemes = String.graphemes(surface)
-    syllables = String.split(word_pinyin, ~r/\s+/u, trim: true)
-    aligned? = length(syllables) == length(graphemes)
+    han_chars = han_graphemes(surface)
 
-    graphemes
+    aligned =
+      case aligned_pinyin(surface, word_pinyin) do
+        list when is_list(list) and length(list) == length(han_chars) -> list
+        _ -> nil
+      end
+
+    han_chars
     |> Enum.with_index()
-    |> Enum.filter(fn {grapheme, _index} -> Tokenizer.han?(grapheme) end)
     |> Enum.map(fn {grapheme, index} ->
-      dict_char = Map.get(dict_chars, grapheme)
-      cedict_char = Map.get(cedict, grapheme)
+      contextual = aligned && Enum.at(aligned, index)
+      dict_char = choose_char_entry(Map.get(dict_chars, grapheme, []), contextual)
+
+      cedict_char =
+        Map.get(cedict, {grapheme, contextual || ""}) ||
+          Map.get(cedict, {grapheme, ""})
+
       meta = HanziComponents.get(grapheme)
 
       pinyin =
         cond do
-          aligned? -> Enum.at(syllables, index)
+          present?(contextual) -> String.trim(contextual)
           dict_char && present?(dict_char.pinyin) -> String.trim(dict_char.pinyin)
           cedict_char && present?(cedict_char.pinyin) -> String.trim(cedict_char.pinyin)
           true -> nil
@@ -187,8 +203,10 @@ defmodule LanguageApp.Content.WordBreakdown do
         |> Enum.reject(&(&1 == grapheme))
         |> Enum.take(@max_components)
         |> Enum.map(fn component ->
-          component_dict = Map.get(dict_chars, component)
-          component_cedict = Map.get(cedict, component)
+          component_dict =
+            choose_char_entry(Map.get(dict_chars, component, []), nil)
+
+          component_cedict = Map.get(cedict, {component, ""})
 
           component_pinyin =
             first_present(
@@ -196,17 +214,17 @@ defmodule LanguageApp.Content.WordBreakdown do
               component_cedict && component_cedict.pinyin
             )
 
+          component_dict_definitions =
+            normalize_definitions(component_dict && component_dict.definitions)
+
+          component_cedict_definitions =
+            normalize_definitions(component_cedict && component_cedict.definitions)
+
           component_definitions =
-            cond do
-              component_dict && normalize_definitions(component_dict.definitions) != [] ->
-                normalize_definitions(component_dict.definitions)
-
-              component_cedict ->
-                normalize_definitions(component_cedict.definitions)
-
-              true ->
-                []
-            end
+            if(component_dict_definitions != [],
+              do: component_dict_definitions,
+              else: component_cedict_definitions
+            )
             |> Enum.take(@max_component_definitions)
 
           %{
@@ -233,16 +251,42 @@ defmodule LanguageApp.Content.WordBreakdown do
   defp lookup_cedict(_entries, language) when language != "zh", do: %{}
 
   defp lookup_cedict(entries, "zh") do
-    readings =
-      Enum.reduce(entries, %{}, fn {_key, word}, acc ->
-        if present?(word.pinyin), do: Map.put(acc, word.surface, word.pinyin), else: acc
+    pairs =
+      entries
+      |> Map.values()
+      |> Enum.flat_map(fn word ->
+        han_chars = han_graphemes(word.surface)
+        aligned = aligned_pinyin(word.surface, word.pinyin)
+
+        word_pairs =
+          if present?(word.pinyin) do
+            [{word.surface, word.pinyin}, {word.surface, ""}]
+          else
+            [{word.surface, ""}]
+          end
+
+        char_pairs =
+          han_chars
+          |> Enum.with_index()
+          |> Enum.flat_map(fn {char, index} ->
+            reading = aligned && Enum.at(aligned, index)
+
+            if present?(reading) do
+              [{char, ""}, {char, reading}]
+            else
+              [{char, ""}]
+            end
+          end)
+
+        component_pairs =
+          han_chars
+          |> Enum.flat_map(&component_chars/1)
+          |> Enum.map(&{&1, ""})
+
+        word_pairs ++ char_pairs ++ component_pairs
       end)
 
-    words = entries |> Map.values() |> Enum.map(& &1.surface)
-
-    (words ++ all_char_terms(entries))
-    |> Enum.uniq()
-    |> Cedict.lookup_many(readings: readings)
+    Cedict.lookup_many_by_reading(pairs)
   end
 
   defp lookup_dictionary_chars(_entries, language) when language != "zh", do: %{}
@@ -265,7 +309,7 @@ defmodule LanguageApp.Content.WordBreakdown do
         )
       end)
       |> Enum.group_by(& &1.simplified)
-      |> Map.new(fn {char, list} -> {char, Enum.min_by(list, &entry_sort_key/1)} end)
+      |> Map.new(fn {char, list} -> {char, Enum.sort_by(list, &entry_sort_key/1)} end)
     end
   end
 
@@ -277,15 +321,59 @@ defmodule LanguageApp.Content.WordBreakdown do
       |> Map.values()
       |> Enum.flat_map(fn word -> String.graphemes(word.surface) end)
 
-    components =
-      Enum.flat_map(graphemes, fn grapheme ->
-        case HanziComponents.get(grapheme) do
-          nil -> []
-          meta -> HanziComponents.component_chars(meta.decomposition)
-        end
-      end)
+    components = Enum.flat_map(graphemes, &component_chars/1)
 
     (graphemes ++ components) |> Enum.uniq()
+  end
+
+  defp component_chars(char) do
+    case HanziComponents.get(char) do
+      nil -> []
+      meta -> HanziComponents.component_chars(meta.decomposition)
+    end
+  end
+
+  defp han_graphemes(surface) do
+    surface
+    |> String.graphemes()
+    |> Enum.filter(&Tokenizer.han?/1)
+  end
+
+  # Segments spaced or concatenated tone-marked pinyin (e.g. "nǐ hǎo",
+  # "yínháng", "yīdiǎnr") into syllables aligned with Han characters.
+  defp aligned_pinyin(_surface, pinyin) when not is_binary(pinyin), do: nil
+
+  defp aligned_pinyin(surface, pinyin) do
+    pinyin = String.trim(pinyin)
+    han_chars = han_graphemes(surface)
+
+    if pinyin == "" or han_chars == [] do
+      nil
+    else
+      case Pinyin.syllables_from_text_and_pinyin(surface, pinyin) do
+        {:ok, entries} ->
+          syllables = Enum.map(entries, & &1.citation_pinyin)
+
+          if length(syllables) == length(han_chars), do: syllables, else: nil
+
+        {:error, _reason} ->
+          nil
+      end
+    end
+  end
+
+  defp choose_char_entry([], _pinyin), do: nil
+
+  defp choose_char_entry(candidates, pinyin) when is_list(candidates) do
+    target = if present?(pinyin), do: TonePairs.base_pinyin(pinyin), else: ""
+
+    if target != "" do
+      Enum.find(candidates, fn entry ->
+        TonePairs.base_pinyin(entry.pinyin || "") == target
+      end) || List.first(candidates)
+    else
+      List.first(candidates)
+    end
   end
 
   # Matches the tokenizer's deterministic preference for polyphones/duplicates.
@@ -305,6 +393,9 @@ defmodule LanguageApp.Content.WordBreakdown do
       true -> ""
     end
   end
+
+  defp normalize_text(nil), do: ""
+  defp normalize_text(value), do: value |> to_string() |> String.trim()
 
   defp present?(value) when is_binary(value), do: String.trim(value) != ""
   defp present?(_), do: false

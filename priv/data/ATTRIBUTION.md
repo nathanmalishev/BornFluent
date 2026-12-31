@@ -148,15 +148,19 @@ hint/type used by the reader's hover dictionary breakdown.
 - License: GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later),
   plus the Unihan copyright and permission notice
 - Full notice and license text: `priv/data/licenses/makemeahanzi-LICENSE.txt`
-- Generator: `scripts/generate_hanzi_components.py` (keeps single characters,
-  drops unknown `？` decompositions, normalizes whitespace, and emits compact
-  sorted JSON)
+  (LGPL-3.0-or-later additional permissions and Unihan notice) together with
+  the incorporated GPLv3 text in `priv/data/licenses/GPL-3.0.txt`
+- Generator: `scripts/generate_hanzi_components.py` (verifies the pinned source
+  SHA-256, keeps single characters, drops unknown `？` decompositions,
+  normalizes whitespace, applies a small learner-facing hint override map for
+  known upstream errors such as 鸟/麦, and emits compact sorted JSON)
 
 Changes made: extracted a subset of fields (decomposition, radical, etymology
-hint and type) for single characters, normalized non-breaking spaces, and
-reformatted as a compact JSON object keyed by character. The derived data is
-shared under the same LGPL-3.0-or-later terms. Attribution, the license text,
-and this change notice must be preserved with redistributions.
+hint and type) for single characters, normalized non-breaking spaces, corrected
+hints for 鸟 and 麦, and reformatted as a compact JSON object keyed by
+character. The derived data is shared under the same LGPL-3.0-or-later terms.
+Attribution, both license texts, and this change notice must be preserved with
+redistributions.
 
 ---
 

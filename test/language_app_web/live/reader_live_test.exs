@@ -326,12 +326,12 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#token-#{token1.id}[data-card-key='e#{entry1.id}:你好']"
+               "#token-#{token1.id}[data-card-key='e#{entry1.id}|你好|nǐ hǎo']"
              )
 
       assert has_element?(
                view,
-               "#dictionary-card-store [data-dictionary-card='e#{entry1.id}:你好']"
+               "#dictionary-card-store [data-dictionary-card='e#{entry1.id}|你好|nǐ hǎo']"
              )
 
       assert Accounts.terms_accepted?(Accounts.get_user(user.id))
@@ -845,7 +845,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       card_html =
         view
-        |> element("#dictionary-card-store [data-dictionary-card='e#{entry.id}:苹果']")
+        |> element("#dictionary-card-store [data-dictionary-card='e#{entry.id}|苹果|píng guǒ']")
         |> render()
 
       assert card_html =~ "píng guǒ"
@@ -2105,7 +2105,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
       assert has_element?(view, "#reader-page[phx-hook='HoverDictionary']")
-      assert has_element?(view, "#token-#{token1.id}[data-card-key='e#{entry1.id}:你好']")
+      assert has_element?(view, "#token-#{token1.id}[data-card-key='e#{entry1.id}|你好|nǐ hǎo']")
 
       view |> element("#token-#{token1.id}") |> render_click()
       assert_patch(view, "/stories/#{story.id}?word=#{token1.id}")
@@ -2157,7 +2157,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
-      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry1.id}:你好']"
+      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry1.id}|你好|nǐ hǎo']"
 
       assert has_element?(view, card_selector)
       assert has_element?(view, card_selector <> " [data-character-breakdown]")
@@ -2166,7 +2166,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       assert has_element?(
                view,
-               "#dictionary-card-store [data-dictionary-card='e#{entry2.id}:世界']"
+               "#dictionary-card-store [data-dictionary-card='e#{entry2.id}|世界|shì jiè']"
              )
 
       card_html = view |> element(card_selector) |> render()
@@ -2186,9 +2186,12 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}?word=#{token1.id}")
 
+      assert has_element?(view, "#word-sheet [data-word-sheet-scroll]")
       assert has_element?(view, "#word-sheet-breakdown[data-character-breakdown='true']")
       assert has_element?(view, "#word-sheet-char-0[data-breakdown-char='你']")
       assert has_element?(view, "#word-sheet-char-1[data-breakdown-char='好']")
+      assert has_element?(view, "#word-sheet #word-sheet-close")
+      refute has_element?(view, "[data-word-sheet-scroll] #word-sheet-close")
 
       breakdown = view |> element("#word-sheet-breakdown") |> render()
       assert breakdown =~ "nǐ"
@@ -2218,16 +2221,16 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
 
-      assert has_element?(view, "#token-#{token.id}[data-card-key='s:你好']")
+      assert has_element?(view, "#token-#{token.id}[data-card-key='s|你好|nǐ hǎo']")
 
       assert has_element?(
                view,
-               "#dictionary-card-store [data-dictionary-card='s:你好']"
+               "#dictionary-card-store [data-dictionary-card='s|你好|nǐ hǎo']"
              )
 
       card_html =
         view
-        |> element("#dictionary-card-store [data-dictionary-card='s:你好']")
+        |> element("#dictionary-card-store [data-dictionary-card='s|你好|nǐ hǎo']")
         |> render()
 
       assert card_html =~ "No definition available."
@@ -2242,7 +2245,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       seed_breakdown_cedict_entries()
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
-      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry1.id}:你好']"
+      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry1.id}|你好|nǐ hǎo']"
 
       refute has_element?(view, card_selector <> " [data-word-status='known']")
 
@@ -2258,7 +2261,7 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       entry = Vocabulary.get_dictionary_entry!(entry1.id)
 
       {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
-      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry.id}:你好']"
+      card_selector = "#dictionary-card-store [data-dictionary-card='e#{entry.id}|你好|nǐ hǎo']"
 
       refute view |> element(card_selector) |> render() =~ "hello fresh"
 
@@ -2356,20 +2359,20 @@ defmodule LanguageAppWeb.ReaderLiveTest do
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/stories/#{story.id}")
 
-      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第一']")
-      refute has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第二']")
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s|第一|nǐ hǎo']")
+      refute has_element?(view, "#dictionary-card-store [data-dictionary-card='s|第二|nǐ hǎo']")
 
       view |> element("#chapter-next-button") |> render_click()
 
-      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第二']")
-      refute has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第一']")
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s|第二|nǐ hǎo']")
+      refute has_element?(view, "#dictionary-card-store [data-dictionary-card='s|第一|nǐ hǎo']")
 
       view |> element("#reader-settings-button") |> render_click()
       view |> element("#continuous-reading-toggle") |> render_click()
       view |> element("#reader-settings-close") |> render_click()
 
-      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第一']")
-      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s:第二']")
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s|第一|nǐ hǎo']")
+      assert has_element?(view, "#dictionary-card-store [data-dictionary-card='s|第二|nǐ hǎo']")
     end
 
     defp seed_breakdown_cedict_entries do

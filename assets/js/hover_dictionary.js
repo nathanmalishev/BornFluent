@@ -182,6 +182,8 @@ export const HoverDictionary = {
     if (!this.desktopHover && !this.isKeyboardFocus(event)) return;
     const token = this.tokenFromEvent(event);
     if (!token) return;
+    window.clearTimeout(this.hideTimer);
+    this.hideTimer = null;
     this.clearShowTimer();
     this.showForToken(token);
   },
@@ -194,9 +196,9 @@ export const HoverDictionary = {
   },
 
   handleFocusOut(event) {
-    if (!this.desktopHover) return;
     const token = this.tokenFromEvent(event);
     if (!token) return;
+    if (!this.desktopHover && this.activeToken !== token) return;
 
     if (
       event.relatedTarget &&
@@ -261,6 +263,7 @@ export const HoverDictionary = {
     popover.addEventListener("mouseenter", () => {
       window.clearTimeout(this.hideTimer);
       this.hideTimer = null;
+      this.clearShowTimer();
     });
     popover.addEventListener("mouseleave", () => {
       this.scheduleHide(100);
@@ -309,25 +312,32 @@ export const HoverDictionary = {
     const gap = 8;
     const margin = 8;
     const rect = token.getBoundingClientRect();
-    const cardRect = this.popover.getBoundingClientRect();
-    const width = cardRect.width;
-    const height = cardRect.height;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    let top = rect.bottom + gap;
+    // Measure natural height against the CSS cap, then pick whichever side of
+    // the token has room. Constrain the card's max height to that side so the
+    // pointer-active popover can never cover the word it describes.
+    this.popover.style.maxHeight = "";
+    const cardRect = this.popover.getBoundingClientRect();
+    const width = cardRect.width;
+    const naturalHeight = cardRect.height;
 
-    if (top + height > vh - margin) {
-      const above = rect.top - gap - height;
-      if (above >= margin) {
-        top = above;
-      } else {
-        top = Math.max(margin, vh - margin - height);
-      }
-    }
+    const belowTop = rect.bottom + gap;
+    const aboveTopLimit = rect.top - gap;
+    const availableBelow = Math.max(0, vh - margin - belowTop);
+    const availableAbove = Math.max(0, aboveTopLimit - margin);
+
+    const placeBelow = naturalHeight <= availableBelow || availableBelow >= availableAbove;
+    const available = placeBelow ? availableBelow : availableAbove;
+    const height = Math.min(naturalHeight, available);
+
+    this.popover.style.maxHeight = `${Math.max(0, Math.floor(height))}px`;
 
     let left = rect.left + rect.width / 2 - width / 2;
     left = Math.max(margin, Math.min(left, vw - margin - width));
+
+    const top = placeBelow ? belowTop : Math.max(margin, aboveTopLimit - height);
 
     this.popover.style.left = `${Math.round(left)}px`;
     this.popover.style.top = `${Math.round(top)}px`;

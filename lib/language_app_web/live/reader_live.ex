@@ -1367,7 +1367,7 @@ defmodule LanguageAppWeb.ReaderLive do
       timed?: timed?,
       word_index: nil,
       entry_id: entry && entry.id,
-      card_key: WordBreakdown.card_key(entry && entry.id, token.surface),
+      card_key: WordBreakdown.card_key(entry && entry.id, token.surface, pinyin),
       definitions: ReaderHelpers.normalize_definitions(entry && entry.definitions)
     }
   end
@@ -1521,20 +1521,24 @@ defmodule LanguageAppWeb.ReaderLive do
   end
 
   defp update_cards(cards, updates) do
-    Map.new(cards, fn {key, card} ->
+    Enum.reduce(cards, %{}, fn {key, card}, acc ->
       case Map.get(updates, card.entry_id) do
         nil ->
-          {key, card}
+          Map.put(acc, key, card)
 
         update ->
+          pinyin = non_blank_or(card.pinyin, update.pinyin) || ""
+          new_key = WordBreakdown.card_key(card.entry_id, card.surface, pinyin)
+
           updated = %{
             card
-            | definitions: update.definitions,
-              pinyin: non_blank_or(card.pinyin, update.pinyin) || "",
+            | key: new_key,
+              definitions: update.definitions,
+              pinyin: pinyin,
               hsk_level: update.hsk_level || card.hsk_level
           }
 
-          {key, updated}
+          Map.put(acc, new_key, updated)
       end
     end)
   end
@@ -1552,7 +1556,8 @@ defmodule LanguageAppWeb.ReaderLive do
           | definitions: update.definitions,
             pinyin: pinyin,
             tone: ReaderHelpers.tone_of(pinyin),
-            hsk_level: update.hsk_level || token.hsk_level
+            hsk_level: update.hsk_level || token.hsk_level,
+            card_key: WordBreakdown.card_key(token.entry_id, token.surface, pinyin)
         }
     end
   end

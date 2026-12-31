@@ -18,9 +18,13 @@ Usage:
   python3 scripts/generate_hanzi_components.py [path/to/dictionary.txt]
 
 When no path is given, dictionary.txt is downloaded from the pinned
-makemeahanzi commit. See priv/data/ATTRIBUTION.md for license details.
+makemeahanzi commit. Both cached and downloaded sources are verified against
+the documented SHA-256 checksum before generation. See priv/data/ATTRIBUTION.md
+for license details.
 """
 
+import hashlib
+import io
 import json
 import sys
 import urllib.request
@@ -30,26 +34,44 @@ SOURCE_URL = (
     "https://raw.githubusercontent.com/skishore/makemeahanzi/"
     "00a40192cc20ebf7d44fcd2978fba3a72cee798a/dictionary.txt"
 )
-FALLBACK_URL = "https://raw.githubusercontent.com/skishore/makemeahanzi/master/dictionary.txt"
+SOURCE_SHA256 = "744bb05d5b0742e9ee35c37791f94d56a173349b3367569e7ca11e510364d203"
 OUTPUT = Path(__file__).resolve().parent.parent / "priv" / "data" / "hanzi_components.json"
+
+# Upstream makemeahanzi hints contain a few clear learner-facing errors.
+# Keep corrections here so regeneration preserves them.
+HINT_OVERRIDES = {
+    "鸟": "Simplified form of 鳥; a bird",
+    "麦": "Simplified form of 麥; grains ready to be harvested 夂",
+}
 
 
 def normalize_hint(hint: str) -> str:
     return " ".join((hint or "").replace("\u00a0", " ").split())
 
 
-def load_rows(path: Path):
-    with path.open(encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            yield json.loads(line)
+def load_source_bytes(source_arg: str | None) -> bytes:
+    if source_arg:
+        data = Path(source_arg).read_bytes()
+    else:
+        with urllib.request.urlopen(SOURCE_URL, timeout=60) as response:
+            data = response.read()
+
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != SOURCE_SHA256:
+        raise SystemExit(
+            f"Source checksum mismatch: expected {SOURCE_SHA256}, got {digest}. "
+            "Refusing to generate from an unverified snapshot."
+        )
+    return data
 
 
-def build(source: Path) -> dict:
+def build(data: bytes) -> dict:
     components = {}
-    for row in load_rows(source):
+    for line in io.StringIO(data.decode("utf-8")):
+        line = line.strip()
+        if not line:
+            continue
+        row = json.loads(line)
         character = row.get("character")
         if not character or len(character) != 1:
             continue
@@ -59,6 +81,9 @@ def build(source: Path) -> dict:
         etymology = row.get("etymology") or {}
         hint = normalize_hint(etymology.get("hint") or "")
         etymology_type = etymology.get("type") or ""
+
+        if character in HINT_OVERRIDES:
+            hint = HINT_OVERRIDES[character]
 
         entry = {}
         if decomposition and decomposition != "？":
@@ -77,22 +102,16 @@ def build(source: Path) -> dict:
 
 
 def main() -> None:
-    if len(sys.argv) > 1:
-        source = Path(sys.argv[1])
-    else:
-        source = Path("/tmp/makemeahanzi-dictionary.txt")
-        if not source.exists():
-            try:
-                urllib.request.urlretrieve(SOURCE_URL, source)
-            except Exception:
-                urllib.request.urlretrieve(FALLBACK_URL, source)
-
-    components = build(source)
+    source_arg = sys.argv[1] if len(sys.argv) > 1 else None
+    data = load_source_bytes(source_arg)
+    components = build(data)
     payload = json.dumps(
         components, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )
     OUTPUT.write_text(payload, encoding="utf-8")
-    print(f"Wrote {len(components)} characters ({len(payload.encode('utf-8'))} bytes) to {OUTPUT}")
+    print(
+        f"Wrote {len(components)} characters ({len(payload.encode('utf-8'))} bytes) to {OUTPUT}"
+    )
 
 
 if __name__ == "__main__":

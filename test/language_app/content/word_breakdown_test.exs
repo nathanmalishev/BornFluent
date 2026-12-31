@@ -79,7 +79,7 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "zh"
         )
 
-      assert %{"e42:好像" => card} = cards
+      assert %{"e42|好像|hǎo xiàng" => card} = cards
       assert card.surface == "好像"
       assert card.pinyin == "hǎo xiàng"
       assert card.definitions == ["to seem", "to be like"]
@@ -120,7 +120,7 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "zh"
         )
 
-      assert %{"s:好像" => card} = cards
+      assert %{"s|好像|" => card} = cards
       assert card.pinyin == "hǎo xiàng"
       assert card.definitions == ["to seem", "to be like"]
       assert [%{char: "好", pinyin: "hǎo"}, %{char: "像", pinyin: "xiàng"}] = card.chars
@@ -143,7 +143,7 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "zh"
         )
 
-      assert %{"e7:好像" => card} = cards
+      assert %{"e7|好像|token-reading" => card} = cards
       assert card.pinyin == "token-reading"
       assert card.definitions == ["token definition"]
       assert card.hsk_level == 1
@@ -172,9 +172,110 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "zh"
         )
 
-      assert %{"s:行" => card} = cards
+      assert %{"s|行|háng" => card} = cards
       assert card.definitions == ["row", "line"]
-      assert [%{char: "行", pinyin: "háng"}] = card.chars
+      assert [%{char: "行", pinyin: "háng", definitions: ["row", "line"]}] = card.chars
+    end
+
+    test "segments concatenated pinyin and picks the matching character reading" do
+      cedict_entry_fixture(%{
+        traditional: "銀行",
+        simplified: "银行",
+        pinyin: "yínháng",
+        pinyin_numbered: "yin2hang2",
+        definitions: ["bank"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "銀",
+        simplified: "银",
+        pinyin: "yín",
+        pinyin_numbered: "yin2",
+        definitions: ["silver"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "xíng",
+        pinyin_numbered: "xing2",
+        definitions: ["to walk"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "háng",
+        pinyin_numbered: "hang2",
+        definitions: ["row", "line"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [%{surface: "银行", pinyin: "yínháng", definitions: [], hsk_level: nil, entry_id: nil}],
+          "zh"
+        )
+
+      assert %{"s|银行|yínháng" => card} = cards
+      assert card.definitions == ["bank"]
+      assert [yin, hang] = card.chars
+      assert yin.char == "银"
+      assert yin.pinyin == "yín"
+      assert hang.char == "行"
+      assert hang.pinyin == "háng"
+      assert hang.definitions == ["row", "line"]
+    end
+
+    test "keeps same-surface cards separate by reading and selects matching dictionary characters" do
+      dictionary_entry_fixture(%{
+        simplified: "行",
+        pinyin: "xíng",
+        definitions: ["to walk"],
+        hsk_level: 1
+      })
+
+      dictionary_entry_fixture(%{
+        simplified: "行",
+        pinyin: "háng",
+        definitions: ["row", "line"],
+        hsk_level: 5
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "xíng",
+        pinyin_numbered: "xing2",
+        definitions: ["to walk"]
+      })
+
+      cedict_entry_fixture(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "háng",
+        pinyin_numbered: "hang2",
+        definitions: ["row", "line"]
+      })
+
+      cards =
+        WordBreakdown.build_cards(
+          [
+            %{surface: "行", pinyin: "xíng", definitions: [], hsk_level: nil, entry_id: 1},
+            %{surface: "行", pinyin: "háng", definitions: [], hsk_level: nil, entry_id: 2}
+          ],
+          "zh"
+        )
+
+      assert %{
+               "e1|行|xíng" => %{
+                 definitions: ["to walk"],
+                 chars: [%{pinyin: "xíng", definitions: ["to walk"]}]
+               },
+               "e2|行|háng" => %{
+                 definitions: ["row", "line"],
+                 chars: [%{pinyin: "háng", definitions: ["row", "line"]}]
+               }
+             } = cards
     end
 
     test "handles missing entries, punctuation, and duplicates without crashing" do
@@ -189,10 +290,10 @@ defmodule LanguageApp.Content.WordBreakdownTest do
         )
 
       assert map_size(cards) == 2
-      assert %{definitions: [], chars: [wu, zhi]} = cards["s:未知"]
+      assert %{definitions: [], chars: [wu, zhi]} = cards["s|未知|"]
       assert wu.char == "未"
       assert zhi.char == "知"
-      assert %{chars: []} = cards["s:！"]
+      assert %{chars: []} = cards["s|！|"]
     end
 
     test "returns no character breakdown for non-Chinese languages" do
@@ -211,7 +312,7 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "ru"
         )
 
-      assert %{"e9:привет" => card} = cards
+      assert %{"e9|привет|" => card} = cards
       assert card.language == "ru"
       assert card.lemma == "привет"
       assert card.definitions == ["hello"]
@@ -240,7 +341,7 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "ru"
         )
 
-      assert %{"e5:привет" => %{surface: "привет"}, "e5:привета" => %{surface: "привета"}} =
+      assert %{"e5|привет|" => %{surface: "привет"}, "e5|привета|" => %{surface: "привета"}} =
                cards
     end
 
@@ -274,7 +375,7 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "zh"
         )
 
-      assert %{"s:好" => %{chars: [hao]}} = cards
+      assert %{"s|好|hǎo" => %{chars: [hao]}} = cards
       assert hao.definitions == ["dictionary good"]
       assert hao.hsk_level == 1
     end
@@ -308,7 +409,7 @@ defmodule LanguageApp.Content.WordBreakdownTest do
           "zh"
         )
 
-      assert %{"s:你好" => %{pinyin: "", chars: [ni, hao]}} = cards
+      assert %{"s|你好|" => %{pinyin: "", chars: [ni, hao]}} = cards
       assert ni.pinyin == "nǐ"
       assert ni.definitions == ["you"]
       assert hao.pinyin == "hǎo"
@@ -324,9 +425,10 @@ defmodule LanguageApp.Content.WordBreakdownTest do
 
   describe "card_key/2" do
     test "keys dictionary entries and raw surfaces distinctly" do
-      assert WordBreakdown.card_key(12, "你好") == "e12:你好"
-      assert WordBreakdown.card_key(nil, "你好") == "s:你好"
-      assert WordBreakdown.card_key(nil, nil) == "s:"
+      assert WordBreakdown.card_key(12, "你好") == "e12|你好|"
+      assert WordBreakdown.card_key(12, " 你好 ", " nǐ hǎo ") == "e12|你好|nǐ hǎo"
+      assert WordBreakdown.card_key(nil, "你好") == "s|你好|"
+      assert WordBreakdown.card_key(nil, nil) == "s||"
     end
   end
 end

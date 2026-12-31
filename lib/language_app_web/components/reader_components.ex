@@ -597,117 +597,122 @@ defmodule LanguageAppWeb.ReaderComponents do
         class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
       ></button>
 
-      <div class="relative w-full max-w-2xl rounded-t-3xl border-t border-base-300/70 bg-base-100 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
-        <div class="mx-auto mb-4 h-1 w-10 rounded-full bg-base-300"></div>
+      <div class="relative w-full max-w-2xl overflow-hidden rounded-t-3xl border-t border-base-300/70 bg-base-100 shadow-2xl">
+        <div class="mx-auto mb-2 mt-3 h-1 w-10 rounded-full bg-base-300"></div>
 
         <button
           type="button"
           id="word-sheet-close"
           phx-click="close_word_sheet"
           aria-label={gettext("Close word details")}
-          class="absolute right-5 top-6 flex size-10 shrink-0 items-center justify-center rounded-full bg-base-200/70 text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content"
+          class="absolute right-5 top-5 z-10 flex size-10 shrink-0 items-center justify-center rounded-full bg-base-200/70 text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content"
         >
           <.icon name="hero-x-mark" class="size-5" />
         </button>
 
-        <div class="pr-11">
-          <.word_card
-            card={@word_sheet}
-            id_prefix="word-sheet"
-            language={@language}
-            status={@word_sheet.status}
-          />
-        </div>
-
-        <p
-          id="word-sheet-status"
-          class="mt-3 text-xs font-medium uppercase tracking-[0.14em] text-base-content/50"
+        <div
+          data-word-sheet-scroll
+          class="max-h-[calc(85dvh-2.5rem)] overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1"
         >
-          {status_label(@word_sheet.status)}
-        </p>
+          <div class="pr-11">
+            <.word_card
+              card={@word_sheet}
+              id_prefix="word-sheet"
+              language={@language}
+              status={@word_sheet.status}
+            />
+          </div>
 
-        <%= cond do %>
-          <% @signed_in? && @word_sheet.entry_id -> %>
-            <div class="mt-4 grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                id="mark-learning-button"
-                phx-click="mark_word"
-                phx-value-status="learning"
-                data-mark-word-status="learning"
-                aria-pressed={to_string(@word_sheet.status == "learning")}
-                class={[
-                  "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
-                  if(@word_sheet.status == "learning",
-                    do: "border-primary bg-primary text-primary-content",
-                    else:
-                      "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
-                  )
-                ]}
+          <p
+            id="word-sheet-status"
+            class="mt-3 text-xs font-medium uppercase tracking-[0.14em] text-base-content/50"
+          >
+            {status_label(@word_sheet.status)}
+          </p>
+
+          <%= cond do %>
+            <% @signed_in? && @word_sheet.entry_id -> %>
+              <div class="mt-4 grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  id="mark-learning-button"
+                  phx-click="mark_word"
+                  phx-value-status="learning"
+                  data-mark-word-status="learning"
+                  aria-pressed={to_string(@word_sheet.status == "learning")}
+                  class={[
+                    "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
+                    if(@word_sheet.status == "learning",
+                      do: "border-primary bg-primary text-primary-content",
+                      else:
+                        "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("Learning")}
+                </button>
+                <button
+                  type="button"
+                  id="mark-known-button"
+                  phx-click="mark_word"
+                  phx-value-status="known"
+                  data-mark-word-status="known"
+                  aria-pressed={to_string(@word_sheet.status == "known")}
+                  class={[
+                    "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
+                    if(@word_sheet.status == "known",
+                      do: "border-success bg-success text-success-content",
+                      else:
+                        "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("Known")}
+                </button>
+                <button
+                  type="button"
+                  id="mark-needs-practice-button"
+                  phx-click="mark_word"
+                  phx-value-status="needs_practice"
+                  data-mark-word-status="needs_practice"
+                  aria-pressed={to_string(@word_sheet.status == "needs_practice")}
+                  class={[
+                    "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
+                    if(@word_sheet.status == "needs_practice",
+                      do: "border-warning bg-warning text-warning-content",
+                      else:
+                        "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("Practice")}
+                </button>
+              </div>
+            <% @signed_in? -> %>
+              <p
+                id="word-sheet-no-entry"
+                class="mt-4 rounded-xl bg-base-200/60 px-3 py-2.5 text-sm text-base-content/65"
               >
-                {gettext("Learning")}
-              </button>
-              <button
-                type="button"
-                id="mark-known-button"
-                phx-click="mark_word"
-                phx-value-status="known"
-                data-mark-word-status="known"
-                aria-pressed={to_string(@word_sheet.status == "known")}
-                class={[
-                  "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
-                  if(@word_sheet.status == "known",
-                    do: "border-success bg-success text-success-content",
-                    else:
-                      "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
-                  )
-                ]}
-              >
-                {gettext("Known")}
-              </button>
-              <button
-                type="button"
-                id="mark-needs-practice-button"
-                phx-click="mark_word"
-                phx-value-status="needs_practice"
-                data-mark-word-status="needs_practice"
-                aria-pressed={to_string(@word_sheet.status == "needs_practice")}
-                class={[
-                  "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
-                  if(@word_sheet.status == "needs_practice",
-                    do: "border-warning bg-warning text-warning-content",
-                    else:
-                      "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
-                  )
-                ]}
-              >
-                {gettext("Practice")}
-              </button>
-            </div>
-          <% @signed_in? -> %>
-            <p
-              id="word-sheet-no-entry"
-              class="mt-4 rounded-xl bg-base-200/60 px-3 py-2.5 text-sm text-base-content/65"
-            >
-              {gettext("This word isn't in the dictionary yet.")}
-            </p>
-          <% true -> %>
-            <div
-              id="word-sheet-sign-in"
-              class="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5"
-            >
-              <p class="text-sm text-base-content/75">
-                {gettext("Sign in to save words and track progress.")}
+                {gettext("This word isn't in the dictionary yet.")}
               </p>
-              <.link
-                id="word-sheet-sign-in-link"
-                navigate={~p"/users/log-in"}
-                class="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-content transition-opacity hover:opacity-90"
+            <% true -> %>
+              <div
+                id="word-sheet-sign-in"
+                class="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5"
               >
-                {gettext("Sign in")}
-              </.link>
-            </div>
-        <% end %>
+                <p class="text-sm text-base-content/75">
+                  {gettext("Sign in to save words and track progress.")}
+                </p>
+                <.link
+                  id="word-sheet-sign-in-link"
+                  navigate={~p"/users/log-in"}
+                  class="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-content transition-opacity hover:opacity-90"
+                >
+                  {gettext("Sign in")}
+                </.link>
+              </div>
+          <% end %>
+        </div>
       </div>
     </div>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".WordMarking">
