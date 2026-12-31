@@ -1,0 +1,50 @@
+{
+  "pr": {
+    "baseRefName": "main",
+    "headRefName": "categories",
+    "headRefOid": "5321c07aea4a0c0f57bc82f9ecabd28b06cc4b6d8d0042687c38206330864d04",
+    "number": 58,
+    "state": "OPEN",
+    "title": "Migrate vocabulary categories to multi-tag system",
+    "url": "https://github.com/nathanmalishev/BornFluent/pull/58"
+  },
+  "threads": [],
+  "reviews": [
+    {
+      "author": "nathanmalishev",
+      "isBot": false,
+      "state": "COMMENTED",
+      "submittedAt": "2026-12-31T01:59:24Z",
+      "body": ""
+    },
+    {
+      "author": "nathanmalishev",
+      "isBot": false,
+      "state": "COMMENTED",
+      "submittedAt": "2026-12-31T01:59:25Z",
+      "body": ""
+    },
+    {
+      "author": "nathanmalishev",
+      "isBot": false,
+      "state": "COMMENTED",
+      "submittedAt": "2026-12-31T01:59:26Z",
+      "body": ""
+    },
+    {
+      "author": "nathanmalishev",
+      "isBot": false,
+      "state": "COMMENTED",
+      "submittedAt": "2026-12-31T01:59:27Z",
+      "body": ""
+    },
+    {
+      "author": "coderabbitai[bot]",
+      "isBot": true,
+      "state": "COMMENTED",
+      "submittedAt": "2026-12-31T02:08:54Z",
+      "body": ""
+    }
+  ],
+  "comments": []
+}

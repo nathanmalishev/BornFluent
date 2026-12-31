@@ -42,3 +42,15 @@
 
 - None functionally; mobile clients should migrate to `tagIds`/`tags` to avoid
   legacy `categoryId` primary-only mutations.
+
+## Round 2 / Round 3 update
+
+- Round 2 CodeRabbit findings (1 major + 3 minor) fixed in `5321c07a`:
+  - `/zh` route prefix for `ToneGuessLive` and `ListeningGameLive` patch targets
+    plus `/zh` start-game tests.
+  - `tagIds: null` is a documented no-op; legacy fallback only when omitted.
+  - Deleted/unresolved legacy `categoryId` preserves surviving tags.
+  - Legacy category change is idempotent across identical retries.
+- `mix precommit` re-run on `5321c07a` content: 1550 tests, 0 failures.
+- Round 3 CodeRabbit reply confirmed the code/tests address the finding and
+  resolved its thread; no new actionable threads. All PR checks green.
