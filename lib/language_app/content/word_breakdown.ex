@@ -91,10 +91,11 @@ defmodule LanguageApp.Content.WordBreakdown do
     else
       language = normalize_language(language_code)
       dict_chars = lookup_dictionary_chars(entries, language)
-      cedict = lookup_cedict(entries, language, dict_chars)
+      char_readings = lookup_char_readings(entries, dict_chars, language)
+      cedict = lookup_cedict(entries, language, dict_chars, char_readings)
 
       Map.new(entries, fn {key, word} ->
-        {key, build_card(word, language, cedict, dict_chars)}
+        {key, build_card(word, language, cedict, dict_chars, char_readings)}
       end)
     end
   end
@@ -118,7 +119,7 @@ defmodule LanguageApp.Content.WordBreakdown do
     }
   end
 
-  defp build_card(word, language, cedict, dict_chars) do
+  defp build_card(word, language, cedict, dict_chars, char_readings) do
     cedict_word =
       Map.get(cedict, {word.surface, word.pinyin}) ||
         Map.get(cedict, {word.surface, ""})
@@ -140,7 +141,7 @@ defmodule LanguageApp.Content.WordBreakdown do
 
     chars =
       if language == "zh" do
-        build_chars(word.surface, pinyin, cedict, dict_chars)
+        build_chars(word.surface, pinyin, cedict, dict_chars, char_readings)
       else
         []
       end
@@ -159,11 +160,11 @@ defmodule LanguageApp.Content.WordBreakdown do
     }
   end
 
-  defp build_chars(surface, word_pinyin, cedict, dict_chars) do
+  defp build_chars(surface, word_pinyin, cedict, dict_chars, char_readings) do
     han_chars = han_graphemes(surface)
 
     aligned =
-      case aligned_pinyin(surface, word_pinyin) do
+      case aligned_pinyin(surface, word_pinyin, char_readings) do
         list when is_list(list) and length(list) == length(han_chars) -> list
         _ -> nil
       end
@@ -344,9 +345,45 @@ defmodule LanguageApp.Content.WordBreakdown do
     end
   end
 
-  defp lookup_cedict(_entries, language, _dict_chars) when language != "zh", do: %{}
+  defp lookup_char_readings(_entries, _dict_chars, language) when language != "zh", do: %{}
 
-  defp lookup_cedict(entries, "zh", dict_chars) do
+  defp lookup_char_readings(entries, dict_chars, "zh") do
+    chars =
+      entries
+      |> all_char_terms()
+      |> Enum.filter(&Tokenizer.han?/1)
+      |> Enum.uniq()
+
+    cedict_readings = Cedict.readings_for(chars)
+
+    Map.new(chars, fn char ->
+      dict_readings =
+        dict_chars
+        |> Map.get(char, [])
+        |> Enum.map(&normalize_text(&1.pinyin))
+        |> Enum.filter(&present?/1)
+
+      readings =
+        (dict_readings ++ Map.get(cedict_readings, char, []))
+        |> Enum.map(&single_syllable_reading/1)
+        |> Enum.reject(&is_nil/1)
+        |> Enum.uniq()
+
+      {char, readings}
+    end)
+  end
+
+  defp single_syllable_reading(reading) do
+    case Pinyin.split_syllables(reading) do
+      {:ok, [_one]} -> String.trim(reading)
+      _ -> nil
+    end
+  end
+
+  defp lookup_cedict(_entries, language, _dict_chars, _char_readings) when language != "zh",
+    do: %{}
+
+  defp lookup_cedict(entries, "zh", dict_chars, char_readings) do
     words = Map.values(entries)
 
     word_pairs =
@@ -364,7 +401,7 @@ defmodule LanguageApp.Content.WordBreakdown do
       Enum.flat_map(words, fn word ->
         han_chars = han_graphemes(word.surface)
         resolved_pinyin = resolve_word_pinyin(word, word_cedict)
-        aligned = aligned_pinyin(word.surface, resolved_pinyin)
+        aligned = aligned_pinyin(word.surface, resolved_pinyin, char_readings)
         lookup_readings = char_lookup_readings(han_chars, aligned)
 
         char_pairs =
@@ -489,26 +526,98 @@ defmodule LanguageApp.Content.WordBreakdown do
   end
 
   # Segments spaced or concatenated tone-marked pinyin (e.g. "nǐ hǎo",
-  # "yínháng", "yīdiǎnr") into syllables aligned with Han characters.
-  defp aligned_pinyin(_surface, pinyin) when not is_binary(pinyin), do: nil
+  # "yínháng", "kěnéng", "yīdiǎnr") into syllables aligned with Han characters.
+  # Prefers candidate readings from the dictionary/CC-CEDICT so ambiguous
+  # splits (kě+néng vs kěn+éng, bié+rén vs biér+én) resolve using the actual
+  # characters; falls back to Practice.Pinyin (with erhua validation) when
+  # character readings are unavailable.
+  defp aligned_pinyin(_surface, pinyin, _readings) when not is_binary(pinyin), do: nil
 
-  defp aligned_pinyin(surface, pinyin) do
+  defp aligned_pinyin(surface, pinyin, char_readings) do
     pinyin = String.trim(pinyin)
     han_chars = han_graphemes(surface)
 
     if pinyin == "" or han_chars == [] do
       nil
     else
-      case Pinyin.syllables_from_text_and_pinyin(surface, pinyin) do
-        {:ok, entries} ->
-          syllables = Enum.map(entries, & &1.citation_pinyin)
+      align_by_candidates(han_chars, pinyin, char_readings) ||
+        fallback_aligned_pinyin(surface, pinyin, han_chars)
+    end
+  end
 
-          if length(syllables) == length(han_chars), do: syllables, else: nil
+  defp align_by_candidates(han_chars, pinyin, char_readings) do
+    normalized = TonePairs.tone_signature(pinyin)
+    base = TonePairs.base_pinyin(pinyin)
+    graphemes = String.graphemes(normalized)
 
-        {:error, _reason} ->
-          nil
+    if normalized == "" or base == "" or String.length(base) != length(graphemes) do
+      nil
+    else
+      case do_align_candidates(han_chars, base, graphemes, 0, char_readings, []) do
+        {:ok, syllables} -> syllables
+        :error -> nil
       end
     end
+  end
+
+  defp do_align_candidates([], "", graphemes, offset, _char_readings, acc) do
+    if offset == length(graphemes), do: {:ok, Enum.reverse(acc)}, else: :error
+  end
+
+  defp do_align_candidates([char | rest], remaining_base, graphemes, offset, char_readings, acc) do
+    char_readings
+    |> Map.get(char, [])
+    |> Enum.find_value(fn reading ->
+      reading_base = TonePairs.base_pinyin(reading)
+
+      if reading_base != "" and String.starts_with?(remaining_base, reading_base) do
+        consumed = String.length(reading_base)
+        display = graphemes |> Enum.slice(offset, consumed) |> Enum.join()
+
+        case do_align_candidates(
+               rest,
+               String.replace_prefix(remaining_base, reading_base, ""),
+               graphemes,
+               offset + consumed,
+               char_readings,
+               [display | acc]
+             ) do
+          {:ok, result} -> {:ok, result}
+          :error -> nil
+        end
+      end
+    end) || :error
+  end
+
+  defp do_align_candidates([], _remaining, _graphemes, _offset, _char_readings, _acc),
+    do: :error
+
+  defp fallback_aligned_pinyin(surface, pinyin, han_chars) do
+    case Pinyin.syllables_from_text_and_pinyin(surface, pinyin) do
+      {:ok, entries} ->
+        syllables = Enum.map(entries, & &1.citation_pinyin)
+
+        if length(syllables) == length(han_chars) and not false_erhua?(syllables, han_chars) do
+          syllables
+        else
+          nil
+        end
+
+      {:error, _reason} ->
+        nil
+    end
+  end
+
+  defp false_erhua?(syllables, han_chars) do
+    syllables
+    |> Enum.with_index()
+    |> Enum.any?(fn {syllable, index} ->
+      trimmed = String.trim(syllable)
+      next_char = Enum.at(han_chars, index + 1)
+
+      String.length(trimmed) > 1 and String.ends_with?(String.downcase(trimmed), "r") and
+        next_char != "儿"
+    end)
   end
 
   defp candidate_ids(candidates) when is_list(candidates) do

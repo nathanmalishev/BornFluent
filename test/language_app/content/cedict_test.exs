@@ -139,6 +139,39 @@ defmodule LanguageApp.Content.CedictTest do
                Cedict.lookup_many(["行"], readings: %{"行" => "bù"})
     end
 
+    test "readings_for/1 returns distinct readings for simplified and traditional terms" do
+      insert_cedict!(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "xíng",
+        pinyin_numbered: "xing2",
+        definitions: ["to walk"]
+      })
+
+      insert_cedict!(%{
+        traditional: "行",
+        simplified: "行",
+        pinyin: "háng",
+        pinyin_numbered: "hang2",
+        definitions: ["row"]
+      })
+
+      insert_cedict!(%{
+        traditional: "銀",
+        simplified: "银",
+        pinyin: "yín",
+        pinyin_numbered: "yin2",
+        definitions: ["silver"]
+      })
+
+      readings = Cedict.readings_for(["行", "銀", "行", "", "不存在"])
+
+      assert Enum.sort(readings["行"]) == ["háng", "xíng"]
+      assert readings["銀"] == ["yín"]
+      assert readings["银"] == ["yín"]
+      refute Map.has_key?(readings, "不存在")
+    end
+
     test "prefers an exact tonal reading over the simplified-form preference" do
       insert_cedict!(%{
         traditional: "乾",

@@ -68,6 +68,36 @@ test("updated refreshes content and restores aria-describedby", () => {
   assert.equal(attrs["aria-describedby"], "hover-dictionary-popover");
 });
 
+test("hide timeout rechecks focus when it fires", () => {
+  const {hook, popoverChild} = makeHook();
+  globalThis.document = {activeElement: {}};
+  const timers = [];
+  globalThis.window = {
+    setTimeout: (fn, ms) => {
+      timers.push({fn, ms});
+      return timers.length;
+    },
+    clearTimeout: () => {}
+  };
+  let hideCalls = 0;
+  hook.hide = () => {
+    hideCalls += 1;
+  };
+
+  hook.scheduleHide(100);
+  assert.equal(timers.length, 1);
+
+  // Focus arrives inside the popover before the timer fires.
+  globalThis.document = {activeElement: popoverChild};
+  timers[0].fn();
+  assert.equal(hideCalls, 0);
+
+  globalThis.document = {activeElement: {}};
+  hook.scheduleHide(100);
+  timers[1].fn();
+  assert.equal(hideCalls, 1);
+});
+
 test("pointer-driven dismissal is skipped while focus is retained", () => {
   const {hook, popoverChild} = makeHook();
   globalThis.document = {activeElement: popoverChild};

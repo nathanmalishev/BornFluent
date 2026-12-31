@@ -247,6 +247,7 @@ export const HoverDictionary = {
     window.clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => {
       this.hideTimer = null;
+      if (this.shouldKeepForFocus()) return;
       this.hide();
     }, delay);
   },

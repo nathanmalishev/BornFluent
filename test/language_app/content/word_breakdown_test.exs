@@ -226,6 +226,47 @@ defmodule LanguageApp.Content.WordBreakdownTest do
       assert hang.definitions == ["row", "line"]
     end
 
+    test "resolves ambiguous syllable boundaries using character readings" do
+      for {char, pinyin, numbered, defs} <- [
+            {"可", "kě", "ke3", ["can"]},
+            {"能", "néng", "neng2", ["can; able"]},
+            {"西", "xī", "xi1", ["west"]},
+            {"南", "nán", "nan2", ["south"]},
+            {"别", "bié", "bie2", ["other"]},
+            {"人", "rén", "ren2", ["person"]}
+          ] do
+        cedict_entry_fixture(%{
+          traditional: char,
+          simplified: char,
+          pinyin: pinyin,
+          pinyin_numbered: numbered,
+          definitions: defs
+        })
+      end
+
+      cards =
+        WordBreakdown.build_cards(
+          [
+            %{surface: "可能", pinyin: "kěnéng", definitions: [], hsk_level: nil, entry_id: nil},
+            %{surface: "西南", pinyin: "xīnán", definitions: [], hsk_level: nil, entry_id: nil},
+            %{surface: "别人", pinyin: "biérén", definitions: [], hsk_level: nil, entry_id: nil}
+          ],
+          "zh"
+        )
+
+      assert %{"s|可能|kěnéng" => %{chars: [ke, neng]}} = cards
+      assert {ke.char, ke.pinyin, ke.definitions} == {"可", "kě", ["can"]}
+      assert {neng.char, neng.pinyin, neng.definitions} == {"能", "néng", ["can; able"]}
+
+      assert %{"s|西南|xīnán" => %{chars: [xi, nan]}} = cards
+      assert {xi.char, xi.pinyin, xi.definitions} == {"西", "xī", ["west"]}
+      assert {nan.char, nan.pinyin, nan.definitions} == {"南", "nán", ["south"]}
+
+      assert %{"s|别人|biérén" => %{chars: [bie, ren]}} = cards
+      assert {bie.char, bie.pinyin, bie.definitions} == {"别", "bié", ["other"]}
+      assert {ren.char, ren.pinyin, ren.definitions} == {"人", "rén", ["person"]}
+    end
+
     test "exposes dictionary candidate dependency ids even when CC-CEDICT supplies content" do
       entry =
         dictionary_entry_fixture(%{

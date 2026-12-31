@@ -74,6 +74,47 @@ defmodule LanguageApp.Content.Cedict do
   end
 
   @doc """
+  Batched list of distinct CC-CEDICT readings for each term.
+
+  Used to validate/disambiguate pinyin syllable boundaries against known
+  character readings. Queries at most 300 terms per chunk.
+  """
+  @spec readings_for([String.t()]) :: %{String.t() => [String.t()]}
+  def readings_for(terms) when is_list(terms) do
+    terms
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+    |> Enum.chunk_every(300)
+    |> Enum.reduce(%{}, fn chunk, acc ->
+      Repo.all(
+        from c in CedictEntry,
+          where: c.simplified in ^chunk or c.traditional in ^chunk,
+          select: %{simplified: c.simplified, traditional: c.traditional, pinyin: c.pinyin}
+      )
+      |> Enum.reduce(acc, fn entry, grouped ->
+        pinyin = normalize_reading(entry.pinyin)
+
+        if pinyin == "" do
+          grouped
+        else
+          grouped = Map.update(grouped, entry.simplified, [pinyin], &[pinyin | &1])
+
+          if entry.traditional == entry.simplified do
+            grouped
+          else
+            Map.update(grouped, entry.traditional, [pinyin], &[pinyin | &1])
+          end
+        end
+      end)
+    end)
+    |> Map.new(fn {term, readings} -> {term, readings |> Enum.uniq() |> Enum.reverse()} end)
+  end
+
+  def readings_for(_), do: %{}
+
+  @doc """
   Batched CC-CEDICT lookup keyed by `{term, reading}` pairs.
 
   Tokens with the same surface but different readings (for example `行/háng`
