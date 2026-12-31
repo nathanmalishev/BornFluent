@@ -458,4 +458,66 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert Validator.validate(valid_story(), 1, index(), target_words: ["学校", "老师"]).valid?
     assert Validator.validate(valid_story(), 1, index(), target_words: ["今天", "咖啡"]).valid?
   end
+
+  describe "required_words" do
+    test "passes when every required word appears and reports coverage stats" do
+      result =
+        Validator.validate(valid_story(), 1, index(), required_words: ["学校", "老师"])
+
+      assert result.valid?
+
+      assert result.stats.required_words == %{
+               required: 2,
+               present: 2,
+               missing: [],
+               words: ["学校", "老师"],
+               present_words: ["学校", "老师"]
+             }
+    end
+
+    test "accepts required words as maps with simplified/pinyin/definitions" do
+      result =
+        Validator.validate(valid_story(), 1, index(),
+          required_words: [
+            %{simplified: "学校", pinyin: "xuéxiào", definitions: ["school"]}
+          ]
+        )
+
+      assert result.valid?
+      assert result.stats.required_words.present == 1
+    end
+
+    test "fails with actionable feedback when required words are missing" do
+      result =
+        Validator.validate(valid_story(), 1, index(), required_words: ["学校", "咖啡", "邻居"])
+
+      refute result.valid?
+
+      assert Enum.any?(
+               result.errors,
+               &(&1.code == :missing_required_word and &1.message =~ "\"咖啡\"")
+             )
+
+      assert Enum.any?(
+               result.errors,
+               &(&1.code == :missing_required_word and &1.message =~ "\"邻居\"")
+             )
+
+      refute Enum.any?(result.errors, &(&1.message =~ "\"学校\""))
+      assert result.feedback =~ "missing_required_word"
+      assert result.feedback =~ "咖啡"
+      assert result.stats.required_words.missing == ["咖啡", "邻居"]
+    end
+
+    test "allows missing required words up to max_missing_required_words" do
+      result =
+        Validator.validate(valid_story(), 1, index(),
+          required_words: ["学校", "咖啡"],
+          max_missing_required_words: 1
+        )
+
+      assert result.valid?
+      assert result.stats.required_words.missing == ["咖啡"]
+    end
+  end
 end

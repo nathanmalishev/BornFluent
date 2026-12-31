@@ -26,6 +26,12 @@ defmodule Mix.Tasks.Content.GenerateStories do
     * `--concurrency` - TTS concurrency budget (default 4; divided across concurrent stories)
     * `--story-concurrency` - stories generated in parallel (default 2)
     * `--max-attempts` - generation attempts per story (default 4)
+    * `--coverage` - assign each new story slot a disjoint batch of currently
+      missing HSK words for its level (most frequent first) and require the
+      story to include them (Chinese only). Use `mix content.coverage` to see
+      the current gaps.
+    * `--words-per-story` - required missing words per coverage story
+      (default 20; requires `--coverage`)
 
   Requires `DEEPSEEK_API_KEY` and (for audio) `AZURE_SPEECH_KEY` /
   `AZURE_SPEECH_REGION` in the environment or untracked `.env`. The HSK
@@ -60,7 +66,9 @@ defmodule Mix.Tasks.Content.GenerateStories do
           language: :string,
           concurrency: :integer,
           story_concurrency: :integer,
-          max_attempts: :integer
+          max_attempts: :integer,
+          coverage: :boolean,
+          words_per_story: :integer
         ]
       )
 
@@ -88,6 +96,33 @@ defmodule Mix.Tasks.Content.GenerateStories do
         error in ArgumentError -> Mix.raise(Exception.message(error))
       end
 
+    coverage = Keyword.get(opts, :coverage, false)
+    words_per_story = opts[:words_per_story]
+
+    if coverage and language != "zh" do
+      Mix.raise("--coverage is only supported for zh")
+    end
+
+    if coverage and Keyword.get(opts, :force, false) do
+      Mix.raise("--coverage cannot be combined with --force")
+    end
+
+    if words_per_story != nil and not coverage do
+      Mix.raise("--words-per-story requires --coverage")
+    end
+
+    if words_per_story != nil and words_per_story < 1 do
+      Mix.raise("--words-per-story must be >= 1")
+    end
+
+    if coverage do
+      try do
+        SeedGenerator.validate_coverage_batch_size!(words_per_story || 20, [])
+      rescue
+        error in ArgumentError -> Mix.raise(Exception.message(error))
+      end
+    end
+
     add = opts[:add]
 
     if add != nil and Keyword.has_key?(opts, :count) do
@@ -112,9 +147,16 @@ defmodule Mix.Tasks.Content.GenerateStories do
         "count=#{count} force=#{force}"
       end
 
+    coverage_note =
+      if coverage do
+        " coverage=true words_per_story=#{words_per_story || 20}"
+      else
+        ""
+      end
+
     Mix.shell().info(
       "Generating seed stories: levels=#{Enum.join(levels, ",")} #{mode} " <>
-        "manifest=#{manifest_path} tts_concurrency=#{concurrency} story_concurrency=#{story_concurrency} max_attempts=#{max_attempts}"
+        "manifest=#{manifest_path} tts_concurrency=#{concurrency} story_concurrency=#{story_concurrency} max_attempts=#{max_attempts}#{coverage_note}"
     )
 
     generate_opts = [
@@ -125,6 +167,8 @@ defmodule Mix.Tasks.Content.GenerateStories do
       manifest_path: manifest_path,
       progress: fn message -> Mix.shell().info(message) end,
       story_concurrency: story_concurrency,
+      coverage: coverage,
+      coverage_batch_size: words_per_story || 20,
       pipeline_opts: [tts_concurrency: concurrency, max_attempts: max_attempts]
     ]
 

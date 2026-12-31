@@ -28,7 +28,9 @@ defmodule Mix.Tasks.ContentPublishTest do
                story_concurrency: 2,
                max_attempts: 4,
                manifest_path: SeedManifest.default_path(),
-               skip_deploy: false
+               skip_deploy: false,
+               coverage: false,
+               words_per_story: 20
              }
     end
 
@@ -60,6 +62,27 @@ defmodule Mix.Tasks.ContentPublishTest do
 
       assert %{skip_deploy: true} = Publish.parse_args(["--skip-deploy"])
       assert %{skip_deploy: false} = Publish.parse_args(["--deploy"])
+
+      assert %{coverage: true, words_per_story: 12} =
+               Publish.parse_args(["--coverage", "--words-per-story", "12"])
+    end
+
+    test "rejects coverage options without --coverage and for ru" do
+      assert_raise Mix.Error, ~r/--words-per-story requires --coverage/, fn ->
+        Publish.parse_args(["--words-per-story", "12"])
+      end
+
+      assert_raise Mix.Error, ~r/--coverage is only supported for zh/, fn ->
+        Publish.parse_args(["--language", "ru", "--coverage"])
+      end
+
+      assert_raise Mix.Error, ~r/--words-per-story must be >= 1/, fn ->
+        Publish.parse_args(["--coverage", "--words-per-story", "0"])
+      end
+
+      assert_raise Mix.Error, ~r/coverage batch of 500 words needs at least 2000 tokens/, fn ->
+        Publish.parse_args(["--coverage", "--words-per-story", "500"])
+      end
     end
 
     test "rejects invalid options" do
@@ -160,6 +183,8 @@ defmodule Mix.Tasks.ContentPublishTest do
                        assert opts[:add] == 1
                        assert opts[:manifest_path] == "tmp.json"
                        assert opts[:story_concurrency] == 2
+                       assert opts[:coverage] == false
+                       assert opts[:coverage_batch_size] == 20
                        assert opts[:pipeline_opts] == [tts_concurrency: 4, max_attempts: 4]
                        result
                      end,

@@ -69,6 +69,14 @@ defmodule LanguageApp.Content.Validator do
 
   @type error :: %{code: atom(), path: String.t(), message: String.t()}
 
+  @type required_word_stats :: %{
+          required: non_neg_integer(),
+          present: non_neg_integer(),
+          missing: [String.t()],
+          words: [String.t()],
+          present_words: [String.t()]
+        }
+
   @type result :: %{
           valid?: boolean(),
           errors: [error()],
@@ -78,7 +86,8 @@ defmodule LanguageApp.Content.Validator do
             sentences: non_neg_integer(),
             total_tokens: non_neg_integer(),
             distinct_tokens: non_neg_integer(),
-            max_hsk_level: integer() | nil
+            max_hsk_level: integer() | nil,
+            required_words: required_word_stats()
           },
           tokens: [[[Tokenizer.token()]]]
         }
@@ -98,6 +107,11 @@ defmodule LanguageApp.Content.Validator do
       (default 5); pass `0` for strict level checking
     * `:max_level_delta` - how many HSK levels above `level` a single token
       may go within that tolerance (default 2)
+    * `:required_words` - optional list of words (Simplified strings or maps
+      with `simplified`) that must each appear at least once as a dictionary
+      token; used by coverage-targeted seed generation
+    * `:max_missing_required_words` - tolerated missing required words
+      (default 0: every required word must appear)
     * `:allow_unknown_words` - when true, unknown/non-dictionary tokens are
       tolerated (used for authored imports with proper names); default false
     * `:allow_custom_characters` - when true, character labels may be proper
@@ -140,7 +154,8 @@ defmodule LanguageApp.Content.Validator do
       sentences: sentences_count,
       total_tokens: length(all_tokens),
       distinct_tokens: distinct,
-      max_hsk_level: max_level
+      max_hsk_level: max_level,
+      required_words: required_word_stats(all_tokens, opts)
     }
 
     %{
@@ -151,6 +166,10 @@ defmodule LanguageApp.Content.Validator do
       tokens: chapters_tokens
     }
   end
+
+  @doc "Maximum grapheme length allowed for a single Chinese sentence."
+  @spec max_sentence_graphemes() :: pos_integer()
+  def max_sentence_graphemes, do: @max_sentence_graphemes
 
   @doc "Formats validation errors into compact prompt feedback."
   @spec build_feedback([error()]) :: String.t()
@@ -202,6 +221,7 @@ defmodule LanguageApp.Content.Validator do
       validate_token_count(errors, length(all_tokens), min_tokens_total, max_tokens_total)
 
     errors = apply_hsk_tolerance(errors, all_tokens, level, opts)
+    errors = validate_required_words(errors, all_tokens, opts)
     errors = validate_authored_source(story, errors, opts)
 
     {errors, chapters_tokens, total_sentences, all_tokens}
@@ -239,6 +259,55 @@ defmodule LanguageApp.Content.Validator do
       errors
     end
   end
+
+  defp validate_required_words(errors, all_tokens, opts) do
+    stats = required_word_stats(all_tokens, opts)
+    max_missing = Keyword.get(opts, :max_missing_required_words, 0)
+
+    if length(stats.missing) <= max_missing do
+      errors
+    else
+      Enum.reduce(stats.missing, errors, fn word, acc ->
+        add_error(
+          acc,
+          :missing_required_word,
+          "required_words",
+          "required word \"#{word}\" must appear at least once as a dictionary token in zh_text"
+        )
+      end)
+    end
+  end
+
+  defp required_word_stats(all_tokens, opts) do
+    required =
+      opts
+      |> Keyword.get(:required_words, [])
+      |> List.wrap()
+      |> Enum.map(&required_word_name/1)
+      |> Enum.reject(&(&1 in [nil, ""]))
+      |> Enum.uniq()
+
+    present_set = MapSet.new(all_tokens, & &1.surface)
+    present = Enum.filter(required, &MapSet.member?(present_set, &1))
+    missing = Enum.reject(required, &MapSet.member?(present_set, &1))
+
+    %{
+      required: length(required),
+      present: length(present),
+      missing: missing,
+      words: required,
+      present_words: present
+    }
+  end
+
+  defp required_word_name(word) when is_binary(word), do: String.trim(word)
+
+  defp required_word_name(%{} = word) do
+    value = Map.get(word, :simplified) || Map.get(word, "simplified")
+    if is_binary(value), do: String.trim(value), else: nil
+  end
+
+  defp required_word_name(_), do: nil
 
   defp validate_token_count(errors, total_tokens, min_tokens_total, max_tokens_total) do
     errors =

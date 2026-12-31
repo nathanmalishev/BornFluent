@@ -41,6 +41,7 @@ defmodule LanguageApp.Content.Verifier do
 
     * `:stats` - deterministic validator stats included in the prompt
     * `:target_words` - optional target vocabulary
+    * `:required_words` - optional required vocabulary (coverage-targeted generation)
     * `:verifier_min_score` - minimum passing score (default 70)
   """
   @spec verify(map(), 1..9, keyword()) :: {:ok, map()} | {:error, term()}
@@ -50,6 +51,7 @@ defmodule LanguageApp.Content.Verifier do
         :language,
         :stats,
         :target_words,
+        :required_words,
         :chapter_count,
         :min_sentences_per_chapter,
         :max_sentences_per_chapter,

@@ -1,6 +1,7 @@
 defmodule LanguageApp.MobileAPI.ContentIdsTest do
   use LanguageApp.DataCase, async: false
 
+  alias LanguageApp.Content.SeedManifest
   alias LanguageApp.Library
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Repo
@@ -11,6 +12,10 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
     ContentIds.reset()
     on_exit(fn -> ContentIds.reset() end)
     :ok
+  end
+
+  defp manifest_story_count do
+    length(SeedManifest.load!()["stories"])
   end
 
   describe "filesystem paths" do
@@ -242,13 +247,13 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       ContentIds.reset()
 
       assert ContentIds.manifest_story(1)["slug"] == "sentinel-slug"
-      assert length(ContentIds.manifest_stories()) == 123
+      assert length(ContentIds.manifest_stories()) == manifest_story_count()
 
       File.write!(index_path, "not a valid term")
       ContentIds.reset()
 
       assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
-      assert length(ContentIds.manifest_stories()) == 123
+      assert length(ContentIds.manifest_stories()) == manifest_story_count()
     end
 
     test "falls back to the manifest when the cached index is structurally invalid" do
@@ -274,7 +279,7 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
         ContentIds.reset()
 
         assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
-        assert length(ContentIds.manifest_stories()) == 123
+        assert length(ContentIds.manifest_stories()) == manifest_story_count()
       end
     end
 
@@ -283,7 +288,7 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
 
       assert ContentIds.seed_slug(story) == "authored-hsk1-01"
       assert ContentIds.manifest_story(1)["slug"] == "authored-hsk1-01"
-      assert length(ContentIds.manifest_stories()) == 123
+      assert length(ContentIds.manifest_stories()) == manifest_story_count()
     end
 
     test "custom outbound content and repeated inbound misses do not issue per-object aggregate queries" do
