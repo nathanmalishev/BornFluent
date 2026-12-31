@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.FlashcardsLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  alias LanguageApp.{Repo, Settings, Vocabulary}
+  alias LanguageApp.{Settings, Vocabulary}
 
   describe "signed out" do
     test "redirects to the login page", %{conn: conn} do
@@ -1006,94 +1006,159 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#show-answer-button")
     end
 
-    test "scopes review to a selected category and shows due counts per category", %{
+    test "scopes review to selected tags, shows due counts, and combines tags", %{
       conn: conn,
       user: user
     } do
       other = user_fixture()
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
-      {:ok, _foreign} = Vocabulary.create_category(other.id, "Foreign")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
+      {:ok, _foreign} = Vocabulary.create_tag(other.id, "Foreign")
 
       food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
-      uncategorized_entry = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+      untagged_entry = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
 
       {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
-      {:ok, _} = Vocabulary.mark_word(user.id, uncategorized_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, untagged_entry.id, "needs_practice")
 
-      assign_category(user, food_entry, food)
-      assign_category(user, travel_entry, travel)
+      assign_tags(user, food_entry, [food])
+      assign_tags(user, travel_entry, [travel])
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=#{food.id}")
 
-      assert has_element?(view, "#flashcard-category-picker")
-      assert has_element?(view, "#flashcard-category-select")
+      assert has_element?(view, "#flashcard-filters")
+      assert has_element?(view, "#flashcard-tag-filters")
+      assert has_element?(view, "#flashcard-tag-all")
+      assert has_element?(view, "#flashcard-tag-#{food.id}[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-tag-#{travel.id}[aria-pressed='false']")
+      assert has_element?(view, "#flashcard-tag-untagged")
 
-      select_html = view |> element("#flashcard-category-select") |> render()
-      assert select_html =~ "All categories (3)"
-      assert select_html =~ "Food (1)"
-      assert select_html =~ "Travel (1)"
-      assert select_html =~ "Uncategorized (1)"
-      assert select_html =~ ~s(option selected="" value="#{food.id}")
-      assert has_element?(view, "#flashcard-category-label", "Food")
+      assert tag_count_text(view, "#flashcard-tag-all") == "3"
+      assert view |> element("#flashcard-tag-#{food.id}") |> render() =~ "Food"
+      assert tag_count_text(view, "#flashcard-tag-#{food.id}") == "1"
+      assert tag_count_text(view, "#flashcard-tag-#{travel.id}") == "1"
+      assert tag_count_text(view, "#flashcard-tag-untagged") == "1"
+
+      assert has_element?(view, "#flashcard-tag-labels")
+      assert has_element?(view, "#flashcard-tag-label-#{food.id}", "Food")
       assert view |> element("#flashcard") |> render() =~ "苹果"
+      assert view |> element("#flashcard-card-tags") |> render() =~ "Food"
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
 
-      view
-      |> form("#flashcard-category-picker", %{
-        "category" => %{"value" => to_string(travel.id)}
-      })
-      |> render_change()
+      # Selecting a second tag combines (default ANY).
+      view |> element("#flashcard-tag-#{travel.id}") |> render_click()
+      any_path = assert_patch(view)
+      any_query = URI.parse(any_path).query |> URI.decode_query()
+      assert any_query["tags"] == "#{food.id},#{travel.id}"
+      refute Map.has_key?(any_query, "tag_match")
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 2"
+      assert has_element?(view, "#flashcard-tag-labels")
 
-      travel_path = assert_patch(view)
-      travel_query = URI.parse(travel_path).query |> URI.decode_query()
-      assert travel_query["category"] == to_string(travel.id)
-      assert travel_query["completed"] == "0"
-      assert travel_query["total"] == "1"
-      assert travel_query["card"] == to_string(travel_entry.id)
-
-      assert has_element?(view, "#flashcard-category-label", "Travel")
-      assert view |> element("#flashcard") |> render() =~ "旅行"
+      view |> element("#flashcard-tag-match-all") |> render_click()
+      all_path = assert_patch(view)
+      all_query = URI.parse(all_path).query |> URI.decode_query()
+      assert all_query["tag_match"] == "all"
+      assert all_query["tags"] == "#{food.id},#{travel.id}"
+      assert has_element?(view, "#flashcard-empty")
+      assert view |> element("#flashcard-empty") |> render() =~ "No words due in Food, Travel"
+      assert has_element?(view, "#flashcard-tag-match-all[aria-pressed='true']")
     end
 
-    test "changing category mid-session starts a fresh session", %{
+    test "combines tags with any/all and keeps the combined filter on reload", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
+
+      both = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      food_only = dictionary_entry_fixture(%{simplified: "面", pinyin: "miàn"})
+      travel_only = dictionary_entry_fixture(%{simplified: "车", pinyin: "chē"})
+      untagged = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
+
+      for entry <- [both, food_only, travel_only, untagged] do
+        {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+      end
+
+      assign_tags(user, both, [food, travel])
+      assign_tags(user, food_only, [food])
+      assign_tags(user, travel_only, [travel])
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live("/vocab/review?tags=#{food.id},#{travel.id}")
+
+      assert view |> element("#flashcard-progress") |> render() =~ "0 of 3"
+      assert view |> element("#flashcard-tag-match-any") |> render() =~ "Match any"
+      assert has_element?(view, "#flashcard-tag-match-any[aria-pressed='true']")
+
+      {:ok, all_view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live("/vocab/review?tags=#{food.id},#{travel.id}&tag_match=all")
+
+      assert all_view |> element("#flashcard-progress") |> render() =~ "0 of 1"
+      assert all_view |> element("#flashcard") |> render() =~ "苹果"
+      assert has_element?(all_view, "#flashcard-tag-match-all[aria-pressed='true']")
+
+      all_view |> element("#show-answer-button") |> render_click()
+      assert_patch(all_view)
+      all_view |> element("#rate-good") |> render_click()
+      done_path = assert_patch(all_view)
+      done_query = URI.parse(done_path).query |> URI.decode_query()
+      assert done_query["tags"] == "#{food.id},#{travel.id}"
+      assert done_query["tag_match"] == "all"
+
+      {:ok, summary, _html} = conn |> log_in_user(user) |> live(done_path)
+      assert has_element?(summary, "#flashcard-summary")
+      assert has_element?(summary, "#summary-good-count", "1")
+
+      {:ok, untagged_view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=untagged")
+
+      assert has_element?(untagged_view, "#flashcard-tag-label-untagged", "Untagged")
+      assert has_element?(untagged_view, "#flashcard-tag-untagged[aria-pressed='true']")
+      assert untagged_view |> element("#flashcard") |> render() =~ "书"
+      assert untagged_view |> element("#flashcard-progress") |> render() =~ "0 of 1"
+    end
+
+    test "changing tag filters mid-session starts a fresh session", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
       food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
 
       {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
-      assign_category(user, food_entry, food)
-      assign_category(user, travel_entry, travel)
+      assign_tags(user, food_entry, [food])
+      assign_tags(user, travel_entry, [travel])
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=#{food.id}")
 
       view |> element("#show-answer-button") |> render_click()
       assert_patch(view)
       view |> element("#rate-good") |> render_click()
       rated_path = assert_patch(view)
       rated_query = URI.parse(rated_path).query |> URI.decode_query()
-      assert rated_query["category"] == to_string(food.id)
+      assert rated_query["tags"] == to_string(food.id)
       assert rated_query["completed"] == "1"
       assert rated_query["good"] == "1"
 
-      view
-      |> form("#flashcard-category-picker", %{
-        "category" => %{"value" => to_string(travel.id)}
-      })
-      |> render_change()
-
+      # Deselect Food, then select Travel → a fresh Travel-only session.
+      view |> element("#flashcard-tag-#{food.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#flashcard-tag-#{travel.id}") |> render_click()
       switched_path = assert_patch(view)
       switched_query = URI.parse(switched_path).query |> URI.decode_query()
-      assert switched_query["category"] == to_string(travel.id)
+      assert switched_query["tags"] == to_string(travel.id)
       assert Map.get(switched_query, "completed") in [nil, "0"]
       assert switched_query["total"] == "1"
       refute Map.has_key?(switched_query, "good")
@@ -1103,14 +1168,14 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
     end
 
     test "increments reviewed count after changing filters", %{conn: conn, user: user} do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
 
       food_entries =
         for _ <- 1..2 do
           entry = dictionary_entry_fixture()
           {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
-          assign_category(user, entry, food)
+          assign_tags(user, entry, [food])
           entry
         end
 
@@ -1118,12 +1183,12 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
         for _ <- 1..2 do
           entry = dictionary_entry_fixture()
           {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
-          assign_category(user, entry, travel)
+          assign_tags(user, entry, [travel])
           entry
         end
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=#{food.id}")
 
       assert has_element?(view, "#flashcard-progress", "0 of 2")
       view |> element("#show-answer-button") |> render_click()
@@ -1132,12 +1197,9 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert_patch(view)
       assert has_element?(view, "#flashcard-progress", "1 of 2")
 
-      view
-      |> form("#flashcard-category-picker", %{
-        "category" => %{"value" => to_string(travel.id)}
-      })
-      |> render_change()
-
+      view |> element("#flashcard-tag-#{food.id}") |> render_click()
+      assert_patch(view)
+      view |> element("#flashcard-tag-#{travel.id}") |> render_click()
       assert_patch(view)
       assert has_element?(view, "#flashcard-progress", "0 of 2")
 
@@ -1154,22 +1216,17 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
 
       for _ <- 1..3 do
         entry = dictionary_entry_fixture()
         {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
-        assign_category(user, entry, food)
+        assign_tags(user, entry, [food])
       end
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
-      view
-      |> form("#flashcard-category-picker", %{
-        "category" => %{"value" => to_string(food.id)}
-      })
-      |> render_change()
-
+      view |> element("#flashcard-tag-#{food.id}") |> render_click()
       assert_patch(view)
       assert has_element?(view, "#flashcard-progress", "0 of 3")
 
@@ -1186,78 +1243,100 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#flashcard-progress", "2 of 3")
     end
 
-    test "canonicalizes invalid, foreign, and stale category params to all", %{
+    test "canonicalizes invalid, foreign, and stale tag params to all", %{
       conn: conn,
       user: user
     } do
       other = user_fixture()
-      {:ok, foreign} = Vocabulary.create_category(other.id, "Foreign")
+      {:ok, foreign} = Vocabulary.create_tag(other.id, "Foreign")
       entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
 
       for bad <- [to_string(foreign.id), "999999", "food"] do
         {:ok, view, _html} =
-          conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{bad}")
+          conn |> log_in_user(user) |> live(~p"/vocab/review?tags=#{bad}")
 
         assert view |> element("#flashcard") |> render() =~ "苹果"
         view |> element("#show-answer-button") |> render_click()
         patched = assert_patch(view)
         query = URI.parse(patched).query |> URI.decode_query()
-        refute Map.has_key?(query, "category")
+        refute Map.has_key?(query, "tags")
       end
 
-      # Uncategorized is dropped when the user has no uncategorized saved words.
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      assign_category(user, entry, food)
+      # Untagged is dropped when the user has no untagged saved words.
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      assign_tags(user, entry, [food])
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=uncategorized")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=untagged")
 
       assert has_element?(view, "#flashcard")
       view |> element("#show-answer-button") |> render_click()
       patched = assert_patch(view)
-      refute URI.parse(patched).query |> URI.decode_query() |> Map.has_key?("category")
+      refute URI.parse(patched).query |> URI.decode_query() |> Map.has_key?("tags")
+
+      {:ok, bogus_match, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/vocab/review?tags=#{food.id}&tag_match=bogus")
+
+      bogus_match |> element("#show-answer-button") |> render_click()
+      patched = assert_patch(bogus_match)
+      query = URI.parse(patched).query |> URI.decode_query()
+      assert query["tags"] == to_string(food.id)
+      refute Map.has_key?(query, "tag_match")
     end
 
-    test "keeps uncategorized scope when uncategorized words exist", %{
+    test "normalizes structured tags params instead of raising", %{conn: conn, user: user} do
+      entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/vocab/review?tags[x]=1")
+
+      assert view |> element("#flashcard") |> render() =~ "苹果"
+      view |> element("#show-answer-button") |> render_click()
+      patched = assert_patch(view)
+      refute URI.parse(patched).query |> URI.decode_query() |> Map.has_key?("tags")
+    end
+
+    test "keeps untagged scope when untagged words exist", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
       food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       unfiled = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū"})
       {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, unfiled.id, "needs_practice")
-      assign_category(user, food_entry, food)
+      assign_tags(user, food_entry, [food])
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=uncategorized")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=untagged")
 
-      assert has_element?(view, "#flashcard-category-label", "Uncategorized")
-      select_html = view |> element("#flashcard-category-select") |> render()
-      assert select_html =~ ~s(option selected="" value="uncategorized")
+      assert has_element?(view, "#flashcard-tag-label-untagged", "Untagged")
+      assert has_element?(view, "#flashcard-tag-untagged[aria-pressed='true']")
       assert view |> element("#flashcard") |> render() =~ "书"
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
     end
 
-    test "filters requeued ids from the URL to the selected category", %{
+    test "filters requeued ids from the URL to the selected tags", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
       food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
       {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
-      assign_category(user, food_entry, food)
-      assign_category(user, travel_entry, travel)
+      assign_tags(user, food_entry, [food])
+      assign_tags(user, travel_entry, [travel])
 
       {:ok, view, _html} =
         conn
         |> log_in_user(user)
         |> live(
-          ~p"/vocab/review?category=#{food.id}&requeue=#{travel_entry.id}&card=#{food_entry.id}"
+          ~p"/vocab/review?tags=#{food.id}&requeue=#{travel_entry.id}&card=#{food_entry.id}"
         )
 
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 1"
@@ -1272,38 +1351,39 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
     end
 
     test "restores a scoped session from the URL on reload", %{conn: conn, user: user} do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
       food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       travel_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
       {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, travel_entry.id, "needs_practice")
-      assign_category(user, food_entry, food)
+      assign_tags(user, food_entry, [food])
+      assign_tags(user, travel_entry, [travel])
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=#{food.id}")
 
       view |> element("#show-answer-button") |> render_click()
       assert_patch(view)
       view |> element("#rate-again") |> render_click()
       requeued_path = assert_patch(view)
       requeue_query = URI.parse(requeued_path).query |> URI.decode_query()
-      assert requeue_query["category"] == to_string(food.id)
+      assert requeue_query["tags"] == to_string(food.id)
       assert requeue_query["requeue"] == to_string(food_entry.id)
       refute String.contains?(requeue_query["requeue"], to_string(travel_entry.id))
 
       {:ok, restored, _html} = conn |> log_in_user(user) |> live(requeued_path)
-      assert has_element?(restored, "#flashcard-category-label", "Food")
+      assert has_element?(restored, "#flashcard-tag-label-#{food.id}", "Food")
+      assert has_element?(restored, "#flashcard-tag-#{food.id}[aria-pressed='true']")
       assert restored |> element("#flashcard") |> render() =~ "苹果"
       assert restored |> element("#flashcard-progress") |> render() =~ "1 of 1"
-      restored_select_html = restored |> element("#flashcard-category-select") |> render()
-      assert restored_select_html =~ ~s(option selected="" value="#{food.id}")
 
       restored |> element("#show-answer-button") |> render_click()
       assert_patch(restored)
       restored |> element("#rate-good") |> render_click()
       done_path = assert_patch(restored)
 
-      assert URI.parse(done_path).query |> URI.decode_query() |> Map.get("category") ==
+      assert URI.parse(done_path).query |> URI.decode_query() |> Map.get("tags") ==
                to_string(food.id)
 
       {:ok, summary, _html} = conn |> log_in_user(user) |> live(done_path)
@@ -1311,66 +1391,63 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(summary, "#summary-good-count", "1")
     end
 
-    test "shows a scoped empty state with a link back to all categories", %{
+    test "shows a scoped empty state with a link back to all words", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
       food_entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       {:ok, _} = Vocabulary.mark_word(user.id, food_entry.id, "needs_practice")
-      assign_category(user, food_entry, food)
+      assign_tags(user, food_entry, [food])
 
       {:ok, empty, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{travel.id}")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=#{travel.id}")
 
       assert has_element?(empty, "#flashcard-empty")
       assert empty |> element("#flashcard-empty") |> render() =~ "No words due in Travel"
-      assert has_element?(empty, "#flashcard-category-picker")
-      assert has_element?(empty, "#review-all-categories[href='/vocab/review']")
+      assert has_element?(empty, "#flashcard-tag-filters")
+      assert has_element?(empty, "#review-all-tags[href='/vocab/review']")
 
-      empty
-      |> form("#flashcard-category-picker", %{"category" => %{"value" => "all"}})
-      |> render_change()
-
+      empty |> element("#flashcard-tag-all") |> render_click()
       all_path = assert_patch(empty)
-      refute URI.parse(all_path).query |> URI.decode_query() |> Map.has_key?("category")
+      refute URI.parse(all_path).query |> URI.decode_query() |> Map.has_key?("tags")
       assert empty |> element("#flashcard") |> render() =~ "苹果"
     end
 
-    test "hides the category picker when the user has no categories", %{conn: conn, user: user} do
+    test "hides the tag picker when the user has no tags", %{conn: conn, user: user} do
       entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
-      refute has_element?(view, "#flashcard-category-picker")
+      refute has_element?(view, "#flashcard-tag-filters")
       assert view |> element("#flashcard") |> render() =~ "苹果"
     end
 
-    test "keeps the 50-word session limit within the selected category", %{
+    test "keeps the 50-word session limit within the selected tags", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      other_category_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
-      {:ok, _} = Vocabulary.mark_word(user.id, other_category_entry.id, "needs_practice")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      other_tag_entry = dictionary_entry_fixture(%{simplified: "旅行", pinyin: "lǚ xíng"})
+      {:ok, _} = Vocabulary.mark_word(user.id, other_tag_entry.id, "needs_practice")
 
       entries =
         for _ <- 1..51 do
           entry = dictionary_entry_fixture()
           {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
-          assign_category(user, entry, food)
+          assign_tags(user, entry, [food])
           entry
         end
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/vocab/review?category=#{food.id}")
+        conn |> log_in_user(user) |> live(~p"/vocab/review?tags=#{food.id}")
 
       excluded = List.last(entries).simplified
       first_hanzi = current_hanzi(view)
       assert first_hanzi != excluded
-      assert first_hanzi != other_category_entry.simplified
+      assert first_hanzi != other_tag_entry.simplified
       assert view |> element("#flashcard-progress") |> render() =~ "0 of 50"
       view |> element("#show-answer-button") |> render_click()
       view |> element("#rate-good") |> render_click()
@@ -1379,26 +1456,28 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       next_hanzi = current_hanzi(view)
       assert next_hanzi != excluded
       assert next_hanzi != first_hanzi
-      assert next_hanzi != other_category_entry.simplified
+      assert next_hanzi != other_tag_entry.simplified
     end
 
-    test "filters the review deck by HSK level and combines with category filters", %{
+    test "filters the review deck by HSK level and combines with tag filters", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
 
       food_h1 = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", hsk_level: 1})
       food_h2 = dictionary_entry_fixture(%{simplified: "学习", pinyin: "xué xí", hsk_level: 2})
-      uncat_h1 = dictionary_entry_fixture(%{simplified: "知道", pinyin: "zhī dào", hsk_level: 1})
-      uncat_h2 = dictionary_entry_fixture(%{simplified: "朋友", pinyin: "péng you", hsk_level: 2})
+      untagged_h1 = dictionary_entry_fixture(%{simplified: "知道", pinyin: "zhī dào", hsk_level: 1})
 
-      for entry <- [food_h1, food_h2, uncat_h1, uncat_h2] do
+      untagged_h2 =
+        dictionary_entry_fixture(%{simplified: "朋友", pinyin: "péng you", hsk_level: 2})
+
+      for entry <- [food_h1, food_h2, untagged_h1, untagged_h2] do
         {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")
       end
 
-      assign_category(user, food_h1, food)
-      assign_category(user, food_h2, food)
+      assign_tags(user, food_h1, [food])
+      assign_tags(user, food_h2, [food])
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
@@ -1415,7 +1494,7 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       level_query = URI.parse(level_path).query |> URI.decode_query()
 
       assert level_query["level"] == "2"
-      refute Map.has_key?(level_query, "category")
+      refute Map.has_key?(level_query, "tags")
       assert has_element?(view, "#flashcard-level-2[aria-pressed='true']")
       assert has_element?(view, "#flashcard-level-all[aria-pressed='false']")
       assert has_element?(view, "#flashcard-level-label", "HSK 2")
@@ -1426,28 +1505,22 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       card_hanzi = current_hanzi(view)
       assert card_hanzi in ["学习", "朋友"]
 
-      select_html = view |> element("#flashcard-category-select") |> render()
-      assert select_html =~ "All categories (2)"
-      assert select_html =~ "Food (1)"
-      assert select_html =~ "Uncategorized (1)"
+      assert tag_count_text(view, "#flashcard-tag-all") == "2"
+      assert tag_count_text(view, "#flashcard-tag-#{food.id}") == "1"
+      assert tag_count_text(view, "#flashcard-tag-untagged") == "1"
 
       {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(level_path)
       assert current_hanzi(reloaded) == card_hanzi
       assert has_element?(reloaded, "#flashcard-level-label", "HSK 2")
       assert has_element?(reloaded, "#flashcard-progress", "0 of 2")
 
-      reloaded
-      |> form("#flashcard-category-picker", %{
-        "category" => %{"value" => to_string(food.id)}
-      })
-      |> render_change()
-
+      reloaded |> element("#flashcard-tag-#{food.id}") |> render_click()
       combined_path = assert_patch(reloaded)
       combined_query = URI.parse(combined_path).query |> URI.decode_query()
 
-      assert combined_query["category"] == to_string(food.id)
+      assert combined_query["tags"] == to_string(food.id)
       assert combined_query["level"] == "2"
-      assert has_element?(reloaded, "#flashcard-category-label", "Food")
+      assert has_element?(reloaded, "#flashcard-tag-label-#{food.id}", "Food")
       assert has_element?(reloaded, "#flashcard-level-label", "HSK 2")
       assert reloaded |> element("#flashcard") |> render() =~ "学习"
       assert has_element?(reloaded, "#flashcard-progress", "0 of 1")
@@ -1456,26 +1529,28 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       reset_path = assert_patch(reloaded)
       reset_query = URI.parse(reset_path).query |> URI.decode_query()
 
-      refute Map.has_key?(reset_query, "category")
+      refute Map.has_key?(reset_query, "tags")
+      refute Map.has_key?(reset_query, "tag_match")
       refute Map.has_key?(reset_query, "level")
       refute has_element?(reloaded, "#flashcard-level-label")
-      refute has_element?(reloaded, "#flashcard-category-label")
+      refute has_element?(reloaded, "#flashcard-tag-labels")
       assert has_element?(reloaded, "#flashcard-level-all[aria-pressed='true']")
       assert has_element?(reloaded, "#flashcard-progress", "0 of 4")
     end
 
-    test "mobile deck settings modal houses filters and study mode", %{
+    test "mobile deck settings modal houses tag filters and study mode", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
 
       hsk_one = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", hsk_level: 1})
       hsk_two = dictionary_entry_fixture(%{simplified: "学习", pinyin: "xué xí", hsk_level: 2})
 
       {:ok, _} = Vocabulary.mark_word(user.id, hsk_one.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, hsk_two.id, "needs_practice")
-      assign_category(user, hsk_two, food)
+      assign_tags(user, hsk_two, [food, travel])
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab/review")
 
@@ -1488,6 +1563,10 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#flashcard-mobile-level-filters")
       assert has_element?(view, "#flashcard-mobile-mode-listen")
       assert has_element?(view, "#flashcard-settings-done")
+      assert has_element?(view, "#flashcard-mobile-tag-filters")
+      assert has_element?(view, "#flashcard-mobile-tag-all")
+      assert has_element?(view, "#flashcard-mobile-tag-#{food.id}")
+      assert has_element?(view, "#flashcard-mobile-tag-untagged")
 
       view |> element("#flashcard-mobile-mode-listen") |> render_click()
       mode_path = assert_patch(view)
@@ -1503,22 +1582,23 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       assert has_element?(view, "#flashcard-settings-modal")
       assert has_element?(view, "#flashcard-progress", "0 of 1")
 
-      assert has_element?(view, "#flashcard-mobile-category-picker")
-      refute has_element?(view, "#flashcard-mobile-category-select")
-      refute has_element?(view, "#flashcard-mobile-category-menu")
+      view |> element("#flashcard-mobile-tag-#{food.id}") |> render_click()
+      food_path = assert_patch(view)
 
-      view |> element("#flashcard-mobile-category-button") |> render_click()
-      assert has_element?(view, "#flashcard-mobile-category-menu.absolute")
-      assert has_element?(view, "#flashcard-mobile-category-option-all")
-      assert has_element?(view, "#flashcard-mobile-category-option-#{food.id}")
+      assert URI.parse(food_path).query |> URI.decode_query() |> Map.get("tags") ==
+               to_string(food.id)
 
-      view |> element("#flashcard-mobile-category-option-#{food.id}") |> render_click()
-      refute has_element?(view, "#flashcard-mobile-category-menu")
-
+      view |> element("#flashcard-mobile-tag-#{travel.id}") |> render_click()
       combined_path = assert_patch(view)
       combined_query = URI.parse(combined_path).query |> URI.decode_query()
-      assert combined_query["category"] == to_string(food.id)
+      assert combined_query["tags"] == "#{food.id},#{travel.id}"
       assert combined_query["level"] == "2"
+      assert has_element?(view, "#flashcard-mobile-tag-match-any")
+      assert has_element?(view, "#flashcard-mobile-tag-match-all")
+
+      view |> element("#flashcard-mobile-tag-match-all") |> render_click()
+      all_path = assert_patch(view)
+      assert URI.parse(all_path).query |> URI.decode_query() |> Map.get("tag_match") == "all"
       assert has_element?(view, "#flashcard-mobile-filter-reset")
       assert has_element?(view, "#flashcard-settings-modal")
 
@@ -1528,6 +1608,10 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       view |> element("#flashcard-mobile-settings-button") |> render_click()
       assert has_element?(view, "#flashcard-mobile-level-2[aria-pressed='true']")
       assert has_element?(view, "#flashcard-mobile-mode-listen[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-mobile-tag-#{food.id}[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-mobile-tag-#{travel.id}[aria-pressed='true']")
+      assert has_element?(view, "#flashcard-mobile-tag-match-all[aria-pressed='true']")
+
       view |> element("#flashcard-mobile-filter-reset") |> render_click()
       assert_patch(view)
       refute has_element?(view, "#flashcard-mobile-filter-reset")
@@ -1580,10 +1664,18 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
     Enum.find(entries, &(&1.simplified == hanzi)) || flunk("unexpected card #{inspect(hanzi)}")
   end
 
-  defp assign_category(user, entry, category) do
-    user.id
-    |> Vocabulary.get_user_progress(entry.id)
-    |> Ecto.Changeset.change(category_id: category.id)
-    |> Repo.update!()
+  defp tag_count_text(view, selector) do
+    view
+    |> element("#{selector} span.tabular-nums")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.trim()
+  end
+
+  defp assign_tags(user, entry, tags) do
+    ids = tags |> List.wrap() |> Enum.map(& &1.id)
+    {:ok, _progress} = Vocabulary.set_word_tags(user.id, entry.id, ids)
+    :ok
   end
 end

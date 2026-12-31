@@ -6,7 +6,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Workers.{GenerateWordAudioWorker, LookupWordDefinitionsWorker}
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.Category
+  alias LanguageApp.Vocabulary.Tag
 
   describe "signed out" do
     test "redirects to the login page", %{conn: conn} do
@@ -26,7 +26,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
 
       assert has_element?(view, "#vocab-page")
-      assert has_element?(view, "#vocab-manage-categories-link[href='/vocab/categories']")
+      assert has_element?(view, "#vocab-manage-tags-link[href='/vocab/tags']")
       assert has_element?(view, "#due-count", "0")
       assert has_element?(view, "#start-review-link[disabled]")
       assert has_element?(view, "#vocab-empty")
@@ -179,7 +179,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#vocab-word-#{book.id}")
     end
 
-    test "mass imports comma-separated words into a new category", %{
+    test "mass imports comma-separated words with zero or more tags", %{
       conn: conn,
       user: user
     } do
@@ -187,6 +187,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
 
       refute has_element?(view, "#vocab-import-panel")
       view |> element("#vocab-import-toggle") |> render_click()
+      assert_patch(view, ~p"/vocab?import=1")
       assert has_element?(view, "#vocab-import-panel")
       assert has_element?(view, "#vocab-import-form")
 
@@ -194,27 +195,29 @@ defmodule LanguageAppWeb.VocabLiveTest do
       |> form("#vocab-import-form", %{
         "import" => %{
           "words" => "苹果, 香蕉，书",
-          "category_id" => "",
-          "new_category" => "Lesson 1"
+          "tag_ids" => [],
+          "new_tags" => "Lesson 1, Class 5"
         }
       })
       |> render_submit()
 
       assert has_element?(view, "#saved-count", "3")
-      assert Repo.get_by!(Category, user_id: user.id, name: "Lesson 1").name == "Lesson 1"
+      lesson = Repo.get_by!(Tag, user_id: user.id, name: "Lesson 1")
+      class = Repo.get_by!(Tag, user_id: user.id, name: "Class 5")
 
       for word <- ["苹果", "香蕉", "书"] do
         entry = Vocabulary.get_dictionary_entry_by_simplified(word)
         assert entry
         progress = Vocabulary.get_user_progress(user.id, entry.id)
         assert progress.status == "learning"
-        assert progress.category.name == "Lesson 1"
+        assert Enum.sort(Enum.map(progress.tags, & &1.id)) == Enum.sort([lesson.id, class.id])
         assert has_element?(view, "#vocab-word-#{entry.id}")
-        assert has_element?(view, "#vocab-category-#{entry.id}", "Lesson 1")
+        assert has_element?(view, "#vocab-tag-#{entry.id}-#{lesson.id}", "Lesson 1")
+        assert has_element?(view, "#vocab-tag-#{entry.id}-#{class.id}", "Class 5")
       end
 
-      assert has_element?(view, "#vocab-category-filter-form")
-      assert render(view) =~ "Imported 3 words into Lesson 1"
+      assert has_element?(view, "#vocab-tag-filters")
+      assert render(view) =~ "Imported 3 words with tags: Lesson 1, Class 5"
     end
 
     test "does not add the same word to a user's vocabulary twice", %{conn: conn, user: user} do
@@ -222,7 +225,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
       view |> element("#vocab-import-toggle") |> render_click()
 
       form = %{
-        "import" => %{"words" => "重复词", "category_id" => "", "new_category" => ""}
+        "import" => %{"words" => "重复词", "tag_ids" => [], "new_tags" => ""}
       }
 
       view |> form("#vocab-import-form", form) |> render_submit()
@@ -236,52 +239,46 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#vocab-word-#{entry.id}")
     end
 
-    test "fill category first moves existing words out of their old category", %{
+    test "adds tags to existing words when add_to_existing is enabled", %{
       conn: conn,
       user: user
     } do
-      {:ok, old_category} = Vocabulary.create_category(user.id, "Old")
-      {:ok, target_category} = Vocabulary.create_category(user.id, "Target")
+      {:ok, old_tag} = Vocabulary.create_tag(user.id, "Old")
+      {:ok, target_tag} = Vocabulary.create_tag(user.id, "Target")
       entry = dictionary_entry_fixture(%{simplified: "苹果"})
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
-
-      Vocabulary.get_user_progress(user.id, entry.id)
-      |> Ecto.Changeset.change(category_id: old_category.id)
-      |> Repo.update!()
+      {:ok, _} = Vocabulary.set_word_tags(user.id, entry.id, [old_tag.id])
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
       view |> element("#vocab-import-toggle") |> render_click()
-      assert has_element?(view, "#vocab-import-fill-category")
+      assert has_element?(view, "#vocab-import-add-existing")
 
       view
       |> form("#vocab-import-form", %{
         "import" => %{
           "words" => "苹果",
-          "category_id" => to_string(target_category.id),
-          "new_category" => "",
-          "fill_category_first" => "true"
+          "tag_ids" => [to_string(target_tag.id)],
+          "new_tags" => "",
+          "add_to_existing" => "true"
         }
       })
       |> render_submit()
 
       progress = Vocabulary.get_user_progress(user.id, entry.id)
-      assert progress.category_id == target_category.id
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) == Enum.sort([old_tag.id, target_tag.id])
       assert has_element?(view, "#saved-count", "1")
-      assert render(view) =~ "Moved 1 word into Target"
+      assert render(view) =~ "Added tags to 1 word: Target"
     end
 
-    test "moving existing words does not enqueue shared word audio generation", %{
+    test "adding tags to existing words does not enqueue shared word audio generation", %{
       conn: conn,
       user: user
     } do
-      {:ok, old_category} = Vocabulary.create_category(user.id, "Old audio")
-      {:ok, target_category} = Vocabulary.create_category(user.id, "Target audio")
+      {:ok, old_tag} = Vocabulary.create_tag(user.id, "Old audio")
+      {:ok, target_tag} = Vocabulary.create_tag(user.id, "Target audio")
       existing = dictionary_entry_fixture(%{simplified: "旧词"})
       {:ok, _} = Vocabulary.mark_word(user.id, existing.id, "learning")
-
-      Vocabulary.get_user_progress(user.id, existing.id)
-      |> Ecto.Changeset.change(category_id: old_category.id)
-      |> Repo.update!()
+      {:ok, _} = Vocabulary.set_word_tags(user.id, existing.id, [old_tag.id])
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
       view |> element("#vocab-import-toggle") |> render_click()
@@ -290,14 +287,15 @@ defmodule LanguageAppWeb.VocabLiveTest do
       |> form("#vocab-import-form", %{
         "import" => %{
           "words" => "旧词, 新词",
-          "category_id" => to_string(target_category.id),
-          "new_category" => "",
-          "fill_category_first" => "true"
+          "tag_ids" => [to_string(target_tag.id)],
+          "new_tags" => "",
+          "add_to_existing" => "true"
         }
       })
       |> render_submit()
 
-      assert Vocabulary.get_user_progress(user.id, existing.id).category_id == target_category.id
+      progress = Vocabulary.get_user_progress(user.id, existing.id)
+      assert target_tag.id in Enum.map(progress.tags, & &1.id)
       new_entry = Vocabulary.get_dictionary_entry_by_simplified("新词")
       assert new_entry
 
@@ -318,8 +316,8 @@ defmodule LanguageAppWeb.VocabLiveTest do
           "import" => %{
             "words" => word,
             "status" => status,
-            "category_id" => "",
-            "new_category" => ""
+            "tag_ids" => [],
+            "new_tags" => ""
           }
         })
         |> render_submit()
@@ -336,14 +334,15 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#saved-count", "3")
     end
 
-    test "imports into an existing category and filters by category", %{
+    test "imports with existing tags and combines tag filters (any/all/untagged)", %{
       conn: conn,
       user: user
     } do
       other = user_fixture()
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
-      {:ok, _other_category} = Vocabulary.create_category(other.id, "Other")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
+      {:ok, class} = Vocabulary.create_tag(user.id, "Class 5")
+      {:ok, _other_tag} = Vocabulary.create_tag(other.id, "Other")
 
       apple = dictionary_entry_fixture(%{simplified: "苹果"})
       train = dictionary_entry_fixture(%{simplified: "火车"})
@@ -357,8 +356,8 @@ defmodule LanguageAppWeb.VocabLiveTest do
       |> form("#vocab-import-form", %{
         "import" => %{
           "words" => "苹果",
-          "category_id" => to_string(food.id),
-          "new_category" => ""
+          "tag_ids" => [to_string(food.id), to_string(class.id)],
+          "new_tags" => ""
         }
       })
       |> render_submit()
@@ -367,50 +366,123 @@ defmodule LanguageAppWeb.VocabLiveTest do
       |> form("#vocab-import-form", %{
         "import" => %{
           "words" => "火车",
-          "category_id" => to_string(travel.id),
-          "new_category" => ""
+          "tag_ids" => [to_string(travel.id)],
+          "new_tags" => ""
         }
       })
       |> render_submit()
 
-      assert Vocabulary.get_user_progress(user.id, apple.id).category_id == food.id
-      assert Vocabulary.get_user_progress(user.id, train.id).category_id == travel.id
+      assert Enum.sort(Enum.map(Vocabulary.get_user_progress(user.id, apple.id).tags, & &1.id)) ==
+               Enum.sort([food.id, class.id])
 
-      view
-      |> form("#vocab-category-filter-form", %{
-        "category_filter" => %{"value" => to_string(food.id)}
-      })
-      |> render_change()
+      assert Enum.map(Vocabulary.get_user_progress(user.id, train.id).tags, & &1.id) == [
+               travel.id
+             ]
 
+      view |> element("#vocab-import-toggle") |> render_click()
+      assert_patch(view, ~p"/vocab")
+
+      view |> element("#vocab-tag-filter-#{food.id}") |> render_click()
+      assert_patch(view, ~p"/vocab?tags=#{food.id}")
       assert has_element?(view, "#vocab-word-#{apple.id}")
       refute has_element?(view, "#vocab-word-#{train.id}")
       refute has_element?(view, "#vocab-word-#{book.id}")
 
-      view
-      |> form("#vocab-category-filter-form", %{
-        "category_filter" => %{"value" => "uncategorized"}
-      })
-      |> render_change()
+      # URL filter state restores on reload.
+      {:ok, reloaded, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab?tags=#{food.id}")
 
-      assert has_element?(view, "#vocab-word-#{book.id}")
-      refute has_element?(view, "#vocab-word-#{apple.id}")
-      refute has_element?(view, "#vocab-word-#{train.id}")
+      assert has_element?(reloaded, "#vocab-word-#{apple.id}")
+      refute has_element?(reloaded, "#vocab-word-#{train.id}")
+      assert has_element?(reloaded, "#vocab-tag-filter-#{food.id}[aria-pressed='true']")
 
-      view
-      |> form("#vocab-category-filter-form", %{"category_filter" => %{"value" => "all"}})
-      |> render_change()
+      # Add a second tag: defaults to ANY, then ALL combines.
+      reloaded |> element("#vocab-tag-filter-#{travel.id}") |> render_click()
+      any_path = assert_patch(reloaded)
+      any_query = URI.parse(any_path).query |> URI.decode_query()
+      assert any_query["tags"] == "#{food.id},#{travel.id}"
+      refute Map.has_key?(any_query, "tag_match")
+      assert has_element?(reloaded, "#vocab-tag-match-toggle")
 
-      assert has_element?(view, "#vocab-word-#{apple.id}")
-      assert has_element?(view, "#vocab-word-#{train.id}")
-      assert has_element?(view, "#vocab-word-#{book.id}")
+      reloaded |> element("#vocab-tag-match-all") |> render_click()
+      match_path = assert_patch(reloaded)
+      match_query = URI.parse(match_path).query |> URI.decode_query()
+      assert match_query["tag_match"] == "all"
+      refute has_element?(reloaded, "#vocab-word-#{apple.id}")
+      refute has_element?(reloaded, "#vocab-word-#{train.id}")
+      assert has_element?(reloaded, "#vocab-empty")
+
+      reloaded |> element("#vocab-tag-filter-all") |> render_click()
+      assert has_element?(reloaded, "#vocab-word-#{apple.id}")
+      assert has_element?(reloaded, "#vocab-word-#{train.id}")
+      assert has_element?(reloaded, "#vocab-word-#{book.id}")
+
+      reloaded |> element("#vocab-tag-filter-untagged") |> render_click()
+      assert_patch(reloaded, ~p"/vocab?tags=untagged")
+      assert has_element?(reloaded, "#vocab-word-#{book.id}")
+      refute has_element?(reloaded, "#vocab-word-#{apple.id}")
+      refute has_element?(reloaded, "#vocab-word-#{train.id}")
     end
 
-    test "scopes the due summary count and review link to the active category filter", %{
+    test "keeps the untagged filter when its result becomes empty", %{conn: conn, user: user} do
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      book = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, book.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab?tags=untagged")
+
+      assert has_element?(view, "#vocab-word-#{book.id}")
+      assert has_element?(view, "#vocab-tag-filter-untagged[aria-pressed='true']")
+
+      view |> element("#vocab-edit-tags-#{book.id}") |> render_click()
+      editor_path = assert_patch(view)
+      assert URI.parse(editor_path).query |> URI.decode_query() |> Map.get("tags") == "untagged"
+
+      view |> element("#vocab-tag-toggle-#{book.id}-#{food.id}") |> render_click()
+
+      refute has_element?(view, "#vocab-word-#{book.id}")
+      assert has_element?(view, "#vocab-empty")
+      assert has_element?(view, "#vocab-tag-filter-untagged[aria-pressed='true']")
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(editor_path)
+      refute has_element?(reloaded, "#vocab-word-#{book.id}")
+      assert has_element?(reloaded, "#vocab-empty")
+      assert has_element?(reloaded, "#vocab-tag-filter-untagged[aria-pressed='true']")
+    end
+
+    test "keeps patch targets inside the /zh live session", %{conn: conn, user: user} do
+      entry = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/zh/vocab")
+
+      assert has_element?(view, "#vocab-manage-tags-link[href='/zh/vocab/tags']")
+      view |> element("#vocab-filter-learning") |> render_click()
+      path = assert_patch(view)
+      assert String.starts_with?(path, "/zh/vocab?")
+      assert has_element?(view, "#vocab-empty")
+    end
+
+    test "normalizes structured tags params instead of raising", %{conn: conn, user: user} do
+      entry = dictionary_entry_fixture(%{simplified: "书"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/vocab?tags[x]=1")
+
+      assert has_element?(view, "#vocab-word-#{entry.id}")
+      view |> element("#vocab-filter-learning") |> render_click()
+      path = assert_patch(view)
+      query = URI.parse(path).query |> URI.decode_query()
+      assert query["filter"] == "learning"
+      refute Map.has_key?(query, "tags")
+    end
+
+    test "scopes the due summary count and review link to the active tag filter", %{
       conn: conn,
       user: user
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
 
       apple = dictionary_entry_fixture(%{simplified: "苹果"})
       train = dictionary_entry_fixture(%{simplified: "火车"})
@@ -418,46 +490,106 @@ defmodule LanguageAppWeb.VocabLiveTest do
       {:ok, _} = Vocabulary.mark_word(user.id, apple.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, train.id, "needs_practice")
       {:ok, _} = Vocabulary.mark_word(user.id, book.id, "needs_practice")
-
-      for {entry, category} <- [{apple, food}, {train, travel}] do
-        Vocabulary.get_user_progress(user.id, entry.id)
-        |> Ecto.Changeset.change(category_id: category.id)
-        |> Repo.update!()
-      end
+      {:ok, _} = Vocabulary.set_word_tags(user.id, apple.id, [food.id])
+      {:ok, _} = Vocabulary.set_word_tags(user.id, train.id, [travel.id])
 
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
 
       assert has_element?(view, "#due-count", "3")
       assert has_element?(view, "#start-review-link[href='/vocab/review']")
 
-      view
-      |> form("#vocab-category-filter-form", %{
-        "category_filter" => %{"value" => to_string(food.id)}
-      })
-      |> render_change()
+      view |> element("#vocab-tag-filter-#{food.id}") |> render_click()
 
       assert has_element?(view, "#due-count", "1")
-      assert has_element?(view, "#start-review-link[href='/vocab/review?category=#{food.id}']")
+      assert has_element?(view, "#start-review-link[href='/vocab/review?tags=#{food.id}']")
 
-      view
-      |> form("#vocab-category-filter-form", %{
-        "category_filter" => %{"value" => "uncategorized"}
-      })
-      |> render_change()
+      view |> element("#vocab-tag-filter-untagged") |> render_click()
 
       assert has_element?(view, "#due-count", "1")
+      assert has_element?(view, "#start-review-link[href='/vocab/review?tags=untagged']")
 
-      assert has_element?(
-               view,
-               "#start-review-link[href='/vocab/review?category=uncategorized']"
-             )
-
-      view
-      |> form("#vocab-category-filter-form", %{"category_filter" => %{"value" => "all"}})
-      |> render_change()
+      view |> element("#vocab-tag-filter-all") |> render_click()
 
       assert has_element?(view, "#due-count", "3")
       assert has_element?(view, "#start-review-link[href='/vocab/review']")
+    end
+
+    test "edits tags per word through a URL-driven editor and creates new tags inline", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      apple = dictionary_entry_fixture(%{simplified: "苹果"})
+      {:ok, _} = Vocabulary.mark_word(user.id, apple.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+
+      refute has_element?(view, "#vocab-tag-editor-#{apple.id}")
+      view |> element("#vocab-edit-tags-#{apple.id}") |> render_click()
+      assert_patch(view, ~p"/vocab?edit_tags=#{apple.id}")
+      assert has_element?(view, "#vocab-tag-editor-#{apple.id}")
+
+      {:ok, reloaded, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab?edit_tags=#{apple.id}")
+
+      assert has_element?(reloaded, "#vocab-tag-editor-#{apple.id}")
+
+      reloaded |> element("#vocab-tag-toggle-#{apple.id}-#{food.id}") |> render_click()
+      assert has_element?(reloaded, "#vocab-tag-#{apple.id}-#{food.id}", "Food")
+
+      assert has_element?(
+               reloaded,
+               "#vocab-tag-toggle-#{apple.id}-#{food.id}[aria-pressed='true']"
+             )
+
+      reloaded
+      |> form("#vocab-new-tag-form-#{apple.id}", %{"tag" => %{"name" => "Teacher Mary"}})
+      |> render_submit()
+
+      teacher = Repo.get_by!(Tag, user_id: user.id, name: "Teacher Mary")
+      assert has_element?(reloaded, "#vocab-tag-#{apple.id}-#{teacher.id}", "Teacher Mary")
+      assert has_element?(reloaded, "#flash-info", "Added tag \"Teacher Mary\" to this word.")
+
+      progress = Vocabulary.get_user_progress(user.id, apple.id)
+      assert Enum.sort(Enum.map(progress.tags, & &1.name)) == ["Food", "Teacher Mary"]
+
+      reloaded |> element("#vocab-tag-toggle-#{apple.id}-#{food.id}") |> render_click()
+      refute has_element?(reloaded, "#vocab-tag-#{apple.id}-#{food.id}")
+    end
+
+    test "search and status filters are URL-driven and restore on reload", %{
+      conn: conn,
+      user: user
+    } do
+      apple =
+        dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", definitions: ["apple"]})
+
+      book = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū", definitions: ["book"]})
+      {:ok, _} = Vocabulary.mark_word(user.id, apple.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, book.id, "known")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+
+      view |> element("#vocab-filter-known") |> render_click()
+      assert_patch(view, ~p"/vocab?filter=known")
+      assert has_element?(view, "#vocab-word-#{book.id}")
+      refute has_element?(view, "#vocab-word-#{apple.id}")
+
+      view |> form("#vocab-search-form", %{"query" => "zzz"}) |> render_change()
+      search_path = assert_patch(view)
+      query = URI.parse(search_path).query |> URI.decode_query()
+      assert query["filter"] == "known"
+      assert query["q"] == "zzz"
+      assert has_element?(view, "#vocab-empty")
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(search_path)
+      assert has_element?(reloaded, "#vocab-filter-known[aria-pressed='true']")
+      assert has_element?(reloaded, "#vocab-empty")
+
+      reloaded |> element("#vocab-reset-filters") |> render_click()
+      assert_patch(reloaded, ~p"/vocab")
+      assert has_element?(reloaded, "#vocab-word-#{apple.id}")
+      assert has_element?(reloaded, "#vocab-word-#{book.id}")
     end
 
     test "batches missing-definition lookups on import and refreshes when definitions arrive", %{
@@ -483,7 +615,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
 
       view
       |> form("#vocab-import-form", %{
-        "import" => %{"words" => "躺平，佛系", "category_id" => "", "new_category" => ""}
+        "import" => %{"words" => "躺平，佛系", "tag_ids" => [], "new_tags" => ""}
       })
       |> render_submit()
 
@@ -531,7 +663,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
 
       view
       |> form("#vocab-import-form", %{
-        "import" => %{"words" => " , ", "category_id" => "", "new_category" => ""}
+        "import" => %{"words" => " , ", "tag_ids" => [], "new_tags" => ""}
       })
       |> render_submit()
 
@@ -556,7 +688,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
 
       view
       |> form("#vocab-import-form", %{
-        "import" => %{"words" => "hello", "category_id" => "", "new_category" => ""}
+        "import" => %{"words" => "hello", "tag_ids" => [], "new_tags" => ""}
       })
       |> render_submit()
 

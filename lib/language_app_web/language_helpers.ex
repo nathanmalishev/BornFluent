@@ -70,6 +70,24 @@ defmodule LanguageAppWeb.LanguageHelpers do
     end
   end
 
+  @doc """
+  Prefixes `path` for a served route prefix (`"/zh"`, `"/ru"`, or `""`).
+
+  Unlike `language_path/2`, this preserves a literal `/zh` prefix so server-side
+  `push_patch` targets stay in the same LiveView session as the current URL.
+  """
+  @spec route_language_path(String.t() | nil, module() | String.t() | map() | nil, String.t()) ::
+          String.t()
+  def route_language_path(prefix, _language, path) when prefix in ["/zh", "/ru"] do
+    cond do
+      path == "/" -> prefix
+      String.starts_with?(path, "/") -> prefix <> path
+      true -> prefix <> "/" <> path
+    end
+  end
+
+  def route_language_path(_prefix, language, path), do: language_path(language, path)
+
   @doc "Path for the language home page."
   def language_home_path(language_or_assigns), do: language_path(language_or_assigns, "/")
 

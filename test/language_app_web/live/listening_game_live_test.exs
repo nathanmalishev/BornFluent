@@ -78,6 +78,17 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
   end
 
   describe "setup and categories" do
+    test "keeps /zh patch targets inside the zh live session", %{conn: conn, user: user} do
+      create_level_sentences(1, 10)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/zh/vocab/listen")
+
+      view |> element("#listening-level-1") |> render_click()
+      path = assert_patch(view)
+      assert String.starts_with?(path, "/zh/vocab/listen?")
+      assert has_element?(view, "#listening-question")
+    end
+
     test "shows HSK categories, counts, disables short levels, and starts a session", %{
       conn: conn,
       user: user

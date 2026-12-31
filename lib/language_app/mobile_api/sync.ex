@@ -3,11 +3,12 @@ defmodule LanguageApp.MobileAPI.Sync do
   Transactional implementation of `POST /api/v1/sync`.
 
   The mobile app sends a full local-first snapshot. Word/story progress and
-  categories are upserted with last-write-wins semantics (rows absent from the
-  payload are preserved); listening misses are a snapshot that is only
-  destructively applied (deleting absent rows / clearing) when `baseRevision`
-  matches the current durable revision. Omitted/null listening misses are a
-  no-op. Invalid/unknown rows are skipped rather than failing the whole sync.
+  tags (also accepted under the legacy `categories` key) are upserted with
+  last-write-wins semantics (rows absent from the payload are preserved);
+  listening misses are a snapshot that is only destructively applied (deleting
+  absent rows / clearing) when `baseRevision` matches the current durable
+  revision. Omitted/null listening misses are a no-op. Invalid/unknown rows are
+  skipped rather than failing the whole sync.
   """
 
   import Ecto.Query
@@ -28,7 +29,7 @@ defmodule LanguageApp.MobileAPI.Sync do
   alias LanguageApp.Repo
   alias LanguageApp.Settings.UserSettings
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.UserWordProgress
+  alias LanguageApp.Vocabulary.{UserWordProgress, WordTag}
   alias LanguageAppWeb.MobileJSON
 
   @doc """
@@ -55,10 +56,10 @@ defmodule LanguageApp.MobileAPI.Sync do
             settings_applied =
               apply_settings(user_id, if(data.settings_present?, do: data.settings, else: nil))
 
-            {categories_applied, category_map} =
-              upsert_categories(user_id, data.categories)
+            {tags_applied, tag_map} =
+              upsert_tags(user_id, data.tags)
 
-            words_applied = upsert_word_progress(user_id, data.word_progress, category_map)
+            words_applied = upsert_word_progress(user_id, data.word_progress, tag_map)
             stories_applied = upsert_story_progress(user_id, data.story_progress)
 
             {misses_applied, listening_changed?} =
@@ -73,7 +74,7 @@ defmodule LanguageApp.MobileAPI.Sync do
               end
 
             applied =
-              settings_applied + categories_applied + words_applied + stories_applied +
+              settings_applied + tags_applied + words_applied + stories_applied +
                 misses_applied
 
             if applied > 0 or listening_changed? do
@@ -115,6 +116,7 @@ defmodule LanguageApp.MobileAPI.Sync do
         checks = [
           {"settings", :map},
           {"wordProgress", :list},
+          {"tags", :list},
           {"categories", :list},
           {"storyProgress", :list},
           {"listeningMisses", :list}
@@ -146,7 +148,7 @@ defmodule LanguageApp.MobileAPI.Sync do
              settings: Map.get(payload, "settings"),
              settings_present?: is_map(Map.get(payload, "settings")),
              word_progress: Map.get(payload, "wordProgress") || [],
-             categories: Map.get(payload, "categories") || [],
+             tags: Map.get(payload, "tags") || Map.get(payload, "categories") || [],
              story_progress: Map.get(payload, "storyProgress") || [],
              listening_misses: listening_misses_value || [],
              listening_misses_present?:
@@ -241,18 +243,18 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   defp validate_setting(:number, _spec, _value), do: :error
 
-  ## Categories
+  ## Tags
 
-  defp upsert_categories(_user_id, []), do: {0, %{}}
+  defp upsert_tags(_user_id, []), do: {0, %{}}
 
-  defp upsert_categories(user_id, categories) do
+  defp upsert_tags(user_id, tags) do
     {applied, client_map} =
-      Enum.reduce(categories, {0, %{}}, fn raw, {count, map} ->
+      Enum.reduce(tags, {0, %{}}, fn raw, {count, map} ->
         with true <- is_map(raw),
              name when is_binary(name) <- Map.get(raw, "name"),
              trimmed = String.trim(name),
              true <- trimmed != "" and String.length(trimmed) <= 40 do
-          case apply_sync_category(user_id, trimmed, raw, map) do
+          case apply_sync_tag(user_id, trimmed, raw, map) do
             {:applied, map} -> {count + 1, map}
             {:skipped, map} -> {count, map}
             :skip -> {count, map}
@@ -265,31 +267,31 @@ defmodule LanguageApp.MobileAPI.Sync do
     {applied, client_map}
   end
 
-  defp apply_sync_category(user_id, name, raw, map) do
-    case Vocabulary.resolve_category_tombstone(user_id, name, category_snapshot_time(raw)) do
-      %{replacement_category_id: replacement_id} ->
-        {:skipped, put_client_category(map, raw, replacement_id)}
+  defp apply_sync_tag(user_id, name, raw, map) do
+    case Vocabulary.resolve_tag_tombstone(user_id, name, tag_snapshot_time(raw)) do
+      %{replacement_tag_id: replacement_id} ->
+        {:skipped, put_client_tag(map, raw, replacement_id)}
 
       nil ->
-        create_sync_category(user_id, name, raw, map)
+        create_sync_tag(user_id, name, raw, map)
     end
   end
 
-  defp create_sync_category(user_id, name, raw, map) do
-    case Vocabulary.get_or_create_category(user_id, name) do
-      {:ok, category} -> {:applied, put_client_category(map, raw, category.id)}
+  defp create_sync_tag(user_id, name, raw, map) do
+    case Vocabulary.get_or_create_tag(user_id, name) do
+      {:ok, tag} -> {:applied, put_client_tag(map, raw, tag.id)}
       _ -> :skip
     end
   end
 
-  defp put_client_category(map, raw, category_id) do
+  defp put_client_tag(map, raw, tag_id) do
     case Map.get(raw, "id") do
-      id when is_integer(id) -> Map.put(map, id, category_id)
+      id when is_integer(id) -> Map.put(map, id, tag_id)
       _ -> map
     end
   end
 
-  defp category_snapshot_time(raw) do
+  defp tag_snapshot_time(raw) do
     [Map.get(raw, "updatedAt"), Map.get(raw, "createdAt")]
     |> Enum.find_value(fn value ->
       case parse_category_datetime(value) do
@@ -312,38 +314,37 @@ defmodule LanguageApp.MobileAPI.Sync do
 
   ## Word progress
 
-  defp upsert_word_progress(user_id, rows, category_map) when is_list(rows) do
+  defp upsert_word_progress(user_id, rows, tag_map) when is_list(rows) do
     Enum.reduce(rows, 0, fn row, applied ->
-      case safe_apply(fn -> apply_word_progress(user_id, row, category_map) end) do
+      case safe_apply(fn -> apply_word_progress(user_id, row, tag_map) end) do
         :ok -> applied + 1
         :skip -> applied
       end
     end)
   end
 
-  defp apply_word_progress(user_id, row, category_map) when is_map(row) do
+  defp apply_word_progress(user_id, row, tag_map) when is_map(row) do
     with {:ok, db_entry} <- translate_dictionary_entry(Map.get(row, "dictionaryEntryId")),
          existing <-
            Repo.get_by(UserWordProgress, user_id: user_id, dictionary_entry_id: db_entry.id),
+         current_tag_ids = existing_progress_tag_ids(existing),
          {:ok, client_updated_at} <- client_updated_at(row),
          false <- stale_against_existing?(existing, client_updated_at),
-         {:ok, attrs, category_value} <- word_attrs(row, category_map, client_updated_at) do
+         {:ok, attrs, tags_value} <-
+           word_attrs(row, tag_map, client_updated_at, user_id, current_tag_ids) do
       base =
         existing ||
           %UserWordProgress{user_id: user_id, dictionary_entry_id: db_entry.id}
 
       changeset = UserWordProgress.changeset(base, attrs)
 
-      changeset =
-        case category_value do
-          :absent -> changeset
-          value -> Ecto.Changeset.put_change(changeset, :category_id, value)
-        end
-
       if changeset.valid? do
         case Repo.insert_or_update(changeset) do
-          {:ok, _progress} -> :ok
-          {:error, _changeset} -> :skip
+          {:ok, _progress} ->
+            apply_synced_word_tags(user_id, db_entry.id, tags_value)
+
+          {:error, _changeset} ->
+            :skip
         end
       else
         :skip
@@ -353,19 +354,41 @@ defmodule LanguageApp.MobileAPI.Sync do
     end
   end
 
-  defp apply_word_progress(_user_id, _row, _category_map), do: :skip
+  defp apply_word_progress(_user_id, _row, _tag_map), do: :skip
+
+  defp apply_synced_word_tags(_user_id, _entry_id, :absent), do: :ok
+
+  defp apply_synced_word_tags(user_id, entry_id, {:set, tag_ids}) do
+    case Vocabulary.set_word_tags(user_id, entry_id, tag_ids,
+           touch_progress: false,
+           bump_revision: false
+         ) do
+      {:ok, _progress} -> :ok
+      {:error, _reason} -> :skip
+    end
+  end
 
   defp translate_dictionary_entry(id) when is_integer(id),
     do: ContentIds.mobile_dict_to_db_entry(id)
 
   defp translate_dictionary_entry(_id), do: :error
 
-  defp word_attrs(row, category_map, client_updated_at) do
+  defp existing_progress_tag_ids(nil), do: []
+
+  defp existing_progress_tag_ids(%UserWordProgress{id: id}) when is_integer(id) do
+    Repo.all(
+      from wt in WordTag,
+        where: wt.user_word_progress_id == ^id,
+        select: wt.tag_id
+    )
+  end
+
+  defp word_attrs(row, tag_map, client_updated_at, user_id, current_tag_ids) do
     with {:ok, attrs} <- word_castable_attrs(row),
          {:ok, updated_attrs} <- word_reference_attrs(row, attrs),
-         {:ok, category_value} <- word_category_value(row, category_map) do
+         {:ok, tags_value} <- word_tag_value(row, tag_map, user_id, current_tag_ids) do
       updated_attrs = put_client_updated_at(updated_attrs, client_updated_at)
-      {:ok, updated_attrs, category_value}
+      {:ok, updated_attrs, tags_value}
     end
   end
 
@@ -428,19 +451,82 @@ defmodule LanguageApp.MobileAPI.Sync do
     end
   end
 
-  defp word_category_value(row, category_map) do
+  defp word_tag_value(row, tag_map, user_id, current_tag_ids) do
+    case Map.fetch(row, "tagIds") do
+      {:ok, nil} ->
+        {:ok, :absent}
+
+      {:ok, ids} when is_list(ids) ->
+        mapped =
+          ids
+          |> Enum.map(fn
+            id when is_integer(id) -> resolve_client_tag_id(tag_map, user_id, id)
+            _ -> nil
+          end)
+          |> Enum.reject(&is_nil/1)
+          |> Enum.uniq()
+
+        {:ok, {:set, mapped}}
+
+      {:ok, _invalid} ->
+        :error
+
+      :error ->
+        legacy_category_value(row, tag_map, user_id, current_tag_ids)
+    end
+  end
+
+  defp legacy_category_value(row, tag_map, user_id, current_tag_ids) do
     case Map.fetch(row, "categoryId") do
       :error ->
         {:ok, :absent}
 
       {:ok, nil} ->
-        {:ok, nil}
+        {:ok, {:set, []}}
 
       {:ok, client_id} when is_integer(client_id) ->
-        {:ok, Map.get(category_map, client_id)}
+        case resolve_client_tag_id(tag_map, user_id, client_id) do
+          nil ->
+            # A deleted/unknown legacy category reference must not clear
+            # surviving tags.
+            {:ok, :absent}
+
+          server_id ->
+            sorted_current = Enum.sort(current_tag_ids)
+
+            cond do
+              server_id in sorted_current ->
+                # Echoing any already-attached tag (including the primary
+                # lowest-id tag) must not drop other tags. This also makes
+                # retrying a legacy category change idempotent.
+                {:ok, :absent}
+
+              sorted_current == [] ->
+                {:ok, {:set, [server_id]}}
+
+              true ->
+                # A deliberate legacy category change replaces the primary
+                # (lowest-id) tag once while keeping the word's other tags.
+                remaining = List.delete(sorted_current, List.first(sorted_current))
+                {:ok, {:set, Enum.uniq([server_id | remaining])}}
+            end
+        end
 
       {:ok, _invalid} ->
-        {:ok, nil}
+        :error
+    end
+  end
+
+  defp resolve_client_tag_id(tag_map, user_id, client_id) do
+    case Map.fetch(tag_map, client_id) do
+      {:ok, mapped} ->
+        mapped
+
+      :error ->
+        case Vocabulary.get_tag(user_id, client_id) do
+          %{id: id} -> id
+          nil -> nil
+        end
     end
   end
 

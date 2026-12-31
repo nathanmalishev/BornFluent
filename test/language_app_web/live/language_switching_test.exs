@@ -170,7 +170,7 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
           "/ru/settings",
           "/ru/account",
           "/ru/vocab",
-          "/ru/vocab/categories",
+          "/ru/vocab/tags",
           "/ru/community",
           "/ru/custom",
           "/ru/vocab/review"

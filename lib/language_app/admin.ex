@@ -301,7 +301,7 @@ defmodule LanguageApp.Admin do
           order_by: [desc: p.updated_at, desc: p.id],
           limit: ^per_page,
           offset: ^offset,
-          preload: [:dictionary_entry, :category]
+          preload: [:dictionary_entry, :tags]
       )
 
     %{

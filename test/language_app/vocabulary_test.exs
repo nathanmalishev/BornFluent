@@ -3,7 +3,7 @@ defmodule LanguageApp.VocabularyTest do
 
   alias LanguageApp.Content.Workers.LookupWordDefinitionsWorker
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.{Category, DictionaryEntry, UserWordProgress}
+  alias LanguageApp.Vocabulary.{DictionaryEntry, Tag, UserWordProgress, WordTag}
 
   describe "dictionary entries" do
     test "creates an entry and round-trips JSON definitions" do
@@ -540,33 +540,40 @@ defmodule LanguageApp.VocabularyTest do
       assert "has already been taken" in errors_on(changeset).dictionary_entry_id
     end
 
-    test "filters due words and counts by category, uncategorized, or all", %{
+    test "filters due words and counts by tags (any, all, untagged, or all)", %{
       user: user,
       now: now
     } do
       other = user_fixture()
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
-      {:ok, foreign} = Vocabulary.create_category(other.id, "Foreign")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
+      {:ok, foreign} = Vocabulary.create_tag(other.id, "Foreign")
 
+      both_word = dictionary_entry_fixture()
       food_word = dictionary_entry_fixture()
       travel_word = dictionary_entry_fixture()
-      uncategorized_word = dictionary_entry_fixture()
+      untagged_word = dictionary_entry_fixture()
       future_food = dictionary_entry_fixture()
+
+      insert_progress(user, both_word,
+        status: "learning",
+        due_at: DateTime.add(now, -2400, :second),
+        tag_ids: [food.id, travel.id]
+      )
 
       insert_progress(user, food_word,
         status: "learning",
         due_at: DateTime.add(now, -1800, :second),
-        category_id: food.id
+        tag_ids: [food.id]
       )
 
       insert_progress(user, travel_word,
         status: "needs_practice",
         due_at: DateTime.add(now, -3600, :second),
-        category_id: travel.id
+        tag_ids: [travel.id]
       )
 
-      insert_progress(user, uncategorized_word,
+      insert_progress(user, untagged_word,
         status: "learning",
         due_at: DateTime.add(now, -600, :second)
       )
@@ -574,60 +581,81 @@ defmodule LanguageApp.VocabularyTest do
       insert_progress(user, future_food,
         status: "learning",
         due_at: DateTime.add(now, 3600, :second),
-        category_id: food.id
+        tag_ids: [food.id]
       )
 
       assert Enum.map(
-               Vocabulary.due_words(user.id, now: now, category: food.id),
+               Vocabulary.due_words(user.id, now: now, tags: [food.id]),
                & &1.dictionary_entry_id
-             ) ==
-               [food_word.id]
+             ) == [both_word.id, food_word.id]
 
       assert Enum.map(
-               Vocabulary.due_words(user.id, now: now, category: travel.id),
+               Vocabulary.due_words(user.id, now: now, tags: [travel.id]),
                & &1.dictionary_entry_id
-             ) ==
-               [travel_word.id]
+             ) == [travel_word.id, both_word.id]
 
       assert Enum.map(
-               Vocabulary.due_words(user.id, now: now, category: :uncategorized),
+               Vocabulary.due_words(user.id, now: now, tags: :untagged),
                & &1.dictionary_entry_id
-             ) == [uncategorized_word.id]
+             ) == [untagged_word.id]
 
       assert Enum.map(
-               Vocabulary.due_words(user.id, now: now, category: :all),
+               Vocabulary.due_words(user.id, now: now, tags: []),
                & &1.dictionary_entry_id
-             ) == [travel_word.id, food_word.id, uncategorized_word.id]
+             ) == [travel_word.id, both_word.id, food_word.id, untagged_word.id]
 
       assert Enum.map(
-               Vocabulary.due_words(user.id, now: now, limit: 1, category: food.id),
+               Vocabulary.due_words(user.id,
+                 now: now,
+                 tags: [food.id, travel.id],
+                 tag_match: :all
+               ),
                & &1.dictionary_entry_id
-             ) == [food_word.id]
+             ) == [both_word.id]
 
       assert Enum.map(
-               Vocabulary.due_words(user.id, now: now, category: to_string(travel.id)),
+               Vocabulary.due_words(user.id,
+                 now: now,
+                 tags: [food.id, travel.id],
+                 tag_match: :any
+               ),
                & &1.dictionary_entry_id
-             ) == [travel_word.id]
+             ) == [travel_word.id, both_word.id, food_word.id]
 
-      assert Vocabulary.due_words(user.id, now: now, category: foreign.id) == []
-      assert Vocabulary.due_words(user.id, now: now, category: 999_999) == []
-      assert Vocabulary.due_words(user.id, now: now, category: "bogus") == []
+      assert Enum.map(
+               Vocabulary.due_words(user.id, now: now, limit: 1, tags: [food.id]),
+               & &1.dictionary_entry_id
+             ) == [both_word.id]
 
-      assert Vocabulary.count_due_words(user.id, now: now, category: food.id) == 1
-      assert Vocabulary.count_due_words(user.id, now: now, category: travel.id) == 1
-      assert Vocabulary.count_due_words(user.id, now: now, category: :uncategorized) == 1
-      assert Vocabulary.count_due_words(user.id, now: now) == 3
+      assert Vocabulary.due_words(user.id, now: now, tags: [to_string(travel.id)]) !=
+               []
 
-      assert Vocabulary.due_category_counts(user.id, now: now) == %{
-               all: 3,
-               uncategorized: 1,
-               categories: %{food.id => 1, travel.id => 1}
+      assert Vocabulary.due_words(user.id, now: now, tags: [foreign.id]) == []
+      assert Vocabulary.due_words(user.id, now: now, tags: [999_999]) == []
+      assert Vocabulary.due_words(user.id, now: now, tags: ["bogus"]) == []
+
+      assert Vocabulary.count_due_words(user.id, now: now, tags: [food.id]) == 2
+      assert Vocabulary.count_due_words(user.id, now: now, tags: [travel.id]) == 2
+      assert Vocabulary.count_due_words(user.id, now: now, tags: :untagged) == 1
+
+      assert Vocabulary.count_due_words(user.id,
+               now: now,
+               tags: [food.id, travel.id],
+               tag_match: :all
+             ) == 1
+
+      assert Vocabulary.count_due_words(user.id, now: now) == 4
+
+      assert Vocabulary.due_tag_counts(user.id, now: now) == %{
+               all: 4,
+               untagged: 1,
+               tags: %{food.id => 2, travel.id => 2}
              }
 
-      assert Vocabulary.due_category_counts(other.id, now: now) == %{
+      assert Vocabulary.due_tag_counts(other.id, now: now) == %{
                all: 0,
-               uncategorized: 0,
-               categories: %{}
+               untagged: 0,
+               tags: %{}
              }
     end
 
@@ -635,7 +663,7 @@ defmodule LanguageApp.VocabularyTest do
       user: user,
       now: now
     } do
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
 
       food_h1 =
         dictionary_entry_fixture(%{hsk_level: 1})
@@ -643,7 +671,7 @@ defmodule LanguageApp.VocabularyTest do
       food_h2 =
         dictionary_entry_fixture(%{hsk_level: 2})
 
-      uncategorized_h1 =
+      untagged_h1 =
         dictionary_entry_fixture(%{hsk_level: 1})
 
       future_h2 =
@@ -652,16 +680,16 @@ defmodule LanguageApp.VocabularyTest do
       insert_progress(user, food_h1,
         status: "learning",
         due_at: DateTime.add(now, -1800, :second),
-        category_id: food.id
+        tag_ids: [food.id]
       )
 
       insert_progress(user, food_h2,
         status: "needs_practice",
         due_at: DateTime.add(now, -1200, :second),
-        category_id: food.id
+        tag_ids: [food.id]
       )
 
-      insert_progress(user, uncategorized_h1,
+      insert_progress(user, untagged_h1,
         status: "learning",
         due_at: DateTime.add(now, -600, :second)
       )
@@ -669,14 +697,14 @@ defmodule LanguageApp.VocabularyTest do
       insert_progress(user, future_h2,
         status: "learning",
         due_at: DateTime.add(now, 3600, :second),
-        category_id: food.id
+        tag_ids: [food.id]
       )
 
       assert Enum.map(
                Vocabulary.due_words(user.id, now: now, hsk_level: 1),
                & &1.dictionary_entry_id
              ) ==
-               [food_h1.id, uncategorized_h1.id]
+               [food_h1.id, untagged_h1.id]
 
       assert Enum.map(
                Vocabulary.due_words(user.id, now: now, hsk_level: 2),
@@ -685,7 +713,7 @@ defmodule LanguageApp.VocabularyTest do
                [food_h2.id]
 
       assert Enum.map(
-               Vocabulary.due_words(user.id, now: now, hsk_level: 2, category: food.id),
+               Vocabulary.due_words(user.id, now: now, hsk_level: 2, tags: [food.id]),
                & &1.dictionary_entry_id
              ) == [food_h2.id]
 
@@ -693,16 +721,16 @@ defmodule LanguageApp.VocabularyTest do
       assert Vocabulary.count_due_words(user.id, now: now, hsk_level: 2) == 1
       assert Vocabulary.count_due_words(user.id, now: now, hsk_level: 3) == 0
 
-      assert Vocabulary.due_category_counts(user.id, now: now, hsk_level: 1) == %{
+      assert Vocabulary.due_tag_counts(user.id, now: now, hsk_level: 1) == %{
                all: 2,
-               uncategorized: 1,
-               categories: %{food.id => 1}
+               untagged: 1,
+               tags: %{food.id => 1}
              }
 
-      assert Vocabulary.due_category_counts(user.id, now: now, hsk_level: 2) == %{
+      assert Vocabulary.due_tag_counts(user.id, now: now, hsk_level: 2) == %{
                all: 1,
-               uncategorized: 0,
-               categories: %{food.id => 1}
+               untagged: 0,
+               tags: %{food.id => 1}
              }
 
       assert Vocabulary.due_level_counts(user.id, now: now) == %{
@@ -710,28 +738,28 @@ defmodule LanguageApp.VocabularyTest do
                levels: %{1 => 2, 2 => 1}
              }
 
-      assert Vocabulary.due_level_counts(user.id, now: now, category: food.id) == %{
+      assert Vocabulary.due_level_counts(user.id, now: now, tags: [food.id]) == %{
                all: 2,
                levels: %{1 => 1, 2 => 1}
              }
 
-      assert Vocabulary.due_level_counts(user.id, now: now, category: :uncategorized) == %{
+      assert Vocabulary.due_level_counts(user.id, now: now, tags: :untagged) == %{
                all: 1,
                levels: %{1 => 1}
              }
     end
 
-    test "reports uncategorized word presence", %{user: user} do
-      refute Vocabulary.has_uncategorized_words?(user.id)
+    test "reports untagged word presence", %{user: user} do
+      refute Vocabulary.has_untagged_words?(user.id)
 
       entry = dictionary_entry_fixture()
-      {:ok, category} = Vocabulary.create_category(user.id, "Food")
-      insert_progress(user, entry, status: "learning", category_id: category.id)
-      refute Vocabulary.has_uncategorized_words?(user.id)
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Food")
+      insert_progress(user, entry, status: "learning", tag_ids: [tag.id])
+      refute Vocabulary.has_untagged_words?(user.id)
 
       other_entry = dictionary_entry_fixture()
       insert_progress(user, other_entry, status: "learning")
-      assert Vocabulary.has_uncategorized_words?(user.id)
+      assert Vocabulary.has_untagged_words?(user.id)
     end
   end
 
@@ -859,115 +887,146 @@ defmodule LanguageApp.VocabularyTest do
     end
   end
 
-  describe "categories" do
-    test "creates and lists per-user categories with trimmed unique names" do
+  describe "tags" do
+    test "creates and lists per-user tags with trimmed unique names" do
       user = user_fixture()
       other = user_fixture()
 
-      assert {:ok, category} = Vocabulary.create_category(user.id, "  Lesson 1  ")
-      assert category.name == "Lesson 1"
+      assert {:ok, tag} = Vocabulary.create_tag(user.id, "  Lesson 1  ")
+      assert tag.name == "Lesson 1"
 
-      assert {:error, changeset} = Vocabulary.create_category(user.id, "Lesson 1")
+      assert {:error, changeset} = Vocabulary.create_tag(user.id, "Lesson 1")
       assert "has already been taken" in errors_on(changeset).name
 
-      assert {:ok, again} = Vocabulary.get_or_create_category(user.id, " Lesson 1 ")
-      assert again.id == category.id
+      assert {:ok, again} = Vocabulary.get_or_create_tag(user.id, " Lesson 1 ")
+      assert again.id == tag.id
 
-      assert {:ok, other_category} = Vocabulary.create_category(other.id, "Lesson 1")
-      assert Vocabulary.get_category(user.id, other_category.id) == nil
-      assert Enum.map(Vocabulary.list_categories(user.id), & &1.id) == [category.id]
+      assert {:ok, other_tag} = Vocabulary.create_tag(other.id, "Lesson 1")
+      assert Vocabulary.get_tag(user.id, other_tag.id) == nil
+      assert Enum.map(Vocabulary.list_tags(user.id), & &1.id) == [tag.id]
     end
 
-    test "validates the category name" do
+    test "validates the tag name" do
       user = user_fixture()
 
-      assert {:error, changeset} = Vocabulary.create_category(user.id, "   ")
+      assert {:error, changeset} = Vocabulary.create_tag(user.id, "   ")
       assert Map.has_key?(errors_on(changeset), :name)
     end
 
-    test "renames a category with trimmed unique names scoped to its owner" do
+    test "renames a tag with trimmed unique names scoped to its owner" do
       user = user_fixture()
       other = user_fixture()
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, travel} = Vocabulary.create_category(user.id, "Travel")
-      {:ok, other_food} = Vocabulary.create_category(other.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, travel} = Vocabulary.create_tag(user.id, "Travel")
+      {:ok, other_food} = Vocabulary.create_tag(other.id, "Food")
 
-      assert {:ok, renamed} = Vocabulary.update_category(user.id, food.id, %{name: "  Meals  "})
+      assert {:ok, renamed} = Vocabulary.update_tag(user.id, food.id, %{name: "  Meals  "})
       assert renamed.id == food.id
       assert renamed.name == "Meals"
-      assert Vocabulary.get_category(user.id, food.id).name == "Meals"
+      assert Vocabulary.get_tag(user.id, food.id).name == "Meals"
 
       # Duplicate names are rejected per user, but allowed for another user.
       assert {:error, changeset} =
-               Vocabulary.update_category(user.id, travel.id, %{name: "Meals"})
+               Vocabulary.update_tag(user.id, travel.id, %{name: "Meals"})
 
       assert "has already been taken" in errors_on(changeset).name
 
       assert {:ok, other_renamed} =
-               Vocabulary.update_category(other.id, other_food.id, %{name: "Meals"})
+               Vocabulary.update_tag(other.id, other_food.id, %{name: "Meals"})
 
       assert other_renamed.name == "Meals"
 
       # Blank and overly long names are rejected.
-      assert {:error, changeset} = Vocabulary.update_category(user.id, food.id, %{name: "   "})
+      assert {:error, changeset} = Vocabulary.update_tag(user.id, food.id, %{name: "   "})
       assert Map.has_key?(errors_on(changeset), :name)
 
       long_name = String.duplicate("a", 41)
 
       assert {:error, changeset} =
-               Vocabulary.update_category(user.id, food.id, %{name: long_name})
+               Vocabulary.update_tag(user.id, food.id, %{name: long_name})
 
       assert Map.has_key?(errors_on(changeset), :name)
 
       # Foreign and missing ids are treated as not found.
       assert {:error, :not_found} =
-               Vocabulary.update_category(user.id, other_food.id, %{name: "X"})
+               Vocabulary.update_tag(user.id, other_food.id, %{name: "X"})
 
-      assert {:error, :not_found} = Vocabulary.update_category(user.id, -1, %{name: "X"})
-      assert {:error, :not_found} = Vocabulary.update_category(user.id, nil, %{name: "X"})
+      assert {:error, :not_found} = Vocabulary.update_tag(user.id, -1, %{name: "X"})
+      assert {:error, :not_found} = Vocabulary.update_tag(user.id, nil, %{name: "X"})
     end
 
-    test "deletes a category, keeps its words uncategorized, and scopes to its owner" do
+    test "deletes a tag, keeps words with their remaining tags, and scopes to its owner" do
       user = user_fixture()
       other = user_fixture()
-      {:ok, food} = Vocabulary.create_category(user.id, "Food")
-      {:ok, other_food} = Vocabulary.create_category(other.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, class} = Vocabulary.create_tag(user.id, "Class 5")
+      {:ok, other_food} = Vocabulary.create_tag(other.id, "Food")
       entry = dictionary_entry_fixture(%{simplified: "苹果"})
       other_entry = dictionary_entry_fixture(%{simplified: "书"})
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
       {:ok, _} = Vocabulary.mark_word(other.id, other_entry.id, "learning")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, entry.id, [food.id, class.id])
+      {:ok, _} = Vocabulary.set_word_tags(other.id, other_entry.id, [other_food.id])
 
-      for {owner_id, dictionary_entry_id, category_id} <- [
-            {user.id, entry.id, food.id},
-            {other.id, other_entry.id, other_food.id}
-          ] do
-        Vocabulary.get_user_progress(owner_id, dictionary_entry_id)
-        |> Ecto.Changeset.change(category_id: category_id)
-        |> Repo.update!()
-      end
+      # Another user cannot delete the tag.
+      assert {:error, :not_found} = Vocabulary.delete_tag(other.id, food.id)
+      assert Vocabulary.get_tag(user.id, food.id)
 
-      # Another user cannot delete the category.
-      assert {:error, :not_found} = Vocabulary.delete_category(other.id, food.id)
-      assert Vocabulary.get_category(user.id, food.id)
-
-      assert {:ok, deleted} = Vocabulary.delete_category(user.id, food.id)
+      assert {:ok, deleted} = Vocabulary.delete_tag(user.id, food.id)
       assert deleted.id == food.id
-      assert Repo.get(Category, food.id) == nil
+      assert Repo.get(Tag, food.id) == nil
 
-      # The word row is kept and moved to uncategorized.
+      # The word row keeps its other tag and the join row is gone.
       progress = Vocabulary.get_user_progress(user.id, entry.id)
       assert progress.status == "learning"
-      assert progress.category_id == nil
-      assert progress.category == nil
+      assert Enum.map(progress.tags, & &1.id) == [class.id]
+      assert Repo.get_by(WordTag, user_word_progress_id: progress.id, tag_id: food.id) == nil
 
-      # The other user's category and assignment are untouched.
-      assert Vocabulary.get_category(other.id, other_food.id)
+      # The other user's tag and assignment are untouched.
+      assert Vocabulary.get_tag(other.id, other_food.id)
 
-      assert Vocabulary.get_user_progress(other.id, other_entry.id).category_id ==
+      assert Enum.map(Vocabulary.get_user_progress(other.id, other_entry.id).tags, & &1.id) == [
                other_food.id
+             ]
 
-      assert {:error, :not_found} = Vocabulary.delete_category(user.id, food.id)
-      assert {:error, :not_found} = Vocabulary.delete_category(user.id, nil)
+      assert {:error, :not_found} = Vocabulary.delete_tag(user.id, food.id)
+      assert {:error, :not_found} = Vocabulary.delete_tag(user.id, nil)
+    end
+
+    test "attaches, toggles, and replaces multiple tags on a saved word" do
+      user = user_fixture()
+      other = user_fixture()
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, class} = Vocabulary.create_tag(user.id, "Class 5")
+      {:ok, foreign} = Vocabulary.create_tag(other.id, "Foreign")
+      entry = dictionary_entry_fixture(%{simplified: "苹果"})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+      assert {:ok, progress} = Vocabulary.add_word_tag(user.id, entry.id, food.id)
+      assert Enum.map(progress.tags, & &1.id) == [food.id]
+
+      assert {:ok, progress} = Vocabulary.add_word_tag(user.id, entry.id, class.id)
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) == Enum.sort([food.id, class.id])
+
+      # Idempotent add.
+      assert {:ok, progress} = Vocabulary.add_word_tag(user.id, entry.id, class.id)
+      assert length(progress.tags) == 2
+
+      assert {:ok, progress} = Vocabulary.toggle_word_tag(user.id, entry.id, food.id)
+      assert Enum.map(progress.tags, & &1.id) == [class.id]
+
+      assert {:ok, progress} = Vocabulary.toggle_word_tag(user.id, entry.id, food.id)
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) == Enum.sort([food.id, class.id])
+
+      assert {:ok, progress} = Vocabulary.set_word_tags(user.id, entry.id, [class.id])
+      assert Enum.map(progress.tags, & &1.id) == [class.id]
+
+      assert {:ok, progress} = Vocabulary.remove_word_tag(user.id, entry.id, class.id)
+      assert progress.tags == []
+
+      assert {:error, :invalid_tag} = Vocabulary.add_word_tag(user.id, entry.id, foreign.id)
+      assert {:error, :invalid_tag} = Vocabulary.set_word_tags(user.id, entry.id, [foreign.id])
+      assert {:error, :not_found} = Vocabulary.add_word_tag(user.id, -1, class.id)
     end
   end
 
@@ -982,7 +1041,7 @@ defmodule LanguageApp.VocabularyTest do
       assert Enum.sort(job.args["entry_ids"]) == Enum.sort(report.entry_ids)
     end
 
-    test "parses comma-separated words, reuses entries, and assigns a new category" do
+    test "parses comma-separated words, reuses entries, and assigns zero or more new tags" do
       user = user_fixture()
 
       existing =
@@ -993,43 +1052,51 @@ defmodule LanguageApp.VocabularyTest do
         })
 
       assert {:ok, report} =
-               Vocabulary.import_words(user.id, "苹果, 香蕉，书 , 苹果", category_name: "Lesson 1")
+               Vocabulary.import_words(user.id, "苹果, 香蕉，书 , 苹果", tag_names: "Lesson 1, Food")
 
       assert report.imported == 3
       assert report.created_entries == 2
       assert report.invalid == []
-      assert report.category.name == "Lesson 1"
+      assert Enum.map(report.tags, & &1.name) |> Enum.sort() == ["Food", "Lesson 1"]
       assert length(report.entry_ids) == 3
       assert existing.id in report.entry_ids
 
       progress = Vocabulary.get_user_progress(user.id, existing.id)
       assert progress.status == "learning"
-      assert progress.category_id == report.category.id
+      assert Enum.map(progress.tags, & &1.name) |> Enum.sort() == ["Food", "Lesson 1"]
       assert progress.dictionary_entry.definitions == ["apple"]
 
       assert Vocabulary.get_dictionary_entry_by_simplified("香蕉")
       assert Vocabulary.get_dictionary_entry_by_simplified("书")
     end
 
-    test "uses an existing category and skips invalid tokens" do
+    test "uses existing tags, creates new tags, and skips invalid tokens" do
       user = user_fixture()
       other = user_fixture()
-      {:ok, category} = Vocabulary.create_category(user.id, "Food")
-      {:ok, other_category} = Vocabulary.create_category(other.id, "Food")
+      {:ok, food} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, other_tag} = Vocabulary.create_tag(other.id, "Food")
       long = "这是一个超过十六个字符的非常长的中文词语"
 
       assert {:ok, report} =
-               Vocabulary.import_words(user.id, "面, hello, #{long}, 面", category_id: category.id)
+               Vocabulary.import_words(user.id, "面, hello, #{long}, 面",
+                 tag_ids: [food.id],
+                 tag_names: "Teacher Mary"
+               )
 
       assert report.imported == 1
       assert report.invalid == ["hello", long]
+      assert Enum.any?(report.tags, &(&1.id == food.id))
+      assert Enum.any?(report.tags, &(&1.name == "Teacher Mary"))
 
       entry = Vocabulary.get_dictionary_entry_by_simplified("面")
       progress = Vocabulary.get_user_progress(user.id, entry.id)
-      assert progress.category_id == category.id
+      assert Enum.map(progress.tags, & &1.name) |> Enum.sort() == ["Food", "Teacher Mary"]
 
-      assert {:error, :invalid_category} =
-               Vocabulary.import_words(user.id, "面", category_id: other_category.id)
+      assert {:error, :invalid_tag} =
+               Vocabulary.import_words(user.id, "面", tag_ids: [other_tag.id])
+
+      assert {:error, :invalid_tag} =
+               Vocabulary.import_words(user.id, "面", tag_names: [String.duplicate("x", 41)])
 
       assert {:error, :empty} = Vocabulary.import_words(user.id, " , ， ")
     end
@@ -1053,13 +1120,15 @@ defmodule LanguageApp.VocabularyTest do
                Vocabulary.import_words(user.id, "苹果", status: "bogus")
     end
 
-    test "skips words already in the user's vocabulary without changing progress or category" do
+    test "skips words already in the user's vocabulary without changing progress or tags" do
       user = user_fixture()
       entry = dictionary_entry_fixture(%{simplified: "知道"})
-      {:ok, category} = Vocabulary.create_category(user.id, "Review")
+      {:ok, review} = Vocabulary.create_tag(user.id, "Review")
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "known")
 
-      assert {:ok, report} = Vocabulary.import_words(user.id, "知道", category_id: category.id)
+      assert {:ok, report} =
+               Vocabulary.import_words(user.id, "知道", tag_ids: [review.id])
+
       assert report.imported == 0
       assert report.created_entries == 0
       assert report.duplicates == ["知道"]
@@ -1067,54 +1136,59 @@ defmodule LanguageApp.VocabularyTest do
 
       progress = Vocabulary.get_user_progress(user.id, entry.id)
       assert progress.status == "known"
-      assert progress.category_id == nil
+      assert progress.tags == []
     end
 
-    test "fill_category_first moves existing words into the target category" do
+    test "add_to_existing adds missing tags to existing words without dropping tags" do
       user = user_fixture()
-      {:ok, old_category} = Vocabulary.create_category(user.id, "Old")
-      {:ok, target_category} = Vocabulary.create_category(user.id, "Target")
+      {:ok, old_tag} = Vocabulary.create_tag(user.id, "Old")
+      {:ok, target_tag} = Vocabulary.create_tag(user.id, "Target")
       entry = dictionary_entry_fixture(%{simplified: "知道"})
 
-      insert_progress(user, entry,
-        status: "known",
-        category_id: old_category.id,
-        reps: 3,
-        interval_days: 12.0
-      )
+      progress =
+        insert_progress(user, entry,
+          status: "known",
+          tag_ids: [old_tag.id],
+          reps: 3,
+          interval_days: 12.0
+        )
 
       assert {:ok, report} =
                Vocabulary.import_words(user.id, "知道, 书",
-                 category_id: target_category.id,
-                 fill_category_first: true
+                 tag_ids: [target_tag.id],
+                 add_to_existing: true
                )
 
       assert report.imported == 1
-      assert report.moved == 1
+      assert report.updated == 1
       assert report.duplicates == []
       assert report.imported_entry_ids == [Vocabulary.get_dictionary_entry_by_simplified("书").id]
       assert entry.id in report.entry_ids
       assert entry.id not in report.imported_entry_ids
 
-      progress = Vocabulary.get_user_progress(user.id, entry.id)
-      assert progress.category_id == target_category.id
-      assert progress.status == "known"
-      assert progress.reps == 3
-      assert progress.interval_days == 12.0
+      updated = Vocabulary.get_user_progress(user.id, entry.id)
+
+      assert Enum.map(updated.tags, & &1.id) |> Enum.sort() ==
+               Enum.sort([old_tag.id, target_tag.id])
+
+      assert updated.status == "known"
+      assert updated.reps == 3
+      assert updated.interval_days == 12.0
 
       saved = Vocabulary.list_saved_words(user.id, status: :all)
       assert Enum.count(saved, &(&1.dictionary_entry_id == entry.id)) == 1
 
-      # A word already in the target category is still a duplicate.
+      # A word already carrying all target tags is still a duplicate.
       assert {:ok, already_there} =
                Vocabulary.import_words(user.id, "知道",
-                 category_id: target_category.id,
-                 fill_category_first: true
+                 tag_ids: [target_tag.id],
+                 add_to_existing: true
                )
 
       assert already_there.imported == 0
-      assert already_there.moved == 0
+      assert already_there.updated == 0
       assert already_there.duplicates == ["知道"]
+      _ = progress
     end
 
     test "deduplicates words already saved for the user across imports" do
@@ -1136,19 +1210,19 @@ defmodule LanguageApp.VocabularyTest do
   end
 
   defp insert_progress(user, entry, attrs) do
-    {category_id, attrs} = Map.pop(Map.new(attrs), :category_id)
+    {tag_ids, attrs} = Map.pop(Map.new(attrs), :tag_ids, [])
 
     progress =
       %UserWordProgress{user_id: user.id, dictionary_entry_id: entry.id}
       |> UserWordProgress.changeset(attrs)
       |> Repo.insert!()
 
-    if category_id do
-      progress
-      |> Ecto.Changeset.change(category_id: category_id)
-      |> Repo.update!()
-    else
-      progress
-    end
+    Enum.each(tag_ids, fn tag_id ->
+      %WordTag{user_word_progress_id: progress.id, tag_id: tag_id}
+      |> WordTag.changeset(%{})
+      |> Repo.insert!()
+    end)
+
+    progress
   end
 end

@@ -9,6 +9,17 @@ defmodule LanguageAppWeb.VocabComponents do
   alias LanguageApp.Languages
   alias LanguageApp.Vocabulary.SRS
 
+  @tag_tones [
+    "bg-violet-500/12 text-violet-700 ring-1 ring-violet-500/20 dark:text-violet-300",
+    "bg-sky-500/12 text-sky-700 ring-1 ring-sky-500/20 dark:text-sky-300",
+    "bg-emerald-500/12 text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300",
+    "bg-amber-500/12 text-amber-700 ring-1 ring-amber-500/20 dark:text-amber-300",
+    "bg-rose-500/12 text-rose-700 ring-1 ring-rose-500/20 dark:text-rose-300",
+    "bg-teal-500/12 text-teal-700 ring-1 ring-teal-500/20 dark:text-teal-300",
+    "bg-fuchsia-500/12 text-fuchsia-700 ring-1 ring-fuchsia-500/20 dark:text-fuchsia-300",
+    "bg-indigo-500/12 text-indigo-700 ring-1 ring-indigo-500/20 dark:text-indigo-300"
+  ]
+
   @doc """
   Renders a saved-word card for a `LanguageApp.Vocabulary.UserWordProgress`
   struct whose `dictionary_entry` association is preloaded.
@@ -17,9 +28,15 @@ defmodule LanguageAppWeb.VocabComponents do
   """
   attr :progress, :map, required: true
   attr :id, :string, required: true
+  attr :all_tags, :list, default: []
+  attr :tag_editor_open?, :boolean, default: false
 
   def vocab_word_card(assigns) do
-    assigns = assign(assigns, :entry, assigns.progress.dictionary_entry)
+    assigns =
+      assigns
+      |> assign(:entry, assigns.progress.dictionary_entry)
+      |> assign(:progress_tags, sorted_progress_tags(assigns.progress))
+      |> assign(:new_tag_form, to_form(%{"name" => ""}, as: :tag))
 
     ~H"""
     <article
@@ -46,6 +63,24 @@ defmodule LanguageAppWeb.VocabComponents do
         </div>
       </div>
 
+      <div
+        :if={@progress_tags != []}
+        id={"vocab-tags-#{@entry.id}"}
+        class="mt-3 flex flex-wrap items-center gap-1.5"
+      >
+        <span
+          :for={tag <- @progress_tags}
+          id={"vocab-tag-#{@entry.id}-#{tag.id}"}
+          class={[
+            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold",
+            tag_chip_class(tag)
+          ]}
+        >
+          <.icon name="hero-tag" class="size-3" />
+          {tag.name}
+        </span>
+      </div>
+
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-base-300/50 pt-3">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/60">
           <span class="inline-flex items-center gap-1">
@@ -56,16 +91,26 @@ defmodule LanguageAppWeb.VocabComponents do
             <.icon name="hero-arrow-path" class="size-3.5" />
             {interval_label(@progress)}
           </span>
-          <span
-            :if={category_name(@progress)}
-            id={"vocab-category-#{@entry.id}"}
-            class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[0.65rem] font-semibold text-violet-700 dark:text-violet-300"
-          >
-            <.icon name="hero-folder" class="size-3" />
-            {category_name(@progress)}
-          </span>
         </div>
         <div class="flex items-center gap-1.5">
+          <button
+            id={"vocab-edit-tags-#{@entry.id}"}
+            type="button"
+            phx-click="toggle_tag_editor"
+            phx-value-entry-id={@entry.id}
+            aria-expanded={to_string(@tag_editor_open?)}
+            class={[
+              "inline-flex min-h-11 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              if(@tag_editor_open?,
+                do: "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300",
+                else:
+                  "border-base-300/70 bg-base-100/50 text-base-content/70 hover:border-violet-500/35 hover:bg-violet-500/10"
+              )
+            ]}
+          >
+            <.icon name="hero-tag" class="size-3.5" />
+            {gettext("Tags")}
+          </button>
           <button
             :if={@progress.status != "known"}
             id={"mark-known-#{@entry.id}"}
@@ -92,9 +137,94 @@ defmodule LanguageAppWeb.VocabComponents do
           </button>
         </div>
       </div>
+
+      <div
+        :if={@tag_editor_open?}
+        id={"vocab-tag-editor-#{@entry.id}"}
+        class="mt-3 space-y-3 rounded-2xl border border-violet-500/25 bg-violet-500/5 p-3"
+      >
+        <div class="space-y-2">
+          <p class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-base-content/50">
+            {gettext("Tags for this word")}
+          </p>
+          <p :if={@all_tags == []} class="text-xs text-base-content/55">
+            {gettext("No tags yet. Create your first tag below.")}
+          </p>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              :for={tag <- @all_tags}
+              id={"vocab-tag-toggle-#{@entry.id}-#{tag.id}"}
+              type="button"
+              phx-click="toggle_word_tag"
+              phx-value-entry-id={@entry.id}
+              phx-value-tag-id={tag.id}
+              aria-pressed={to_string(Enum.any?(@progress_tags, &(&1.id == tag.id)))}
+              class={[
+                "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                if(Enum.any?(@progress_tags, &(&1.id == tag.id)),
+                  do: tag_chip_class(tag) <> " border-transparent shadow-sm",
+                  else:
+                    "border-base-300/70 bg-base-100/50 text-base-content/65 hover:border-violet-500/35 hover:bg-violet-500/10"
+                )
+              ]}
+            >
+              <.icon
+                name={
+                  if Enum.any?(@progress_tags, &(&1.id == tag.id)),
+                    do: "hero-check",
+                    else: "hero-plus"
+                }
+                class="size-3"
+              />
+              {tag.name}
+            </button>
+          </div>
+        </div>
+
+        <.form
+          for={@new_tag_form}
+          id={"vocab-new-tag-form-#{@entry.id}"}
+          phx-submit="create_tag_for_word"
+          class="flex flex-col gap-2 sm:flex-row sm:items-end"
+        >
+          <input type="hidden" name="entry_id" value={@entry.id} />
+          <div class="min-w-0 flex-1">
+            <.input
+              field={@new_tag_form[:name]}
+              type="text"
+              id={"vocab-new-tag-name-#{@entry.id}"}
+              label={gettext("New tag")}
+              placeholder={gettext("e.g. Class 5")}
+              maxlength="40"
+              autocomplete="off"
+              class="w-full input input-sm bg-base-100/60"
+            />
+          </div>
+          <button
+            id={"vocab-new-tag-submit-#{@entry.id}"}
+            type="submit"
+            class="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <.icon name="hero-plus" class="size-4" />
+            {gettext("Add")}
+          </button>
+        </.form>
+      </div>
     </article>
     """
   end
+
+  @doc "Returns a deterministic, accessible color chip class for a tag."
+  def tag_chip_class(%{id: id}), do: tag_chip_class(id)
+  def tag_chip_class(id) when is_integer(id), do: Enum.at(@tag_tones, rem(id, length(@tag_tones)))
+  def tag_chip_class(_tag), do: Enum.at(@tag_tones, 0)
+
+  @doc "Returns the sorted tags loaded on a word-progress struct."
+  def sorted_progress_tags(%{tags: tags}) when is_list(tags) do
+    Enum.sort_by(tags, &{String.downcase(&1.name), &1.id})
+  end
+
+  def sorted_progress_tags(_progress), do: []
 
   @doc "Renders a colored level pill (HSK or CEFR). Unranked entries show a muted badge."
   attr :level, :integer, default: nil
@@ -216,9 +346,6 @@ defmodule LanguageAppWeb.VocabComponents do
       :erlang.float_to_binary(rounded, decimals: 1)
     end
   end
-
-  defp category_name(%{category: %{name: name}}) when is_binary(name), do: name
-  defp category_name(_progress), do: nil
 
   defp definition_text(text) when is_binary(text), do: String.trim(text)
 

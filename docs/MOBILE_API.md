@@ -153,7 +153,7 @@ for a few wrappers/fields**. Do not “normalize” the API globally.
 | `settings` | camelCase | `pinyinMode`, `showEnglish`, `toneColors`, `theme`, `fontSize`, `playbackSpeed`, `autoScroll`, `continuousReading`, `flashcardMode`, `shadowReading`, `shadowPauseSeconds`, `repeatSentence`, `repeatPauseSeconds` |
 | `Story` / catalog / community nested story | camelCase | see §3.4 / Appendix A |
 | `DictionaryEntry` | camelCase | `id`, `simplified`, `traditional`, `pinyin`, `definitions`, `hskLevel`, `pos`, `frequencyRank`, `audioKey` |
-| sync (`GET/POST /sync`) | camelCase | `revision`, `settings`, `wordProgress[]`, `categories[]`, `storyProgress[]`, `listeningMisses[]`, `votes[]` |
+| sync (`GET/POST /sync`) | camelCase | `revision`, `settings`, `wordProgress[]`, `tags[]` (legacy `categories[]`), `storyProgress[]`, `listeningMisses[]`, `votes[]` |
 | `CustomStoryRequest` | camelCase | `id`, `title`, `kind`, `format`, `prompt`, `hskLevel`, `maxStoryTokens`, `creditsCharged`, `vocabPreference`, `voice`, `wordList`, `status`, `error`, `storyId`, `createdAt`, `updatedAt` |
 | `GET /custom/options` | **snake_case top-level** | `voices: [{id, label}]`, `max_story_tokens: {min,max,default}`, `credit_cost_per_token` |
 | `POST /custom/word-list/validate` | snake_case wrapper (app accepts camel too) | `{recognized, unrecognized, hsk_level_hint: {suggested?, words?: [{word, level}], ...}}` |
@@ -600,9 +600,10 @@ Response:
   "wordProgress": [
     {"dictionaryEntryId": 271, "status": "learning", "dueAt": "2026-12-23T23:00:00Z",
      "intervalDays": 0.0, "easeFactor": 2.5, "reps": 0, "lapses": 0,
-     "knownStreak": 0, "lastReviewedAt": null, "categoryId": null,
+     "knownStreak": 0, "lastReviewedAt": null, "categoryId": null, "tagIds": [],
      "referenceSentenceId": null, "updatedAt": "2026-12-23T23:00:00Z"}
   ],
+  "tags": [{"id": 1, "name": "Animals", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z"}],
   "categories": [{"id": 1, "name": "Animals", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z"}],
   "storyProgress": [
     {"storyId": 1, "chapterId": 101, "sentenceId": 101001, "percentComplete": 35.0,
@@ -618,11 +619,15 @@ Response:
 - `wordProgress` maps `user_word_progress` rows for the user; `status` is
   `new|saved|learning|known|needs_practice` (the app only persists non-new rows;
   include all rows or at least non-new); `dueAt`/`lastReviewedAt` null or ISO;
-  `dictionaryEntryId` **mobile dictionary ID**; `categoryId` local/DB category
-  ID; `referenceSentenceId` mobile sentence ID or null.
+  `dictionaryEntryId` **mobile dictionary ID**; `tagIds` is the sorted list of
+  DB tag IDs attached to the word; `categoryId` is the legacy single-category
+  alias for the first tag (or null); `referenceSentenceId` mobile sentence ID
+  or null.
 - `storyProgress` maps `user_story_progress` rows; `storyId`/`chapterId`/
   `sentenceId` are **mobile IDs** (seed or offset custom IDs, §4).
-- `categories` are the user's vocab categories (`id`, `name`, `createdAt`, `updatedAt`).
+- `tags` are the user's vocab tags (`id`, `name`, `createdAt`, `updatedAt`).
+  `categories` is a legacy alias carrying the same array so older builds keep
+  working.
 - `listeningMisses` from `user_listening_misses` with **mobile sentence IDs**.
 - `settings` from `Settings.get_user_settings(user.id)` in camelCase.
 - `revision` is a durable monotonically increasing per-user integer. The app
@@ -636,7 +641,8 @@ Request from the app:
 {
   "baseRevision": 13,
   "settings": { /* camelCase settings */ },
-  "wordProgress": [ /* same shape as GET */ ],
+  "wordProgress": [ /* same shape as GET; tagIds replaces categoryId when present */ ],
+  "tags": [{"id": 1, "name": "Animals", "createdAt": "...", "updatedAt": "..."}],
   "categories": [{"id": 1, "name": "Animals", "createdAt": "...", "updatedAt": "..."}],
   "storyProgress": [ /* same shape */ ],
   "listeningMisses": [{"sentenceId": 101001, "missCount": 1, "lastScore": 40, "lastMissedAt": "..."}]
@@ -650,12 +656,20 @@ Semantics (last-write-wins is fine; local-first):
   dictionary ID translated to the DB entry; keep SRS fields
   (`status, due_at, interval_days, ease_factor, reps, lapses, known_streak,
   last_reviewed_at`), update only if incoming `updatedAt` is newer than stored
-  or always (LWW with timestamps; rows have `updated_at`). Preserve/assign
-  category by client `categoryId` if valid/owned, else map by name (see below).
-- Categories: upsert by id/name for the user; accept client ids where possible
-  (allocate/clamp if conflicting) and return canonical category IDs in
-  `serverState`; if a category is referenced by `wordProgress.categoryId`,
-  ensure it exists or null it. App never sends `deleteCategories` today.
+  or always (LWW with timestamps; rows have `updated_at`). Apply tags from
+  `tagIds` (`[]` clears all, `null` leaves tags unchanged, exact set of client
+  tag IDs otherwise, unknown IDs are dropped) or the legacy single
+  `categoryId`: `null` clears all tags; an ID already present in the word's
+  tags leaves the tag set unchanged (idempotent echo); a new ID replaces the
+  lowest-id primary tag once while keeping other tags (replays with the same
+  ID are idempotent); an unknown or deleted-category ID leaves surviving tags
+  unchanged. Malformed non-list `tagIds` or non-integer `categoryId` values
+  skip the row instead of clearing tags. Omit both keys to leave tags
+  unchanged. Map tag names/ids after upserting `tags`/`categories`.
+- Tags: `tags` (or legacy `categories`) are upserted by name for the user;
+  client IDs are mapped to canonical server tag IDs in `serverState`, and
+  stale snapshots respect rename/delete tombstones. App never sends
+  `deleteTags`/`deleteCategories` today.
 - Story progress: translate `storyId/chapterId/sentenceId` mobile → DB and
   upsert `user_story_progress` by `(user_id, story_id)`; validate chapter/
   sentence belong to that story (skip invalid rows rather than failing).
@@ -872,7 +886,7 @@ contract test creates requests and consumes credits; keep default settings):
 - `GET /sync` for `demo` must return non-empty `wordProgress` and
   `storyProgress` including storyId 1 (the contract test checks
   `wordProgress.length > 0` and `storyProgress` storyIds contains 1; settings
-  and categories arrays present).
+  and tags arrays present).
 - At least **one published community story** (`source: "custom"`,
   `status: "published"`, linked custom request with `word_list`, author set) so
   `GET /community/stories` returns `stories.length > 0` with a non-empty
@@ -1101,18 +1115,19 @@ echoing allowed origins, include all of the above.)
   `ContentIds.mobile_dict_to_db_entry/1`; skip unknown; upsert
   `UserWordProgress` via `Vocabulary` changesets (do not use
   `mark_word/review_word` because they recompute SRS; write final fields
-  directly). Map `categoryId`: if categories were provided in same request,
-  resolve after upserting categories; else if nil keep nil; if unknown id →
-  nil. `referenceSentenceId`: translate mobile sentence ID (seed or custom
+  directly). Map `tagIds` (exact set) or legacy `categoryId`: if tags/categories
+  were provided in the same request, resolve after upserting; unknown IDs are
+  dropped; omitted leaves tags unchanged; malformed values skip the row.
+  Legacy `categoryId` preserves surviving tags when it echoes an existing tag,
+  references an already-deleted tag, or replaces the primary as described in
+  §3.8. `referenceSentenceId`: translate mobile sentence ID (seed or custom
   offset) or nil; if unknown skip/nil.
-- Categories: local ids start at 1 for clients with no server categories; if
-  existing server category with same id belongs to user, update name; if
-  conflict with another user's id? IDs are global DB PKs; upserting client id 1
-  could collide with another user's category. Safer: map categories by `name`
+- Tags: local ids start at 1 for clients with no server tags; map by `name`
   per user: find existing `(user_id, name)` or create new; maintain a
-  client-id → server-id map for the response and for word progress category
-  references in the same request. The app will hydrate server category IDs on
-  next GET sync. Return canonical categories with DB ids, `createdAt`, and `updatedAt`.
+  client-id → server-id map for the response and for word progress tag
+  references in the same request. The app hydrates server tag IDs on the next
+  GET sync. Return canonical tags with DB ids, `createdAt`, and `updatedAt`
+  under both `tags` and the legacy `categories` key.
   (The mock simply reuses IDs; in Phoenix, name-based per-user mapping is
   ownership-safe. Document this to the app side if IDs change; the app
   refreshes/stores them.)
@@ -1193,8 +1208,9 @@ used in `/community/stories` (offset scheme, §4.4).
 - Do not add new dependencies unless necessary; `Plug.Conn.send_file`, `Jason`
   are already available. A hand-written CORS plug avoids adding `cors_plug`.
 - Database: ideally no migrations required if reusing `users_tokens`. Sync uses
-  existing tables (`user_settings`, `user_word_progress`, `vocab_categories`,
-  `user_story_progress`, `user_listening_misses`). If your sync category
+  existing tables (`user_settings`, `user_word_progress`, `vocab_tags`,
+  `vocab_word_tags`,
+  `user_story_progress`, `user_listening_misses`). If your sync tag
   mapping needs a stable revision counter, you can compute revision from
   `updated_at` max or add a tiny table/column; optional.
 

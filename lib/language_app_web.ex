@@ -118,6 +118,7 @@ defmodule LanguageAppWeb do
         only: [
           current_language: 1,
           language_path: 2,
+          route_language_path: 3,
           language_home_path: 1,
           language_switch_path: 2,
           language_switch_label: 1,
