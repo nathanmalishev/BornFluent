@@ -15,7 +15,7 @@ mix setup
 `mix setup` runs `deps.get`, `ecto.setup` (`ecto.create`, `ecto.migrate`, `priv/repo/seeds.exs`), `assets.setup`, and `assets.build`.
 
 - [ ] `mix setup` completes without errors.
-- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries) and 156 restored seed stories across HSK levels 1–9.
+- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries), 156 restored Chinese seed stories across HSK levels 1–9, plus Russian (317 entries / 19 stories) and Spanish (549 entries / 3,971 forms / 19 stories) starter fixtures when their data files are present.
 - [ ] `.env` is **not** required for setup or for this manual walkthrough. If regenerating content, `config/runtime.exs` loads a git-ignored `.env` via Dotenvy (existing shell variables take precedence).
 
 Reset the local dev database and re-seed (destructive for local users/progress):
@@ -285,7 +285,7 @@ Run from repo root.
 
 ### Test and format checks
 
-- [ ] `mix test` — currently **424 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
+- [ ] `mix test` — currently **1,714 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
 - [ ] `mix format --check-formatted` — exits 0.
 - [ ] `mix precommit` — runs `compile --warnings-as-errors`, `deps.unlock --unused`, `format`, and `test`. Note this alias **writes** formatted files and may modify `mix.lock`; don't run it if you need an untouched working tree.
 
@@ -417,7 +417,19 @@ Sentence mode:
 - [ ] Privacy/consent: the recorder region displays the processor/retention disclosure (TonePerfect scoring, audio not stored, results kept up to 24 h for retries, derived scores/metadata stored for progress); `/privacy` and `/terms` include the pronunciation-practice sections and TonePerfect processor links; deleting an account cascades practice attempts/results (covered by tests); confirm no audio appears in logs, temp files, DB, or `priv/static/uploads/`.
 - [ ] Ops: `mix test` covers the concurrency gate busy state, per-user 429 rate limit with `retry_after_ms`, disabled 503 `practice_unavailable`, filtered `authorization`/key parameters, and telemetry/log assertions (no audio/key/raw payload). Check observability in dev logs/metrics for `language_app.practice.assess` events and verify no `TONEPERFECT_API_KEY` values appear in repo/log output (`.env` remains git-ignored).
 
-## 12. Known limitations and deferred phase-2 items
+## 12. Spanish language checks (`/es`)
+
+- [ ] `/welcome` shows all three choices including `#welcome-language-es` (Español); choosing it redirects to `/es`, stores `language_code=es`, and the library greeting reads `Hola`.
+- [ ] `/es` lists only Spanish stories with CEFR A1–C2 filters and labels (no `HSK` text); reloading `/es?level=1&q=casa` restores the same filtered view.
+- [ ] `/es/stories/:id` renders Spanish target text, stress-marked reading (`pinyin` field), English translation, chapter/sentence audio, and tappable words; a Chinese/Russian story ID redirects back to `/es`.
+- [ ] `/es/settings` shows `#settings-language-es[aria-pressed='true']`, reading-aid controls labelled stress marks, and no tone-color toggle; switching language persists `default_language` and navigates to `/es/settings`.
+- [ ] `/es/vocab`, `/es/vocab/review`, `/es/custom`, `/es/community`, `/es/car-mode` render Spanish content/labels; Tone guesser and Practice links are hidden, and direct `/es/vocab/tone-guess` / `/es/practice` URLs redirect to `/es`.
+- [ ] `/es/vocab/listen` shows CEFR A1–C2 categories, plays Spanish sentence audio (falling back to browser speech at `es-ES` when needed), and restores the current question/progress on reload.
+- [ ] `/es/vocab/listen/numbers` and `/es/vocab/listen/numbers/spot` play the committed Spanish number clips (pinned `es-ES-ElviraNeural` voice), accept digits or Spanish words, and restore URL state on reload.
+- [ ] `/api/v1/dictionary?language=es`, `/api/v1/catalog?language=es`, `/api/v1/community/levels?language=es`, and `/api/v1/media-manifest?language=es` return Spanish data/keys (`es/seed/...`) and practice config is disabled for `es`.
+- [ ] `/attribution` lists the Spanish vocabulary/story notice; `priv/data/es/ATTRIBUTION.md` exists.
+
+## 13. Known limitations and deferred phase-2 items
 
 - **Traditional Chinese**: not available; `/settings` shows a locked "Traditional Chinese — Phase 2" note. Displays Simplified Chinese only.
 - **Custom stories / photo import / OCR**: not implemented (no submission screen, no OCR/import pipeline UI).

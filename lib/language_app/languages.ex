@@ -8,7 +8,7 @@ defmodule LanguageApp.Languages do
   prefixes. The default language remains Mandarin Chinese (`"zh"`).
   """
 
-  alias LanguageApp.Languages.{Chinese, Russian}
+  alias LanguageApp.Languages.{Chinese, Russian, Spanish}
 
   @type code :: String.t()
   @type lang_module :: module()
@@ -28,7 +28,7 @@ defmodule LanguageApp.Languages do
 
   @default_code "zh"
 
-  @modules %{"zh" => Chinese, "ru" => Russian}
+  @modules %{"zh" => Chinese, "ru" => Russian, "es" => Spanish}
 
   @doc "All supported language modules."
   @spec all() :: [lang_module()]
@@ -76,6 +76,12 @@ defmodule LanguageApp.Languages do
       "ru" -> "ru"
       "ru-ru" -> "ru"
       "russian" -> "ru"
+      "es" -> "es"
+      "es-es" -> "es"
+      "spanish" -> "es"
+      "espanol" -> "es"
+      "español" -> "es"
+      "castellano" -> "es"
       _ -> nil
     end
   end
@@ -114,12 +120,16 @@ defmodule LanguageApp.Languages do
   @doc "Parses a level from a numeric string or CEFR/HSK label."
   @spec parse_level(lang_module() | code(), term()) :: integer() | nil
   def parse_level(language, level) do
-    lang = get!(language)
+    case get(language) do
+      nil ->
+        nil
 
-    cond do
-      is_integer(level) and lang.level_range() |> Enum.member?(level) -> level
-      is_binary(level) -> lang.level_from_string(String.trim(level))
-      true -> nil
+      lang ->
+        cond do
+          is_integer(level) and lang.level_range() |> Enum.member?(level) -> level
+          is_binary(level) -> lang.level_from_string(String.trim(level))
+          true -> nil
+        end
     end
   end
 

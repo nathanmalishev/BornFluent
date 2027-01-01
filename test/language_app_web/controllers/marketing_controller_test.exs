@@ -53,6 +53,7 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert html =~ "Read your way to"
       assert html =~ "Mandarin Chinese"
       assert html =~ "Russian"
+      assert html =~ "Spanish"
       assert html =~ "HSK 1–9"
       assert html =~ "CEFR A1–C2"
 
@@ -175,6 +176,7 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert body =~ "# BornFluent"
       assert body =~ "Mandarin Chinese"
       assert body =~ "Russian"
+      assert body =~ "Spanish"
       assert body =~ "/welcome"
       assert body =~ "dev.bornfluent.app"
       assert body =~ "iOS: coming soon"

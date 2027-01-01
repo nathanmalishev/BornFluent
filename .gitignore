@@ -54,3 +54,7 @@ npm-debug.log
 /priv/static/uploads/*
 !/priv/static/uploads/.gitkeep
 !/priv/static/uploads/seed/
+!/priv/static/uploads/ru/
+!/priv/static/uploads/ru/seed/
+!/priv/static/uploads/es/
+!/priv/static/uploads/es/seed/

@@ -58,12 +58,14 @@ defmodule LanguageAppWeb.PracticeController do
   @doc "POST /practice/assess"
   def assess(conn, params) when is_map(params) do
     user = conn.assigns[:current_user]
+    language = LanguageApp.Languages.code_or_default(get_session(conn, "language_code"))
 
     cond do
       is_nil(user) ->
         json_error(conn, :unauthorized, "unauthenticated", "Please sign in to continue.")
 
-      not Practice.assessment_enabled?() ->
+      not Practice.assessment_enabled?() or
+          not LanguageApp.Languages.feature?(language, :assessment) ->
         json_error(
           conn,
           :service_unavailable,

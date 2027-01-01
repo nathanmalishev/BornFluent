@@ -62,3 +62,6 @@ erl_crash.dump
 !/priv/static/uploads/ru/
 !/priv/static/uploads/ru/seed/
 !/priv/static/uploads/ru/seed/**
+!/priv/static/uploads/es/
+!/priv/static/uploads/es/seed/
+!/priv/static/uploads/es/seed/**

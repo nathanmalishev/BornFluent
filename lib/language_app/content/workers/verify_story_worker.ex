@@ -245,11 +245,11 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
   defp default_key_prefix(story) do
     language = story.language_code || "zh"
 
-    case {story.source, language} do
-      {"custom", "ru"} -> "ru/custom"
-      {"custom", _} -> "custom"
-      {_, "ru"} -> "ru/seed"
-      _ -> "seed"
+    case {story.source, LanguageApp.Languages.code_or_default(language)} do
+      {"custom", "zh"} -> "custom"
+      {"custom", code} -> "#{code}/custom"
+      {_, "zh"} -> "seed"
+      {_, code} -> LanguageApp.Languages.data(code)[:storage_prefix] || "seed"
     end
   end
 

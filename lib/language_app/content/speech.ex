@@ -35,10 +35,14 @@ defmodule LanguageApp.Content.Speech do
 
   @default_voice "zh-CN-XiaoxiaoNeural"
   @default_russian_voice "ru-RU-SvetlanaNeural"
+  @default_spanish_voice "es-ES-ElviraNeural"
   @default_english_voice "en-US-AriaNeural"
   @russian_female_voices ["ru-RU-SvetlanaNeural", "ru-RU-DariyaNeural"]
   @russian_male_voices ["ru-RU-DmitryNeural"]
   @russian_default_voices @russian_female_voices ++ @russian_male_voices
+  @spanish_female_voices ["es-ES-ElviraNeural", "es-ES-XimenaNeural"]
+  @spanish_male_voices ["es-ES-AlvaroNeural"]
+  @spanish_default_voices @spanish_female_voices ++ @spanish_male_voices
 
   # Curated adult Mandarin voices from Azure AI Speech, kept separate by
   # gender so cast assignment can match roles (for example, 爸爸 must use a
@@ -111,6 +115,7 @@ defmodule LanguageApp.Content.Speech do
   @spec default_voice(String.t()) :: String.t()
   def default_voice(language \\ "zh")
   def default_voice(language) when language in ["ru", :ru], do: @default_russian_voice
+  def default_voice(language) when language in ["es", :es], do: @default_spanish_voice
   def default_voice(_), do: @default_voice
 
   @doc """
@@ -148,9 +153,9 @@ defmodule LanguageApp.Content.Speech do
 
   @doc "True when `voice` is valid for `language` (or any language when nil)."
   def valid_voice?(voice, nil) when is_binary(voice) do
-    voice in [@default_voice, @default_russian_voice] or
+    voice in [@default_voice, @default_russian_voice, @default_spanish_voice] or
       voice == env_voice() or
-      Enum.any?(["zh", "ru"], fn lang -> voice in voices(lang) end)
+      Enum.any?(["zh", "ru", "es"], fn lang -> voice in voices(lang) end)
   end
 
   def valid_voice?(voice, language) when is_binary(voice) do
@@ -159,6 +164,9 @@ defmodule LanguageApp.Content.Speech do
     cond do
       language == "ru" ->
         voice == default_voice("ru") or voice in voices("ru")
+
+      language == "es" ->
+        voice == default_voice("es") or voice in voices("es")
 
       true ->
         voice == default_voice("zh") or voice == env_voice() or voice in voices("zh")
@@ -201,7 +209,10 @@ defmodule LanguageApp.Content.Speech do
         "zh-CN-YunyangNeural" => "Yunyang · professional male",
         "ru-RU-SvetlanaNeural" => "Svetlana · warm female",
         "ru-RU-DariyaNeural" => "Dariya · clear female",
-        "ru-RU-DmitryNeural" => "Dmitry · male"
+        "ru-RU-DmitryNeural" => "Dmitry · male",
+        "es-ES-ElviraNeural" => "Elvira · warm female",
+        "es-ES-XimenaNeural" => "Ximena · clear female",
+        "es-ES-AlvaroNeural" => "Álvaro · friendly male"
       },
       voice,
       voice
@@ -241,6 +252,7 @@ defmodule LanguageApp.Content.Speech do
   `:male`/`:female` (defaults to the Chinese pool).
   """
   def voices(language) when language in ["ru", :ru], do: @russian_default_voices
+  def voices(language) when language in ["es", :es], do: @spanish_default_voices
 
   def voices(language) when language in ["zh", :zh], do: chinese_default_voices()
 
@@ -295,6 +307,8 @@ defmodule LanguageApp.Content.Speech do
       voice in @male_voices -> :male
       voice in @russian_female_voices -> :female
       voice in @russian_male_voices -> :male
+      voice in @spanish_female_voices -> :female
+      voice in @spanish_male_voices -> :male
       # Azure zh-CN naming convention: Xiao* voices are female, Yun* are male.
       String.contains?(voice, "-Xiao") -> :female
       String.contains?(voice, "-Yun") -> :male
@@ -370,6 +384,11 @@ defmodule LanguageApp.Content.Speech do
   defp language_from_opts(_), do: "zh"
 
   defp normalize_language(lang) when lang in ["ru", :ru, "ru-RU", "ru-ru"], do: "ru"
+
+  defp normalize_language(lang)
+       when lang in ["es", :es, "es-ES", "es-es", "spanish", "Spanish"],
+       do: "es"
+
   defp normalize_language(_), do: "zh"
 
   defp env_voice do

@@ -52,7 +52,7 @@ defmodule LanguageAppWeb.WelcomeController do
       form: Phoenix.Component.to_form(%{}),
       page_title: gettext("Choose your study language"),
       page_description:
-        "Choose Mandarin Chinese or Russian as your study language in BornFluent.",
+        "Choose Mandarin Chinese, Russian, or Spanish as your study language in BornFluent.",
       language_options: language_options()
     )
   end
@@ -87,6 +87,12 @@ defmodule LanguageAppWeb.WelcomeController do
         native: "Русский",
         name: gettext("Russian"),
         detail: gettext("CEFR A1–C2 · Stress marks, Russian audio")
+      },
+      %{
+        code: "es",
+        native: "Español",
+        name: gettext("Spanish"),
+        detail: gettext("CEFR A1–C2 · Listening games, Spanish audio")
       }
     ]
   end

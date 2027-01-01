@@ -4,12 +4,14 @@ defmodule Mix.Tasks.Content.GenerateNumberAudio do
   Pre-generates all number clips used by the listening-game number modes.
 
       mix content.generate_number_audio
-      mix content.generate_number_audio --force --concurrency 8
+      mix content.generate_number_audio --language es --force --concurrency 8
 
-  Generates every catalog reading with Azure Speech using the default Mandarin
-  voice and writes clips under
-  `priv/static/uploads/seed/audio/numbers/<hash>.mp3` (deployed with seed
-  assets). Existing clips are skipped unless `--force` is passed.
+  Generates every catalog reading with Azure Speech using the language's
+  pinned default female voice (`zh` default Mandarin, or `es` Spanish) and
+  writes clips under the language's seed asset tree
+  (`priv/static/uploads/seed/audio/numbers/<hash>.mp3` for Chinese,
+  `priv/static/uploads/es/seed/audio/numbers/<hash>.mp3` for Spanish, deployed
+  with seed assets). Existing clips are skipped unless `--force` is passed.
   """
 
   use Mix.Task
@@ -29,24 +31,31 @@ defmodule Mix.Tasks.Content.GenerateNumberAudio do
   def run(args, runtime_opts) when is_list(runtime_opts) do
     {opts, rest, invalid} =
       OptionParser.parse(args,
-        strict: [force: :boolean, concurrency: :integer, limit: :integer]
+        strict: [force: :boolean, concurrency: :integer, limit: :integer, language: :string]
       )
 
     if invalid != [], do: Mix.raise("invalid options: #{inspect(invalid)}")
     if rest != [], do: Mix.raise("unexpected arguments: #{inspect(rest)}")
 
+    language = parse_language(opts[:language])
     force? = Keyword.get(opts, :force, false)
     concurrency = max(1, opts[:concurrency] || @default_concurrency)
     speech_opts = Keyword.get(runtime_opts, :speech_opts, [])
 
-    texts = Numbers.pregen_texts()
+    texts = Numbers.pregen_texts(language)
 
     texts =
       if is_integer(opts[:limit]) and opts[:limit] >= 0,
         do: Enum.take(texts, opts[:limit]),
         else: texts
 
-    summary = generate(texts, force: force?, concurrency: concurrency, speech_opts: speech_opts)
+    summary =
+      generate(texts,
+        force: force?,
+        concurrency: concurrency,
+        speech_opts: speech_opts,
+        language: language
+      )
 
     Mix.shell().info("""
     Number audio summary:
@@ -67,12 +76,17 @@ defmodule Mix.Tasks.Content.GenerateNumberAudio do
     force? = Keyword.get(opts, :force, false)
     concurrency = max(1, Keyword.get(opts, :concurrency, @default_concurrency))
     speech_opts = Keyword.get(opts, :speech_opts, [])
+    language = parse_language(Keyword.get(opts, :language))
 
     results =
       texts
       |> Task.async_stream(
         fn text ->
-          NumberAudio.generate_clip(text, force: force?, speech_opts: speech_opts)
+          NumberAudio.generate_clip(text,
+            force: force?,
+            speech_opts: speech_opts,
+            language: language
+          )
         end,
         max_concurrency: concurrency,
         timeout: :infinity,
@@ -91,4 +105,25 @@ defmodule Mix.Tasks.Content.GenerateNumberAudio do
       end
     end)
   end
+
+  defp parse_language(nil), do: "zh"
+
+  defp parse_language(language) when is_binary(language) do
+    case language |> String.trim() |> String.downcase() do
+      "zh" ->
+        "zh"
+
+      "es" ->
+        "es"
+
+      "ru" ->
+        Mix.raise("unsupported language \"ru\" for number audio (supported: zh, es)")
+
+      other ->
+        Mix.raise("unsupported language #{inspect(other)} for number audio (supported: zh, es)")
+    end
+  end
+
+  defp parse_language(other),
+    do: Mix.raise("unsupported language #{inspect(other)} for number audio (supported: zh, es)")
 end

@@ -2614,7 +2614,8 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp status_badge_class(_), do: "bg-base-200 text-base-content/60"
 
   defp reading_aid_label(language) do
-    if LanguageApp.Languages.code(language || "zh") == "ru", do: "Stress marks", else: "Pinyin"
+    code = LanguageApp.Languages.code(language || "zh")
+    LanguageApp.Languages.features(code)[:reading_aid_label] || "Pinyin"
   end
 
   defp pinyin_mode_label("off", language),
@@ -2623,9 +2624,7 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp pinyin_mode_label("smart", _language), do: "Smart"
 
   defp pinyin_mode_label("full", language) do
-    if LanguageApp.Languages.code(language || "zh") == "ru",
-      do: "Full stress marks",
-      else: "Full pinyin"
+    "Full #{String.downcase(reading_aid_label(language))}"
   end
 
   defp pinyin_mode_label(_, _language), do: "Smart"

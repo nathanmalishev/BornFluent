@@ -160,7 +160,10 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
       key_prefix =
         args["key_prefix"] ||
-          if(language == "ru", do: "ru/custom", else: "custom")
+          case Languages.code_or_default(language) do
+            "zh" -> "custom"
+            code -> "#{code}/custom"
+          end
 
       case custom_generation_inputs(request, level, language) do
         {:ok, {target_words, preferred_words, story_prompt}} ->
@@ -403,7 +406,11 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
     label = Languages.level_label(language, level)
 
     title_zh =
-      if language == "ru", do: "Незавершённая история (#{label})", else: "未完成的故事（#{label}）"
+      case language do
+        "ru" -> "Незавершённая история (#{label})"
+        "es" -> "Historia sin terminar (#{label})"
+        _ -> "未完成的故事（#{label}）"
+      end
 
     title_en = "Unfinished Story (#{label})"
 
@@ -455,7 +462,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
   end
 
   defp default_slug(language, level) do
-    prefix = if language == "ru", do: "ru", else: "hsk"
+    prefix = Languages.data(language)[:slug_prefix] || "hsk"
     "#{prefix}#{level}-#{System.unique_integer([:positive])}"
   end
 

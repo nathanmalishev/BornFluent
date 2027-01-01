@@ -13,6 +13,7 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
 
   @han_only ~r/^\p{Han}+$/u
   @cyrillic_only ~r/^[\p{Cyrillic}Ёё]+(?:[ -][\p{Cyrillic}Ёё]+)*$/u
+  @latin_only ~r/^[\p{Latin}\p{M}]+(?:[ -][\p{Latin}\p{M}]+)*$/u
 
   @doc """
   Validates `params` (with `text` / `word_list_text` / `word_list` / `wordList`
@@ -89,8 +90,6 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
   end
 
   defp extract_selected(params, language) do
-    max_level = LanguageApp.Languages.max_level(language)
-
     value =
       Enum.find_value(
         ["selected_level", "selectedLevel", "hsk_level", "hskLevel", "level"],
@@ -102,19 +101,7 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
         end
       )
 
-    case value do
-      int when is_integer(int) and int >= 1 and int <= max_level ->
-        int
-
-      binary when is_binary(binary) ->
-        case Integer.parse(String.trim(binary)) do
-          {int, ""} when int >= 1 and int <= max_level -> int
-          _ -> nil
-        end
-
-      _ ->
-        nil
-    end
+    LanguageApp.Languages.parse_level(language, value)
   end
 
   defp blank_input?(input) when is_binary(input), do: String.trim(input) == ""
@@ -128,10 +115,18 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
   defp blank_input?(_), do: true
 
   defp non_target_tokens(input, language) when is_binary(input) do
-    regex = if language == "ru", do: @cyrillic_only, else: @han_only
+    regex =
+      case language do
+        "ru" -> @cyrillic_only
+        "es" -> @latin_only
+        _ -> @han_only
+      end
 
     input
-    |> String.split(~r/[\s,，、;；!?！？.。:：()（）\[\]【】"'\x{201c}\x{201d}]+/u, trim: true)
+    |> String.split(
+      ~r/[\s,，、;；!?！？.。:：()（）\[\]【】"'\x{201c}\x{201d}\x{2018}\x{2019}¿¡«»…—–]+/u,
+      trim: true
+    )
     |> Enum.map(&String.trim/1)
     |> Enum.reject(&(&1 == ""))
     |> Enum.reject(&Regex.match?(regex, &1))

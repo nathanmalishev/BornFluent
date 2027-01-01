@@ -233,4 +233,72 @@ defmodule LanguageAppWeb.NumberSpotLiveTest do
     assert_patch(view, ~p"/vocab/listen/numbers/spot")
     assert has_element?(view, "#spot-setup")
   end
+
+  test "Spanish spot round shows Spanish target words, uses es clips, and accepts a correct tap",
+       %{
+         conn: conn,
+         user: user
+       } do
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+
+    tmp_root =
+      Path.join(System.tmp_dir!(), "spot_live_es_#{System.unique_integer([:positive])}")
+
+    Application.put_env(:language_app, LanguageApp.Storage,
+      adapter: LanguageApp.Storage.Local,
+      local: [root: tmp_root]
+    )
+
+    on_exit(fn ->
+      File.rm_rf(tmp_root)
+      if old_storage, do: Application.put_env(:language_app, LanguageApp.Storage, old_storage)
+    end)
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live("/es/vocab/listen/numbers/spot")
+    assert has_element?(view, "#spot-setup")
+    view |> element("#spot-level-easy") |> render_click()
+    path = assert_patch(view)
+    assert String.starts_with?(path, "/es/vocab/listen/numbers/spot?")
+    query = query_of(path)
+    seed = String.to_integer(query["seed"])
+
+    sequence = Numbers.spot_round(:easy, seed, total: 8, target_count: 1, language: "es")
+
+    for item <- sequence.items do
+      assert {:ok, _clip} =
+               LanguageApp.Content.NumberAudio.generate_clip(item.zh_text, language: "es")
+    end
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(path)
+    assert has_element?(view, "#spot-target")
+    assert view |> element("#spot-target-chinese") |> render() =~ sequence.target_chinese
+    refute view |> element("#spot-target") |> render() =~ "font-cjk"
+
+    game_html = view |> element("#spot-game") |> render()
+    assert game_html =~ "es/seed/audio/numbers"
+    assert game_html =~ sequence.target_chinese
+
+    view |> element("#spot-start") |> render_click()
+    playing_path = assert_patch(view)
+    assert String.starts_with?(playing_path, "/es/vocab/listen/numbers/spot?")
+    assert query_of(playing_path)["phase"] == "playing"
+    assert has_element?(view, "#spot-tap")
+
+    target_item = Enum.find(sequence.items, & &1.target?)
+
+    view
+    |> render_hook("tap", %{"clip_index" => target_item.index, "offset_ms" => 120})
+
+    result_path = assert_patch(view)
+    assert query_of(result_path)["result"] == "correct"
+    assert has_element?(view, "#spot-result[data-result='correct']")
+
+    {:ok, restored, _html} = conn |> log_in_user(user) |> live(result_path)
+    assert has_element?(restored, "#spot-result[data-result='correct']")
+  end
+
+  test "Russian spot game is still redirected", %{conn: conn, user: user} do
+    assert {:error, {:redirect, %{to: "/ru"}}} =
+             conn |> log_in_user(user) |> live("/ru/vocab/listen/numbers/spot")
+  end
 end

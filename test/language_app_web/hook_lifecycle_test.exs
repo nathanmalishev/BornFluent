@@ -289,6 +289,9 @@ defmodule LanguageAppWeb.HookLifecycleTest do
     assert script =~ "this.el.dataset.audioText"
     assert script =~ "this.el.dataset.audioStartMs"
     assert script =~ "this.el.dataset.audioEndMs"
+    assert script =~ "this.el.dataset.audioLang"
+    refute script =~ ~s(utterance.lang = "zh-CN")
+    assert content =~ ~s|data-audio-lang={@language.locale()}|
     assert script =~ ~s|this.el.querySelector("#listen-audio")|
     assert script =~ ~s|target.closest("#listen-replay")|
     assert script =~ "if (questionId && !answered) this.playAudio();"

@@ -67,13 +67,26 @@ defmodule Mix.Tasks.ContentPublishTest do
                Publish.parse_args(["--coverage", "--words-per-story", "12"])
     end
 
-    test "rejects coverage options without --coverage and for ru" do
+    test "parses Spanish CEFR levels and defaults" do
+      config = Publish.parse_args(["--language", "es"])
+      assert config.levels == [1, 2, 3, 4, 5, 6]
+      assert config.manifest_path == SeedManifest.default_path("es")
+
+      config = Publish.parse_args(["--language", "es", "--levels", "A1,B2"])
+      assert config.levels == [1, 4]
+    end
+
+    test "rejects coverage options without --coverage and for ru/es" do
       assert_raise Mix.Error, ~r/--words-per-story requires --coverage/, fn ->
         Publish.parse_args(["--words-per-story", "12"])
       end
 
       assert_raise Mix.Error, ~r/--coverage is only supported for zh/, fn ->
         Publish.parse_args(["--language", "ru", "--coverage"])
+      end
+
+      assert_raise Mix.Error, ~r/--coverage is only supported for zh/, fn ->
+        Publish.parse_args(["--language", "es", "--coverage"])
       end
 
       assert_raise Mix.Error, ~r/--words-per-story must be >= 1/, fn ->

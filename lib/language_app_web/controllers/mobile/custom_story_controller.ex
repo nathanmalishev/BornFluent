@@ -226,7 +226,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
         {:ok, params, errors}
 
       {:ok, value} ->
-        case Params.parse_hsk_level(value) do
+        case Params.parse_hsk_level(value, ContentIds.current_language()) do
           {:ok, level} -> {:ok, Map.put(params, "hsk_level", level), errors}
           :error -> {:ok, params, Map.put(errors, "hsk_level", ["is invalid"])}
         end

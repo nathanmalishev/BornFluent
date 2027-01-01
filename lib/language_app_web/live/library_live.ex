@@ -154,16 +154,17 @@ defmodule LanguageAppWeb.LibraryLive do
           session_language
       end
 
-    if path == "/" and default_language == "ru" do
+    if path == "/" and default_language not in [nil, "zh"] and
+         Languages.supported?(default_language) do
       canonical =
         canonical_params_map(
           normalize_query(params["q"]),
-          parse_level(params["level"]),
+          parse_level(default_language, params["level"]),
           parse_category(params["category"], socket.assigns.signed_in?),
           parse_page(params["page"])
         )
 
-      {:noreply, push_navigate(socket, to: path_from_params(canonical, "/ru"))}
+      {:noreply, push_navigate(socket, to: path_from_params(canonical, "/#{default_language}"))}
     else
       socket =
         assign(socket, :library_base_path, library_base_path(path, socket.assigns.language_code))
@@ -175,7 +176,7 @@ defmodule LanguageAppWeb.LibraryLive do
   defp do_handle_params(params, uri, socket) do
     signed_in? = socket.assigns.signed_in?
     query = normalize_query(params["q"])
-    level = parse_level(params["level"])
+    level = parse_level(socket.assigns.language_code, params["level"])
     category = parse_category(params["category"], signed_in?)
     requested_page = parse_page(params["page"])
 
@@ -219,7 +220,7 @@ defmodule LanguageAppWeb.LibraryLive do
 
   @impl true
   def handle_event("filter_hsk", %{"level" => level}, socket) do
-    level = parse_level(level)
+    level = parse_level(socket.assigns.language_code, level)
 
     {:noreply,
      push_patch(
@@ -273,7 +274,7 @@ defmodule LanguageAppWeb.LibraryLive do
   end
 
   def handle_event("select_new_shelf", %{"level" => level}, socket) do
-    level = parse_level(level)
+    level = parse_level(socket.assigns.language_code, level)
 
     socket =
       socket
@@ -570,18 +571,11 @@ defmodule LanguageAppWeb.LibraryLive do
   defp parse_category("mine", false), do: "all"
   defp parse_category(_, _), do: "all"
 
-  defp parse_level("all"), do: nil
+  defp parse_level(_language, "all"), do: nil
 
-  defp parse_level(level) when is_integer(level) and level >= 1 and level <= 9, do: level
-
-  defp parse_level(level) when is_binary(level) do
-    case Integer.parse(level) do
-      {integer, ""} when integer >= 1 and integer <= 9 -> integer
-      _ -> nil
-    end
+  defp parse_level(language, level) do
+    Languages.parse_level(language, level)
   end
-
-  defp parse_level(_level), do: nil
 
   defp parse_page(value) when is_integer(value) and value > 0, do: value
 
@@ -616,10 +610,9 @@ defmodule LanguageAppWeb.LibraryLive do
   end
 
   defp library_base_path(path, language_code) do
-    cond do
-      path == "/zh" or String.starts_with?(path, "/zh/") -> "/zh"
-      path == "/ru" or String.starts_with?(path, "/ru/") -> "/ru"
-      true -> language_path(language_code, "/")
+    case route_prefix(path) do
+      "" -> language_path(language_code, "/")
+      prefix -> prefix
     end
   end
 
@@ -696,8 +689,20 @@ defmodule LanguageAppWeb.LibraryLive do
   defp level_gradient(9), do: "from-red-500/80 to-orange-500/70"
   defp level_gradient(_), do: "from-primary/80 to-accent/70"
 
+  defp search_placeholder(language) do
+    case Languages.code(language) do
+      "ru" -> gettext("Search English, Russian, or stress marks…")
+      "es" -> gettext("Search English, Spanish, or accents…")
+      _ -> gettext("Search English, pinyin, or Chinese characters…")
+    end
+  end
+
   defp greeting(language) do
-    if Languages.code(language) == "ru", do: "Привет", else: gettext("你好")
+    case Languages.code(language) do
+      "ru" -> "Привет"
+      "es" -> "Hola"
+      _ -> gettext("你好")
+    end
   end
 
   ## Render
@@ -1115,7 +1120,7 @@ defmodule LanguageAppWeb.LibraryLive do
               name="q"
               value={@query}
               phx-debounce="250"
-              placeholder={gettext("Search English, pinyin, or Chinese characters…")}
+              placeholder={search_placeholder(@language)}
               autocomplete="off"
               aria-label={gettext("Search stories by word")}
               class="input min-h-12 w-full rounded-2xl border-base-300/70 bg-base-100/70 pl-10 pr-10 text-sm shadow-sm transition-shadow focus:border-primary focus:shadow-md"

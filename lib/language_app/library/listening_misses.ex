@@ -4,10 +4,10 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   `record_result/4` tracks sentences the learner did not get right (score below
   the passing threshold) and clears them once the learner passes them in a
-  later game. `list_focus_sentence_ids/3` returns the unresolved misses for an
-  HSK level, oldest first, so the next game can ask them before adding fresh
-  sentences. `missed_counts/1` reports queued review counts per HSK level for
-  the setup screen.
+  later game. `list_focus_sentence_ids/3` returns the unresolved misses for a
+  level and language, oldest first, so the next game can ask them before adding
+  fresh sentences. `missed_counts/2` reports queued review counts per level for
+  the setup screen, optionally filtered by `:language`.
 
   Miss updates use an atomic upsert increment so overlapping failed grades
   preserve every increment. Passes and persistence failures are also shared
@@ -30,6 +30,7 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   @default_passing_score 80
   @levels 1..9
+  @cefr_levels 1..6
 
   @doc """
   Records a graded listening answer.
@@ -101,6 +102,8 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   Options:
 
+    * `:language` - language code filter (e.g. `"zh"`, `"ru"`, `"es"`); omit
+      or pass `:all` for no language filter
     * `:seed_only` - when true, only include official seed-story sentences
       (used by the mobile API so generated-story misses cannot consume the
       per-level limit before mobile-compatible misses are selected)
@@ -135,11 +138,7 @@ defmodule LanguageApp.Library.ListeningMisses do
         query
       end
 
-    query =
-      case Keyword.get(opts, :language) do
-        language when language in [nil, :all] -> query
-        language -> where(query, [m, s, c, story], story.language_code == ^language)
-      end
+    query = filter_language(query, Keyword.get(opts, :language))
 
     query
     |> Repo.all()
@@ -149,9 +148,10 @@ defmodule LanguageApp.Library.ListeningMisses do
   def list_focus_sentence_ids(_user_id, _hsk_level, _limit, _opts), do: []
 
   @doc """
-  Returns unresolved miss counts keyed by HSK level 1..9 for `user_id`.
+  Returns unresolved miss counts keyed by the language's levels (HSK 1..9 for
+  Chinese, CEFR 1..6 for Spanish/Russian) for `user_id`.
   """
-  @spec missed_counts(integer(), keyword()) :: %{(1..9) => non_neg_integer()}
+  @spec missed_counts(integer(), keyword()) :: %{required(integer()) => non_neg_integer()}
   def missed_counts(user_id, opts \\ [])
 
   def missed_counts(user_id, opts) when is_integer(user_id) do
@@ -170,17 +170,41 @@ defmodule LanguageApp.Library.ListeningMisses do
         group_by: coalesce(s.hsk_level, story.hsk_level),
         select: {coalesce(s.hsk_level, story.hsk_level), count(m.id)}
 
-    query =
-      case Keyword.get(opts, :language) do
-        language when language in [nil, :all] -> query
-        language -> where(query, [m, s, c, story], story.language_code == ^language)
-      end
+    query = filter_language(query, Keyword.get(opts, :language))
 
     counts = query |> Repo.all() |> Map.new()
-    Map.new(@levels, fn level -> {level, Map.get(counts, level, 0)} end)
+    levels = levels_for_language(Keyword.get(opts, :language))
+    Map.new(levels, fn level -> {level, Map.get(counts, level, 0)} end)
   end
 
-  def missed_counts(_user_id, _opts), do: Map.new(@levels, &{&1, 0})
+  def missed_counts(_user_id, opts) do
+    levels = levels_for_language(Keyword.get(opts, :language))
+    Map.new(levels, fn level -> {level, 0} end)
+  end
+
+  defp filter_language(query, language) when language in [nil, :all], do: query
+
+  defp filter_language(query, language) do
+    normalized = normalize_language(language)
+
+    if normalized == :all do
+      query
+    else
+      where(query, [m, s, c, story], story.language_code == ^normalized)
+    end
+  end
+
+  defp normalize_language(language) when is_atom(language) and language != :all,
+    do: normalize_language(Atom.to_string(language))
+
+  defp normalize_language(language) when is_binary(language) do
+    LanguageApp.Languages.normalize(language) || :all
+  end
+
+  defp normalize_language(_language), do: :all
+
+  defp levels_for_language(language) when language in ["es", :es, "ru", :ru], do: @cefr_levels
+  defp levels_for_language(_language), do: @levels
 
   @doc "Records/updates a per-sentence listening clear tombstone."
   @spec put_tombstone(integer(), integer(), DateTime.t()) :: :ok

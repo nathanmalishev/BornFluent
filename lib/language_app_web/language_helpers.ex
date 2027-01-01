@@ -3,20 +3,20 @@ defmodule LanguageAppWeb.LanguageHelpers do
   Helpers for building language-prefixed URLs.
 
   Chinese remains unprefixed for backwards compatibility with existing links
-  and tests; Russian routes use the `/ru` prefix. Both `/zh/...` and `/ru/...`
-  routes are accepted by the router.
+  and tests; Russian and Spanish routes use `/ru` and `/es` prefixes. All
+  `/zh/...`, `/ru/...`, and `/es/...` routes are accepted by the router.
   """
 
   alias LanguageApp.Languages
 
-  @doc "Prefix segment for a language (`\"\"` for Chinese, `\"/ru\"` for Russian)."
+  @doc "Prefix segment for a language (`\"\"` for Chinese, `\"/ru\"`/`\"/es\"` otherwise)."
   @spec language_prefix(module() | String.t() | nil) :: String.t()
   def language_prefix(nil), do: ""
 
   def language_prefix(language) do
     case Languages.code(language) do
-      "ru" -> "/ru"
-      _ -> ""
+      "zh" -> ""
+      code -> "/#{code}"
     end
   end
 
@@ -78,7 +78,7 @@ defmodule LanguageAppWeb.LanguageHelpers do
   """
   @spec route_language_path(String.t() | nil, module() | String.t() | map() | nil, String.t()) ::
           String.t()
-  def route_language_path(prefix, _language, path) when prefix in ["/zh", "/ru"] do
+  def route_language_path(prefix, _language, path) when prefix in ["/zh", "/ru", "/es"] do
     cond do
       path == "/" -> prefix
       String.starts_with?(path, "/") -> prefix <> path
@@ -104,36 +104,42 @@ defmodule LanguageAppWeb.LanguageHelpers do
     if code == "zh", do: path, else: language_path(code, path)
   end
 
-  @doc "The other supported language module."
+  @doc "The next supported language module (cycles zh -> ru -> es -> zh)."
   def other_language(language) do
-    case Languages.code(language) do
-      "zh" -> Languages.get!("ru")
-      _ -> Languages.get!("zh")
-    end
+    codes = ["zh", "ru", "es"]
+    current = Languages.code(language)
+    index = Enum.find_index(codes, &(&1 == current)) || 0
+    next_code = Enum.at(codes, rem(index + 1, length(codes))) || "zh"
+    Languages.get!(next_code)
   end
 
   @doc "Removes a leading language prefix from a path."
   def strip_language_prefix(path) when is_binary(path) do
-    cond do
-      path == "/ru" -> "/"
-      String.starts_with?(path, "/ru/") -> String.replace_prefix(path, "/ru", "")
-      path == "/zh" -> "/"
-      String.starts_with?(path, "/zh/") -> String.replace_prefix(path, "/zh", "")
-      true -> path
-    end
+    codes = Enum.map(Languages.all(), & &1.code())
+
+    Enum.find_value(codes, path, fn code ->
+      prefix = "/#{code}"
+
+      cond do
+        path == prefix -> "/"
+        String.starts_with?(path, prefix <> "/") -> String.replace_prefix(path, prefix, "")
+        true -> nil
+      end
+    end)
   end
 
   @doc """
-  Returns the literal language route prefix used by `path` (`"/zh"`, `"/ru"`,
-  or `""` for legacy unprefixed routes).
+  Returns the literal language route prefix used by `path` (e.g. `"/zh"`,
+  `"/ru"`, `"/es"`, or `""` for legacy unprefixed routes).
   """
   @spec route_prefix(String.t() | nil) :: String.t()
   def route_prefix(path) when is_binary(path) do
-    cond do
-      path == "/zh" or String.starts_with?(path, "/zh/") -> "/zh"
-      path == "/ru" or String.starts_with?(path, "/ru/") -> "/ru"
-      true -> ""
-    end
+    codes = Enum.map(Languages.all(), & &1.code())
+
+    Enum.find_value(codes, "", fn code ->
+      prefix = "/#{code}"
+      if path == prefix or String.starts_with?(path, prefix <> "/"), do: prefix
+    end)
   end
 
   def route_prefix(_), do: ""
@@ -143,6 +149,7 @@ defmodule LanguageAppWeb.LanguageHelpers do
     case Languages.code(language) do
       "zh" -> "中文"
       "ru" -> "Русский"
+      "es" -> "Español"
       other -> other
     end
   end

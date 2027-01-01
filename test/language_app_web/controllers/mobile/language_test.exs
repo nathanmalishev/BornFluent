@@ -24,9 +24,27 @@ defmodule LanguageAppWeb.Mobile.LanguageTest do
     assert Jason.decode!(bad_conn.resp_body)["error"]["fields"]["language"]
   end
 
-  test "practice config is disabled for Russian and Chinese keeps provider availability", %{
-    conn: conn
-  } do
+  test "dictionary supports Spanish via language param", %{conn: conn} do
+    es_conn = get(conn, "/api/v1/dictionary?language=es")
+    assert es_conn.status == 200
+    es_body = Jason.decode!(es_conn.resp_body)
+    assert body_contains?(es_body["entries"], "simplified", "hola")
+    assert body_contains?(es_body["entries"], "pinyin", "hóla")
+    refute body_contains?(es_body["entries"], "simplified", "你")
+    refute body_contains?(es_body["entries"], "simplified", "я")
+
+    hola = Enum.find(es_body["entries"], &(&1["simplified"] == "hola"))
+    assert hola["audioKey"] =~ ~r/^es\/seed\/audio\/words\//
+  end
+
+  test "practice config is disabled for Russian and Spanish; Chinese keeps provider availability",
+       %{
+         conn: conn
+       } do
+    es_conn = get(conn, "/api/v1/practice/config?language=es")
+    assert es_conn.status == 200
+    assert Jason.decode!(es_conn.resp_body)["enabled"] == false
+
     ru_conn = get(conn, "/api/v1/practice/config?language=ru")
     assert ru_conn.status == 200
     assert Jason.decode!(ru_conn.resp_body)["enabled"] == false
@@ -58,6 +76,71 @@ defmodule LanguageAppWeb.Mobile.LanguageTest do
     payload = MediaManifest.manifest("ru")
     assert payload.version =~ ~r/^[0-9a-f]{16}$/
     assert [%{"key" => "ru/seed/audio/a.mp3"}] = payload.keys
+  end
+
+  test "catalog returns Spanish stories with CEFR levels", %{conn: conn} do
+    manifest_story =
+      LanguageApp.Content.SeedManifest.load!(LanguageApp.Content.SeedManifest.default_path("es"))[
+        "stories"
+      ]
+      |> hd()
+
+    story_fixture(%{
+      language_code: "es",
+      hsk_level: manifest_story["hsk_level"],
+      title_zh: manifest_story["title_zh"],
+      title_en: manifest_story["title_en"],
+      description: manifest_story["description"],
+      cover_image_url: manifest_story["cover_image_url"],
+      status: "published",
+      source: "seed"
+    })
+
+    es_conn = get(conn, "/api/v1/catalog?language=es")
+    assert es_conn.status == 200
+    body = Jason.decode!(es_conn.resp_body)
+    assert length(body["stories"]) >= 1
+    assert Enum.any?(body["stories"], &(&1["slug"] == manifest_story["slug"]))
+    assert Enum.all?(body["stories"], &(&1["hskLevel"] in 1..6))
+  end
+
+  test "Spanish media manifest lists es/seed keys separately" do
+    dir = Path.join(System.tmp_dir!(), "es_media_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(Path.join(dir, "audio"))
+    File.write!(Path.join(dir, "audio/b.mp3"), "mp3")
+
+    old = Application.get_env(:language_app, :mobile_media_manifest_root_es)
+    Application.put_env(:language_app, :mobile_media_manifest_root_es, dir)
+    MediaManifest.reset()
+
+    on_exit(fn ->
+      case old do
+        nil -> Application.delete_env(:language_app, :mobile_media_manifest_root_es)
+        value -> Application.put_env(:language_app, :mobile_media_manifest_root_es, value)
+      end
+
+      MediaManifest.reset()
+      File.rm_rf(dir)
+    end)
+
+    payload = MediaManifest.manifest("es")
+    assert payload.version =~ ~r/^[0-9a-f]{16}$/
+    assert [%{"key" => "es/seed/audio/b.mp3"}] = payload.keys
+  end
+
+  test "community levels for Spanish return CEFR levels 1..6", %{conn: conn} do
+    story_fixture(%{
+      language_code: "es",
+      source: "custom",
+      status: "published",
+      hsk_level: 2
+    })
+
+    es_conn = get(conn, "/api/v1/community/levels?language=es")
+    assert es_conn.status == 200
+    levels = Jason.decode!(es_conn.resp_body)["levels"]
+    assert Enum.map(levels, & &1["level"]) == [1, 2, 3, 4, 5, 6]
+    assert Enum.find(levels, &(&1["level"] == 2))["count"] == 1
   end
 
   test "community levels for Russian return CEFR levels 1..6", %{conn: conn} do

@@ -52,6 +52,7 @@ defmodule LanguageApp.Content.SeedGenerator do
     Pipeline,
     RussianImport,
     SeedManifest,
+    SpanishImport,
     Validator
   }
 
@@ -397,14 +398,19 @@ defmodule LanguageApp.Content.SeedGenerator do
       Repo.aggregate(from(d in DictionaryEntry, where: d.language_code == ^language), :count, :id)
 
     if count == 0 and Keyword.get(opts, :auto_import_hsk, true) do
-      title = if language == "ru", do: "Russian", else: "HSK"
-      progress.("Dictionary is empty; importing #{title} vocabulary first ...")
+      {title, report} =
+        case language do
+          "ru" ->
+            progress.("Dictionary is empty; importing Russian vocabulary first ...")
+            {"Russian", RussianImport.import_file!()}
 
-      report =
-        if language == "ru" do
-          RussianImport.import_file!()
-        else
-          HskImport.import_file!()
+          "es" ->
+            progress.("Dictionary is empty; importing Spanish vocabulary first ...")
+            {"Spanish", SpanishImport.import_file!()}
+
+          _ ->
+            progress.("Dictionary is empty; importing HSK vocabulary first ...")
+            {"HSK", HskImport.import_file!()}
         end
 
       progress.(
@@ -415,8 +421,7 @@ defmodule LanguageApp.Content.SeedGenerator do
     :ok
   end
 
-  defp slug_prefix("ru"), do: "ru"
-  defp slug_prefix(_), do: "hsk"
+  defp slug_prefix(language), do: Languages.data(language)[:slug_prefix] || "hsk"
 
   @doc """
   Validates that a coverage batch can fit the effective story limits before

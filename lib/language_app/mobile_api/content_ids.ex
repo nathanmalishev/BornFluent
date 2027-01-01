@@ -39,15 +39,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
 
   @cache_key {__MODULE__, :cache}
   @build_count_key {__MODULE__, :builds}
-  @hsk_priv_relative "data/hsk_words.json"
-  @manifest_priv_relative "repo/seed_data/stories.json"
-  @ru_hsk_priv_relative "data/ru/words.json"
-  @ru_manifest_priv_relative "repo/seed_data/ru/stories.json"
-  @hsk_fallback_path "priv/data/hsk_words.json"
-  @manifest_fallback_path "priv/repo/seed_data/stories.json"
-  @ru_hsk_fallback_path "priv/data/ru/words.json"
-  @ru_manifest_fallback_path "priv/repo/seed_data/ru/stories.json"
-  @cache_languages ["zh", "ru"]
+  @cache_languages ["zh", "ru", "es"]
 
   @story_offset 1_000_000
   @dictionary_offset 1_000_000
@@ -70,20 +62,16 @@ defmodule LanguageApp.MobileAPI.ContentIds do
 
   @doc "Default dictionary dataset path for a language."
   def hsk_path(language \\ nil) do
-    if language_code(language) == "ru" do
-      resolve_priv_path(@ru_hsk_priv_relative, @ru_hsk_fallback_path)
-    else
-      resolve_priv_path(@hsk_priv_relative, @hsk_fallback_path)
-    end
+    code = language_code(language)
+    data = Languages.data(code)
+    resolve_priv_path(data[:dictionary_priv_relative], data[:dictionary_path])
   end
 
   @doc "Default story manifest path for a language."
   def manifest_path(language \\ nil) do
-    if language_code(language) == "ru" do
-      resolve_priv_path(@ru_manifest_priv_relative, @ru_manifest_fallback_path)
-    else
-      resolve_priv_path(@manifest_priv_relative, @manifest_fallback_path)
-    end
+    code = language_code(language)
+    data = Languages.data(code)
+    resolve_priv_path(data[:manifest_priv_relative], data[:manifest_path])
   end
 
   defp language_code(nil), do: current_language()
@@ -223,7 +211,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   """
   @spec word_audio_key(String.t(), String.t() | nil) :: String.t()
   def word_audio_key(simplified, pinyin) do
-    prefix = if current_language() == "ru", do: "ru/seed", else: "seed"
+    prefix = Languages.data(current_language())[:storage_prefix] || "seed"
     WordAudio.key(simplified, pinyin, prefix)
   end
 

@@ -20,6 +20,25 @@ defmodule LanguageApp.Content.SpeechTest do
       assert Speech.script_path(script: "/tmp/custom.py") == "/tmp/custom.py"
     end
 
+    test "supports Spanish voices with a pinned default female voice" do
+      assert Speech.default_voice("es") == "es-ES-ElviraNeural"
+      assert Speech.default_voice(:es) == "es-ES-ElviraNeural"
+      assert "es-ES-ElviraNeural" in Speech.voices("es")
+      assert "es-ES-XimenaNeural" in Speech.voices_for_gender(:female, "es")
+      assert "es-ES-AlvaroNeural" in Speech.voices_for_gender(:male, "es")
+      assert Speech.valid_voice?("es-ES-ElviraNeural", "es")
+      assert Speech.valid_voice?("es-ES-AlvaroNeural", "es")
+      refute Speech.valid_voice?("es-ES-ElviraNeural", "ru")
+      refute Speech.valid_voice?("ru-RU-SvetlanaNeural", "es")
+      assert Speech.resolve_voice("es-ES-ElviraNeural", "es") == "es-ES-ElviraNeural"
+      assert Speech.resolve_voice("bogus", "es") == "es-ES-ElviraNeural"
+      assert Speech.voice(language: "es") == "es-ES-ElviraNeural"
+      assert Speech.story_voice(language: "es") in Speech.voices("es")
+      assert {"Elvira · warm female", "es-ES-ElviraNeural"} in Speech.voice_options("es")
+      assert Speech.voice_gender("es-ES-ElviraNeural") == :female
+      assert Speech.voice_gender("es-ES-AlvaroNeural") == :male
+    end
+
     test "classifies voices by gender and filters the pool by gender" do
       assert Speech.voice_gender("zh-CN-XiaoxiaoNeural") == :female
       assert Speech.voice_gender("zh-CN-YunxiNeural") == :male

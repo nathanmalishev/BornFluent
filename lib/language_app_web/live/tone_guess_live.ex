@@ -39,10 +39,10 @@ defmodule LanguageAppWeb.ToneGuessLive do
   @session_path "/vocab/tone-guess"
 
   @impl true
-  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+  def mount(_params, _session, %{assigns: %{language_features: %{tone_guesser: false}}} = socket) do
     {:ok,
      socket
-     |> put_flash(:error, gettext("This feature is not available for Russian yet."))
+     |> put_flash(:error, gettext("This feature is not available for this language yet."))
      |> redirect(to: language_home_path(socket.assigns.language))}
   end
 

@@ -406,10 +406,11 @@ defmodule LanguageApp.Content.Pipeline do
                 position: chapter_idx,
                 title_zh:
                   chapter["title_zh"] ||
-                    if(language == "ru",
-                      do: "Глава #{chapter_idx + 1}",
-                      else: "第#{chapter_idx + 1}章"
-                    ),
+                    case language do
+                      "ru" -> "Глава #{chapter_idx + 1}"
+                      "es" -> "Capítulo #{chapter_idx + 1}"
+                      _ -> "第#{chapter_idx + 1}章"
+                    end,
                 title_en: chapter["title_en"]
               }),
               :chapter_create_failed
@@ -1530,7 +1531,11 @@ defmodule LanguageApp.Content.Pipeline do
           "position" => chapter_idx,
           "title_zh" =>
             chapter["title_zh"] ||
-              if(language == "ru", do: "Глава #{chapter_idx + 1}", else: "第#{chapter_idx + 1}章"),
+              case language do
+                "ru" -> "Глава #{chapter_idx + 1}"
+                "es" -> "Capítulo #{chapter_idx + 1}"
+                _ -> "第#{chapter_idx + 1}章"
+              end,
           "title_en" => chapter["title_en"],
           "audio_url" => nil,
           "audio_duration_ms" => nil,
@@ -1663,6 +1668,7 @@ defmodule LanguageApp.Content.Pipeline do
       has_target? =
         case language do
           "ru" -> Regex.match?(~r/\p{Cyrillic}/u, trimmed)
+          "es" -> Regex.match?(~r/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/u, trimmed)
           _ -> Regex.match?(~r/\p{Han}/u, trimmed)
         end
 
@@ -1914,7 +1920,7 @@ defmodule LanguageApp.Content.Pipeline do
     title_zh = get_any(story_or_record, "title_zh") || "story"
     title_en = get_any(story_or_record, "title_en") || ""
     hash = :erlang.phash2({language, level, title_zh, title_en})
-    prefix = if language == "ru", do: "ru", else: "hsk"
+    prefix = Languages.data(language)[:slug_prefix] || "hsk"
     "#{prefix}#{level}-#{Integer.to_string(hash, 36)}"
   end
 

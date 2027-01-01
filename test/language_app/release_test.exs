@@ -110,6 +110,127 @@ defmodule LanguageApp.ReleaseTest do
     assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == clip_key
   end
 
+  test "Spanish sync links custom-root clips using the es/seed prefix", %{} do
+    dir = temp_dir()
+    manifest_path = save_manifest!(dir, "es-empty.json", [])
+    es_root = Path.join(dir, "es-root")
+
+    entry =
+      dictionary_entry_fixture(%{
+        language_code: "es",
+        simplified: "hola",
+        pinyin: "hola",
+        definitions: ["hello"],
+        hsk_level: 1
+      })
+
+    clip_key = WordAudio.key("hola", "hola", "es/seed")
+    clip_path = Path.join(es_root, String.replace_prefix(clip_key, "es/seed/", ""))
+    File.mkdir_p!(Path.dirname(clip_path))
+    File.write!(clip_path, "mp3")
+
+    synced =
+      Release.sync(
+        language: "es",
+        manifest_path: manifest_path,
+        dictionary_path: "/nonexistent/es.json",
+        seed_audio_root: es_root
+      )
+
+    assert synced.language == "es"
+    assert synced.word_audio_linked >= 1
+    assert Repo.get_by!(DictionaryEntry, id: entry.id).audio_url == clip_key
+  end
+
+  test "Spanish sync imports Spanish dictionary and restores Spanish manifest", %{} do
+    dir = temp_dir()
+
+    dictionary_path = Path.join(dir, "es_words.json")
+
+    File.write!(
+      dictionary_path,
+      Jason.encode!([
+        %{
+          "simplified" => "hola",
+          "traditional" => nil,
+          "pinyin" => "hola",
+          "definitions" => ["hello"],
+          "hsk_level" => 1,
+          "pos" => "interjection",
+          "frequency_rank" => 1,
+          "forms" => ["hola"]
+        }
+      ])
+    )
+
+    story =
+      story_record(%{
+        "slug" => "es-release-sync-1",
+        "language" => "es",
+        "title_zh" => "Hola",
+        "title_en" => "Hello",
+        "cover_image_url" => "es/seed/covers/es-release-sync-1.svg",
+        "chapters" => [
+          %{
+            "position" => 0,
+            "title_zh" => "Capítulo uno",
+            "title_en" => "Chapter One",
+            "audio_url" => "es/seed/audio/es-release-sync-1/chapter-1.mp3",
+            "audio_duration_ms" => 800,
+            "sentences" => [
+              %{
+                "position" => 0,
+                "zh_text" => "Hola.",
+                "pinyin" => "Hola.",
+                "en_text" => "Hello.",
+                "audio_url" => "es/seed/audio/es-release-sync-1/chapter-1/sentence-1.mp3",
+                "audio_start_ms" => 0,
+                "audio_end_ms" => 800,
+                "tokens" => [
+                  %{
+                    "position" => 0,
+                    "surface" => "Hola",
+                    "pinyin" => "hola",
+                    "hsk_level" => 1,
+                    "char_start" => 0,
+                    "char_end" => 4,
+                    "start_ms" => 30,
+                    "end_ms" => 700,
+                    "dictionary_simplified" => "hola",
+                    "dictionary_pinyin" => "hola"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      })
+
+    manifest_path = save_manifest!(dir, "es-stories.json", [story])
+
+    synced =
+      Release.sync(
+        language: "es",
+        manifest_path: manifest_path,
+        dictionary_path: dictionary_path,
+        auto_import_cedict: false,
+        link_word_audio: false
+      )
+
+    assert %{
+             dictionary_imported: 1,
+             stories: 1,
+             chapters: 1,
+             sentences: 1,
+             tokens: 1,
+             language: "es"
+           } = synced
+
+    restored = Repo.get_by!(LanguageApp.Library.Story, title_zh: "Hola")
+    assert restored.language_code == "es"
+    assert restored.cover_image_url == "es/seed/covers/es-release-sync-1.svg"
+  end
+
   test "skips word audio linking during Release.sync on R2 until seed asset sync succeeds" do
     dir = temp_dir()
     manifest_path = save_manifest!(dir, "empty.json", [])

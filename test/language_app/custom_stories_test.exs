@@ -274,6 +274,55 @@ defmodule LanguageApp.CustomStoriesTest do
       assert request.word_list == ["мама"]
     end
 
+    test "supports Spanish language requests, CEFR level validation, and default Spanish voice",
+         %{
+           user: user
+         } do
+      dictionary_entry_fixture(%{
+        language_code: "es",
+        simplified: "hola",
+        pinyin: "hóla",
+        definitions: ["hello"],
+        hsk_level: 1
+      })
+
+      dictionary_entry_fixture(%{
+        language_code: "es",
+        simplified: "casa",
+        pinyin: "cása",
+        definitions: ["house"],
+        hsk_level: 1
+      })
+
+      assert CustomStories.word_list_breakdown("hola, casa, xyzzy", language: "es") == %{
+               recognized: ["hola", "casa"],
+               unrecognized: ["xyzzy"]
+             }
+
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "language_code" => "es",
+                 "word_list" => "hola, casa",
+                 "hsk_level" => 1
+               })
+
+      assert request.language_code == "es"
+      assert request.word_list == ["hola", "casa"]
+      assert request.voice == "es-ES-ElviraNeural"
+
+      assert {:error, changeset} =
+               CustomStories.create_request(user.id, %{
+                 "language_code" => "es",
+                 "word_list" => "hola",
+                 "hsk_level" => 7
+               })
+
+      assert Map.has_key?(errors_on(changeset), :hsk_level)
+
+      requests = CustomStories.list_user_requests(user.id, language: "es", limit: 1)
+      assert Enum.map(requests, & &1.id) == [request.id]
+    end
+
     test "allows words above the selected HSK level and accepts unlimited words", %{
       user: user
     } do

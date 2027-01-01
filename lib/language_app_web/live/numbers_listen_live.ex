@@ -3,15 +3,17 @@ defmodule LanguageAppWeb.NumbersListenLive do
   Numbers-only listening practice (`/vocab/listen/numbers`), requires auth.
 
   The learner picks a number difficulty (`easy` 1–99, `medium` 100–999,
-  `hard` 1,000–99,999), hears a spoken Mandarin number, and types digits,
-  Chinese characters, or pinyin. Grading is deterministic via
-  `LanguageApp.Numbers.matches?/2`, and all resumable state (`level`, `seed`,
-  `q`, `a`, `s`, `r`, `o`) lives in URL query params so reload, reconnect, and
-  browser back/forward restore the exact question and progress.
+  `hard` 1,000–99,999), hears a spoken number in the current language
+  (Mandarin or Spanish), and types digits or number words. Grading is
+  deterministic via `LanguageApp.Numbers.matches?/3`, and all resumable state
+  (`level`, `seed`, `q`, `a`, `s`, `r`, `o`) lives in URL query params so
+  reload, reconnect, and browser back/forward restore the exact question and
+  progress.
   """
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.Content.NumberAudio
+  alias LanguageApp.Languages
   alias LanguageApp.Numbers
 
   @round_limit 10
@@ -20,10 +22,10 @@ defmodule LanguageAppWeb.NumbersListenLive do
   @url_keys ~w(level seed q a s r o e)
 
   @impl true
-  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+  def mount(_params, _session, %{assigns: %{language_features: %{number_games: false}}} = socket) do
     {:ok,
      socket
-     |> put_flash(:error, gettext("Number games are not available for Russian yet."))
+     |> put_flash(:error, gettext("Number games are not available for this language yet."))
      |> redirect(to: language_home_path(socket.assigns.language))}
   end
 
@@ -54,7 +56,10 @@ defmodule LanguageAppWeb.NumbersListenLive do
   def handle_event("choose_level", %{"level" => raw_level}, socket) do
     level = Numbers.normalize_level(raw_level)
     seed = random_seed()
-    values = Numbers.list_rounds(level, seed, @round_limit) |> Enum.map(& &1.value)
+    language = language_code(socket)
+
+    values =
+      Numbers.list_rounds(level, seed, @round_limit, language) |> Enum.map(& &1.value)
 
     params = session_params(level, seed, [], nil, nil, values)
     {:noreply, push_patch(socket, to: numbers_path(params))}
@@ -74,7 +79,10 @@ defmodule LanguageAppWeb.NumbersListenLive do
           {:noreply, assign(socket, :answer_error, gettext("That answer is too long."))}
 
         true ->
-          score = if Numbers.matches?(socket.assigns.current.value, normalized), do: 100, else: 0
+          score =
+            if Numbers.matches?(socket.assigns.current.value, normalized, language_code(socket)),
+              do: 100,
+              else: 0
 
           params =
             session_params(
@@ -121,8 +129,11 @@ defmodule LanguageAppWeb.NumbersListenLive do
     if is_atom(socket.assigns.level) and socket.assigns.level in @levels do
       seed = random_seed()
 
+      language = language_code(socket)
+
       values =
-        Numbers.list_rounds(socket.assigns.level, seed, @round_limit) |> Enum.map(& &1.value)
+        Numbers.list_rounds(socket.assigns.level, seed, @round_limit, language)
+        |> Enum.map(& &1.value)
 
       params = session_params(socket.assigns.level, seed, [], nil, nil, values)
       {:noreply, push_patch(socket, to: numbers_path(params))}
@@ -155,7 +166,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
   def handle_event("retry_audio", _params, socket) do
     if socket.assigns.current != nil and not socket.assigns.unavailable? and
          not socket.assigns.summary? do
-      audio_url = audio_url_for(socket.assigns.current)
+      audio_url = audio_url_for(socket.assigns.current, language_code(socket))
       previous_url = socket.assigns.audio_url
 
       params =
@@ -227,9 +238,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
                   {gettext("Choose a number range")}
                 </h2>
                 <p class="mt-1 text-sm text-base-content/65">
-                  {gettext(
-                    "10 rounds. Numbers may be read in several valid ways; digits, Chinese characters, or pinyin are accepted."
-                  )}
+                  {numbers_setup_copy(@language)}
                 </p>
               </section>
 
@@ -371,7 +380,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
                     label={gettext("Your answer")}
                     maxlength="60"
                     autocomplete="off"
-                    placeholder={gettext("e.g. 105, 一百零五, or yi bai ling wu")}
+                    placeholder={numbers_placeholder(@language)}
                     required
                   />
                   <p
@@ -430,13 +439,20 @@ defmodule LanguageAppWeb.NumbersListenLive do
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-base-content/50">
                       {gettext("Correct number")}
                     </p>
-                    <p id="numbers-correct-value" class="font-cjk text-base font-semibold">
+                    <p
+                      id="numbers-correct-value"
+                      class={["text-base font-semibold", zh_language?(@language) && "font-cjk"]}
+                    >
                       {@current.value}
                     </p>
                     <p id="numbers-correct-zh" class="text-sm font-medium text-primary">
                       {@current.zh_text}
                     </p>
-                    <p id="numbers-correct-pinyin" class="text-sm text-base-content/70">
+                    <p
+                      :if={@current.pinyin not in [nil, ""]}
+                      id="numbers-correct-pinyin"
+                      class="text-sm text-base-content/70"
+                    >
                       {@current.pinyin}
                     </p>
                     <p id="numbers-correct-variants" class="text-xs text-base-content/55">
@@ -580,6 +596,8 @@ defmodule LanguageAppWeb.NumbersListenLive do
   end
 
   defp apply_session_params(socket, params, level, seed) do
+    language = language_code(socket)
+
     history =
       case parse_history(params["r"]) do
         {:ok, scores} -> scores
@@ -596,7 +614,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
           values
 
         _ ->
-          Numbers.list_rounds(level, seed, @round_limit)
+          Numbers.list_rounds(level, seed, @round_limit, language)
           |> Enum.map(& &1.value)
           |> Enum.take(@round_limit)
       end
@@ -607,7 +625,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
     rounds =
       round_values
       |> Enum.with_index()
-      |> Enum.map(fn {value, index} -> Numbers.build_round(value, seed, index) end)
+      |> Enum.map(fn {value, index} -> Numbers.build_round(value, seed, index, language) end)
 
     unavailable? = length(rounds) < @round_limit
     summary? = q >= @round_limit
@@ -635,14 +653,14 @@ defmodule LanguageAppWeb.NumbersListenLive do
           parsed
 
         current != nil ->
-          if Numbers.matches?(current.value, answer), do: 100, else: 0
+          if Numbers.matches?(current.value, answer, language), do: 100, else: 0
 
         true ->
           0
       end
 
     graded? = is_binary(answer) and is_integer(score)
-    audio_url = audio_url_for(current)
+    audio_url = audio_url_for(current, language)
 
     playback_failed? =
       params["e"] == "1" and is_binary(audio_url) and not unavailable? and not summary?
@@ -681,10 +699,10 @@ defmodule LanguageAppWeb.NumbersListenLive do
     end
   end
 
-  defp audio_url_for(nil), do: nil
+  defp audio_url_for(nil, _language), do: nil
 
-  defp audio_url_for(%{zh_text: zh_text}) do
-    case NumberAudio.ensure_url(zh_text, assume_remote_exists: true) do
+  defp audio_url_for(%{zh_text: zh_text}, language) do
+    case NumberAudio.ensure_url(zh_text, language: language, assume_remote_exists: true) do
       {:ok, %{url: url}} -> url
       {:error, _reason} -> nil
     end
@@ -793,4 +811,30 @@ defmodule LanguageAppWeb.NumbersListenLive do
   end
 
   defp random_seed, do: :rand.uniform(999_999_999)
+
+  defp language_code(socket) do
+    socket.assigns[:language_code] || Languages.code(socket.assigns.language)
+  end
+
+  defp zh_language?(language), do: Languages.code(language) == "zh"
+
+  defp numbers_setup_copy(language) do
+    if zh_language?(language) do
+      gettext(
+        "10 rounds. Numbers may be read in several valid ways; digits, Chinese characters, or pinyin are accepted."
+      )
+    else
+      gettext(
+        "10 rounds. Type the number you heard in digits or Spanish words (accents optional)."
+      )
+    end
+  end
+
+  defp numbers_placeholder(language) do
+    if zh_language?(language) do
+      gettext("e.g. 105, 一百零五, or yi bai ling wu")
+    else
+      gettext("e.g. 105 or ciento cinco")
+    end
+  end
 end

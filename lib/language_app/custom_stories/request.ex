@@ -119,7 +119,7 @@ defmodule LanguageApp.CustomStories.Request do
     ])
     |> validate_inclusion(:kind, @kinds)
     |> validate_inclusion(:format, @formats)
-    |> validate_inclusion(:language_code, ~w(zh ru))
+    |> validate_inclusion(:language_code, ~w(zh ru es))
     |> validate_length(:title, max: 200)
     |> validate_length(:prompt, max: @max_prompt_length)
     |> validate_inclusion(:vocab_preference, @vocab_preferences)
@@ -164,7 +164,9 @@ defmodule LanguageApp.CustomStories.Request do
       voice when is_binary(voice) ->
         trimmed = String.trim(voice)
 
-        if trimmed != "" and LanguageApp.Content.Speech.valid_voice?(trimmed) do
+        language = get_field(changeset, :language_code)
+
+        if trimmed != "" and LanguageApp.Content.Speech.valid_voice?(trimmed, language) do
           changeset
         else
           add_error(changeset, :voice, "is not an available voice")

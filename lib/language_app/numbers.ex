@@ -1,13 +1,20 @@
 defmodule LanguageApp.Numbers do
   @moduledoc """
-  Mandarin number utilities for the listening-game number modes.
+  Number utilities for the listening-game number modes.
 
-  Handles number→Chinese reading conversion (standard, colloquial `两`/
-  shorthand, and digit-by-digit forms), learner answer parsing/matching
-  (digits, Chinese characters, tone-less pinyin), deterministic number-round
-  generation, and deterministic sequence/hit-window validation for the
-  Spot Your Number game.
+  Supports Mandarin Chinese (`zh`, default) and Spanish (`es`).
+
+  For Chinese it handles number→Chinese reading conversion (standard,
+  colloquial `两`/shorthand, and digit-by-digit forms), learner answer
+  parsing/matching (digits, Chinese characters, tone-less pinyin),
+  deterministic number-round generation, and deterministic sequence/hit-window
+  validation for the Spot Your Number game. Spanish uses Spanish number words,
+  accepts digits or accent/punctuation-insensitive Spanish words, and keeps the
+  same round/sequence data contract.
   """
+
+  alias LanguageApp.Languages
+  alias LanguageApp.Numbers.Spanish, as: SpanishNumbers
 
   @levels [:easy, :medium, :hard]
   @digits %{
@@ -101,21 +108,31 @@ defmodule LanguageApp.Numbers do
     do: sample_range(1000..9999, 100, 202) ++ sample_range(10_000..99_999, 50, 303)
 
   @doc "All spoken texts the games can play for `number`."
-  @spec spoken_texts(integer()) :: [String.t()]
-  def spoken_texts(number) when is_integer(number) and number >= 0 do
-    [
-      to_chinese(number),
-      colloquial(number),
-      if(number >= 100, do: digit_by_digit(number), else: to_chinese(number))
-    ]
-    |> Enum.uniq()
+  @spec spoken_texts(integer(), String.t()) :: [String.t()]
+  def spoken_texts(number, language \\ "zh") when is_integer(number) and number >= 0 do
+    case normalize_language(language) do
+      "es" ->
+        SpanishNumbers.variants(number)
+
+      _ ->
+        [
+          to_chinese(number),
+          colloquial(number),
+          if(number >= 100, do: digit_by_digit(number), else: to_chinese(number))
+        ]
+        |> Enum.uniq()
+    end
   end
 
   @doc "All distinct spoken texts that need pre-generated audio for all levels."
-  @spec pregen_texts() :: [String.t()]
-  def pregen_texts do
+  @spec pregen_texts(String.t()) :: [String.t()]
+  def pregen_texts(language \\ "zh") do
+    language = normalize_language(language)
+
     @levels
-    |> Enum.flat_map(fn level -> level |> catalog() |> Enum.flat_map(&spoken_texts/1) end)
+    |> Enum.flat_map(fn level ->
+      level |> catalog() |> Enum.flat_map(&spoken_texts(&1, language))
+    end)
     |> Enum.uniq()
     |> Enum.sort()
   end
@@ -167,16 +184,37 @@ defmodule LanguageApp.Numbers do
     shorten_trailing(with_liang, number)
   end
 
-  @doc "All distinct Chinese readings accepted for `number`."
-  @spec variants(non_neg_integer()) :: [String.t()]
-  def variants(number) when is_integer(number) and number >= 0 do
-    [
-      to_chinese(number),
-      colloquial(number),
-      digit_by_digit(number)
-    ]
-    |> Enum.reject(&(&1 == ""))
-    |> Enum.uniq()
+  @doc "All distinct readings accepted for `number` in the given language."
+  @spec variants(non_neg_integer(), String.t()) :: [String.t()]
+  def variants(number, language \\ "zh") when is_integer(number) and number >= 0 do
+    case normalize_language(language) do
+      "es" ->
+        SpanishNumbers.variants(number)
+
+      _ ->
+        [
+          to_chinese(number),
+          colloquial(number),
+          digit_by_digit(number)
+        ]
+        |> Enum.reject(&(&1 == ""))
+        |> Enum.uniq()
+    end
+  end
+
+  @doc "Converts a non-negative integer to words for the given language."
+  @spec to_words(non_neg_integer(), String.t()) :: String.t()
+  def to_words(number, language \\ "zh") when is_integer(number) and number >= 0 do
+    case normalize_language(language) do
+      "es" -> SpanishNumbers.to_words(number)
+      _ -> to_chinese(number)
+    end
+  end
+
+  @doc "Converts 0..99,999 to standard Spanish number words."
+  @spec to_spanish(non_neg_integer()) :: String.t()
+  def to_spanish(number) when is_integer(number) and number >= 0 do
+    SpanishNumbers.to_words(number)
   end
 
   @doc "Converts a Chinese number reading into spaces-separated pinyin."
@@ -202,8 +240,22 @@ defmodule LanguageApp.Numbers do
   digit-by-digit sequences like `一零五`). Returns nil for unparseable input.
   Pinyin matching is handled separately by `matches?/2`.
   """
-  @spec parse_answer(String.t() | term()) :: integer() | nil
-  def parse_answer(answer) when is_binary(answer) do
+  @spec parse_answer(String.t() | term(), String.t()) :: integer() | nil
+  def parse_answer(answer, language \\ "zh")
+
+  def parse_answer(answer, language) when is_binary(answer) do
+    case normalize_language(language) do
+      "es" ->
+        SpanishNumbers.parse_answer(answer)
+
+      _ ->
+        parse_answer_zh(answer)
+    end
+  end
+
+  def parse_answer(_answer, _language), do: nil
+
+  defp parse_answer_zh(answer) do
     cleaned =
       answer
       |> String.trim()
@@ -224,18 +276,26 @@ defmodule LanguageApp.Numbers do
     end
   end
 
-  def parse_answer(_answer), do: nil
-
   @doc """
   True when `answer` matches `number` as digits, Chinese characters, or
   tone-insensitive pinyin.
   """
-  @spec matches?(integer(), String.t() | term()) :: boolean()
-  def matches?(number, answer) when is_integer(number) do
+  @spec matches?(integer(), String.t() | term(), String.t()) :: boolean()
+  def matches?(number, answer, language \\ "zh") when is_integer(number) do
+    case normalize_language(language) do
+      "es" ->
+        SpanishNumbers.matches?(number, answer)
+
+      _ ->
+        matches_zh?(number, answer)
+    end
+  end
+
+  defp matches_zh?(number, answer) do
     if is_binary(answer) do
       cleaned_chinese = normalize_text(answer)
 
-      parsed = parse_answer(answer)
+      parsed = parse_answer_zh(answer)
 
       parsed == number or
         cleaned_chinese in Enum.map(variants(number), &normalize_text/1) or
@@ -249,18 +309,19 @@ defmodule LanguageApp.Numbers do
   Generates a deterministic list of `limit` number rounds for a difficulty and
   seed. Each round has a spoken Chinese variant and all accepted variants.
   """
-  @spec list_rounds(level(), integer(), pos_integer()) :: [map()]
-  def list_rounds(level, seed, limit \\ 10)
+  @spec list_rounds(level(), integer(), pos_integer(), String.t()) :: [map()]
+  def list_rounds(level, seed, limit \\ 10, language \\ "zh")
       when limit > 0 do
     level = normalize_level(level)
     seed = normalize_seed(seed)
+    language = normalize_language(language)
     rng = seed_rng(seed)
 
     {rounds, _rng} =
       Enum.reduce_while(1..limit, {[], rng}, fn index, {acc, rng} ->
         case pick_unique_number(level, rng, MapSet.new(Enum.map(acc, & &1.value))) do
           {:ok, number, rng} ->
-            round = build_round(number, seed, index - 1)
+            round = build_round(number, seed, index - 1, language)
             {:cont, {[round | acc], rng}}
 
           :error ->
@@ -272,23 +333,42 @@ defmodule LanguageApp.Numbers do
   end
 
   @doc "Builds the round metadata for an explicit number value."
-  @spec build_round(integer(), integer(), non_neg_integer()) :: map()
-  def build_round(number, seed, index)
+  @spec build_round(integer(), integer(), non_neg_integer(), String.t()) :: map()
+  def build_round(number, seed, index, language \\ "zh")
       when is_integer(number) and number >= 0 and is_integer(index) and index >= 0 do
     seed = normalize_seed(seed)
-    reading_variants = variants(number)
-    spoken = pick_spoken_variant(number, reading_variants, seed, index + 1)
+    language = normalize_language(language)
 
-    %{
-      id: "#{index}-#{number}",
-      index: index,
-      value: number,
-      chinese: to_chinese(number),
-      zh_text: spoken,
-      pinyin: to_pinyin(spoken),
-      variants: reading_variants,
-      pinyin_variants: Enum.map(reading_variants, &to_pinyin/1)
-    }
+    case language do
+      "es" ->
+        words = SpanishNumbers.to_words(number)
+
+        %{
+          id: "#{index}-#{number}",
+          index: index,
+          value: number,
+          chinese: words,
+          zh_text: words,
+          pinyin: "",
+          variants: [words],
+          pinyin_variants: []
+        }
+
+      _ ->
+        reading_variants = variants(number)
+        spoken = pick_spoken_variant(number, reading_variants, seed, index + 1)
+
+        %{
+          id: "#{index}-#{number}",
+          index: index,
+          value: number,
+          chinese: to_chinese(number),
+          zh_text: spoken,
+          pinyin: to_pinyin(spoken),
+          variants: reading_variants,
+          pinyin_variants: Enum.map(reading_variants, &to_pinyin/1)
+        }
+    end
   end
 
   @doc """
@@ -301,6 +381,7 @@ defmodule LanguageApp.Numbers do
   def spot_round(level, seed, opts \\ []) do
     level = normalize_level(level)
     seed = normalize_seed(seed)
+    language = opts |> Keyword.get(:language, "zh") |> normalize_language()
     rng = seed_rng(seed)
 
     total = opts |> Keyword.get(:total) |> normalize_total()
@@ -330,16 +411,16 @@ defmodule LanguageApp.Numbers do
             {head, tail}
           end
 
-        reading_variants = variants(number)
-        spoken = pick_spoken_variant(number, reading_variants, seed, index + 1)
-        duration_ms = estimate_duration_ms(spoken)
+        reading_variants = variants(number, language)
+        spoken = pick_spoken_variant(number, reading_variants, seed, index + 1, language)
+        duration_ms = estimate_duration_ms(spoken, language)
         {gap, rng} = random_gap(min_gap, max_gap, rng)
 
         item = %{
           index: index,
           number: number,
           zh_text: spoken,
-          pinyin: to_pinyin(spoken),
+          pinyin: item_pinyin(spoken, language),
           variants: reading_variants,
           target?: number == target,
           duration_ms: duration_ms,
@@ -359,8 +440,8 @@ defmodule LanguageApp.Numbers do
       level: level,
       seed: seed,
       target: target,
-      target_chinese: to_chinese(target),
-      target_pinyin: to_pinyin(to_chinese(target)),
+      target_chinese: target_chinese(target, language),
+      target_pinyin: target_pinyin(target, language),
       total: total,
       items: items,
       total_duration_ms: (List.last(items) && List.last(items).hit_deadline_ms) || 0
@@ -595,20 +676,51 @@ defmodule LanguageApp.Numbers do
     random_in_range(min_gap, max_gap, rng)
   end
 
-  defp pick_spoken_variant(number, reading_variants, seed, index) do
-    kind =
-      case rem(:erlang.phash2({seed, index}), 3) do
-        0 -> to_chinese(number)
-        1 -> colloquial(number)
-        2 -> if(number >= 100, do: digit_by_digit(number), else: to_chinese(number))
-      end
+  defp pick_spoken_variant(number, reading_variants, seed, index, language \\ "zh") do
+    case language do
+      "es" ->
+        SpanishNumbers.to_words(number)
 
-    if kind in reading_variants, do: kind, else: hd(reading_variants)
+      _ ->
+        kind =
+          case rem(:erlang.phash2({seed, index}), 3) do
+            0 -> to_chinese(number)
+            1 -> colloquial(number)
+            2 -> if(number >= 100, do: digit_by_digit(number), else: to_chinese(number))
+          end
+
+        if kind in reading_variants, do: kind, else: hd(reading_variants)
+    end
   end
+
+  defp item_pinyin(_spoken, "es"), do: ""
+  defp item_pinyin(spoken, _language), do: to_pinyin(spoken)
+
+  defp target_chinese(target, "es"), do: SpanishNumbers.to_words(target)
+  defp target_chinese(target, _language), do: to_chinese(target)
+
+  defp target_pinyin(_target, "es"), do: ""
+  defp target_pinyin(target, _language), do: to_pinyin(to_chinese(target))
+
+  defp normalize_language(language) when is_atom(language) and not is_nil(language),
+    do: normalize_language(Atom.to_string(language))
+
+  defp normalize_language(language) when is_binary(language) do
+    case Languages.normalize(language) do
+      "es" -> "es"
+      _ -> "zh"
+    end
+  end
+
+  defp normalize_language(_language), do: "zh"
 
   defp hit_window_ms(duration_ms), do: max(duration_ms, @hit_window_ms)
 
-  defp estimate_duration_ms(spoken) do
+  defp estimate_duration_ms(spoken, "es") do
+    max(700, 62 * String.length(spoken) + 350)
+  end
+
+  defp estimate_duration_ms(spoken, _language) do
     max(700, 180 * String.length(spoken) + 350)
   end
 

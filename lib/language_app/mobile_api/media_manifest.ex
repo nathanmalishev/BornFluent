@@ -14,7 +14,7 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
 
   @cache_key {__MODULE__, :cache}
   @build_count_key {__MODULE__, :builds}
-  @languages ["zh", "ru"]
+  @languages ["zh", "ru", "es"]
 
   @doc "Clears the cached manifests and build counter (used by tests/restores)."
   def reset do
@@ -51,6 +51,13 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
     end
   end
 
+  def root(language) when language in ["es", :es] do
+    case Application.get_env(:language_app, :mobile_media_manifest_root_es) do
+      path when is_binary(path) and path != "" -> path
+      _ -> SeedAssets.default_root("es")
+    end
+  end
+
   def root(_language) do
     case Application.get_env(:language_app, :mobile_media_manifest_root) do
       path when is_binary(path) and path != "" -> path
@@ -63,7 +70,7 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
   Defaults to Chinese (`zh`); each language has its own cache and key prefix.
   """
   def manifest(language \\ "zh") do
-    language = if language in ["ru", :ru], do: "ru", else: "zh"
+    language = LanguageApp.Languages.code_or_default(language)
     root = root(language)
     key = {@cache_key, language}
 
@@ -87,7 +94,7 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
   end
 
   defp build(root, language) do
-    key_prefix = if language == "ru", do: "ru/seed", else: "seed"
+    key_prefix = LanguageApp.Languages.data(language)[:storage_prefix] || "seed"
     keys = scan(root, key_prefix)
     version = version_for(keys)
     body = Jason.encode!(%{version: version, keys: keys})

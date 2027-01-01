@@ -658,5 +658,26 @@ defmodule LanguageAppWeb.PracticeControllerTest do
 
       assert json_response(conn, 503)["error"]["code"] == "practice_unavailable"
     end
+
+    test "returns 503 practice_unavailable for Spanish (assessment disabled)", %{
+      conn: conn,
+      tmp_dir: tmp_dir
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          language_code: "es",
+          simplified: "hola",
+          pinyin: "hola",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      conn = put_session(conn, "language_code", "es")
+      upload = upload(tmp_dir)
+
+      response = post(conn, ~p"/practice/assess", assess_params(entry, upload))
+      assert json_response(response, 503)["error"]["code"] == "practice_unavailable"
+      assert Repo.aggregate(LanguageApp.Practice.Attempt, :count) == 0
+    end
   end
 end

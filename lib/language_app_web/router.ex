@@ -35,6 +35,10 @@ defmodule LanguageAppWeb.Router do
     plug LanguageAppWeb.Plugs.PutLanguageSession, "ru"
   end
 
+  pipeline :language_es do
+    plug LanguageAppWeb.Plugs.PutLanguageSession, "es"
+  end
+
   pipeline :api do
     plug :accepts, ["json"]
   end
@@ -194,9 +198,13 @@ defmodule LanguageAppWeb.Router do
     post "/practice/assess", PracticeController, :assess
   end
 
-  # Literal language-prefixed aliases (`/zh/...` and `/ru/...`). Literal
+  # Literal language-prefixed aliases (`/zh/...`, `/ru/...`, `/es/...`). Literal
   # segments avoid colliding with the admin `/:admin_prefix` scope.
-  for {lang, pipeline} <- [{"zh", :language_zh}, {"ru", :language_ru}] do
+  for {lang, pipeline} <- [
+        {"zh", :language_zh},
+        {"ru", :language_ru},
+        {"es", :language_es}
+      ] do
     scope "/#{lang}", LanguageAppWeb do
       pipe_through [:browser, pipeline]
 

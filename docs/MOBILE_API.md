@@ -107,7 +107,7 @@
 
 ### 2.1.1 Study language parameter
 
-All `/api/v1` endpoints accept an optional `language` query parameter (`zh` default, `ru` supported). Chinese requests without the parameter remain byte-for-byte compatible with the existing contract and deterministic IDs. Russian requests return Russian catalog/dictionary/community/custom content with its own deterministic ID namespace; unknown languages return `422 validation_error` with `fields.language`. Practice assessment is disabled for Russian (`enabled: false`, `503` on assess) in v1. Media manifest requests accept `language` and return only that language's keys (`seed/...` vs `ru/seed/...`).
+All `/api/v1` endpoints accept an optional `language` query parameter (`zh` default, `ru` and `es` supported). Chinese requests without the parameter remain byte-for-byte compatible with the existing contract and deterministic IDs. Russian and Spanish requests return their own catalog/dictionary/community/custom content with per-language deterministic ID namespaces; unknown languages return `422 validation_error` with `fields.language`. Practice assessment is disabled for Russian and Spanish (`enabled: false`, `503` on assess) in v1. Media manifest requests accept `language` and return only that language's keys (`seed/...`, `ru/seed/...`, or `es/seed/...`). Spanish levels are CEFR 1..6 (A1–C2); listening and number-game endpoints are enabled for Spanish.
 
 ### 2.2 Error envelope and status codes
 
@@ -719,8 +719,11 @@ e.g. `LanguageApp.MobileAPI.ContentIds` (or `LanguageApp.MobileContentIds`).
 ### 4.1 Mobile ID algorithms (must match exactly)
 
 Sources (in this repo): `priv/repo/seed_data/stories.json` (156 stories; the
-first 123 legacy stories keep their original IDs) and `priv/data/hsk_words.json`
-(11,092 rows → 11,008 deduped entries).
+first 123 legacy stories keep their original IDs), `priv/repo/seed_data/ru/stories.json` (19 stories),
+`priv/repo/seed_data/es/stories.json` (19 stories), `priv/data/hsk_words.json`
+(11,092 rows → 11,008 deduped entries), `priv/data/ru/words.json` (317 entries),
+and `priv/data/es/words.json` (549 entries). Per-language dictionary story IDs use
+that language's manifest order and its own audio key prefix (`seed/`, `ru/seed/`, `es/seed/`).
 
 1. **Dictionary mobile ID** — 1-based index of the first occurrence of
    `(simplified, pinyin || "")` when iterating `hsk_words.json` in file order
@@ -750,7 +753,7 @@ story/chapter/sentence mobile ID (shipped apps and saved `referenceSentenceId`
 values would then resolve to unrelated sentences). Add new stories only at the
 end of the manifest: `SeedManifest.save!/2` preserves order and
 `SeedManifest.upsert_story/3` replaces matching stories in place. The first 123
-Chinese stories (and first 9 Russian stories) are pinned by
+Chinese stories, first 9 Russian stories, and all 19 Spanish seed stories are pinned by
 `test/fixtures/legacy_mobile_story_order.json` + `content_ids_test.exs`.
 
 Ranges used by the bundled catalog (avoid collisions for custom stories):

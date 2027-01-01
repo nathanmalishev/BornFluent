@@ -307,6 +307,28 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert Settings.get_user_settings(user.id).continuous_reading == false
     end
 
+    test "hides the Traditional Chinese Phase 2 note for Russian and Spanish settings", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, _} = Settings.update_user_settings(user.id, %{default_language: "ru"})
+      conn = log_in_user(conn, user)
+
+      {:ok, ru_view, _html} = live(conn, "/ru/settings")
+      assert has_element?(ru_view, "#settings-page")
+      refute has_element?(ru_view, "#traditional-note")
+
+      {:ok, _} = Settings.update_user_settings(user.id, %{default_language: "es"})
+      conn = log_in_user(conn, user)
+
+      {:ok, es_view, _html} = live(conn, "/es/settings")
+      assert has_element?(es_view, "#settings-page")
+      refute has_element?(es_view, "#traditional-note")
+
+      {:ok, zh_view, _html} = live(conn, "/zh/settings")
+      assert has_element?(zh_view, "#traditional-note")
+    end
+
     test "selecting the current language preserves pending preferences and theme preview", %{
       conn: conn,
       user: user

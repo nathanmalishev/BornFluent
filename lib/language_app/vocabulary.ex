@@ -1390,7 +1390,12 @@ defmodule LanguageApp.Vocabulary do
   end
 
   defp valid_import_token?(token, language) do
-    regex = if language == "ru", do: ~r/\p{Cyrillic}/u, else: ~r/\p{Han}/u
+    regex =
+      case language do
+        "ru" -> ~r/\p{Cyrillic}/u
+        "es" -> ~r/^[\p{Latin}\p{M}]+$/u
+        _ -> ~r/\p{Han}/u
+      end
 
     String.length(token) in 1..@max_import_token_length and Regex.match?(regex, token)
   end
