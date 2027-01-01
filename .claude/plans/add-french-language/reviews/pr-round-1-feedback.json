@@ -1,0 +1,22 @@
+{
+  "pr": {
+    "baseRefName": "main",
+    "headRefName": "french",
+    "headRefOid": "7cd6eda4464d70360c18361abd8d1f2b1d4638cfd3321f13ffef8308c42ff014",
+    "number": 68,
+    "state": "OPEN",
+    "title": "feat: add French language support with content, audio, and games",
+    "url": "https://github.com/nathanmalishev/BornFluent/pull/68"
+  },
+  "threads": [],
+  "reviews": [],
+  "comments": [
+    {
+      "id": 8282097518,
+      "author": "coderabbitai[bot]",
+      "isBot": true,
+      "createdAt": "2027-01-01T13:31:37Z",
+      "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- walkthrough_start -->\n\n## Walkthrough\n\n> [!WARNING]\n> Review details and warnings were omitted to fit the comment limit.\n\n<!-- walkthrough_end -->"
+    }
+  ]
+}
