@@ -119,7 +119,7 @@ defmodule LanguageApp.CustomStories.Request do
     ])
     |> validate_inclusion(:kind, @kinds)
     |> validate_inclusion(:format, @formats)
-    |> validate_inclusion(:language_code, ~w(zh ru es))
+    |> validate_inclusion(:language_code, ~w(zh ru es fr))
     |> validate_length(:title, max: 200)
     |> validate_length(:prompt, max: @max_prompt_length)
     |> validate_inclusion(:vocab_preference, @vocab_preferences)

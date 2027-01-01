@@ -272,6 +272,12 @@ defmodule LanguageAppWeb.SettingsLive do
         label: "Español",
         name: "Spanish",
         detail: gettext("CEFR A1–C2 · Listening games, Spanish audio")
+      },
+      %{
+        code: "fr",
+        label: "Français",
+        name: "French",
+        detail: gettext("CEFR A1–C2 · Listening games, French audio")
       }
     ]
   end
@@ -394,7 +400,7 @@ defmodule LanguageAppWeb.SettingsLive do
           <div
             role="group"
             aria-label={gettext("Study language")}
-            class="grid grid-cols-1 gap-2 sm:grid-cols-3"
+            class="grid grid-cols-1 gap-2 sm:grid-cols-2"
           >
             <button
               :for={option <- @language_options}
@@ -455,7 +461,7 @@ defmodule LanguageAppWeb.SettingsLive do
             </div>
 
             <div class="divide-y divide-base-300/45 overflow-hidden rounded-3xl border border-base-300/55 bg-base-200/45 shadow-[0_1px_0_0_rgb(255_255_255/0.03)_inset,0_10px_30px_-24px_rgb(0_0_0/0.7)]">
-              <div class="space-y-3 px-4 py-3.5">
+              <div :if={@language_features[:reading_aid]} class="space-y-3 px-4 py-3.5">
                 <div class="space-y-0.5">
                   <p id="pinyin-mode-label" class="text-[0.95rem] font-medium leading-snug">
                     {gettext("%{aid} mode",
@@ -529,7 +535,7 @@ defmodule LanguageAppWeb.SettingsLive do
                 tone="bg-amber-500/15 text-amber-500"
               />
 
-              <div class="hidden">
+              <div :if={@language_features[:reading_aid]} class="hidden">
                 <.input
                   field={@form[:pinyin_mode]}
                   type="select"

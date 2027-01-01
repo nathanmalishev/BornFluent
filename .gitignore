@@ -60,3 +60,6 @@ npm-debug.log
 !/priv/static/uploads/es/
 /priv/static/uploads/es/*
 !/priv/static/uploads/es/seed/
+!/priv/static/uploads/fr/
+/priv/static/uploads/fr/*
+!/priv/static/uploads/fr/seed/

@@ -180,6 +180,17 @@ Spanish list (MIT). Spanish audio uses Microsoft/Azure neural voices
 (`es-ES-ElviraNeural` pinned for word/number clips). See
 `priv/data/es/ATTRIBUTION.md` and the in-app `/attribution` page.
 
+## French starter dictionary
+
+`priv/data/fr/words.json` and the French seed stories are an original curated
+development fixture; `frequency_rank` values are deterministic sequential ranks
+(1..N) produced by `scripts/fr_build_content.py` from a hand-curated priority
+ordering, with no external frequency corpus bundled. French audio uses
+Microsoft/Azure neural voices (`fr-FR-DeniseNeural` pinned for word/number
+clips; story narration cast voices `fr-FR-DeniseNeural`, `fr-FR-EloiseNeural`,
+and `fr-FR-HenriNeural`; English sentence clips `en-US-AriaNeural`). See
+`priv/data/fr/ATTRIBUTION.md` and the in-app `/attribution` page.
+
 ## Russian starter dictionary
 
 `priv/data/ru/words.json` is an original curated development fixture. Production Russian dictionary data should derive from OpenRussian / Wiktionary / Kaikki (CC BY-SA 4.0) and permissive frequency lists (Leipzig CC BY 4.0, Leeds CC BY 2.5, DetCorpus CC0); see `priv/data/ru/ATTRIBUTION.md` and the in-app `/attribution` page.

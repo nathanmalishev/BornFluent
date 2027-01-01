@@ -359,6 +359,49 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       end
     end
 
+    test "preserves legacy mobile story order for existing French seed stories" do
+      fixture = legacy_mobile_story_order()
+
+      manifest = SeedManifest.load!(SeedManifest.default_path("fr"))
+      slugs = Enum.map(manifest["stories"], & &1["slug"])
+
+      assert length(fixture["fr"]) == 19
+      assert length(Enum.uniq(fixture["fr"])) == 19
+      assert slugs == fixture["fr"]
+
+      assert manifest_sentence(manifest, "fr1-1", 0, 0) ==
+               {"J'habite dans une petite maison avec ma famille.", 101_001}
+
+      assert manifest_sentence(manifest, "fr6-3", 0, 0) ==
+               {"Il existe une bibliothèque avec tous les livres oubliés.", 1_901_001}
+    end
+
+    test "resolves French dictionary IDs and fr/seed word audio keys" do
+      ContentIds.put_language("fr")
+
+      try do
+        entries = ContentIds.dictionary_entries()
+        assert length(entries) == 520
+
+        bonjour = Enum.find(entries, &(&1.simplified == "bonjour"))
+        assert bonjour
+        assert bonjour.pinyin == "bonjour"
+
+        assert ContentIds.word_audio_key("bonjour", "bonjour") =~
+                 ~r/^fr\/seed\/audio\/words\/[0-9a-f]{24}\.mp3$/
+
+        assert ContentIds.dict_mobile_id("bonjour", "bonjour") == bonjour.id
+
+        ContentIds.reset()
+        assert ContentIds.build_count() == 0
+
+        assert ContentIds.dict_mobile_id("bonjour", "bonjour") == bonjour.id
+        assert ContentIds.build_count() == 1
+      after
+        ContentIds.put_language("zh")
+      end
+    end
+
     test "preserves legacy mobile story order for existing Russian seed stories" do
       fixture = legacy_mobile_story_order()
 

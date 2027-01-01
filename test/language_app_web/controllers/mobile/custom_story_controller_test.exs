@@ -34,6 +34,20 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
       hsk_level: 1
     })
 
+    dictionary_entry_fixture(%{
+      language_code: "fr",
+      simplified: "bonjour",
+      pinyin: "bonjour",
+      hsk_level: 1
+    })
+
+    dictionary_entry_fixture(%{
+      language_code: "fr",
+      simplified: "école",
+      pinyin: "école",
+      hsk_level: 1
+    })
+
     %{user: user, token: token}
   end
 
@@ -160,6 +174,24 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
       assert body["hsk_level_hint"]["suggested"] == 1
     end
 
+    test "validates French word lists with CEFR levels and accented Latin tokens", %{
+      token: token
+    } do
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/word-list/validate?language=fr", %{
+          "text" => "«bonjour», école, 你好 привет",
+          "hsk_level" => "A1"
+        })
+        |> json_response(200)
+
+      assert body["recognized"] == ["bonjour", "école"]
+      assert body["unrecognized"] == ["你好", "привет"]
+      assert body["hsk_level_hint"]["selected_level"] == 1
+      assert body["hsk_level_hint"]["suggested"] == 1
+    end
+
     test "handles dictionary entries with nil HSK level without crashing", %{token: token} do
       dictionary_entry_fixture(%{simplified: "无级", pinyin: "wújí", hsk_level: nil})
 
@@ -250,6 +282,43 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
         build_conn()
         |> put_req_header("authorization", "Bearer #{token}")
         |> post("/api/v1/custom/requests?language=es", Map.put(params, "hsk_level", "7"))
+
+      assert bad.status == 422
+      assert json_response(bad, 422)["error"]["fields"] |> Map.has_key?("hsk_level")
+      assert Accounts.get_user(user.id).credits == 60
+    end
+
+    test "creates a French request with CEFR A1 and rejects out-of-range levels", %{
+      user: user,
+      token: token
+    } do
+      params = %{
+        "kind" => "word_list",
+        "format" => "story",
+        "title" => "Bonjour l'école",
+        "word_list_text" => "bonjour école",
+        "hsk_level" => "A1",
+        "vocab_preference" => "level",
+        "voice" => "fr-FR-DeniseNeural",
+        "max_story_tokens" => 90
+      }
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests?language=fr", params)
+
+      assert conn.status == 201
+      request = json_response(conn, 201)["request"]
+      assert request["hskLevel"] == 1
+      assert request["voice"] == "fr-FR-DeniseNeural"
+      assert request["wordList"] == ["bonjour", "école"]
+      assert CustomStories.get_request(request["id"]).language_code == "fr"
+
+      bad =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests?language=fr", Map.put(params, "hsk_level", "7"))
 
       assert bad.status == 422
       assert json_response(bad, 422)["error"]["fields"] |> Map.has_key?("hsk_level")

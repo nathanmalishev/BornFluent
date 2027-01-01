@@ -53,7 +53,7 @@ defmodule LanguageAppWeb.CommunityLive do
 
   @impl true
   def handle_event("filter_hsk", %{"level" => level}, socket) do
-    selected_level = parse_level(level)
+    selected_level = parse_level(socket.assigns.language_code, level)
     {:noreply, assign_filtered(socket, selected_level)}
   end
 
@@ -177,18 +177,11 @@ defmodule LanguageAppWeb.CommunityLive do
 
   defp resolve_cover_url(_key), do: nil
 
-  defp parse_level("all"), do: nil
+  defp parse_level(_language, "all"), do: nil
 
-  defp parse_level(level) when is_integer(level) and level >= 1 and level <= 9, do: level
-
-  defp parse_level(level) when is_binary(level) do
-    case Integer.parse(level) do
-      {integer, ""} when integer >= 1 and integer <= 9 -> integer
-      _ -> nil
-    end
+  defp parse_level(language, level) do
+    LanguageApp.Languages.parse_level(language, level)
   end
-
-  defp parse_level(_level), do: nil
 
   defp parse_integer(value) when is_integer(value), do: value
 

@@ -83,7 +83,11 @@ defmodule LanguageAppWeb.ToneGuessLive do
 
       level ->
         params = build_params(:difficulty, level, random_seed(), 0, nil, 0)
-        {:noreply, push_patch(socket, to: tone_guess_path(params, socket.assigns.route_prefix))}
+
+        {:noreply,
+         push_patch(socket,
+           to: tone_guess_path(params, socket.assigns.route_prefix, socket.assigns.language)
+         )}
     end
   end
 
@@ -94,7 +98,11 @@ defmodule LanguageAppWeb.ToneGuessLive do
 
       level ->
         params = build_params(:sentence, level, random_seed(), 0, nil, 0)
-        {:noreply, push_patch(socket, to: tone_guess_path(params, socket.assigns.route_prefix))}
+
+        {:noreply,
+         push_patch(socket,
+           to: tone_guess_path(params, socket.assigns.route_prefix, socket.assigns.language)
+         )}
     end
   end
 
@@ -104,7 +112,10 @@ defmodule LanguageAppWeb.ToneGuessLive do
     params =
       build_params(:my_words, nil, random_seed(), 0, nil, 0, nil, words: entry_ids)
 
-    {:noreply, push_patch(socket, to: tone_guess_path(params, socket.assigns.route_prefix))}
+    {:noreply,
+     push_patch(socket,
+       to: tone_guess_path(params, socket.assigns.route_prefix, socket.assigns.language)
+     )}
   end
 
   def handle_event("change_set", _params, socket) do
@@ -135,7 +146,10 @@ defmodule LanguageAppWeb.ToneGuessLive do
           words: socket.assigns.session_entry_ids
         )
 
-      {:noreply, push_patch(socket, to: tone_guess_path(params, socket.assigns.route_prefix))}
+      {:noreply,
+       push_patch(socket,
+         to: tone_guess_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       _ -> {:noreply, socket}
     end
@@ -175,7 +189,10 @@ defmodule LanguageAppWeb.ToneGuessLive do
           words: socket.assigns.session_entry_ids
         )
 
-      {:noreply, push_patch(socket, to: tone_guess_path(params, socket.assigns.route_prefix))}
+      {:noreply,
+       push_patch(socket,
+         to: tone_guess_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       _ -> {:noreply, socket}
     end
@@ -195,7 +212,10 @@ defmodule LanguageAppWeb.ToneGuessLive do
           words: socket.assigns.session_entry_ids
         )
 
-      {:noreply, push_patch(socket, to: tone_guess_path(params, socket.assigns.route_prefix))}
+      {:noreply,
+       push_patch(socket,
+         to: tone_guess_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       {:noreply, socket}
     end
@@ -215,7 +235,10 @@ defmodule LanguageAppWeb.ToneGuessLive do
           words: socket.assigns.session_entry_ids
         )
 
-      {:noreply, push_patch(socket, to: tone_guess_path(params, socket.assigns.route_prefix))}
+      {:noreply,
+       push_patch(socket,
+         to: tone_guess_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       {:noreply, socket}
     end
@@ -1364,7 +1387,7 @@ defmodule LanguageAppWeb.ToneGuessLive do
     else
       {:noreply,
        push_patch(socket,
-         to: tone_guess_path(expected, socket.assigns.route_prefix),
+         to: tone_guess_path(expected, socket.assigns.route_prefix, socket.assigns.language),
          replace: true
        )}
     end
@@ -1573,14 +1596,14 @@ defmodule LanguageAppWeb.ToneGuessLive do
   defp maybe_put(params, _key, ""), do: params
   defp maybe_put(params, key, value), do: Map.put(params, key, value)
 
-  defp tone_guess_path(params, prefix) do
+  defp tone_guess_path(params, prefix, language) do
     path =
       case URI.encode_query(params) do
         "" -> @session_path
         query -> @session_path <> "?" <> query
       end
 
-    route_language_path(prefix, "zh", path)
+    route_language_path(prefix, language, path)
   end
 
   defp canonical_params_match?(params, expected) do

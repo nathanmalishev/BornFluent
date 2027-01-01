@@ -74,8 +74,7 @@ defmodule LanguageAppWeb.SitemapController do
     body = """
     # BornFluent
 
-    > BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9), Russian, and Spanish (CEFR A1–C2) with synchronized audio, tap-to-look-up words, spaced-repetition vocabulary review, listening/number games, and speaking practice. Native Android and iOS apps with offline downloads, Car Mode, and background audio are coming soon.
-
+    > BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9), Russian, Spanish, and French (CEFR A1–C2) with synchronized audio, tap-to-look-up words, spaced-repetition vocabulary review, listening/number games, and speaking practice. Native Android and iOS apps with offline downloads, Car Mode, and background audio are coming soon.
     ## Key pages
 
     - Home: #{base}/
@@ -106,6 +105,7 @@ defmodule LanguageAppWeb.SitemapController do
     - Mandarin Chinese: HSK 1–9 graded stories, pinyin, tones, tone guesser, number listening, 11,008 HSK word audio clips
     - Russian: CEFR A1–C2 graded stories, stress marks, Russian audio
     - Spanish: CEFR A1–C2 graded stories, stress marks, Spanish audio, listening game, number listening, Spot Your Number
+    - French: CEFR A1–C2 graded stories, French audio, listening game, number listening, Spot Your Number
 
     ## Features
 

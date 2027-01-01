@@ -44,6 +44,18 @@ variants). It is imported with `mix content.import_spanish` and documented in
 in `priv/repo/seed_data/es/stories.json` (19 stories across A1–C2 with committed
 covers and audio under `priv/static/uploads/es/seed/`).
 
+## French starter dictionary
+
+`priv/data/fr/words.json` is a curated 520-entry French CEFR A1–C2 starter
+vocabulary fixture with French orthographic readings, English glosses, POS,
+frequency ranks, and 4,685 inflected forms (including verb conjugations and
+elided clitic forms). Per-level counts: A1 271, A2 71, B1 54, B2 33, C1 47,
+C2 44. It is imported with `mix content.import_french` and documented in
+[`fr/ATTRIBUTION.md`](fr/ATTRIBUTION.md). The matching curated seed stories live
+in `priv/repo/seed_data/fr/stories.json` (19 stories across A1–C2, 57 chapters,
+285 sentences, 2,975 tokens, with committed covers and audio under
+`priv/static/uploads/fr/seed/`).
+
 ## Tone guesser word pools
 
 `priv/data/tone_pools.json` is a generated derivative of

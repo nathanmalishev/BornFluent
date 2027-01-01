@@ -409,6 +409,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
       case language do
         "ru" -> "Незавершённая история (#{label})"
         "es" -> "Historia sin terminar (#{label})"
+        "fr" -> "Histoire inachevée (#{label})"
         _ -> "未完成的故事（#{label}）"
       end
 

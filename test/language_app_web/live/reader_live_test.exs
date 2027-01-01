@@ -159,6 +159,110 @@ defmodule LanguageAppWeb.ReaderLiveTest do
     }
   end
 
+  defp french_reader_story do
+    story =
+      published_story(%{
+        language_code: "fr",
+        title_zh: "Bonjour à Paris",
+        title_en: "Hello in Paris"
+      })
+
+    chapter =
+      chapter_fixture(story, %{
+        title_zh: "Chapitre un",
+        title_en: "Bonjour",
+        audio_url: "audio/fr-bonjour.mp3",
+        audio_duration_ms: 2000
+      })
+
+    entry =
+      dictionary_entry_fixture(%{
+        language_code: "fr",
+        simplified: "bonjour",
+        pinyin: "",
+        definitions: ["hello"],
+        hsk_level: 1
+      })
+
+    sentence =
+      sentence_fixture(chapter, %{
+        zh_text: "Bonjour, comment ça va ?",
+        pinyin: "",
+        en_text: "Hello, how are you?",
+        audio_url: "audio/fr-bonjour.mp3",
+        audio_start_ms: 0,
+        audio_end_ms: 2000
+      })
+
+    token =
+      token_fixture(sentence, %{
+        position: 0,
+        surface: "Bonjour",
+        lemma: "bonjour",
+        pinyin: "",
+        dictionary_entry_id: entry.id,
+        hsk_level: 1,
+        char_start: 0,
+        char_end: 7,
+        start_ms: 0,
+        end_ms: 700
+      })
+
+    %{story: story, chapter: chapter, sentence: sentence, entry: entry, token: token}
+  end
+
+  defp spanish_reader_story do
+    story =
+      published_story(%{
+        language_code: "es",
+        title_zh: "Historia en español",
+        title_en: "Spanish Story"
+      })
+
+    chapter =
+      chapter_fixture(story, %{
+        title_zh: "Capítulo uno",
+        title_en: "Hola",
+        audio_url: "audio/es-hola.mp3",
+        audio_duration_ms: 2000
+      })
+
+    entry =
+      dictionary_entry_fixture(%{
+        language_code: "es",
+        simplified: "hola",
+        pinyin: "hola",
+        definitions: ["hello"],
+        hsk_level: 1
+      })
+
+    sentence =
+      sentence_fixture(chapter, %{
+        zh_text: "Hola, ¿cómo estás?",
+        pinyin: "Hola, ¿cómo estás?",
+        en_text: "Hello, how are you?",
+        audio_url: "audio/es-hola.mp3",
+        audio_start_ms: 0,
+        audio_end_ms: 2000
+      })
+
+    token =
+      token_fixture(sentence, %{
+        position: 0,
+        surface: "Hola",
+        lemma: "hola",
+        pinyin: "hola",
+        dictionary_entry_id: entry.id,
+        hsk_level: 1,
+        char_start: 0,
+        char_end: 4,
+        start_ms: 0,
+        end_ms: 700
+      })
+
+    %{story: story, chapter: chapter, sentence: sentence, entry: entry, token: token}
+  end
+
   describe "mounting and access" do
     test "redirects missing stories to the library with a flash", %{conn: conn} do
       assert {:error, {:redirect, %{to: "/", flash: flash}}} = live(conn, ~p"/stories/999999")
@@ -393,6 +497,62 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       refute has_element?(view, "#reader-upvote-button")
       assert has_element?(view, "#reader-content")
       assert has_element?(view, "#audio-player")
+    end
+  end
+
+  describe "language reading aid" do
+    test "French reader renders French text and English without reading-aid overlays or controls",
+         %{conn: conn} do
+      user = user_fixture()
+
+      {:ok, _} =
+        Settings.update_user_settings(user.id, %{show_english: true, pinyin_mode: "full"})
+
+      %{story: story, sentence: sentence, token: token} = french_reader_story()
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/fr/stories/#{story.id}")
+
+      assert has_element?(view, "#reader-page[data-pinyin-mode='off']")
+      assert has_element?(view, "#reader-back-link[href='/fr']")
+
+      sentence_html = view |> element("#sentence-#{sentence.id}") |> render()
+      assert sentence_html =~ "Bonjour"
+      assert sentence_html =~ "comment ça va ?"
+      assert view |> element("#sentence-#{sentence.id}-en") |> render() =~ "Hello, how are you?"
+
+      assert has_element?(view, "#token-#{token.id}[data-token-id='#{token.id}']")
+      assert view |> element("#token-#{token.id}") |> render() =~ "Bonjour"
+      refute has_element?(view, "#token-#{token.id}-pinyin")
+      refute has_element?(view, "#token-#{token.id}[data-pinyin]")
+      refute has_element?(view, "#token-#{token.id}[data-tone]")
+
+      view |> element("#reader-settings-button") |> render_click()
+      assert has_element?(view, "#reader-settings-sheet")
+      refute has_element?(view, "#pinyin-mode-off")
+      refute has_element?(view, "#pinyin-mode-smart")
+      refute has_element?(view, "#pinyin-mode-full")
+      refute has_element?(view, "#tone-colors-toggle")
+      refute view |> element("#reader-settings-sheet") |> render() =~ "Reading aid"
+      assert has_element?(view, "#show-english-toggle")
+    end
+
+    test "Chinese and Spanish readers still show reading aid overlays and controls", %{
+      conn: conn
+    } do
+      %{story: zh_story, token1: zh_token} = basic_story()
+      {:ok, zh_view, _html} = live(conn, ~p"/stories/#{zh_story.id}")
+      assert has_element?(zh_view, "#token-#{zh_token.id}-pinyin")
+      zh_view |> element("#reader-settings-button") |> render_click()
+      assert has_element?(zh_view, "#pinyin-mode-full")
+      zh_view |> element("#reader-settings-close") |> render_click()
+
+      spanish = spanish_reader_story()
+      {:ok, es_view, _html} = live(conn, "/es/stories/#{spanish.story.id}")
+      assert has_element?(es_view, "#reader-page[data-pinyin-mode='smart']")
+      assert has_element?(es_view, "#token-#{spanish.token.id}-pinyin")
+      es_view |> element("#reader-settings-button") |> render_click()
+      assert has_element?(es_view, "#pinyin-mode-full")
+      assert es_view |> element("#reader-settings-sheet") |> render() =~ "Stress marks"
     end
   end
 

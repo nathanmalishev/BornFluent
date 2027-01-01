@@ -43,6 +43,29 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
     end
   end
 
+  defp create_french_sentences(level, count, opts \\ []) do
+    attrs =
+      Map.merge(
+        %{status: "published", hsk_level: level, language_code: "fr"},
+        Map.new(Keyword.get(opts, :story_attrs, %{}))
+      )
+
+    story = story_fixture(attrs)
+    chapter = chapter_fixture(story)
+
+    for index <- 1..count do
+      suffix = System.unique_integer([:positive])
+      french = "Nous visitons le marché avec #{suffix} amis numéro #{index}."
+
+      sentence_fixture(chapter, %{
+        position: index,
+        zh_text: french,
+        pinyin: french,
+        en_text: "We visit the market with friends #{suffix} number #{index}."
+      })
+    end
+  end
+
   describe "list_rounds/1" do
     test "returns ten unique sentences from the selected HSK level" do
       create_sentences(1, 12)
@@ -379,6 +402,87 @@ defmodule LanguageApp.Library.ListeningRoundsTest do
       create_sentences(1, 10)
 
       assert length(ListeningRounds.list_rounds(hsk_level: "1", seed: "77", limit: 10)) == 10
+    end
+  end
+
+  describe "French support" do
+    test "lists only French stories for the requested language and CEFR level" do
+      french = create_french_sentences(1, 12)
+      create_sentences(1, 12)
+      create_french_sentences(2, 12)
+
+      french_ids = Enum.map(french, & &1.id)
+      rounds = ListeningRounds.list_rounds(language: "fr", hsk_level: 1, seed: 42, limit: 10)
+
+      assert length(rounds) == 10
+      assert Enum.all?(rounds, &(&1.sentence.zh_text =~ "Nous visitons le marché"))
+      assert Enum.all?(rounds, &(&1.sentence.id in french_ids))
+
+      zh_rounds = ListeningRounds.list_rounds(hsk_level: 1, seed: 42, limit: 10)
+      assert Enum.all?(zh_rounds, &(&1.sentence.zh_text =~ "句子"))
+      refute Enum.any?(zh_rounds, &(&1.sentence.id in french_ids))
+
+      assert ListeningRounds.list_rounds(language: "fr", hsk_level: 7, seed: 42) == []
+    end
+
+    test "accepts CEFR level labels and string levels for French" do
+      create_french_sentences(1, 10)
+
+      assert length(ListeningRounds.list_rounds(language: "fr", hsk_level: "A1", seed: 7)) == 10
+      assert length(ListeningRounds.list_rounds(language: "fr", hsk_level: "1", seed: 7)) == 10
+    end
+
+    test "excludes French greetings and short trivial utterances" do
+      valid = create_french_sentences(1, 10)
+      story = story_fixture(%{status: "published", hsk_level: 1, language_code: "fr"})
+      chapter = chapter_fixture(story)
+
+      excluded_texts = [
+        "Bonjour.",
+        "Bonsoir.",
+        "Salut.",
+        "Merci.",
+        "Merci beaucoup.",
+        "Au revoir.",
+        "Bonne journée.",
+        "Bonne nuit.",
+        "De rien.",
+        "Pardon.",
+        "Désolé.",
+        "Ça va ?",
+        "Oui.",
+        "Non.",
+        "Comment allez-vous ?",
+        "Je vais bien.",
+        "Bonjour à tous."
+      ]
+
+      excluded =
+        Enum.map(excluded_texts, fn text ->
+          sentence_fixture(chapter, %{zh_text: text, pinyin: text, en_text: "Trivial response."})
+        end)
+
+      rounds = ListeningRounds.list_rounds(language: "fr", hsk_level: 1, seed: 42, limit: 50)
+      round_ids = Enum.map(rounds, & &1.sentence.id)
+
+      assert Enum.sort(round_ids) == valid |> Enum.map(& &1.id) |> Enum.sort()
+      Enum.each(excluded, fn sentence -> refute sentence.id in round_ids end)
+    end
+
+    test "available_counts returns French CEFR levels and counts" do
+      create_french_sentences(1, 10)
+      create_french_sentences(2, 3)
+      create_sentences(1, 5)
+
+      fr_counts = ListeningRounds.available_counts("fr")
+      assert Map.keys(fr_counts) |> Enum.sort() == Enum.to_list(1..6)
+      assert fr_counts[1] == 10
+      assert fr_counts[2] == 3
+      assert fr_counts[3] == 0
+
+      zh_counts = ListeningRounds.available_counts()
+      assert Map.keys(zh_counts) |> Enum.sort() == Enum.to_list(1..9)
+      assert zh_counts[1] == 5
     end
   end
 

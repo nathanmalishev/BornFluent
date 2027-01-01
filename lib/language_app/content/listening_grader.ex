@@ -110,6 +110,14 @@ defmodule LanguageApp.Content.ListeningGrader do
               Map.get(sentence, :en_text) || Map.get(sentence, "en_text") || ""
             )
 
+          "fr" ->
+            apply_spanish_translation_score_cap(
+              score,
+              normalized,
+              zh_text,
+              Map.get(sentence, :en_text) || Map.get(sentence, "en_text") || ""
+            )
+
           _ ->
             score
             |> apply_exact_homophone_leniency(normalized, zh_text, pinyin)

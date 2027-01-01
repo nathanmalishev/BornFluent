@@ -3,13 +3,16 @@ defmodule LanguageAppWeb.LanguageHelpers do
   Helpers for building language-prefixed URLs.
 
   Chinese remains unprefixed for backwards compatibility with existing links
-  and tests; Russian and Spanish routes use `/ru` and `/es` prefixes. All
-  `/zh/...`, `/ru/...`, and `/es/...` routes are accepted by the router.
+  and tests; Russian, Spanish, and French routes use `/ru`, `/es`, and `/fr`
+  prefixes. All `/zh/...`, `/ru/...`, `/es/...`, and `/fr/...` routes are
+  accepted by the router.
   """
 
   alias LanguageApp.Languages
 
-  @doc "Prefix segment for a language (`\"\"` for Chinese, `\"/ru\"`/`\"/es\"` otherwise)."
+  @route_prefixes ~w(/zh /ru /es /fr)
+
+  @doc "Prefix segment for a language (`\"\"` for Chinese, `\"/ru\"`/`\"/es\"`/`\"/fr\"` otherwise)."
   @spec language_prefix(module() | String.t() | nil) :: String.t()
   def language_prefix(nil), do: ""
 
@@ -52,7 +55,7 @@ defmodule LanguageAppWeb.LanguageHelpers do
   Prefixes `path` for the given language (or assigns map).
 
   Accepts query strings and fragments; `"/"` becomes `""` prefix + `"/"` (or
-  `"/ru"` for Russian).
+  `"/ru"` for Russian, `"/es"` for Spanish, `"/fr"` for French).
   """
   @spec language_path(module() | String.t() | map() | nil, String.t()) :: String.t()
   def language_path(nil, path) when is_binary(path), do: path
@@ -71,14 +74,15 @@ defmodule LanguageAppWeb.LanguageHelpers do
   end
 
   @doc """
-  Prefixes `path` for a served route prefix (`"/zh"`, `"/ru"`, or `""`).
+  Prefixes `path` for a served route prefix (`"/zh"`, `"/ru"`, `"/es"`,
+  `"/fr"`, or `""`).
 
   Unlike `language_path/2`, this preserves a literal `/zh` prefix so server-side
   `push_patch` targets stay in the same LiveView session as the current URL.
   """
   @spec route_language_path(String.t() | nil, module() | String.t() | map() | nil, String.t()) ::
           String.t()
-  def route_language_path(prefix, _language, path) when prefix in ["/zh", "/ru", "/es"] do
+  def route_language_path(prefix, _language, path) when prefix in @route_prefixes do
     cond do
       path == "/" -> prefix
       String.starts_with?(path, "/") -> prefix <> path
@@ -104,9 +108,9 @@ defmodule LanguageAppWeb.LanguageHelpers do
     if code == "zh", do: path, else: language_path(code, path)
   end
 
-  @doc "The next supported language module (cycles zh -> ru -> es -> zh)."
+  @doc "The next supported language module (cycles zh -> ru -> es -> fr -> zh)."
   def other_language(language) do
-    codes = ["zh", "ru", "es"]
+    codes = ["zh", "ru", "es", "fr"]
     current = Languages.code(language)
     index = Enum.find_index(codes, &(&1 == current)) || 0
     next_code = Enum.at(codes, rem(index + 1, length(codes))) || "zh"
@@ -130,7 +134,7 @@ defmodule LanguageAppWeb.LanguageHelpers do
 
   @doc """
   Returns the literal language route prefix used by `path` (e.g. `"/zh"`,
-  `"/ru"`, `"/es"`, or `""` for legacy unprefixed routes).
+  `"/ru"`, `"/es"`, `"/fr"`, or `""` for legacy unprefixed routes).
   """
   @spec route_prefix(String.t() | nil) :: String.t()
   def route_prefix(path) when is_binary(path) do
@@ -150,6 +154,7 @@ defmodule LanguageAppWeb.LanguageHelpers do
       "zh" -> "中文"
       "ru" -> "Русский"
       "es" -> "Español"
+      "fr" -> "Français"
       other -> other
     end
   end

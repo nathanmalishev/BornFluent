@@ -56,6 +56,67 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert form_html =~ ~r/Prefer my word list\s*<span[^>]*>\s*1\s*<\/span>/
     end
 
+    test "French custom story wizard uses CEFR levels and French copy", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+
+      french_entry =
+        dictionary_entry_fixture(%{
+          language_code: "fr",
+          simplified: "bonjour",
+          pinyin: "",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      zh_entry = Vocabulary.get_dictionary_entry_by_simplified("学校", nil, language: "zh")
+      {:ok, _} = Vocabulary.mark_word(user.id, french_entry.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, zh_entry.id, "known")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/fr/custom")
+
+      assert has_element?(view, "#custom-brand[href='/fr']")
+      assert has_element?(view, "#custom-community-link[href='/fr/community']")
+      assert has_element?(view, "#custom-kind-word_list[href='/fr/custom/new/word_list']")
+
+      open_kind(view, "word_list")
+      assert_patch(view, "/fr/custom/new/word_list")
+
+      assert has_element?(view, "#custom-details-step")
+      form_html = view |> element("#custom-story-form") |> render()
+
+      assert form_html =~ ~r/Prefer my word list\s*<span[^>]*>\s*1\s*<\/span>/
+      assert form_html =~ "CEFR level"
+      assert form_html =~ "A1"
+      assert form_html =~ "C2"
+      refute form_html =~ "HSK"
+      assert form_html =~ "Separate French words"
+      assert has_element?(view, "#custom-hsk-level option[value='1']")
+      assert has_element?(view, "#custom-hsk-level option[value='6']")
+      refute has_element?(view, "#custom-hsk-level option[value='7']")
+      refute has_element?(view, "#custom-hsk-level option[value='9']")
+
+      assert has_element?(view, "#custom-word-list[placeholder='bonjour, mère, maison']")
+
+      assert has_element?(
+               view,
+               "#custom-story-title[placeholder='My trip to Paris / Mon voyage à Paris']"
+             )
+
+      assert has_element?(view, "#custom-voice option[value='fr-FR-DeniseNeural']")
+      assert has_element?(view, "#custom-voice option[value='fr-FR-EloiseNeural']")
+      assert has_element?(view, "#custom-voice option[value='fr-FR-HenriNeural']")
+
+      {:ok, prompt_view, _html} = conn |> log_in_user(user) |> live("/fr/custom/new/prompt")
+
+      assert has_element?(
+               prompt_view,
+               "#custom-story-prompt[placeholder='A story about a student who gets lost in Paris and makes a new friend.']"
+             )
+    end
+
     test "step 1 offers three story kinds and step 2 has word list details", %{
       conn: conn,
       user: user

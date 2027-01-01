@@ -199,7 +199,7 @@ defmodule LanguageAppWeb.Layouts do
     """
   end
 
-  @default_description "BornFluent is a graded reader for Mandarin Chinese (HSK 1–9), Russian, and Spanish (CEFR A1–C2) with synchronized audio, tap-to-look-up words, and spaced-repetition vocabulary review."
+  @default_description "BornFluent is a graded reader for Mandarin Chinese (HSK 1–9), Russian, Spanish, and French (CEFR A1–C2) with synchronized audio, tap-to-look-up words, and spaced-repetition vocabulary review."
 
   @doc "Default meta description used when a page does not assign `:page_description`."
   def default_description, do: @default_description
@@ -210,10 +210,10 @@ defmodule LanguageAppWeb.Layouts do
       "@context" => "https://schema.org",
       "@type" => "WebSite",
       "name" => "BornFluent",
-      "alternateName" => "BornFluent Graded Reader",
+      "alternateName" => "BornFluent Chinese, Russian, Spanish & French Graded Reader",
       "url" => url(~p"/"),
       "description" => @default_description,
-      "inLanguage" => "en"
+      "inLanguage" => ["en", "zh", "ru", "es", "fr"]
     }
   end
 

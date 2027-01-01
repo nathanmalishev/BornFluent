@@ -14,7 +14,7 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
 
   @cache_key {__MODULE__, :cache}
   @build_count_key {__MODULE__, :builds}
-  @languages ["zh", "ru", "es"]
+  @languages ["zh", "ru", "es", "fr"]
 
   @doc "Clears the cached manifests and build counter (used by tests/restores)."
   def reset do
@@ -55,6 +55,13 @@ defmodule LanguageApp.MobileAPI.MediaManifest do
     case Application.get_env(:language_app, :mobile_media_manifest_root_es) do
       path when is_binary(path) and path != "" -> path
       _ -> SeedAssets.default_root("es")
+    end
+  end
+
+  def root(language) when language in ["fr", :fr] do
+    case Application.get_env(:language_app, :mobile_media_manifest_root_fr) do
+      path when is_binary(path) and path != "" -> path
+      _ -> SeedAssets.default_root("fr")
     end
   end
 

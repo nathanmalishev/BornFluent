@@ -182,7 +182,7 @@ defmodule Mix.Tasks.Content.Publish do
     language = opts[:language] || "zh"
 
     unless Languages.get(language) do
-      Mix.raise("unsupported language: #{inspect(language)} (expected zh, ru, or es)")
+      Mix.raise("unsupported language: #{inspect(language)} (expected zh, ru, es, or fr)")
     end
 
     language = Languages.code(language)

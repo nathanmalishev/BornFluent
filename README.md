@@ -5,17 +5,17 @@
 
 **Try it live:** [https://bornfluent.app](https://bornfluent.app)
 
-BornFluent is a source-available, mobile-first graded reader for Mandarin Chinese, Russian, and Spanish built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK/CEFR level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
+BornFluent is a source-available, mobile-first graded reader for Mandarin Chinese, Russian, Spanish, and French built with Elixir, Phoenix LiveView, and SQLite. Read illustrated stories graded by HSK/CEFR level, listen with synchronized word highlighting, look up vocabulary in context, and review saved words with spaced repetition.
 
-The repository ships with a complete, self-contained demo: **156 Chinese stories** across HSK levels 1–9 (310 chapters, with sentence, chapter and standalone word audio clips), an 11,008-entry HSK 3.0 dictionary, plus curated Russian (19 stories) and Spanish (37 stories) starter fixtures across CEFR A1–C2, with covers and audio. Coverage of the HSK vocabulary pool is reported by `mix content.coverage`, and the Spanish seed stories cover all 549 Spanish dictionary entries at or below their CEFR level. No API keys or external services are needed to run or explore the app locally.
+The repository ships with a complete, self-contained demo: **156 Chinese stories** across HSK levels 1–9 (310 chapters, with sentence, chapter and standalone word audio clips), an 11,008-entry HSK 3.0 dictionary, plus curated Russian (19 stories), Spanish (37 stories, 549-entry dictionary), and French (19 stories, 520-entry dictionary / 4,685 inflected forms) starter fixtures across CEFR A1–C2, with covers and audio. Coverage of the HSK vocabulary pool is reported by `mix content.coverage`, and the Spanish seed stories cover all 549 Spanish dictionary entries at or below their CEFR level. No API keys or external services are needed to run or explore the app locally.
 
 - **Live demo:** [bornfluent.app](https://bornfluent.app)
 - **Source:** [github.com/nathanmalishev/BornFluent](https://github.com/nathanmalishev/BornFluent)
 
 ## Highlights
 
-- **Languages (`/zh`, `/ru`, `/es`, default `/`)**: first-time visitors choose Mandarin Chinese, Russian, or Spanish on a dedicated onboarding screen (`/welcome`); the choice is remembered and can be changed anytime in Settings (`/settings`). Tone-only tools are hidden for Russian and Spanish; the listening game and number games work for Chinese and Spanish. Existing Chinese URLs/content remain unchanged. See [`docs/CONTENT.md`](docs/CONTENT.md) for Russian/Spanish vocabulary and seed notes (both starter fixtures are curated offline content).
-- **Library (`/`)**: filter stories by discrete HSK level 1–9 (or CEFR A1–C2 for Russian and Spanish), browse covers and chapter counts, and resume reading progress.
+- **Languages (`/zh`, `/ru`, `/es`, `/fr`, default `/`)**: first-time visitors choose Mandarin Chinese, Russian, Spanish, or French on a dedicated onboarding screen (`/welcome`); the choice is remembered and can be changed anytime in Settings (`/settings`). Tone-only tools are hidden for Russian, Spanish, and French; the listening game and number games work for Chinese, Spanish, and French. French has no reading-aid/pinyin overlay (French orthography already carries accents). Existing Chinese URLs/content remain unchanged. See [`docs/CONTENT.md`](docs/CONTENT.md) for Russian/Spanish/French vocabulary and seed notes (all three starter fixtures are curated offline content).
+- **Library (`/`)**: filter stories by discrete HSK level 1–9 (or CEFR A1–C2 for Russian, Spanish, and French), browse covers and chapter counts, and resume reading progress.
 - **Immersive reader (`/stories/:id`)**: chapter tabs with prev/next buttons and horizontal swipe; pinyin off/smart/full; English translations; tone colors; adjustable font size; soft white/dark/warm themes; playback speed; tappable words with definitions and HSK badges; whole-chapter audio player with play/pause, 1-word and 10-word stepping arrows, word-based progress seeking, automatic next-chapter playback, and synchronized word highlighting across the chapter.
 - **Vocabulary (`/vocab`)**: saved-word statistics, due-word summaries, status filters, search by Hanzi/pinyin/English, and learning/known/needs-practice tracking.
 - **Flashcards (`/vocab/review`)**: up to 50 due words per session with Again/Hard/Good/Easy spaced repetition and Read / Listen / Both study modes. Word audio uses standalone per-word clips (with legacy sentence-clip and browser speech-synthesis fallbacks), and cards can replay the original reference sentence where the learner heard the word; imported words without a reference sentence omit sentence playback.
@@ -50,7 +50,7 @@ mix phx.server  # http://localhost:4000
 1. Imports `priv/data/hsk_words.json` into `dictionary_entries` (11,092 source records → 11,008 unique entries).
 2. Restores the 156 seed stories from `priv/repo/seed_data/stories.json`. Audio and covers live under `priv/static/uploads/seed/` and are served through short-lived signed `/uploads/seed/...` URLs.
 3. Ships standalone pronunciation clips for the HSK dictionary under `priv/static/uploads/seed/audio/words/` (one deterministic-hash MP3 per word, ~11,000 clips / ~112 MB). `mix setup` and release boot link every dictionary entry that has a committed clip, so flashcards and the tone guesser use pregenerated audio for the whole dictionary. The full dictionary backfill is reproducible with `mix content.generate_word_audio --all --prefix seed --concurrency 8` (requires a seeded dictionary and Azure Speech credentials).
-4. Imports and restores the Russian and Spanish starter fixtures when present (`priv/data/ru/words.json`, `priv/data/es/words.json`; `priv/repo/seed_data/{ru,es}/stories.json`). Spanish commits 549 dictionary entries / 3,971 forms, 37 stories, 37 SVG covers, and 2,175 MP3 clips under `priv/static/uploads/es/seed/` (word, number, target/English sentence, and chapter audio). All Spanish standalone word/number clips use the pinned default female voice `es-ES-ElviraNeural`; `scripts/es_generate_audio.py` reproduces the committed offline audio with `edge-tts`.
+4. Imports and restores the Russian, Spanish, and French starter fixtures when present (`priv/data/{ru,es,fr}/words.json`; `priv/repo/seed_data/{ru,es,fr}/stories.json`). Spanish commits 549 dictionary entries / 3,971 forms, 37 stories, 37 SVG covers, and 2,175 MP3 clips under `priv/static/uploads/es/seed/` (word, number, target/English sentence, and chapter audio). All Spanish standalone word/number clips use the pinned default female voice `es-ES-ElviraNeural`; `scripts/es_generate_audio.py` reproduces the committed offline audio with `edge-tts`. French commits 520 dictionary entries / 4,685 inflected forms (CEFR A1 271, A2 71, B1 54, B2 33, C1 47, C2 44), 19 stories across 57 chapters (4/3/3/3/3/3 distribution per level), 19 SVG covers, and 1,516 MP3 clips under `priv/static/uploads/fr/seed/` (520 word, 369 number, 285 French + 285 English sentence, and 57 chapter clips). All French standalone word/number clips use the pinned default female voice `fr-FR-DeniseNeural`; `scripts/fr_generate_audio.py` reproduces the committed offline audio with `edge-tts`.
 
 `mix setup` intentionally creates **no user accounts**. For local manual testing you can seed deterministic accounts on top of the content seed:
 
@@ -205,6 +205,15 @@ mix content.generate_stories --language es --levels 1-4 --add 2
 
 # Pre-generate Spanish number clips (pinned es-ES-ElviraNeural voice)
 mix content.generate_number_audio --language es --concurrency 8
+
+# Import/upsert the French starter dictionary + inflected forms
+mix content.import_french
+
+# Generate new French stories (uses priv/repo/seed_data/fr/stories.json, fr/seed assets)
+mix content.generate_stories --language fr --levels 1-4 --add 2
+
+# Pre-generate French number clips (pinned fr-FR-DeniseNeural voice)
+mix content.generate_number_audio --language fr --concurrency 8
 
 # Automated publish: generate the next story for every HSK level, then deploy to Fly
 mix content.publish

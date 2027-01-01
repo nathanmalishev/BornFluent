@@ -307,10 +307,11 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert Settings.get_user_settings(user.id).continuous_reading == false
     end
 
-    test "hides the Traditional Chinese Phase 2 note for Russian and Spanish settings", %{
-      conn: conn,
-      user: user
-    } do
+    test "hides the Traditional Chinese Phase 2 note for Russian, Spanish, and French settings",
+         %{
+           conn: conn,
+           user: user
+         } do
       {:ok, _} = Settings.update_user_settings(user.id, %{default_language: "ru"})
       conn = log_in_user(conn, user)
 
@@ -325,8 +326,54 @@ defmodule LanguageAppWeb.SettingsLiveTest do
       assert has_element?(es_view, "#settings-page")
       refute has_element?(es_view, "#traditional-note")
 
+      {:ok, _} = Settings.update_user_settings(user.id, %{default_language: "fr"})
+      conn = log_in_user(conn, user)
+
+      {:ok, fr_view, _html} = live(conn, "/fr/settings")
+      assert has_element?(fr_view, "#settings-page")
+      refute has_element?(fr_view, "#traditional-note")
+
       {:ok, zh_view, _html} = live(conn, "/zh/settings")
       assert has_element?(zh_view, "#traditional-note")
+    end
+
+    test "switching to French hides reading-aid and tone controls while Spanish and Russian keep them",
+         %{conn: conn, user: user} do
+      conn = log_in_user(conn, user)
+
+      {:ok, view, _html} = live(conn, "/settings")
+      assert has_element?(view, "#settings-language-fr[aria-pressed='false']")
+
+      view |> element("#settings-language-fr") |> render_click()
+      assert_redirect(view, "/fr/settings")
+      assert Settings.get_user_settings(user.id).default_language == "fr"
+
+      {:ok, fr_view, _html} = live(conn, "/fr/settings")
+      assert has_element?(fr_view, "#settings-page")
+      assert has_element?(fr_view, "#settings-language-fr[aria-pressed='true']")
+      assert has_element?(fr_view, "#settings-language-fr", "Français")
+      assert has_element?(fr_view, "#settings-language-es[aria-pressed='false']")
+      refute has_element?(fr_view, "#tone-colors-input")
+      refute has_element?(fr_view, "#pinyin-mode-label")
+      refute has_element?(fr_view, "#pinyin-mode-off")
+      refute has_element?(fr_view, "#pinyin-mode-smart")
+      refute has_element?(fr_view, "#pinyin-mode-full")
+      refute has_element?(fr_view, "#pinyin-mode-select")
+      refute has_element?(fr_view, "#settings-form select[name='user_settings[pinyin_mode]']")
+      assert has_element?(fr_view, "#show-english-input")
+      assert has_element?(fr_view, "#theme-light")
+
+      # Spanish and Russian still expose their reading-aid (stress mark) controls.
+      for {code, path} <- [{"es", "/es/settings"}, {"ru", "/ru/settings"}] do
+        {:ok, _} = Settings.update_user_settings(user.id, %{default_language: code})
+        lang_conn = log_in_user(conn, user)
+        {:ok, lang_view, _html} = live(lang_conn, path)
+
+        assert has_element?(lang_view, "#pinyin-mode-label")
+        assert has_element?(lang_view, "#pinyin-mode-off")
+        assert has_element?(lang_view, "#settings-form select[name='user_settings[pinyin_mode]']")
+        refute has_element?(lang_view, "#tone-colors-input")
+      end
     end
 
     test "selecting the current language preserves pending preferences and theme preview", %{

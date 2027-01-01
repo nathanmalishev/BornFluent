@@ -279,15 +279,21 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
         args["slug"]
 
       true ->
+        prefix =
+          story.language_code
+          |> then(&LanguageApp.Languages.code_or_default(&1))
+          |> then(&LanguageApp.Languages.data(&1)[:slug_prefix])
+          |> Kernel.||("hsk")
+
         case story.cover_image_url do
           cover when is_binary(cover) ->
             case Regex.run(~r{/covers/(.+)\.svg$}, cover) do
               [_, slug] -> slug
-              _ -> "hsk#{story.hsk_level}-story-#{story.id}"
+              _ -> "#{prefix}#{story.hsk_level}-story-#{story.id}"
             end
 
           _ ->
-            "hsk#{story.hsk_level}-story-#{story.id}"
+            "#{prefix}#{story.hsk_level}-story-#{story.id}"
         end
     end
   end

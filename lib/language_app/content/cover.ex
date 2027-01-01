@@ -94,6 +94,7 @@ defmodule LanguageApp.Content.Cover do
         case language do
           "ru" -> "История"
           "es" -> "Historia"
+          "fr" -> "Histoire"
           _ -> "故事"
         end
 
@@ -102,6 +103,7 @@ defmodule LanguageApp.Content.Cover do
         case language do
           "ru" -> "A Graded Story"
           "es" -> "A Graded Story"
+          "fr" -> "A Graded Story"
           _ -> "A Mandarin Story"
         end
 
@@ -113,7 +115,7 @@ defmodule LanguageApp.Content.Cover do
     palette = Enum.at(@palettes, rem(hash, length(@palettes)))
     variant = rem(div(hash, 7), 3)
 
-    max_title_chars = if language in ["ru", "es"], do: 18, else: 7
+    max_title_chars = if language in ["ru", "es", "fr"], do: 18, else: 7
     title_lines = wrap_title(title_zh, max_title_chars)
     title_font_size = title_font_size(title_lines, language)
     english = truncate_string(title_en, 42)
@@ -347,7 +349,7 @@ defmodule LanguageApp.Content.Cover do
   end
 
   defp title_font_size([_single], _language), do: 70
-  defp title_font_size(_lines, language) when language in ["ru", "es"], do: 44
+  defp title_font_size(_lines, language) when language in ["ru", "es", "fr"], do: 44
   defp title_font_size(_lines, _language), do: 58
 
   defp truncate_string(value, max) do

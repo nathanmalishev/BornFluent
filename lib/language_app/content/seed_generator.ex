@@ -48,6 +48,7 @@ defmodule LanguageApp.Content.SeedGenerator do
 
   alias LanguageApp.Content.{
     Coverage,
+    FrenchImport,
     HskImport,
     Pipeline,
     RussianImport,
@@ -407,6 +408,10 @@ defmodule LanguageApp.Content.SeedGenerator do
           "es" ->
             progress.("Dictionary is empty; importing Spanish vocabulary first ...")
             {"Spanish", SpanishImport.import_file!()}
+
+          "fr" ->
+            progress.("Dictionary is empty; importing French vocabulary first ...")
+            {"French", FrenchImport.import_file!()}
 
           _ ->
             progress.("Dictionary is empty; importing HSK vocabulary first ...")

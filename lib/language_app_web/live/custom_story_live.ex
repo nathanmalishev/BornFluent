@@ -691,7 +691,9 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         {gettext("Custom Word List")}
                       </span>
                       <span class="text-xs leading-relaxed text-base-content/55">
-                        {gettext("Give us your own Chinese words or phrases as a pool.")}
+                        {if Languages.code(@language) == "zh",
+                          do: gettext("Give us your own Chinese words or phrases as a pool."),
+                          else: gettext("Give us your own words or phrases as a pool.")}
                       </span>
                     </.link>
 
@@ -770,7 +772,12 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     id="custom-story-title"
                     label={gettext("Story name (optional)")}
                     maxlength="200"
-                    placeholder={gettext("My trip to Beijing / 我的旅行")}
+                    placeholder={
+                      case Languages.code(@language) do
+                        "fr" -> gettext("My trip to Paris / Mon voyage à Paris")
+                        _ -> gettext("My trip to Beijing / 我的旅行")
+                      end
+                    }
                   />
                   <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
                     {gettext("Give your story a name, or leave blank and we'll choose one.")}
@@ -794,6 +801,11 @@ defmodule LanguageAppWeb.CustomStoryLive do
                           "es" ->
                             gettext(
                               "A story about a student who gets lost in Madrid and makes a new friend."
+                            )
+
+                          "fr" ->
+                            gettext(
+                              "A story about a student who gets lost in Paris and makes a new friend."
                             )
 
                           _ ->
@@ -822,6 +834,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         case Languages.code(@language) do
                           "ru" -> "привет, мама, папа"
                           "es" -> "hola, madre, casa"
+                          "fr" -> "bonjour, mère, maison"
                           _ -> "你好，学习，朋友"
                         end
                       }
@@ -835,6 +848,10 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         <% "es" -> %>
                           {gettext(
                             "Separate Spanish words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Spanish dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
+                          )}
+                        <% "fr" -> %>
+                          {gettext(
+                            "Separate French words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from French dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
                           )}
                         <% _ -> %>
                           {gettext(
@@ -995,7 +1012,10 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         examples:
                           Enum.join(
                             Enum.take(@hsk_hint.above_words, 4),
-                            if(Languages.code(@language) in ["ru", "es"], do: ", ", else: "、")
+                            if(Languages.code(@language) in ["ru", "es", "fr"],
+                              do: ", ",
+                              else: "、"
+                            )
                           )
                       )}
                     </span>
@@ -1078,6 +1098,10 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         <% "es" -> %>
                           {gettext(
                             "These words aren't in the Spanish dictionary and will be discarded when you generate the story."
+                          )}
+                        <% "fr" -> %>
+                          {gettext(
+                            "These words aren't in the French dictionary and will be discarded when you generate the story."
                           )}
                         <% _ -> %>
                           {gettext(

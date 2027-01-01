@@ -732,7 +732,10 @@ defmodule LanguageAppWeb.ListeningGameLive do
                           {@current && @current.sentence.zh_text}
                         </p>
                         <p
-                          :if={@current && @current.sentence.pinyin not in [nil, ""]}
+                          :if={
+                            @language_features[:reading_aid] && @current &&
+                              @current.sentence.pinyin not in [nil, ""]
+                          }
                           id="listen-correct-pinyin"
                           class="text-sm font-medium text-primary"
                         >
@@ -1497,8 +1500,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
       )
     else
       gettext(
-        "Your answer must be 1 to %{max} characters. Enter what you heard in Spanish or English.",
-        max: @max_answer_graphemes
+        "Your answer must be 1 to %{max} characters. Enter what you heard in %{language} or English.",
+        max: @max_answer_graphemes,
+        language: language_name(language)
       )
     end
   end
@@ -1508,6 +1512,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
   end
 
   defp zh_language?(language), do: Languages.code(language) == "zh"
+
+  defp language_name(language), do: Languages.get!(language || "zh").name()
 
   defp level_label(language, level), do: Languages.level_label(language, level)
 
@@ -1526,7 +1532,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
       )
     else
       gettext(
-        "Each game has 10 listening questions. Answer in Spanish or English. You pass a question with a score of 80 or higher. Only a correct Spanish sentence can score 100; English answers are capped at 90."
+        "Each game has 10 listening questions. Answer in %{language} or English. You pass a question with a score of 80 or higher. Only a correct %{language} sentence can score 100; English answers are capped at 90.",
+        language: language_name(language)
       )
     end
   end
@@ -1550,7 +1557,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
       )
     else
       gettext(
-        "Write the sentence in Spanish or English. A score of 100 requires a correct Spanish sentence; English answers are capped at 90."
+        "Write the sentence in %{language} or English. A score of 100 requires a correct %{language} sentence; English answers are capped at 90.",
+        language: language_name(language)
       )
     end
   end

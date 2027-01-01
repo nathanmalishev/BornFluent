@@ -4,7 +4,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
 
   The learner picks a number difficulty (`easy` 1–99, `medium` 100–999,
   `hard` 1,000–99,999), hears a spoken number in the current language
-  (Mandarin or Spanish), and types digits or number words. Grading is
+  (Mandarin, Spanish, or French), and types digits or number words. Grading is
   deterministic via `LanguageApp.Numbers.matches?/3`, and all resumable state
   (`level`, `seed`, `q`, `a`, `s`, `r`, `o`) lives in URL query params so
   reload, reconnect, and browser back/forward restore the exact question and
@@ -313,6 +313,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
               data-question-id={@current && @current.id}
               data-audio-url={@audio_url || ""}
               data-audio-text={@current && @current.zh_text}
+              data-audio-lang={@language.locale()}
               data-audio-blocked={to_string(@audio_blocked?)}
               data-answered={to_string(@answer != nil)}
               class="space-y-4"
@@ -449,7 +450,7 @@ defmodule LanguageAppWeb.NumbersListenLive do
                       {@current.zh_text}
                     </p>
                     <p
-                      :if={@current.pinyin not in [nil, ""]}
+                      :if={@language_features[:reading_aid] && @current.pinyin not in [nil, ""]}
                       id="numbers-correct-pinyin"
                       class="text-sm text-base-content/70"
                     >
@@ -825,7 +826,8 @@ defmodule LanguageAppWeb.NumbersListenLive do
       )
     else
       gettext(
-        "10 rounds. Type the number you heard in digits or Spanish words (accents optional)."
+        "10 rounds. Type the number you heard in digits or %{language} words (accents optional).",
+        language: Languages.get!(language).name()
       )
     end
   end
@@ -834,7 +836,15 @@ defmodule LanguageAppWeb.NumbersListenLive do
     if zh_language?(language) do
       gettext("e.g. 105, 一百零五, or yi bai ling wu")
     else
-      gettext("e.g. 105 or ciento cinco")
+      gettext("e.g. 105 or %{example}", example: numbers_example(language))
+    end
+  end
+
+  defp numbers_example(language) do
+    case Languages.code(language) do
+      "fr" -> "cent cinq"
+      "es" -> "ciento cinco"
+      _ -> Numbers.to_words(105, language)
     end
   end
 end

@@ -1721,7 +1721,7 @@ defmodule LanguageApp.Vocabulary do
     regex =
       case language do
         "ru" -> ~r/\p{Cyrillic}/u
-        "es" -> ~r/^[\p{Latin}\p{M}]+$/u
+        lang when lang in ["es", "fr"] -> ~r/^[\p{Latin}\p{M}]+$/u
         _ -> ~r/\p{Han}/u
       end
 

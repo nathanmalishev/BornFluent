@@ -1016,6 +1016,67 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert render(view) =~ "Cyrillic letters"
     end
 
+    test "shows French import instructions and accepts accented French words while rejecting Cyrillic and Han",
+         %{conn: conn, user: user} do
+      conn = log_in_user(conn, user)
+
+      {:ok, view, _html} = live(conn, "/fr/vocab")
+      assert has_element?(view, "#vocab-search[placeholder='French or English']")
+
+      view |> element("#vocab-import-toggle") |> render_click()
+      assert String.starts_with?(assert_patch(view), "/fr/vocab?")
+
+      panel = view |> element("#vocab-import-panel") |> render()
+      assert panel =~ "French words"
+      assert panel =~ "bonjour, mère, maison"
+      assert panel =~ "Paste French words"
+      refute panel =~ "Chinese words"
+      assert has_element?(view, "#vocab-import-words[placeholder='bonjour, mère, maison']")
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{"words" => "bonjour, mère, maison", "tag_ids" => [], "new_tags" => ""}
+      })
+      |> render_submit()
+
+      assert has_element?(view, "#saved-count", "3")
+
+      for word <- ["bonjour", "mère", "maison"] do
+        entry = Vocabulary.get_dictionary_entry_by_simplified(word, nil, language: "fr")
+        assert entry
+        assert has_element?(view, "#vocab-word-#{entry.id}")
+        refute has_element?(view, "#vocab-word-pinyin-#{entry.id}")
+      end
+
+      # Accented French search matches the saved word.
+      view |> form("#vocab-search-form", %{"query" => "mère"}) |> render_change()
+      assert String.starts_with?(assert_patch(view), "/fr/vocab?")
+
+      mere = Vocabulary.get_dictionary_entry_by_simplified("mère", nil, language: "fr")
+      bonjour = Vocabulary.get_dictionary_entry_by_simplified("bonjour", nil, language: "fr")
+      assert has_element?(view, "#vocab-word-#{mere.id}")
+      refute has_element?(view, "#vocab-word-#{bonjour.id}")
+
+      # Cyrillic and Han words are rejected for French imports.
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{"words" => "привет", "tag_ids" => [], "new_tags" => ""}
+      })
+      |> render_submit()
+
+      assert render(view) =~ "French letters or accents"
+      assert has_element?(view, "#saved-count", "3")
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{"words" => "你好", "tag_ids" => [], "new_tags" => ""}
+      })
+      |> render_submit()
+
+      assert render(view) =~ "French letters or accents"
+      assert has_element?(view, "#saved-count", "3")
+    end
+
     test "marks a word as known or needs practice from the list", %{conn: conn, user: user} do
       entry = dictionary_entry_fixture(%{simplified: "认识", pinyin: "rèn shi"})
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "needs_practice")

@@ -11,7 +11,7 @@ defmodule LanguageAppWeb.LegalController do
     render(conn, :privacy,
       page_title: "Privacy Policy",
       page_description:
-        "How BornFluent handles account data, cookies, local storage, and AI-generated content.",
+        "How BornFluent, a Chinese, Russian, Spanish, and French graded-reading app, handles account data, cookies, local storage, and AI-generated content.",
       effective_date: effective_date(),
       canonical_url: url(~p"/privacy")
     )
@@ -31,7 +31,7 @@ defmodule LanguageAppWeb.LegalController do
     render(conn, :terms,
       page_title: "Terms of Use",
       page_description:
-        "Terms for using BornFluent, a Chinese, Russian, and Spanish graded-reading app with AI-generated content.",
+        "Terms for using BornFluent, a Chinese, Russian, Spanish, and French graded-reading app with AI-generated content.",
       effective_date: effective_date(),
       terms_version: Terms.current_version(),
       canonical_url: url(~p"/terms")

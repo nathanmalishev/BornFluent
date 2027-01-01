@@ -1,7 +1,8 @@
 defmodule LanguageAppWeb.Plugs.PutLanguageSession do
   @moduledoc """
-  Stores the literal route language (`ru`/`zh`) in the session so the
-  LiveView `LanguageHook` can assign it on static render and reconnect.
+  Stores the literal route language (e.g. `ru`, `es`, `fr`, or `zh`) in the
+  session so the LiveView `LanguageHook` can assign it on static render and
+  reconnect.
   """
   import Plug.Conn
 

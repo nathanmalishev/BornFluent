@@ -780,4 +780,71 @@ defmodule LanguageAppWeb.LibraryLiveTest do
       assert has_element?(restored, "#story-card-#{other.id}")
     end
   end
+
+  describe "French library (/fr)" do
+    test "filters French stories, shows CEFR level labels, and restores search", %{conn: conn} do
+      french_one =
+        story_fixture(%{
+          language_code: "fr",
+          title_zh: "Histoire en français",
+          title_en: "French Story",
+          hsk_level: 1,
+          status: "published"
+        })
+
+      french_two =
+        story_fixture(%{
+          language_code: "fr",
+          title_zh: "Deuxième histoire",
+          title_en: "Second French Story",
+          hsk_level: 2,
+          status: "published"
+        })
+
+      chinese =
+        story_fixture(%{
+          title_zh: "中文故事",
+          title_en: "Chinese Story",
+          hsk_level: 1,
+          status: "published"
+        })
+
+      {:ok, view, _html} = live(conn, "/fr")
+
+      assert has_element?(view, "#library-page")
+      assert has_element?(view, "#library-greeting", "Bonjour")
+      assert has_element?(view, "#filter-hsk-1")
+      assert has_element?(view, "#filter-hsk-2")
+      refute has_element?(view, "#filter-hsk-7")
+      assert view |> element("#filter-hsk-1") |> render() =~ "A1"
+      refute view |> element("#filter-hsk-1") |> render() =~ "HSK"
+      assert view |> element("#filter-hsk-2") |> render() =~ "A2"
+
+      assert has_element?(view, "#story-card-#{french_one.id}")
+      assert has_element?(view, "#story-card-#{french_two.id}")
+      refute has_element?(view, "#story-card-#{chinese.id}")
+
+      card = view |> element("#story-card-#{french_one.id}") |> render()
+      assert card =~ "A1"
+      refute card =~ "HSK"
+
+      assert has_element?(
+               view,
+               "#library-search-input[placeholder='Search English, French, or accents…']"
+             )
+
+      view |> element("#filter-hsk-2") |> render_click()
+      patched = assert_patch(view)
+      assert String.starts_with?(patched, "/fr?")
+      assert patched =~ "level=2"
+      assert has_element?(view, "#story-card-#{french_two.id}")
+      refute has_element?(view, "#story-card-#{french_one.id}")
+
+      {:ok, restored, _html} = live(conn, "/fr?q=Histoire")
+      assert has_element?(restored, "#library-search-input[value='Histoire']")
+      assert has_element?(restored, "#story-card-#{french_one.id}")
+      assert has_element?(restored, "#story-card-#{french_two.id}")
+      refute has_element?(restored, "#story-card-#{chinese.id}")
+    end
+  end
 end

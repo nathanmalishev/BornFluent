@@ -90,6 +90,42 @@ defmodule LanguageApp.Library.ListeningHistoryTest do
       assert ListeningHistory.last_seen_by_sentence_id(other_user.id, 1) == %{level_one.id => t2}
     end
 
+    test "filters recency by language so French does not mix with Chinese, Spanish, or Russian" do
+      user = user_fixture()
+      fr_sentence = create_sentence(1, language_code: "fr")
+      zh_sentence = create_sentence(1, language_code: "zh")
+      es_sentence = create_sentence(1, language_code: "es")
+      ru_sentence = create_sentence(2, language_code: "ru")
+
+      t1 = ~U[2026-01-01 10:00:00Z]
+      t2 = ~U[2026-01-02 10:00:00Z]
+      t3 = ~U[2026-01-03 10:00:00Z]
+      t4 = ~U[2026-01-04 10:00:00Z]
+
+      ListeningHistory.record_seen(user.id, fr_sentence.id, now: t1)
+      ListeningHistory.record_seen(user.id, zh_sentence.id, now: t2)
+      ListeningHistory.record_seen(user.id, es_sentence.id, now: t3)
+      ListeningHistory.record_seen(user.id, ru_sentence.id, now: t4)
+
+      assert ListeningHistory.last_seen_by_sentence_id(user.id, 1, language: "fr") == %{
+               fr_sentence.id => t1
+             }
+
+      assert ListeningHistory.last_seen_by_sentence_id(user.id, 1, language: "zh") == %{
+               zh_sentence.id => t2
+             }
+
+      assert ListeningHistory.last_seen_by_sentence_id(user.id, 1, language: "es") == %{
+               es_sentence.id => t3
+             }
+
+      assert ListeningHistory.last_seen_by_sentence_id(user.id, 2, language: "ru") == %{
+               ru_sentence.id => t4
+             }
+
+      assert map_size(ListeningHistory.last_seen_by_sentence_id(user.id, 1)) == 3
+    end
+
     test "filters recency by language so Spanish does not mix with Chinese or Russian" do
       user = user_fixture()
       es_sentence = create_sentence(1, language_code: "es")
