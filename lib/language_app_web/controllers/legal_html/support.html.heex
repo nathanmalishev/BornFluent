@@ -1,0 +1,80 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} hide_nav={false}>
+  <article id="support-page" class="space-y-6 py-2">
+    <header class="space-y-1">
+      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        {gettext("Help")}
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">{gettext("Support")}</h1>
+      <p class="text-xs text-base-content/55">
+        {gettext("BornFluent help, feedback, and reporting")}
+      </p>
+    </header>
+
+    <section class="space-y-3 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 text-sm leading-relaxed text-base-content/80">
+      <h2 class="text-base font-semibold text-base-content">{gettext("Contact us")}</h2>
+      <p>
+        {gettext("Email")}
+        <a
+          id="support-email-link"
+          href="mailto:support@bornfluent.app"
+          class="font-medium text-primary underline underline-offset-2"
+        >support@bornfluent.app</a>
+        {gettext(
+          "for account help, bug reports, credit questions, or privacy requests. We aim to respond within 2 business days."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Report community content")}
+      </h2>
+      <p>
+        {gettext(
+          "In the Community gallery, or while reading a community story, use the Report control on the story and choose a reason. Signed-in learners can also block an author to hide that author's stories from their view. Reports are reviewed and violating content or accounts may be removed. If you cannot use the in-app controls, email"
+        )}
+        <a
+          href="mailto:support@bornfluent.app"
+          class="font-medium text-primary underline underline-offset-2"
+        >support@bornfluent.app</a>
+        {gettext("with the story title or link and what you want to report.")}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Account and data deletion")}
+      </h2>
+      <p>
+        {gettext("Signed-in learners can delete their account in the app from")}
+        <strong>{gettext("Account → Delete account")}</strong>
+        {gettext(
+          "by typing DELETE to confirm. You can also read the public deletion instructions at"
+        )}
+        <a
+          href="/data-deletion"
+          class="font-medium text-primary underline underline-offset-2"
+        >/data-deletion</a>
+        {gettext(
+          "or email us for help. Deletion invalidates login and removes your account data."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Legal")}</h2>
+      <p class="flex flex-wrap gap-4">
+        <a
+          href="/privacy"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("Privacy Policy")}</a>
+        <a
+          href="/terms"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("Terms of Use")}</a>
+        <a
+          href="/data-deletion"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("Data Deletion")}</a>
+        <a
+          href="/attribution"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("Content Attribution")}</a>
+      </p>
+    </section>
+  </article>
+</Layouts.app>

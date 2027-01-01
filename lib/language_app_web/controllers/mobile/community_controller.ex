@@ -14,6 +14,7 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
   alias LanguageApp.CustomStories
   alias LanguageApp.CustomStories.Request
   alias LanguageApp.Languages
+  alias LanguageApp.Moderation
   alias LanguageApp.Library.{Chapter, Sentence, Story, Token}
   alias LanguageApp.MobileAPI.ContentIds
   alias LanguageApp.Repo
@@ -66,16 +67,13 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
   end
 
   def levels(conn, _params) do
+    viewer = conn.assigns[:current_user]
     language = ContentIds.current_language()
 
     counts =
-      Repo.all(
-        from s in Story,
-          where:
-            s.status == "published" and s.source == "custom" and
-              s.language_code == ^language,
-          group_by: s.hsk_level,
-          select: {s.hsk_level, count(s.id)}
+      CustomStories.community_level_counts(
+        language: language,
+        viewer_id: viewer && viewer.id
       )
       |> Map.new()
 
@@ -87,6 +85,92 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
     conn
     |> put_status(:ok)
     |> json(%{levels: levels})
+  end
+
+  def report(conn, param_map) when is_map(param_map) do
+    user = conn.assigns.current_user
+
+    with {:ok, db_story_id} <- decode_story_id(Map.get(param_map, "id")),
+         %Story{} = story <- fetch_reportable_story(db_story_id) do
+      attrs = Map.take(body_params(conn), ["reason", "details"])
+
+      case Moderation.report_story(user.id, story.id, attrs) do
+        {:ok, _report} ->
+          conn
+          |> put_status(:created)
+          |> json(%{reported: true})
+
+        {:error, :not_found} ->
+          MobileJSON.error(conn, 404, "story_not_found", "Community story not found.")
+
+        {:error, changeset} ->
+          MobileJSON.validation_error(conn, changeset)
+      end
+    else
+      _ ->
+        MobileJSON.error(conn, 404, "story_not_found", "Community story not found.")
+    end
+  end
+
+  def report(conn, _params) do
+    MobileJSON.error(conn, 404, "story_not_found", "Community story not found.")
+  end
+
+  defp body_params(conn) do
+    case conn.body_params do
+      %Plug.Conn.Unfetched{} -> %{}
+      params when is_map(params) -> params
+      _ -> %{}
+    end
+  end
+
+  def block(conn, %{"username" => username}) when is_binary(username) do
+    user = conn.assigns.current_user
+
+    with true <- String.valid?(username),
+         trimmed = String.trim(username),
+         {:ok, _normalized} <- Moderation.normalize_username(trimmed) do
+      apply_block_action(conn, user, trimmed)
+    else
+      _ -> MobileJSON.validation_error(conn, %{username: ["is invalid"]})
+    end
+  end
+
+  def block(conn, _params) do
+    MobileJSON.validation_error(conn, %{username: ["is invalid"]})
+  end
+
+  defp apply_block_action(%{method: "DELETE"} = conn, user, username) do
+    case Moderation.unblock_author(user.id, username) do
+      {:ok, _normalized} ->
+        conn
+        |> put_status(:ok)
+        |> json(%{blocked: false, username: username})
+
+      {:error, _changeset} ->
+        MobileJSON.validation_error(conn, %{username: ["is invalid"]})
+    end
+  end
+
+  defp apply_block_action(conn, user, username) do
+    case Moderation.block_author(user.id, username) do
+      {:ok, _blocked} ->
+        conn
+        |> put_status(:ok)
+        |> json(%{blocked: true, username: username})
+
+      {:error, _changeset} ->
+        MobileJSON.validation_error(conn, %{username: ["is invalid"]})
+    end
+  end
+
+  defp fetch_reportable_story(story_id) do
+    Repo.get_by(Story,
+      id: story_id,
+      status: "published",
+      source: "custom",
+      language_code: ContentIds.current_language()
+    )
   end
 
   def upvote(conn, %{"id" => id}) do

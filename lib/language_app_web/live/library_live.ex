@@ -89,7 +89,10 @@ defmodule LanguageAppWeb.LibraryLive do
 
     levels =
       (Library.list_hsk_levels(language: language_code) ++
-         CustomStories.list_community_hsk_levels(language: language_code))
+         CustomStories.list_community_hsk_levels(
+           language: language_code,
+           viewer_id: viewer_id
+         ))
       |> Enum.uniq()
       |> Enum.sort()
 

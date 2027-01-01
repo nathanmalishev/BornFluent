@@ -21,8 +21,14 @@ defmodule LanguageAppWeb.CommunityLive do
   def mount(_params, _session, socket) do
     if connected?(socket), do: CustomStories.subscribe_community()
 
-    levels = CustomStories.list_community_hsk_levels(language: socket.assigns.language_code)
     viewer_id = viewer_id(socket)
+
+    levels =
+      CustomStories.list_community_hsk_levels(
+        language: socket.assigns.language_code,
+        viewer_id: viewer_id
+      )
+
     cards = load_cards(nil, viewer_id, socket.assigns.language_code)
     liked_cards = load_liked_cards(nil, viewer_id, socket.assigns.language_code)
 
@@ -78,7 +84,11 @@ defmodule LanguageAppWeb.CommunityLive do
 
   @impl true
   def handle_info({:community_stories_updated}, socket) do
-    levels = CustomStories.list_community_hsk_levels(language: socket.assigns.language_code)
+    levels =
+      CustomStories.list_community_hsk_levels(
+        language: socket.assigns.language_code,
+        viewer_id: viewer_id(socket)
+      )
 
     socket =
       socket

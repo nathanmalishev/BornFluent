@@ -61,6 +61,7 @@ defmodule LanguageApp.CustomStories do
   alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.CustomStories.{Request, Vote, WordPool}
   alias LanguageApp.Library.{Chapter, Story}
+  alias LanguageApp.Moderation
   alias LanguageApp.Repo
   alias LanguageApp.Terms
   alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
@@ -477,21 +478,24 @@ defmodule LanguageApp.CustomStories do
 
   Options:
 
-    * `:viewer_id` - user id used to set `upvoted?` for each story
+    * `:viewer_id` - user id used to set `upvoted?` for each story and to
+      exclude stories by authors that viewer has blocked
   """
   @spec list_community_stories(integer() | String.t() | nil, keyword()) :: [community_story()]
   def list_community_stories(level \\ nil, opts \\ []) do
     chapters_query = from c in Chapter, order_by: c.position
     language = Keyword.get(opts, :language, "zh")
+    viewer_id = Keyword.get(opts, :viewer_id)
 
     Story
     |> where([s], s.status == "published" and s.source == "custom")
     |> filter_language(language)
     |> filter_hsk_level(level)
+    |> exclude_blocked_authors(viewer_id)
     |> order_by([s], desc_nulls_last: s.published_at, desc: s.id)
     |> preload([:author, chapters: ^chapters_query])
     |> Repo.all()
-    |> decorate_community_stories(Keyword.get(opts, :viewer_id))
+    |> decorate_community_stories(viewer_id)
   end
 
   @doc """
@@ -499,7 +503,7 @@ defmodule LanguageApp.CustomStories do
   recently liked first, optionally filtered by discrete HSK level.
 
   Entries use the same shape as `list_community_stories/2` with `upvoted?`
-  always true.
+  always true. Stories whose author is blocked by `user_id` are excluded.
   """
   @spec list_liked_community_stories(integer(), integer() | String.t() | nil, keyword()) ::
           [community_story()]
@@ -513,6 +517,7 @@ defmodule LanguageApp.CustomStories do
     |> where([s], s.status == "published" and s.source == "custom")
     |> filter_language(language)
     |> filter_hsk_level(level)
+    |> exclude_blocked_authors(user_id)
     |> order_by([s, v], desc: v.inserted_at, desc: s.id)
     |> preload([:author, chapters: ^chapters_query])
     |> Repo.all()
@@ -540,19 +545,64 @@ defmodule LanguageApp.CustomStories do
 
   @doc """
   Returns sorted distinct HSK levels present among published community stories.
+
+  Options: `:language` and optional `:viewer_id` (excludes blocked authors).
   """
   @spec list_community_hsk_levels(keyword()) :: [integer()]
   def list_community_hsk_levels(opts \\ []) do
     language = Keyword.get(opts, :language, "zh")
+    viewer_id = Keyword.get(opts, :viewer_id)
 
-    Repo.all(
-      from s in Story,
-        where: s.status == "published" and s.source == "custom" and s.language_code == ^language,
-        distinct: true,
-        select: s.hsk_level,
-        order_by: s.hsk_level
-    )
+    Story
+    |> where([s], s.status == "published" and s.source == "custom")
+    |> filter_language(language)
+    |> exclude_blocked_authors(viewer_id)
+    |> distinct(true)
+    |> select([s], s.hsk_level)
+    |> order_by([s], s.hsk_level)
+    |> Repo.all()
   end
+
+  @doc """
+  Returns `{hsk_level, count}` pairs for published community stories, counting
+  only stories visible to the optional `:viewer_id` (blocked authors excluded).
+  """
+  @spec community_level_counts(keyword()) :: [{integer(), non_neg_integer()}]
+  def community_level_counts(opts \\ []) do
+    language = Keyword.get(opts, :language, "zh")
+    viewer_id = Keyword.get(opts, :viewer_id)
+
+    Story
+    |> where([s], s.status == "published" and s.source == "custom")
+    |> filter_language(language)
+    |> exclude_blocked_authors(viewer_id)
+    |> group_by([s], s.hsk_level)
+    |> select([s], {s.hsk_level, count(s.id)})
+    |> Repo.all()
+  end
+
+  defp exclude_blocked_authors(query, viewer_id) when is_integer(viewer_id) do
+    blocked = Moderation.blocked_usernames(viewer_id)
+
+    if MapSet.size(blocked) == 0 do
+      query
+    else
+      names = MapSet.to_list(blocked)
+
+      blocked_author_ids =
+        from u in User,
+          where: u.username in ^names,
+          select: u.id
+
+      where(
+        query,
+        [s],
+        is_nil(s.author_id) or s.author_id not in subquery(blocked_author_ids)
+      )
+    end
+  end
+
+  defp exclude_blocked_authors(query, _viewer_id), do: query
 
   ## Story upvotes
 

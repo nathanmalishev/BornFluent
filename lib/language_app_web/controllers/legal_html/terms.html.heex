@@ -68,6 +68,12 @@
           "By submitting a custom story request, you give the service permission to generate, store, play, and display the resulting story, audio, and cover in the community gallery. Generated stories may resemble content generated for other learners. You are responsible for reviewing a story before sharing or relying on it, and you may report problematic content in the app or by emailing support@bornfluent.app."
         )}
       </p>
+      <p>
+        <strong>{gettext("Community guidelines and moderation: ")}</strong>
+        {gettext(
+          "We do not tolerate objectionable content or abusive behavior. Do not post or submit content that is unlawful, hateful, harassing, sexually explicit, harmful, spam, inaccurate in a misleading way, or otherwise violates these terms. Community stories can be reported from the community gallery or reader, and you can block an author to hide that author's stories from your view. We review reports and may remove or restrict any story, request, or account; repeated or severe violations may result in account termination."
+        )}
+      </p>
 
       <h2 class="text-base font-semibold text-base-content">
         {gettext("Third-party and open-data attribution")}
@@ -79,12 +85,34 @@
       </p>
 
       <h2 class="text-base font-semibold text-base-content">
-        {gettext("Changes and termination")}
+        {gettext("Account termination and deletion")}
       </h2>
       <p>
         {gettext(
-          "We may update, suspend, or discontinue parts of the service, and may update these terms by posting a revised version with a new date. Continued use after changes means you accept the updated terms."
+          "We may update, suspend, or discontinue parts of the service, and may restrict or terminate accounts that violate these terms or are used for abuse. You can delete your account at any time in the app from Account → Delete account (type DELETE to confirm), which invalidates login and removes your account and associated data from active systems; backups are purged within 30 days. You can also read the deletion instructions at"
         )}
+        <a
+          href="/data-deletion"
+          class="font-medium text-primary underline underline-offset-2"
+        >/data-deletion</a>
+        {gettext(
+          "or email support@bornfluent.app. We may update these terms by posting a revised version with a new date. Continued use after changes means you accept the updated terms."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Contact and reporting")}
+      </h2>
+      <p>
+        {gettext("Report content in the app with the Report control, or contact support at")}
+        <a
+          href="mailto:support@bornfluent.app"
+          class="font-medium text-primary underline underline-offset-2"
+        >support@bornfluent.app</a>. {gettext("Support information is available on the")}
+        <a
+          href="/support"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("support page")}</a>.
       </p>
 
       <h2 class="text-base font-semibold text-base-content">{gettext("Liability")}</h2>

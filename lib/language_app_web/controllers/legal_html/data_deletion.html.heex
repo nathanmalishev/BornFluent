@@ -1,0 +1,69 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} hide_nav={false}>
+  <article id="data-deletion-page" class="space-y-6 py-2">
+    <header class="space-y-1">
+      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        {gettext("Privacy")}
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">
+        {gettext("Delete your account and data")}
+      </h1>
+      <p class="text-xs text-base-content/55">
+        {gettext("BornFluent account and data deletion instructions")}
+      </p>
+      <p class="text-xs text-base-content/55">
+        {gettext("Last updated")}: {@effective_date}
+      </p>
+    </header>
+
+    <section class="space-y-3 rounded-2xl border border-base-300/70 bg-base-200/50 p-4 text-sm leading-relaxed text-base-content/80">
+      <h2 class="text-base font-semibold text-base-content">{gettext("Delete in the app")}</h2>
+      <ol class="list-decimal space-y-2 pl-5">
+        <li>{gettext("Sign in to BornFluent on iOS or Android.")}</li>
+        <li>{gettext("Open Account from the bottom navigation.")}</li>
+        <li>{gettext("Scroll to Danger zone → Delete account.")}</li>
+        <li>{gettext("Type DELETE and confirm permanent deletion.")}</li>
+      </ol>
+      <p>
+        {gettext(
+          "This immediately deletes your account and associated data from active systems: your username and password hash, sessions and tokens, settings, vocabulary and reading progress, tags, listening history and misses, practice attempts and per-syllable results, votes, custom story requests and generated stories you authored, reports you submitted, and your blocked-author list. Deletion invalidates login, so existing sessions and mobile tokens stop working."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Delete by email")}</h2>
+      <p>
+        {gettext("If you cannot access the app or sign in, email")}
+        <a
+          id="data-deletion-email"
+          href="mailto:support@bornfluent.app?subject=Account%20deletion%20request"
+          class="font-medium text-primary underline underline-offset-2"
+        >support@bornfluent.app</a>
+        {gettext(
+          "from the address associated with your request or include your username. We may ask you to verify account ownership before deleting. Requests are processed within 30 days."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("What is kept")}</h2>
+      <p>
+        {gettext(
+          "Backups are purged within 30 days. Moderation records may be kept only where required for abuse handling or legal compliance. Shared dictionary entries, seed stories, media files, and practice reference data are not tied to your account and are not deleted."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("More information")}</h2>
+      <p class="flex flex-wrap gap-4">
+        <a
+          href="/privacy"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("Privacy Policy")}</a>
+        <a
+          href="/terms"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("Terms of Use")}</a>
+        <a
+          href="/support"
+          class="font-medium text-primary underline underline-offset-2"
+        >{gettext("Support")}</a>
+      </p>
+    </section>
+  </article>
+</Layouts.app>
