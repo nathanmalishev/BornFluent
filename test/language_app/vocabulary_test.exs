@@ -612,6 +612,66 @@ defmodule LanguageApp.VocabularyTest do
       assert length(clamped.words) == 1
     end
 
+    test "saved_word_page_for_entry/3 returns the page under active filters", %{user: user} do
+      entries =
+        for _ <- 1..5 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          entry
+        end
+
+      [oldest, second_oldest, _middle, _second_newest, newest] = entries
+
+      assert Vocabulary.saved_word_page_for_entry(user.id, newest.id, page_size: 2) == 1
+      assert Vocabulary.saved_word_page_for_entry(user.id, oldest.id, page_size: 2) == 3
+
+      assert Vocabulary.saved_word_page_for_entry(user.id, second_oldest.id, page_size: 2) ==
+               2
+
+      # Missing entry or another user's entry returns nil.
+      assert Vocabulary.saved_word_page_for_entry(user.id, 999_999, page_size: 2) == nil
+      other_user = user_fixture()
+      assert Vocabulary.saved_word_page_for_entry(other_user.id, newest.id) == nil
+
+      # Status filter excludes the word.
+      {:ok, _} = Vocabulary.mark_word(user.id, newest.id, "known")
+
+      assert Vocabulary.saved_word_page_for_entry(user.id, newest.id,
+               status: "learning",
+               page_size: 2
+             ) == nil
+
+      assert Vocabulary.saved_word_page_for_entry(user.id, newest.id,
+               status: "known",
+               page_size: 2
+             ) == 1
+
+      # Tag filter excludes untagged words and includes tagged ones.
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, _} = Vocabulary.add_word_tag(user.id, newest.id, tag.id)
+
+      assert Vocabulary.saved_word_page_for_entry(user.id, oldest.id,
+               tags: [tag.id],
+               page_size: 2
+             ) == nil
+
+      assert Vocabulary.saved_word_page_for_entry(user.id, newest.id,
+               tags: [tag.id],
+               page_size: 2
+             ) == 1
+
+      # Search uses the same Unicode-aware filtering as list_saved_words_page/2.
+      assert Vocabulary.saved_word_page_for_entry(user.id, newest.id,
+               query: "nope",
+               page_size: 2
+             ) == nil
+
+      assert Vocabulary.saved_word_page_for_entry(user.id, newest.id,
+               query: String.upcase(newest.simplified),
+               page_size: 2
+             ) == 1
+    end
+
     test "saved_word_stats/2 aggregates totals, tag counts, and untagged counts", %{user: user} do
       a = dictionary_entry_fixture()
       b = dictionary_entry_fixture()

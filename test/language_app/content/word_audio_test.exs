@@ -328,6 +328,52 @@ defmodule LanguageApp.Content.WordAudioTest do
 
       assert WordAudio.pending_entry_ids([entry.id]) == MapSet.new()
     end
+
+    test "filters by id in the database for integer and numeric-string args" do
+      entry = dictionary_entry_fixture()
+      string_entry = dictionary_entry_fixture()
+
+      assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
+
+      {:ok, _job} =
+        Oban.insert(
+          GenerateWordAudioWorker.new(%{"dictionary_entry_id" => to_string(string_entry.id)})
+        )
+
+      for _ <- 1..60 do
+        unrelated = dictionary_entry_fixture()
+        assert :ok = GenerateWordAudioWorker.enqueue(unrelated.id)
+      end
+
+      assert WordAudio.pending_entry_ids([entry.id]) == MapSet.new([entry.id])
+      assert WordAudio.pending_entry_ids([string_entry.id]) == MapSet.new([string_entry.id])
+
+      assert WordAudio.pending_entry_ids([entry.id, string_entry.id]) ==
+               MapSet.new([entry.id, string_entry.id])
+
+      assert WordAudio.pending_entry_ids([999_999]) == MapSet.new()
+
+      Repo.update_all(
+        from(j in Oban.Job,
+          where: j.worker == ^inspect(GenerateWordAudioWorker),
+          where: fragment("json_extract(?, '$.dictionary_entry_id') = ?", j.args, ^entry.id)
+        ),
+        set: [state: "completed"]
+      )
+
+      assert WordAudio.pending_entry_ids([entry.id]) == MapSet.new()
+      assert WordAudio.pending_entry_ids([string_entry.id]) == MapSet.new([string_entry.id])
+    end
+
+    test "excludes malformed job args" do
+      entry = dictionary_entry_fixture()
+      assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
+
+      {:ok, _job} =
+        Oban.insert(GenerateWordAudioWorker.new(%{"dictionary_entry_id" => "not-an-id"}))
+
+      assert WordAudio.pending_entry_ids([entry.id]) == MapSet.new([entry.id])
+    end
   end
 
   defp restore_env(key, nil), do: Application.delete_env(:language_app, key)

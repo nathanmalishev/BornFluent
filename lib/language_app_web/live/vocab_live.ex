@@ -43,10 +43,13 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:page, 1)
       |> assign(:total_pages, 0)
       |> assign(:pending_definitions_count, 0)
+      |> assign(:pending_definition_entry_ids, MapSet.new())
       |> assign(:pending_audio_entry_ids, MapSet.new())
 
     if connected?(socket) do
       _ = WordLookup.subscribe()
+      _ = WordLookup.subscribe_lookup_status()
+      _ = WordAudio.subscribe()
       _ = WordLookup.enqueue_for_user(socket.assigns.current_user.id)
     end
 
@@ -94,6 +97,14 @@ defmodule LanguageAppWeb.VocabLive do
   end
 
   def handle_info({:word_definitions_updated, _entry_ids}, socket) do
+    {:noreply, reload_vocab(socket)}
+  end
+
+  def handle_info({:word_lookup_finished, _entry_ids}, socket) do
+    {:noreply, reload_vocab(socket)}
+  end
+
+  def handle_info({:word_audio_pending_changed, _entry_ids}, socket) do
     {:noreply, reload_vocab(socket)}
   end
 
@@ -198,7 +209,7 @@ defmodule LanguageAppWeb.VocabLive do
          {tag_id, ""} <- Integer.parse(to_string(tag_id)) do
       case Vocabulary.toggle_word_tag(user.id, entry_id, tag_id) do
         {:ok, _progress} ->
-          {:noreply, reload_vocab(socket)}
+          {:noreply, reload_vocab_for_entry(socket, entry_id)}
 
         {:error, :not_found} ->
           {:noreply, put_flash(socket, :error, gettext("That word is no longer available."))}
@@ -238,7 +249,7 @@ defmodule LanguageAppWeb.VocabLive do
                   do: gettext("Tag \"%{name}\" is already on this word.", name: tag.name),
                   else: gettext("Added tag \"%{name}\" to this word.", name: tag.name)
 
-              {:noreply, socket |> reload_vocab() |> put_flash(:info, message)}
+              {:noreply, socket |> reload_vocab_for_entry(entry_id) |> put_flash(:info, message)}
 
             {:error, _reason} ->
               {:noreply,
@@ -397,6 +408,35 @@ defmodule LanguageAppWeb.VocabLive do
     )
   end
 
+  # Keeps the edited word visible (and its tag editor open) after a tag
+  # mutation touches `updated_at`, which can move the word across pages.
+  defp reload_vocab_for_entry(socket, entry_id) do
+    if socket.assigns.edit_tags_entry_id == entry_id do
+      tag_scope =
+        if socket.assigns.untagged?, do: :untagged, else: socket.assigns.selected_tag_ids
+
+      opts = [
+        language: socket.assigns.language_code || "zh",
+        status: if(socket.assigns.filter == "all", do: :all, else: socket.assigns.filter),
+        query: socket.assigns.query,
+        tags: tag_scope,
+        tag_match: socket.assigns.tag_match,
+        page_size: Vocabulary.default_saved_words_page_size()
+      ]
+
+      case Vocabulary.saved_word_page_for_entry(
+             socket.assigns.current_user.id,
+             entry_id,
+             opts
+           ) do
+        nil -> reload_vocab(socket)
+        page -> push_vocab(socket, %{page: page, edit_tags_entry_id: entry_id})
+      end
+    else
+      reload_vocab(socket)
+    end
+  end
+
   defp reload_vocab(socket) do
     requested_page = socket.assigns[:page] || 1
     socket = load_vocab(socket, page: requested_page)
@@ -467,8 +507,33 @@ defmodule LanguageAppWeb.VocabLive do
         language: language_code
       )
 
+    missing_definition_words =
+      Enum.filter(words, &WordLookup.missing_definition?(&1.dictionary_entry))
+
+    pending_definition_entry_ids =
+      missing_definition_words
+      |> Enum.map(& &1.dictionary_entry_id)
+      |> WordLookup.pending_entry_ids()
+
+    pending_definition_entry_ids =
+      if connected?(socket) do
+        pending_definition_entry_ids
+      else
+        # The disconnected render runs before the connected mount enqueues
+        # lookups for eligible words, so treat them as pending here instead of
+        # flashing "Definition unavailable".
+        eligible_ids =
+          missing_definition_words
+          |> Enum.filter(&WordLookup.lookup_eligible?(&1.dictionary_entry))
+          |> MapSet.new(& &1.dictionary_entry_id)
+
+        MapSet.union(pending_definition_entry_ids, eligible_ids)
+      end
+
     pending_definitions_count =
-      Enum.count(words, fn progress -> WordLookup.lookup_eligible?(progress.dictionary_entry) end)
+      Enum.count(words, fn progress ->
+        MapSet.member?(pending_definition_entry_ids, progress.dictionary_entry_id)
+      end)
 
     pending_audio_entry_ids =
       words
@@ -499,6 +564,7 @@ defmodule LanguageAppWeb.VocabLive do
       page: page,
       total_pages: total_pages,
       pending_definitions_count: pending_definitions_count,
+      pending_definition_entry_ids: pending_definition_entry_ids,
       pending_audio_entry_ids: pending_audio_entry_ids,
       words_empty?: words == [],
       has_saved_words?: counts.all > 0
@@ -1281,6 +1347,9 @@ defmodule LanguageAppWeb.VocabLive do
             progress={progress}
             all_tags={@tags}
             tag_editor_open?={@edit_tags_entry_id == progress.dictionary_entry_id}
+            definition_pending?={
+              MapSet.member?(@pending_definition_entry_ids, progress.dictionary_entry_id)
+            }
             audio_pending?={MapSet.member?(@pending_audio_entry_ids, progress.dictionary_entry_id)}
           />
         </div>

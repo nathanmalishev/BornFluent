@@ -1,12 +1,13 @@
 defmodule LanguageApp.Content.WordAudioJobNotifierTest do
   use LanguageApp.DataCase, async: false
 
-  alias LanguageApp.Content.{WordAudioJobNotifier, WordLookup}
+  alias LanguageApp.Content.{WordAudio, WordAudioJobNotifier, WordLookup}
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
 
   setup do
     :ok = WordAudioJobNotifier.attach()
     WordLookup.subscribe()
+    WordAudio.subscribe()
     :ok
   end
 
@@ -37,7 +38,7 @@ defmodule LanguageApp.Content.WordAudioJobNotifierTest do
       assert_receive {:word_definitions_updated, [43]}
     end
 
-    test "does not broadcast for skipped jobs" do
+    test "broadcasts pending-status changes for skipped jobs without definition updates" do
       :telemetry.execute(
         [:oban, :job, :stop],
         %{},
@@ -48,6 +49,7 @@ defmodule LanguageApp.Content.WordAudioJobNotifierTest do
         }
       )
 
+      assert_receive {:word_audio_pending_changed, [44]}
       refute_receive {:word_definitions_updated, _}, 50
     end
 

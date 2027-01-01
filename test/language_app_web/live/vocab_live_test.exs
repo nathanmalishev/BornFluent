@@ -8,7 +8,7 @@ defmodule LanguageAppWeb.VocabLiveTest do
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
   alias LanguageApp.Content.Workers.{GenerateWordAudioWorker, LookupWordDefinitionsWorker}
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Vocabulary.Tag
+  alias LanguageApp.Vocabulary.{Tag, UserWordProgress}
 
   describe "signed out" do
     test "redirects to the login page", %{conn: conn} do
@@ -388,6 +388,35 @@ defmodule LanguageAppWeb.VocabLiveTest do
           job: word_audio_job(entry),
           state: :success,
           result: {:ok, %{skipped: false}}
+        }
+      )
+
+      refute has_element?(view, "#vocab-audio-loading-#{entry.id}")
+    end
+
+    test "clears a pending audio indicator when its job completes as skipped", %{
+      conn: conn,
+      user: user
+    } do
+      entry = dictionary_entry_fixture(%{definitions: ["apple"]})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      assert has_element?(view, "#vocab-audio-loading-#{entry.id}")
+
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(GenerateWordAudioWorker)),
+        set: [state: "completed"]
+      )
+
+      :telemetry.execute(
+        [:oban, :job, :stop],
+        %{},
+        %{
+          job: word_audio_job(entry),
+          state: :success,
+          result: {:ok, %{skipped: true}}
         }
       )
 
@@ -814,6 +843,123 @@ defmodule LanguageAppWeb.VocabLiveTest do
       refute has_element?(view, "#vocab-definition-loading-#{buddha.id}")
     end
 
+    test "static render keeps eligible lookups loading and marks capped entries unavailable", %{
+      conn: conn,
+      user: user
+    } do
+      eligible = dictionary_entry_fixture(%{simplified: "待查词", pinyin: "", definitions: []})
+      capped = dictionary_entry_fixture(%{simplified: "封顶词", pinyin: "", definitions: []})
+
+      {:ok, _} = Vocabulary.mark_word(user.id, eligible.id, "learning", enqueue_lookup: false)
+      {:ok, _} = Vocabulary.mark_word(user.id, capped.id, "learning", enqueue_lookup: false)
+
+      Repo.update_all(
+        from(d in LanguageApp.Vocabulary.DictionaryEntry, where: d.id == ^capped.id),
+        set: [definition_lookup_attempts: 5]
+      )
+
+      body =
+        conn
+        |> log_in_user(user)
+        |> get(~p"/vocab")
+        |> html_response(200)
+
+      assert body =~ "vocab-definition-loading-#{eligible.id}"
+      refute body =~ "vocab-definition-unavailable-#{eligible.id}"
+      assert body =~ "vocab-definition-unavailable-#{capped.id}"
+      refute body =~ "vocab-definition-loading-#{capped.id}"
+    end
+
+    test "clears the definition spinner when an unresolved lookup job completes", %{
+      conn: conn,
+      user: user
+    } do
+      entry = dictionary_entry_fixture(%{simplified: "生僻词", pinyin: "", definitions: []})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+
+      assert has_element?(view, "#vocab-definition-loading-#{entry.id}")
+      assert has_element?(view, "#vocab-definitions-loading-banner")
+
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(LookupWordDefinitionsWorker)),
+        set: [state: "completed"]
+      )
+
+      :telemetry.execute(
+        [:oban, :job, :stop],
+        %{},
+        %{
+          job: lookup_job(entry),
+          state: :success,
+          result: {:ok, %{updated_ids: [], unresolved_ids: [entry.id]}}
+        }
+      )
+
+      refute has_element?(view, "#vocab-definition-loading-#{entry.id}")
+      refute has_element?(view, "#vocab-definitions-loading-banner")
+
+      assert has_element?(
+               view,
+               "#vocab-definition-unavailable-#{entry.id}",
+               "Definition unavailable"
+             )
+    end
+
+    test "keeps the spinner while a lookup job is retryable and clears it when discarded", %{
+      conn: conn,
+      user: user
+    } do
+      entry = dictionary_entry_fixture(%{simplified: "重试词", pinyin: "", definitions: []})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      assert has_element?(view, "#vocab-definition-loading-#{entry.id}")
+
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(LookupWordDefinitionsWorker)),
+        set: [state: "retryable"]
+      )
+
+      :telemetry.execute(
+        [:oban, :job, :exception],
+        %{},
+        %{
+          job: lookup_job(entry),
+          state: :failure,
+          result: {:error, :timeout}
+        }
+      )
+
+      assert has_element?(view, "#vocab-definition-loading-#{entry.id}")
+      assert has_element?(view, "#vocab-definitions-loading-banner")
+
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(LookupWordDefinitionsWorker)),
+        set: [state: "discarded"]
+      )
+
+      :telemetry.execute(
+        [:oban, :job, :exception],
+        %{},
+        %{
+          job: lookup_job(entry),
+          state: :discard,
+          result: {:error, :timeout}
+        }
+      )
+
+      refute has_element?(view, "#vocab-definition-loading-#{entry.id}")
+      refute has_element?(view, "#vocab-definitions-loading-banner")
+
+      assert has_element?(
+               view,
+               "#vocab-definition-unavailable-#{entry.id}",
+               "Definition unavailable"
+             )
+    end
+
     test "import form exposes a clear submitting/loading state", %{conn: conn, user: user} do
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
       view |> element("#vocab-import-toggle") |> render_click()
@@ -1052,6 +1198,109 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert vocab_card_count(reloaded) == 50
     end
 
+    test "keeps the edited word and tag editor visible when toggling a tag moves it to page 1", %{
+      conn: conn
+    } do
+      user = user_fixture()
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Food")
+
+      entries =
+        for _ <- 1..51 do
+          entry = dictionary_entry_fixture(%{simplified: "词#{unique_suffix()}"})
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          entry
+        end
+
+      target = List.first(entries)
+      now = DateTime.utc_now()
+
+      Repo.update_all(
+        from(p in UserWordProgress, where: p.user_id == ^user.id),
+        set: [updated_at: DateTime.add(now, -3600, :second)]
+      )
+
+      Repo.update_all(
+        from(p in UserWordProgress,
+          where: p.user_id == ^user.id and p.dictionary_entry_id == ^target.id
+        ),
+        set: [updated_at: DateTime.add(now, -86_400, :second)]
+      )
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab?page=2&edit_tags=#{target.id}")
+
+      assert has_element?(view, "#vocab-page-info", "Page 2 of 2")
+      assert has_element?(view, "#vocab-word-#{target.id}")
+      assert has_element?(view, "#vocab-tag-editor-#{target.id}")
+
+      view |> element("#vocab-tag-toggle-#{target.id}-#{tag.id}") |> render_click()
+
+      path = assert_patch(view)
+      query = URI.parse(path).query |> URI.decode_query()
+      assert query["edit_tags"] == to_string(target.id)
+      refute Map.has_key?(query, "page")
+      assert has_element?(view, "#vocab-page-info", "Page 1 of 2")
+      assert has_element?(view, "#vocab-word-#{target.id}")
+      assert has_element?(view, "#vocab-tag-editor-#{target.id}")
+      assert has_element?(view, "#vocab-tag-#{target.id}-#{tag.id}", "Food")
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(path)
+      assert has_element?(reloaded, "#vocab-word-#{target.id}")
+      assert has_element?(reloaded, "#vocab-tag-editor-#{target.id}")
+    end
+
+    test "keeps the edited word and tag editor visible when creating a tag moves it to page 1", %{
+      conn: conn
+    } do
+      user = user_fixture()
+
+      entries =
+        for _ <- 1..51 do
+          entry = dictionary_entry_fixture(%{simplified: "词#{unique_suffix()}"})
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          entry
+        end
+
+      target = List.first(entries)
+      now = DateTime.utc_now()
+
+      Repo.update_all(
+        from(p in UserWordProgress, where: p.user_id == ^user.id),
+        set: [updated_at: DateTime.add(now, -3600, :second)]
+      )
+
+      Repo.update_all(
+        from(p in UserWordProgress,
+          where: p.user_id == ^user.id and p.dictionary_entry_id == ^target.id
+        ),
+        set: [updated_at: DateTime.add(now, -86_400, :second)]
+      )
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab?page=2&edit_tags=#{target.id}")
+
+      assert has_element?(view, "#vocab-tag-editor-#{target.id}")
+
+      view
+      |> form("#vocab-new-tag-form-#{target.id}", %{"tag" => %{"name" => "Teacher Mary"}})
+      |> render_submit()
+
+      path = assert_patch(view)
+      query = URI.parse(path).query |> URI.decode_query()
+      assert query["edit_tags"] == to_string(target.id)
+      refute Map.has_key?(query, "page")
+      assert has_element?(view, "#vocab-page-info", "Page 1 of 2")
+      assert has_element?(view, "#vocab-word-#{target.id}")
+      assert has_element?(view, "#vocab-tag-editor-#{target.id}")
+
+      teacher = Repo.get_by!(Tag, user_id: user.id, name: "Teacher Mary")
+      assert has_element?(view, "#vocab-tag-#{target.id}-#{teacher.id}", "Teacher Mary")
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(path)
+      assert has_element?(reloaded, "#vocab-word-#{target.id}")
+      assert has_element?(reloaded, "#vocab-tag-editor-#{target.id}")
+    end
+
     test "toggling a tag off shrinks tagged results and canonicalizes a clamped page URL", %{
       conn: conn
     } do
@@ -1095,6 +1344,13 @@ defmodule LanguageAppWeb.VocabLiveTest do
     %Oban.Job{
       worker: inspect(GenerateWordAudioWorker),
       args: %{"dictionary_entry_id" => entry.id}
+    }
+  end
+
+  defp lookup_job(entry) do
+    %Oban.Job{
+      worker: inspect(LookupWordDefinitionsWorker),
+      args: %{"entry_ids" => [entry.id]}
     }
   end
 

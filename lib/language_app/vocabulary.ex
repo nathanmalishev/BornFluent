@@ -1027,25 +1027,9 @@ defmodule LanguageApp.Vocabulary do
   # Unicode-aware `String.downcase/1` in Elixir, then load just the page rows
   # with their associations.
   defp list_saved_words_search(base, language, search, page_size, requested_page) do
-    needle = String.downcase(search)
-
-    rows =
-      base
-      |> join_saved_dictionary()
-      |> filter_saved_language(language)
-      |> order_by([p], desc: p.updated_at, desc: p.id)
-      |> select([p, d], %{
-        id: p.id,
-        simplified: d.simplified,
-        traditional: d.traditional,
-        pinyin: d.pinyin,
-        definitions: d.definitions
-      })
-      |> Repo.all()
-
     matching_ids =
-      rows
-      |> Enum.filter(&saved_word_matches?(&1, needle))
+      base
+      |> saved_search_matching_rows(language, search)
       |> Enum.map(& &1.id)
 
     total = length(matching_ids)
@@ -1072,6 +1056,81 @@ defmodule LanguageApp.Vocabulary do
       page_size: page_size,
       total_pages: total_pages
     }
+  end
+
+  defp saved_search_matching_rows(base, language, search) do
+    needle = String.downcase(search)
+
+    base
+    |> join_saved_dictionary()
+    |> filter_saved_language(language)
+    |> order_by([p], desc: p.updated_at, desc: p.id)
+    |> select([p, d], %{
+      id: p.id,
+      dictionary_entry_id: d.id,
+      simplified: d.simplified,
+      traditional: d.traditional,
+      pinyin: d.pinyin,
+      definitions: d.definitions
+    })
+    |> Repo.all()
+    |> Enum.filter(&saved_word_matches?(&1, needle))
+  end
+
+  @doc """
+  Returns the 1-based page number where the user's saved word for `entry_id`
+  appears under the same filters, search, and ordering as
+  `list_saved_words_page/2`, or `nil` when the word is not saved or no longer
+  matches the active filters.
+  """
+  @spec saved_word_page_for_entry(integer(), integer(), keyword()) :: pos_integer() | nil
+  def saved_word_page_for_entry(user_id, entry_id, opts \\ [])
+      when is_integer(user_id) and is_integer(entry_id) do
+    page_size = normalize_page_size(Keyword.get(opts, :page_size))
+    search = normalize_search_query(Keyword.get(opts, :query))
+    language = opts[:language]
+    scope = tag_scope(user_id, opts[:tags], opts[:tag_match])
+
+    base =
+      UserWordProgress
+      |> where([p], p.user_id == ^user_id)
+      |> filter_status(Keyword.get(opts, :status, :all))
+      |> filter_tags(scope)
+
+    if search do
+      base
+      |> saved_search_matching_rows(language, search)
+      |> Enum.find_index(&(&1.dictionary_entry_id == entry_id))
+      |> case do
+        nil -> nil
+        index -> div(index, page_size) + 1
+      end
+    else
+      filtered = filter_saved_search(base, language)
+
+      case Repo.one(
+             from p in filtered,
+               where: p.dictionary_entry_id == ^entry_id,
+               select: %{id: p.id, updated_at: p.updated_at}
+           ) do
+        nil ->
+          nil
+
+        target ->
+          ahead =
+            Repo.aggregate(
+              from(p in filtered,
+                where:
+                  p.updated_at > ^target.updated_at or
+                    (p.updated_at == ^target.updated_at and p.id > ^target.id)
+              ),
+              :count,
+              :id
+            )
+
+          div(ahead, page_size) + 1
+      end
+    end
   end
 
   defp saved_words_total_pages(0, _page_size), do: 0

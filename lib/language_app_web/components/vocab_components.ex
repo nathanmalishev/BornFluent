@@ -32,6 +32,7 @@ defmodule LanguageAppWeb.VocabComponents do
   attr :all_tags, :list, default: []
   attr :tag_editor_open?, :boolean, default: false
   attr :audio_pending?, :boolean, default: false
+  attr :definition_pending?, :boolean, default: false
 
   def vocab_word_card(assigns) do
     assigns =
@@ -39,7 +40,6 @@ defmodule LanguageAppWeb.VocabComponents do
       |> assign(:entry, assigns.progress.dictionary_entry)
       |> assign(:progress_tags, sorted_progress_tags(assigns.progress))
       |> assign(:new_tag_form, to_form(%{"name" => ""}, as: :tag))
-      |> assign(:definition_pending?, definition_pending?(assigns.progress.dictionary_entry))
 
     ~H"""
     <article
@@ -66,7 +66,14 @@ defmodule LanguageAppWeb.VocabComponents do
             {gettext("Looking up definition…")}
           </div>
           <p
-            :if={not @definition_pending?}
+            :if={not @definition_pending? and WordLookup.missing_definition?(@entry)}
+            id={"vocab-definition-unavailable-#{@entry.id}"}
+            class="line-clamp-2 text-sm leading-relaxed text-base-content/50"
+          >
+            {gettext("Definition unavailable")}
+          </p>
+          <p
+            :if={not @definition_pending? and not WordLookup.missing_definition?(@entry)}
             class="line-clamp-2 text-sm leading-relaxed text-base-content/75"
           >
             {format_definitions(@entry.definitions)}
@@ -238,9 +245,6 @@ defmodule LanguageAppWeb.VocabComponents do
     </article>
     """
   end
-
-  defp definition_pending?(%{} = entry), do: WordLookup.lookup_eligible?(entry)
-  defp definition_pending?(_entry), do: false
 
   @doc "Returns a deterministic, accessible color chip class for a tag."
   def tag_chip_class(%{id: id}), do: tag_chip_class(id)

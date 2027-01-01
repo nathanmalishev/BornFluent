@@ -35,6 +35,8 @@ defmodule LanguageApp.Content.WordAudio do
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Vocabulary.DictionaryEntry
 
+  @pubsub LanguageApp.PubSub
+  @topic "word_audio"
   @default_concurrency 4
   @seed_prefix "seed"
   @pending_job_states ~w(available scheduled retryable executing)
@@ -351,6 +353,21 @@ defmodule LanguageApp.Content.WordAudio do
     }
   end
 
+  @doc "Subscribes the caller to word-audio pending-status changes."
+  @spec subscribe() :: :ok
+  def subscribe do
+    Phoenix.PubSub.subscribe(@pubsub, @topic)
+  end
+
+  @doc """
+  Broadcasts that word-audio job pending status changed (for example a skipped
+  job completed) so open vocabulary screens can re-check pending state.
+  """
+  @spec broadcast_pending_changed([integer()]) :: :ok
+  def broadcast_pending_changed(entry_ids) when is_list(entry_ids) do
+    Phoenix.PubSub.broadcast(@pubsub, @topic, {:word_audio_pending_changed, entry_ids})
+  end
+
   @doc """
   Returns the subset of `entry_ids` that currently have an in-flight
   `GenerateWordAudioWorker` job (available, scheduled, retryable, or executing).
@@ -366,7 +383,12 @@ defmodule LanguageApp.Content.WordAudio do
 
       Repo.all(
         from j in Oban.Job,
-          where: j.worker == ^worker and j.state in @pending_job_states,
+          where:
+            j.worker == ^worker and j.state in @pending_job_states and
+              fragment(
+                "CAST(json_extract(?, '$.dictionary_entry_id') AS INTEGER)",
+                j.args
+              ) in ^ids,
           select: j.args
       )
       |> Enum.reduce(MapSet.new(), fn args, acc ->

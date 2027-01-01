@@ -9,7 +9,7 @@ defmodule LanguageApp.Content.WordAudioJobNotifier do
   the job is already `completed`, `retryable`, or `discarded`.
   """
 
-  alias LanguageApp.Content.WordLookup
+  alias LanguageApp.Content.{WordAudio, WordLookup}
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
 
   @handler_id "language-app-word-audio-job-events"
@@ -30,15 +30,18 @@ defmodule LanguageApp.Content.WordAudioJobNotifier do
   def handle_event(_event, _measurements, meta, _config) do
     case meta do
       %{job: %Oban.Job{worker: @worker, args: args}} ->
-        unless skipped?(meta) do
-          case parse_entry_id(args) do
-            nil ->
-              :ok
+        case parse_entry_id(args) do
+          nil ->
+            :ok
 
-            entry_id ->
+          entry_id ->
+            if skipped?(meta) do
+              _ = WordAudio.broadcast_pending_changed([entry_id])
+            else
               _ = WordLookup.broadcast_updated([entry_id])
-              :ok
-          end
+            end
+
+            :ok
         end
 
       _ ->

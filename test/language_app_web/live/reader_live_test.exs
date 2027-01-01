@@ -741,6 +741,32 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       assert has_element?(view, "#mark-known-button")
     end
 
+    test "stays alive when a definition lookup job finishes", %{conn: conn} do
+      %{story: story, entry1: entry1, token1: token1} = basic_story()
+
+      {:ok, view, _html} = live(conn, ~p"/stories/#{story.id}")
+      assert has_element?(view, "#reader-content")
+
+      ref = Process.monitor(view.pid)
+
+      :telemetry.execute(
+        [:oban, :job, :stop],
+        %{},
+        %{
+          job: %Oban.Job{
+            worker: inspect(LookupWordDefinitionsWorker),
+            args: %{"entry_ids" => [entry1.id]}
+          },
+          state: :success,
+          result: {:ok, %{updated_ids: [], unresolved_ids: [entry1.id]}}
+        }
+      )
+
+      _ = :sys.get_state(view.pid)
+      refute_receive {:DOWN, ^ref, :process, _, _}, 50
+      assert has_element?(view, "#token-#{token1.id}")
+    end
+
     test "queues a definition lookup when opening an undefined word and refreshes when it arrives",
          %{
            conn: conn
