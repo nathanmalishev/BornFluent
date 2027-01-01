@@ -546,6 +546,72 @@ defmodule LanguageApp.VocabularyTest do
       assert Enum.map(untagged.words, & &1.dictionary_entry_id) == [book.id]
     end
 
+    test "list_saved_words_page/2 search is Unicode case-insensitive", %{user: user} do
+      russian =
+        dictionary_entry_fixture(%{
+          simplified: "москва",
+          pinyin: "moskva",
+          definitions: [%{"pos" => "n", "en" => "Moscow city"}],
+          language_code: "ru"
+        })
+
+      russian_second =
+        dictionary_entry_fixture(%{
+          simplified: "москва-река",
+          pinyin: "moskva-reka",
+          definitions: ["Moscow river"],
+          language_code: "ru"
+        })
+
+      spanish =
+        dictionary_entry_fixture(%{
+          simplified: "españa",
+          pinyin: "espana",
+          definitions: ["Spain"],
+          language_code: "es"
+        })
+
+      for entry <- [russian, russian_second, spanish] do
+        {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      end
+
+      for query <- ["Москва", "москва"] do
+        result = Vocabulary.list_saved_words_page(user.id, query: query)
+        ids = Enum.map(result.words, & &1.dictionary_entry_id)
+        assert russian.id in ids
+        refute spanish.id in ids
+      end
+
+      for query <- ["España", "españa"] do
+        result = Vocabulary.list_saved_words_page(user.id, query: query)
+        assert Enum.map(result.words, & &1.dictionary_entry_id) == [spanish.id]
+      end
+
+      # Structured map definitions are formatted like the card display.
+      by_definition = Vocabulary.list_saved_words_page(user.id, query: "MOSCOW CITY")
+      assert Enum.map(by_definition.words, & &1.dictionary_entry_id) == [russian.id]
+
+      # Pagination totals are computed after Unicode filtering.
+      first_page = Vocabulary.list_saved_words_page(user.id, query: "Москва", page_size: 1)
+      assert first_page.total == 2
+      assert first_page.total_pages == 2
+      assert first_page.page == 1
+      assert length(first_page.words) == 1
+
+      second_page =
+        Vocabulary.list_saved_words_page(user.id, query: "Москва", page: 2, page_size: 1)
+
+      assert second_page.page == 2
+      assert second_page.total == 2
+      assert length(second_page.words) == 1
+
+      clamped =
+        Vocabulary.list_saved_words_page(user.id, query: "Москва", page: 99, page_size: 1)
+
+      assert clamped.page == 2
+      assert length(clamped.words) == 1
+    end
+
     test "saved_word_stats/2 aggregates totals, tag counts, and untagged counts", %{user: user} do
       a = dictionary_entry_fixture()
       b = dictionary_entry_fixture()

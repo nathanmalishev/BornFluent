@@ -14,6 +14,7 @@ defmodule LanguageAppWeb.VocabLive do
 
   import LanguageAppWeb.VocabComponents
 
+  alias LanguageApp.Content.WordAudio
   alias LanguageApp.Content.WordLookup
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Vocabulary
@@ -42,6 +43,7 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:page, 1)
       |> assign(:total_pages, 0)
       |> assign(:pending_definitions_count, 0)
+      |> assign(:pending_audio_entry_ids, MapSet.new())
 
     if connected?(socket) do
       _ = WordLookup.subscribe()
@@ -82,31 +84,17 @@ defmodule LanguageAppWeb.VocabLive do
 
     # Canonicalize after loading so an out-of-range `page` (or a page that no
     # longer exists after filtering) is clamped and rewritten in the URL.
-    canonical =
-      build_params(%{
-        filter: socket.assigns.filter,
-        query: socket.assigns.query,
-        selected_tag_ids: socket.assigns.selected_tag_ids,
-        untagged?: socket.assigns.untagged?,
-        tag_match: socket.assigns.tag_match,
-        import_open?: socket.assigns.import_open?,
-        edit_tags_entry_id: socket.assigns.edit_tags_entry_id,
-        page: socket.assigns.page
-      })
+    canonical = vocab_canonical_params(socket)
 
     if canonical_params(params) == canonical or not connected?(socket) do
       {:noreply, socket}
     else
-      {:noreply,
-       push_patch(socket,
-         to: vocab_path(socket.assigns.language_code, canonical, prefix),
-         replace: true
-       )}
+      {:noreply, push_patch(socket, to: vocab_canonical_path(socket), replace: true)}
     end
   end
 
   def handle_info({:word_definitions_updated, _entry_ids}, socket) do
-    {:noreply, load_vocab(socket)}
+    {:noreply, reload_vocab(socket)}
   end
 
   def handle_event("filter", %{"filter" => filter}, socket) when filter in @filters do
@@ -210,7 +198,7 @@ defmodule LanguageAppWeb.VocabLive do
          {tag_id, ""} <- Integer.parse(to_string(tag_id)) do
       case Vocabulary.toggle_word_tag(user.id, entry_id, tag_id) do
         {:ok, _progress} ->
-          {:noreply, load_vocab(socket)}
+          {:noreply, reload_vocab(socket)}
 
         {:error, :not_found} ->
           {:noreply, put_flash(socket, :error, gettext("That word is no longer available."))}
@@ -250,7 +238,7 @@ defmodule LanguageAppWeb.VocabLive do
                   do: gettext("Tag \"%{name}\" is already on this word.", name: tag.name),
                   else: gettext("Added tag \"%{name}\" to this word.", name: tag.name)
 
-              {:noreply, socket |> load_vocab() |> put_flash(:info, message)}
+              {:noreply, socket |> reload_vocab() |> put_flash(:info, message)}
 
             {:error, _reason} ->
               {:noreply,
@@ -375,7 +363,7 @@ defmodule LanguageAppWeb.VocabLive do
     with {id, ""} <- Integer.parse(to_string(entry_id)),
          {:ok, _progress} <-
            Vocabulary.mark_word(socket.assigns.current_user.id, id, status) do
-      {:noreply, load_vocab(socket)}
+      {:noreply, reload_vocab(socket)}
     else
       _ -> {:noreply, socket}
     end
@@ -409,7 +397,39 @@ defmodule LanguageAppWeb.VocabLive do
     )
   end
 
-  defp load_vocab(socket, opts \\ []) do
+  defp reload_vocab(socket) do
+    requested_page = socket.assigns[:page] || 1
+    socket = load_vocab(socket, page: requested_page)
+
+    if socket.assigns.page == requested_page do
+      socket
+    else
+      push_patch(socket, to: vocab_canonical_path(socket), replace: true)
+    end
+  end
+
+  defp vocab_canonical_params(socket) do
+    build_params(%{
+      filter: socket.assigns.filter,
+      query: socket.assigns.query,
+      selected_tag_ids: socket.assigns.selected_tag_ids,
+      untagged?: socket.assigns.untagged?,
+      tag_match: socket.assigns.tag_match,
+      import_open?: socket.assigns.import_open?,
+      edit_tags_entry_id: socket.assigns.edit_tags_entry_id,
+      page: socket.assigns.page
+    })
+  end
+
+  defp vocab_canonical_path(socket) do
+    vocab_path(
+      socket.assigns.language_code,
+      vocab_canonical_params(socket),
+      socket.assigns[:route_prefix] || ""
+    )
+  end
+
+  defp load_vocab(socket, opts) do
     user = socket.assigns.current_user
     language_code = socket.assigns.language_code || "zh"
     filter = socket.assigns.filter
@@ -450,6 +470,11 @@ defmodule LanguageAppWeb.VocabLive do
     pending_definitions_count =
       Enum.count(words, fn progress -> WordLookup.lookup_eligible?(progress.dictionary_entry) end)
 
+    pending_audio_entry_ids =
+      words
+      |> Enum.map(& &1.dictionary_entry_id)
+      |> WordAudio.pending_entry_ids()
+
     assign(socket,
       filter: filter,
       query: query,
@@ -474,6 +499,7 @@ defmodule LanguageAppWeb.VocabLive do
       page: page,
       total_pages: total_pages,
       pending_definitions_count: pending_definitions_count,
+      pending_audio_entry_ids: pending_audio_entry_ids,
       words_empty?: words == [],
       has_saved_words?: counts.all > 0
     )
@@ -1255,6 +1281,7 @@ defmodule LanguageAppWeb.VocabLive do
             progress={progress}
             all_tags={@tags}
             tag_editor_open?={@edit_tags_entry_id == progress.dictionary_entry_id}
+            audio_pending?={MapSet.member?(@pending_audio_entry_ids, progress.dictionary_entry_id)}
           />
         </div>
 

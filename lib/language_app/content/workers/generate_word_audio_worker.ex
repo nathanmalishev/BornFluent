@@ -17,6 +17,7 @@ defmodule LanguageApp.Content.Workers.GenerateWordAudioWorker do
   alias LanguageApp.Storage
   alias LanguageApp.Vocabulary
   alias LanguageApp.Content.WordAudio
+  alias LanguageApp.Content.WordLookup
   alias LanguageApp.Content.Workers.JobEnqueuer
 
   @impl Oban.Worker
@@ -36,6 +37,8 @@ defmodule LanguageApp.Content.Workers.GenerateWordAudioWorker do
             else
               case WordAudio.ensure_entry_audio(entry, force: present_string?(entry.audio_url)) do
                 {:ok, updated} ->
+                  _ = WordLookup.broadcast_updated([updated.id])
+
                   {:ok,
                    %{
                      dictionary_entry_id: entry_id,

@@ -31,6 +31,7 @@ defmodule LanguageAppWeb.VocabComponents do
   attr :id, :string, required: true
   attr :all_tags, :list, default: []
   attr :tag_editor_open?, :boolean, default: false
+  attr :audio_pending?, :boolean, default: false
 
   def vocab_word_card(assigns) do
     assigns =
@@ -70,6 +71,15 @@ defmodule LanguageAppWeb.VocabComponents do
           >
             {format_definitions(@entry.definitions)}
           </p>
+          <div
+            :if={@audio_pending?}
+            id={"vocab-audio-loading-#{@entry.id}"}
+            role="status"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-base-content/55"
+          >
+            <.icon name="hero-arrow-path" class="size-3.5 motion-safe:animate-spin" />
+            {gettext("Preparing audio…")}
+          </div>
         </div>
         <div class="flex shrink-0 flex-col items-end gap-1.5">
           <.hsk_badge level={@entry.hsk_level} language={Map.get(@entry, :language_code)} />

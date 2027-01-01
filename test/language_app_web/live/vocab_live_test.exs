@@ -1,6 +1,8 @@
 defmodule LanguageAppWeb.VocabLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
+  import Ecto.Query
+
   alias LanguageApp.Repo
   alias LanguageApp.Content.{DeepSeek, WordLookup}
   alias LanguageApp.Content.DeepSeek.Fake, as: DeepSeekFake
@@ -179,6 +181,44 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert has_element?(view, "#vocab-word-#{book.id}")
     end
 
+    test "searches non-ASCII saved words case-insensitively", %{conn: conn, user: user} do
+      russian =
+        dictionary_entry_fixture(%{
+          simplified: "москва",
+          pinyin: "moskva",
+          definitions: ["Moscow"],
+          language_code: "ru"
+        })
+
+      other =
+        dictionary_entry_fixture(%{
+          simplified: "книга",
+          pinyin: "kniga",
+          definitions: ["book"],
+          language_code: "ru"
+        })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, russian.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, other.id, "learning")
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/ru/vocab")
+
+      view |> form("#vocab-search-form", %{"query" => "Москва"}) |> render_change()
+
+      search_path = assert_patch(view)
+      parsed = URI.parse(search_path)
+      assert parsed.path == "/ru/vocab"
+      assert URI.decode_query(parsed.query) |> Map.get("q") == "Москва"
+
+      assert has_element?(view, "#vocab-word-#{russian.id}")
+      refute has_element?(view, "#vocab-word-#{other.id}")
+
+      # Reloading the patched URL restores the same search results.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(search_path)
+      assert has_element?(reloaded, "#vocab-word-#{russian.id}")
+      refute has_element?(reloaded, "#vocab-word-#{other.id}")
+    end
+
     test "mass imports comma-separated words with zero or more tags", %{
       conn: conn,
       user: user
@@ -303,6 +343,41 @@ defmodule LanguageAppWeb.VocabLiveTest do
       enqueued_ids = Enum.map(jobs, & &1.args["dictionary_entry_id"])
       assert new_entry.id in enqueued_ids
       refute existing.id in enqueued_ids
+    end
+
+    test "shows a pending audio indicator and clears it when audio generation completes", %{
+      conn: conn,
+      user: user
+    } do
+      entry =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"]
+        })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+
+      assert has_element?(view, "#vocab-word-#{entry.id}")
+      assert has_element?(view, "#vocab-audio-loading-#{entry.id}", "Preparing audio…")
+      refute has_element?(view, "#vocab-definition-loading-#{entry.id}")
+
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(GenerateWordAudioWorker)),
+        set: [state: "completed"]
+      )
+
+      {:ok, _updated} =
+        entry
+        |> Ecto.Changeset.change(audio_url: "test/audio/words/pending-cleared.mp3")
+        |> Repo.update()
+
+      :ok = WordLookup.broadcast_updated([entry.id])
+
+      refute has_element?(view, "#vocab-audio-loading-#{entry.id}")
     end
 
     test "imports words as saved, learning, or known", %{conn: conn, user: user} do
@@ -871,6 +946,76 @@ defmodule LanguageAppWeb.VocabLiveTest do
 
       assert Enum.sort(Enum.map(progress.tags, & &1.id)) ==
                Enum.sort([existing_tag.id, clothes.id])
+    end
+
+    test "marking a word shrinks results and canonicalizes a clamped page URL", %{conn: conn} do
+      user = user_fixture()
+
+      entries =
+        for _ <- 1..51 do
+          entry = dictionary_entry_fixture(%{simplified: "词#{unique_suffix()}"})
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          entry
+        end
+
+      page_two_entry = List.first(entries)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab?filter=learning&page=2")
+
+      assert has_element?(view, "#vocab-page-info", "Page 2 of 2")
+      assert has_element?(view, "#vocab-word-#{page_two_entry.id}")
+      assert vocab_card_count(view) == 1
+
+      view |> element("#mark-known-#{page_two_entry.id}") |> render_click()
+
+      assert_patch(view, ~p"/vocab?filter=learning")
+      refute has_element?(view, "#vocab-pagination")
+      refute has_element?(view, "#vocab-word-#{page_two_entry.id}")
+      assert vocab_card_count(view) == 50
+
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/vocab?filter=learning")
+      refute has_element?(reloaded, "#vocab-pagination")
+      refute has_element?(reloaded, "#vocab-word-#{page_two_entry.id}")
+      assert vocab_card_count(reloaded) == 50
+    end
+
+    test "toggling a tag off shrinks tagged results and canonicalizes a clamped page URL", %{
+      conn: conn
+    } do
+      user = user_fixture()
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Food")
+
+      entries =
+        for _ <- 1..51 do
+          entry = dictionary_entry_fixture(%{simplified: "词#{unique_suffix()}"})
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          {:ok, _} = Vocabulary.add_word_tag(user.id, entry.id, tag.id)
+          entry
+        end
+
+      page_two_entry = List.first(entries)
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/vocab?tags=#{tag.id}&page=2")
+
+      assert has_element?(view, "#vocab-page-info", "Page 2 of 2")
+      assert has_element?(view, "#vocab-word-#{page_two_entry.id}")
+      assert vocab_card_count(view) == 1
+
+      view |> element("#vocab-edit-tags-#{page_two_entry.id}") |> render_click()
+      editor_path = assert_patch(view)
+      assert URI.parse(editor_path).query |> URI.decode_query() |> Map.get("page") == "2"
+
+      view |> element("#vocab-tag-toggle-#{page_two_entry.id}-#{tag.id}") |> render_click()
+
+      path = assert_patch(view)
+      query = URI.parse(path).query |> URI.decode_query()
+      assert query["tags"] == to_string(tag.id)
+      refute Map.has_key?(query, "page")
+      refute has_element?(view, "#vocab-pagination")
+      refute has_element?(view, "#vocab-word-#{page_two_entry.id}")
+      assert vocab_card_count(view) == 50
     end
   end
 
