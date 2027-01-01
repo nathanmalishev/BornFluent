@@ -10,12 +10,38 @@ defmodule LanguageAppWeb.MarketingController do
   use LanguageAppWeb, :controller
 
   @page_title "Learn Mandarin Chinese, Russian & Spanish with graded stories"
-  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9), Russian, and Spanish (CEFR A1–C2): 123+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, listening and number games, speaking practice, and a web portal. The native Android app adds offline downloads, background audio, and car mode. The iOS app is coming soon."
+  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9), Russian, and Spanish (CEFR A1–C2): 200+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, listening and number games, speaking practice, and a web portal. Native Android and iOS apps with offline downloads, background audio, and car mode are coming soon."
 
-  @app_store_url "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
   @api_repo_url "https://github.com/nathanmalishev/BornFluent"
   @app_repo_url "https://github.com/nathanmalishev/BornFluentApp"
   @license_url "https://github.com/nathanmalishev/BornFluent/blob/main/LICENSE"
+
+  @languages [
+    %{
+      code: "zh",
+      native: "中文",
+      name: "Mandarin Chinese",
+      short_name: "Mandarin",
+      levels: "HSK 1–9",
+      dot_class: "bg-primary"
+    },
+    %{
+      code: "ru",
+      native: "Русский",
+      name: "Russian",
+      short_name: "Russian",
+      levels: "CEFR A1–C2",
+      dot_class: "bg-secondary"
+    },
+    %{
+      code: "es",
+      native: "Español",
+      name: "Spanish",
+      short_name: "Spanish",
+      levels: "CEFR A1–C2",
+      dot_class: "bg-accent"
+    }
+  ]
 
   @features [
     %{
@@ -44,7 +70,7 @@ defmodule LanguageAppWeb.MarketingController do
       tag: "Spaced repetition",
       title: "Review what you actually need",
       body:
-        "Smart SRS flashcards bring words back at the right moment. Add a tone guesser, sentence listening game, number listening, and Spot Your Number to sharpen your ear."
+        "Smart SRS flashcards bring words back at the right moment. Add a tone guesser for Mandarin plus sentence listening, number listening, and Spot Your Number games for Chinese and Spanish."
     },
     %{
       icon: "hero-microphone",
@@ -58,7 +84,7 @@ defmodule LanguageAppWeb.MarketingController do
       tag: "Offline-first",
       title: "Your library works without signal",
       body:
-        "In the Android app, download stories, chapters, and all 11,008 HSK word clips. Read, listen, and review flashcards on flights, subways, or anywhere the connection drops."
+        "In the upcoming Android app, download stories, chapters, and vocabulary audio — including all 11,008 HSK word clips plus Russian and Spanish word clips. Read, listen, and review flashcards on flights, subways, or anywhere the connection drops."
     },
     %{
       icon: "hero-users",
@@ -72,7 +98,7 @@ defmodule LanguageAppWeb.MarketingController do
       tag: "Everywhere",
       title: "One calm app across web and mobile",
       body:
-        "Use the web portal in any browser, or install the native Android app and (coming soon) iOS app. Your account can sync progress across devices."
+        "Use the web portal in any browser today — native Android and iOS apps are coming soon. Your account can sync progress across devices."
     }
   ]
 
@@ -82,7 +108,7 @@ defmodule LanguageAppWeb.MarketingController do
       alt: "BornFluent library screen showing a continue-reading card and HSK story categories",
       title: "Library",
       caption:
-        "Pick up where you left off, browse HSK-leveled stories, and discover community picks."
+        "Pick up where you left off, browse HSK and CEFR-leveled stories, and discover community picks."
     },
     %{
       src: "/images/marketing/reader.webp",
@@ -114,7 +140,8 @@ defmodule LanguageAppWeb.MarketingController do
       src: "/images/marketing/listening-game.webp",
       alt: "BornFluent listening game level picker for HSK 1 to HSK 9 sentences",
       title: "Listening game",
-      caption: "Hear a sentence and choose what you understood — by HSK level or numbers only."
+      caption:
+        "Hear a sentence and choose what you understood — by HSK or CEFR level, or numbers only."
     },
     %{
       src: "/images/marketing/number-listening.webp",
@@ -135,7 +162,7 @@ defmodule LanguageAppWeb.MarketingController do
     %{
       q: "Is BornFluent free?",
       a:
-        "Yes. Reading, graded stories, synchronized audio, vocabulary review, games, and offline downloads in the native apps are free, with no ads or third-party trackers."
+        "Yes. Reading, graded stories, synchronized audio, vocabulary review, games, and the planned offline downloads in the native apps will be free, with no ads or third-party trackers."
     },
     %{
       q: "Which languages can I learn?",
@@ -145,12 +172,12 @@ defmodule LanguageAppWeb.MarketingController do
     %{
       q: "Does BornFluent work offline?",
       a:
-        "Yes, in the native Android app. Download official stories and vocabulary audio to your device and keep reading, listening, and reviewing flashcards without an internet connection. The web portal and iOS app do not currently offer offline downloads; the iOS app is coming soon."
+        "Not yet. Offline downloads are planned for the upcoming native Android app, where you will be able to keep stories and vocabulary audio on your device and read, listen, and review flashcards without an internet connection. The web portal and iOS app do not currently offer offline downloads; the iOS app is coming soon."
     },
     %{
-      q: "Is there an iOS app?",
+      q: "Are there iOS and Android apps?",
       a:
-        "The native iOS app is coming soon. In the meantime, BornFluent works in mobile browsers on iPhone and iPad, and the native app is available for Android."
+        "The native iOS and Android apps are coming soon. In the meantime, BornFluent works in mobile browsers on iPhone, iPad, and Android."
     },
     %{
       q: "Do I need an account to start?",
@@ -171,10 +198,10 @@ defmodule LanguageAppWeb.MarketingController do
     |> assign(:canonical_url, url(~p"/"))
     |> assign(:og_type, "website")
     |> assign(:json_ld, json_ld())
+    |> assign(:languages, @languages)
     |> assign(:features, @features)
     |> assign(:screenshots, @screenshots)
     |> assign(:faqs, @faqs)
-    |> assign(:app_store_url, @app_store_url)
     |> assign(:api_repo_url, @api_repo_url)
     |> assign(:app_repo_url, @app_repo_url)
     |> assign(:license_url, @license_url)
@@ -209,11 +236,9 @@ defmodule LanguageAppWeb.MarketingController do
           "url" => url(~p"/"),
           "description" => @page_description,
           "applicationCategory" => "EducationalApplication",
-          "operatingSystem" => "Android, Web, iOS (coming soon)",
+          "operatingSystem" => "Web, Android (coming soon), iOS (coming soon)",
           "offers" => %{"@type" => "Offer", "price" => "0", "priceCurrency" => "USD"},
           "featureList" => Enum.map(@features, & &1.title),
-          "downloadUrl" => @app_store_url,
-          "installUrl" => @app_store_url,
           "sameAs" => [@api_repo_url, @app_repo_url],
           "license" => @license_url,
           "isAccessibleForFree" => true

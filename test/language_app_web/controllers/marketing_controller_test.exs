@@ -57,6 +57,24 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert html =~ "HSK 1–9"
       assert html =~ "CEFR A1–C2"
 
+      # Spanish is advertised across the visible page, not just in metadata.
+      visible_text = LazyHTML.text(document)
+      assert visible_text =~ "Mandarin · Russian · Spanish"
+      assert visible_text =~ "Mandarin Chinese, Russian, and Spanish"
+      assert visible_text =~ "Español"
+      assert visible_text =~ "CEFR A1–C2"
+      assert visible_text =~ "Mandarin Chinese · Russian · Spanish · Graded reader"
+      refute visible_text =~ "Mandarin + Russian"
+      refute visible_text =~ "Mandarin or Russian"
+      refute visible_text =~ "Mandarin Chinese and Russian"
+
+      # The mobile-first hero shows a three-language selector card for each language.
+      language_cards = LazyHTML.query(document, "#marketing-hero-languages li")
+      assert Enum.count(language_cards) == 3
+      assert LazyHTML.text(language_cards) =~ "中文"
+      assert LazyHTML.text(language_cards) =~ "Русский"
+      assert LazyHTML.text(language_cards) =~ "Español"
+
       # Indexing and social metadata.
       assert meta_content(html, "meta[name='description']") =~ "BornFluent"
       assert link_href(html, "link[rel='canonical']") == url(~p"/")
@@ -79,15 +97,22 @@ defmodule LanguageAppWeb.MarketingControllerTest do
                  1
       end
 
-      # Download section: iOS is coming soon, Android is available, and the web
-      # portal is linked. Current releases are not distributed via F-Droid.
+      # Download section: iOS and Android are coming soon, and the web portal is
+      # linked. Current releases are not distributed via F-Droid or Google Play.
       assert Enum.count(LazyHTML.query(document, "#download-ios")) == 1
       assert Enum.count(LazyHTML.query(document, "#download-ios button[disabled]")) == 1
       assert LazyHTML.text(LazyHTML.query(document, "#download-ios")) =~ "Coming soon"
 
-      assert LazyHTML.query(document, "#marketing-android-link")
-             |> LazyHTML.attribute("href")
-             |> List.first() == "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
+      assert Enum.count(LazyHTML.query(document, "#download-android")) == 1
+
+      assert Enum.count(LazyHTML.query(document, "#download-android button[disabled]")) == 1
+
+      assert Enum.count(LazyHTML.query(document, "#marketing-android-coming-soon[disabled]")) == 1
+
+      assert LazyHTML.text(LazyHTML.query(document, "#download-android")) =~ "Coming soon"
+      assert Enum.empty?(LazyHTML.query(document, "#download-android a"))
+      refute html =~ "Google Play"
+      refute html =~ "play.google.com"
 
       assert LazyHTML.query(document, "#marketing-web-link")
              |> LazyHTML.attribute("href")
@@ -124,9 +149,10 @@ defmodule LanguageAppWeb.MarketingControllerTest do
 
       application = Enum.find(data["@graph"], &(&1["@type"] == "SoftwareApplication"))
 
-      assert application["installUrl"] ==
-               "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
-
+      assert application["operatingSystem"] =~ "Android (coming soon)"
+      assert application["operatingSystem"] =~ "iOS (coming soon)"
+      refute Map.has_key?(application, "installUrl")
+      refute Map.has_key?(application, "downloadUrl")
       refute Enum.any?(application["sameAs"], &(&1 =~ "f-droid"))
 
       # A generous set of "Open App Online" / "Try it now" calls to action.
@@ -178,8 +204,10 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert body =~ "Russian"
       assert body =~ "Spanish"
       assert body =~ "/welcome"
-      assert body =~ "dev.bornfluent.app"
+      assert body =~ "Android: coming soon"
       assert body =~ "iOS: coming soon"
+      refute body =~ "play.google.com"
+      refute body =~ "dev.bornfluent.app"
       assert body =~ "https://github.com/nathanmalishev/BornFluent"
       assert body =~ "https://github.com/nathanmalishev/BornFluentApp"
       refute body =~ "F-Droid"
