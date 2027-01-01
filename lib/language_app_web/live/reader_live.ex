@@ -365,6 +365,14 @@ defmodule LanguageAppWeb.ReaderLive do
 
   def handle_event("update_setting", %{"field" => field, "setting" => "toggle"}, socket) do
     case Map.fetch(@toggle_fields, field) do
+      {:ok, :tone_colors} ->
+        if Languages.tones?(socket.assigns[:language_code] || "zh") do
+          value = not Map.fetch!(socket.assigns.settings, :tone_colors)
+          {:noreply, apply_setting(socket, {:tone_colors, value})}
+        else
+          {:noreply, socket}
+        end
+
       {:ok, key} ->
         value = not Map.fetch!(socket.assigns.settings, key)
         {:noreply, apply_setting(socket, {key, value})}
@@ -376,8 +384,21 @@ defmodule LanguageAppWeb.ReaderLive do
 
   def handle_event("update_setting", %{"field" => field, "setting" => value}, socket) do
     case coerce_setting(field, value) do
-      {:ok, setting} -> {:noreply, apply_setting(socket, setting)}
-      :error -> {:noreply, socket}
+      {:ok, {:tone_colors, _}} ->
+        if Languages.tones?(socket.assigns[:language_code] || "zh") do
+          case coerce_setting(field, value) do
+            {:ok, setting} -> {:noreply, apply_setting(socket, setting)}
+            :error -> {:noreply, socket}
+          end
+        else
+          {:noreply, socket}
+        end
+
+      {:ok, setting} ->
+        {:noreply, apply_setting(socket, setting)}
+
+      :error ->
+        {:noreply, socket}
     end
   end
 

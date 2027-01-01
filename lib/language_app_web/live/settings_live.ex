@@ -266,6 +266,12 @@ defmodule LanguageAppWeb.SettingsLive do
         label: "Русский",
         name: "Russian",
         detail: gettext("CEFR A1–C2 · Stress marks, Russian audio")
+      },
+      %{
+        code: "es",
+        label: "Español",
+        name: "Spanish",
+        detail: gettext("CEFR A1–C2 · Listening games, Spanish audio")
       }
     ]
   end
@@ -388,7 +394,7 @@ defmodule LanguageAppWeb.SettingsLive do
           <div
             role="group"
             aria-label={gettext("Study language")}
-            class="grid grid-cols-2 gap-2"
+            class="grid grid-cols-1 gap-2 sm:grid-cols-3"
           >
             <button
               :for={option <- @language_options}

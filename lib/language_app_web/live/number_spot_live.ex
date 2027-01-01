@@ -3,14 +3,16 @@ defmodule LanguageAppWeb.NumberSpotLive do
   Spot Your Number (`/vocab/listen/numbers/spot`), requires auth.
 
   A food-hall bingo-style number game: the learner is shown a target number,
-  then hears a deterministic randomized sequence of numbers and must tap only
-  while their target number is playing. Wrong taps and slow/missed taps cost a
-  life; 3 lives, 5 rounds per run. All state (`level`, `seed`, `r`, `lives`,
-  `phase`, `result`) is URL-driven.
+  then hears a deterministic randomized sequence of numbers in the current
+  language (Mandarin or Spanish) and must tap only while their target number is
+  playing. Wrong taps and slow/missed taps cost a life; 3 lives, 5 rounds per
+  run. All state (`level`, `seed`, `r`, `lives`, `phase`, `result`) is
+  URL-driven.
   """
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.Content.NumberAudio
+  alias LanguageApp.Languages
   alias LanguageApp.Numbers
 
   @round_limit 5
@@ -21,10 +23,10 @@ defmodule LanguageAppWeb.NumberSpotLive do
   @results ~w(correct wrong slow timeout)
 
   @impl true
-  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+  def mount(_params, _session, %{assigns: %{language_features: %{number_games: false}}} = socket) do
     {:ok,
      socket
-     |> put_flash(:error, gettext("Number games are not available for Russian yet."))
+     |> put_flash(:error, gettext("Number games are not available for this language yet."))
      |> redirect(to: language_home_path(socket.assigns.language))}
   end
 
@@ -74,7 +76,11 @@ defmodule LanguageAppWeb.NumberSpotLive do
          not socket.assigns.completed? and not socket.assigns.game_over? do
       socket =
         if socket.assigns.sequence do
-          assign(socket, :clips_json, build_clips_json(socket.assigns.sequence))
+          assign(
+            socket,
+            :clips_json,
+            build_clips_json(socket.assigns.sequence, language_code(socket))
+          )
         else
           socket
         end
@@ -362,7 +368,10 @@ defmodule LanguageAppWeb.NumberSpotLive do
                 </p>
                 <p
                   id="spot-target"
-                  class="mt-2 font-cjk text-5xl font-bold tracking-tight text-primary"
+                  class={[
+                    "mt-2 text-5xl font-bold tracking-tight text-primary",
+                    zh_language?(@language) && "font-cjk"
+                  ]}
                 >
                   {@sequence && @sequence.target}
                 </p>
@@ -395,7 +404,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
                     </button>
                     <p id="spot-listening-hint" class="text-center text-xs text-base-content/55">
                       {gettext("Listen… tap only when you hear %{number}.",
-                        number: @sequence && @sequence.target
+                        number: spot_target_text(@sequence, @language)
                       )}
                     </p>
                     <button
@@ -445,7 +454,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
                       {result_title(@result)}
                     </p>
                     <p id="spot-result-detail" class="mt-1 text-sm text-base-content/65">
-                      {result_detail(@result, @sequence)}
+                      {result_detail(@result, @sequence, @language)}
                     </p>
                     <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
                       <button
@@ -644,6 +653,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
   end
 
   defp apply_session_params(socket, params, level, seed) do
+    language = language_code(socket)
     r = parse_non_neg_int(params["r"], 0)
     lives = parse_lives(params["lives"])
     phase = parse_phase(params["phase"])
@@ -653,7 +663,13 @@ defmodule LanguageAppWeb.NumberSpotLive do
     game_over? = lives <= 0 and not completed?
     round_index = if completed?, do: @round_limit - 1, else: r
     round_seed = round_seed(seed, round_index)
-    sequence = Numbers.spot_round(level, round_seed, total: 8, target_count: 1)
+
+    sequence =
+      Numbers.spot_round(level, round_seed,
+        total: 8,
+        target_count: 1,
+        language: language
+      )
 
     phase =
       cond do
@@ -665,7 +681,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
       end
 
     result = if phase == "result", do: result, else: nil
-    clips_json = build_clips_json(sequence)
+    clips_json = build_clips_json(sequence, language)
 
     socket =
       socket
@@ -710,11 +726,14 @@ defmodule LanguageAppWeb.NumberSpotLive do
     rem(seed + round_index * 7919, 999_999_999)
   end
 
-  defp build_clips_json(sequence) do
+  defp build_clips_json(sequence, language) do
     clips =
       Enum.map(sequence.items, fn item ->
         url =
-          case NumberAudio.ensure_url(item.zh_text, assume_remote_exists: true) do
+          case NumberAudio.ensure_url(item.zh_text,
+                 language: language,
+                 assume_remote_exists: true
+               ) do
             {:ok, %{url: url}} -> url
             {:error, _} -> ""
           end
@@ -737,26 +756,28 @@ defmodule LanguageAppWeb.NumberSpotLive do
   defp result_title("timeout"), do: gettext("Too slow — you missed your number.")
   defp result_title(_), do: gettext("Round over")
 
-  defp result_detail(_result, nil), do: ""
+  defp result_detail(_result, nil, _language), do: ""
 
-  defp result_detail("correct", sequence),
-    do: gettext("You heard %{number}.", number: sequence.target)
+  defp result_detail("correct", sequence, language),
+    do: gettext("You heard %{number}.", number: spot_target_text(sequence, language))
 
-  defp result_detail("wrong", sequence),
+  defp result_detail("wrong", sequence, language),
     do:
-      gettext("You tapped at the wrong time. Your number was %{number}.", number: sequence.target)
-
-  defp result_detail("slow", sequence),
-    do:
-      gettext("You tapped after the window closed. Your number was %{number}.",
-        number: sequence.target
+      gettext("You tapped at the wrong time. Your number was %{number}.",
+        number: spot_target_text(sequence, language)
       )
 
-  defp result_detail("timeout", sequence),
-    do: gettext("Your number was %{number}.", number: sequence.target)
+  defp result_detail("slow", sequence, language),
+    do:
+      gettext("You tapped after the window closed. Your number was %{number}.",
+        number: spot_target_text(sequence, language)
+      )
 
-  defp result_detail(_result, sequence),
-    do: gettext("Your number was %{number}.", number: sequence.target)
+  defp result_detail("timeout", sequence, language),
+    do: gettext("Your number was %{number}.", number: spot_target_text(sequence, language))
+
+  defp result_detail(_result, sequence, language),
+    do: gettext("Your number was %{number}.", number: spot_target_text(sequence, language))
 
   defp expected_params(level, seed, r, lives, phase, result) do
     session_params(level, seed, r, lives, phase, result)
@@ -833,4 +854,16 @@ defmodule LanguageAppWeb.NumberSpotLive do
   defp parse_result(_), do: nil
 
   defp random_seed, do: :rand.uniform(999_999_999)
+
+  defp language_code(socket) do
+    socket.assigns[:language_code] || Languages.code(socket.assigns.language)
+  end
+
+  defp zh_language?(language), do: Languages.code(language) == "zh"
+
+  defp spot_target_text(nil, _language), do: ""
+
+  defp spot_target_text(sequence, language) do
+    if zh_language?(language), do: sequence.target, else: sequence.target_chinese
+  end
 end

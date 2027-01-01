@@ -129,19 +129,22 @@ defmodule LanguageApp.CustomStories.WordPool do
   end
 
   defp tokenizer("ru"), do: LanguageApp.Content.Tokenizer.Russian
+  defp tokenizer("es"), do: LanguageApp.Content.Tokenizer.Spanish
   defp tokenizer(_), do: Tokenizer
 
-  defp split_regex(opts),
-    do:
-      if(Languages.code_or_default(Keyword.get(opts, :language, "zh")) == "ru",
-        do: ~r/[^\p{Cyrillic}Ёё-]+/u,
-        else: ~r/[^\p{Han}]+/u
-      )
+  defp split_regex(opts) do
+    case Languages.code_or_default(Keyword.get(opts, :language, "zh")) do
+      "ru" -> ~r/[^\p{Cyrillic}Ёё-]+/u
+      "es" -> ~r/[^\p{Latin}\p{M}]+/u
+      _ -> ~r/[^\p{Han}]+/u
+    end
+  end
 
-  defp word_regex(opts),
-    do:
-      if(Languages.code_or_default(Keyword.get(opts, :language, "zh")) == "ru",
-        do: @cyrillic_word_regex,
-        else: @han_word_regex
-      )
+  defp word_regex(opts) do
+    case Languages.code_or_default(Keyword.get(opts, :language, "zh")) do
+      "ru" -> @cyrillic_word_regex
+      "es" -> ~r/^[\p{Latin}\p{M}]+$/u
+      _ -> @han_word_regex
+    end
+  end
 end

@@ -2,11 +2,13 @@ defmodule LanguageAppWeb.ListeningGameLive do
   @moduledoc """
   Listening game (`/vocab/listen`), requires authentication.
 
-  The learner picks an HSK category (levels 1..9), hears ten published library
-  sentences one at a time, and types what they understood in English, Chinese
-  characters, or pinyin. `LanguageApp.Content.ListeningGrader` scores each
-  answer 0-100 through DeepSeek; 80 or above passes. Only answers written in
-  Chinese characters can score 100; pinyin and English answers are capped at 90.
+  The learner picks a level for the current language (HSK 1..9 for Chinese,
+  CEFR A1..C2 for Spanish), hears ten published library sentences one at a
+  time, and types what they understood. `LanguageApp.Content.ListeningGrader`
+  scores each answer 0-100 through DeepSeek; 80 or above passes. For Chinese,
+  only answers written in Chinese characters can score 100; pinyin and English
+  answers are capped at 90. For Spanish, only a correct Spanish sentence can
+  score 100; English translations are capped at 90.
 
   All resumable state is encoded in URL query params and applied through
   `handle_params/3`: `level`, `seed`, `q`, `a` (current submitted answer),
@@ -31,6 +33,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
   use LanguageAppWeb, :live_view
 
   alias LanguageApp.Content.ListeningGrader
+  alias LanguageApp.Languages
   alias LanguageApp.Library
   alias LanguageApp.Library.{ListeningHistory, ListeningMisses, ListeningRounds}
   alias LanguageApp.RateLimiter
@@ -38,7 +41,6 @@ defmodule LanguageAppWeb.ListeningGameLive do
 
   @round_limit 10
   @max_focus_misses 3
-  @levels Enum.to_list(1..9)
   @url_param_keys ~w(level seed q a s r m o)
   @session_path "/vocab/listen"
   @rate_limit 30
@@ -49,10 +51,14 @@ defmodule LanguageAppWeb.ListeningGameLive do
   @max_answer_graphemes ListeningGrader.max_answer_graphemes()
 
   @impl true
-  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+  def mount(
+        _params,
+        _session,
+        %{assigns: %{language_features: %{listening_game: false}}} = socket
+      ) do
     {:ok,
      socket
-     |> put_flash(:error, gettext("This feature is not available for Russian yet."))
+     |> put_flash(:error, gettext("This feature is not available for this language yet."))
      |> redirect(to: language_home_path(socket.assigns.language))}
   end
 
@@ -62,7 +68,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
       socket
       |> assign(:page_title, "Listening game")
       |> assign(:noindex, true)
-      |> assign(:levels, @levels)
+      |> assign(:levels, Languages.levels(socket.assigns.language))
       |> assign(:round_limit, @round_limit)
       |> assign(:passing_score, @passing_score)
       |> assign(:max_answer_graphemes, @max_answer_graphemes)
@@ -78,7 +84,8 @@ defmodule LanguageAppWeb.ListeningGameLive do
     prefix = route_prefix(URI.parse(uri).path || "/")
     socket = assign(socket, :route_prefix, prefix)
 
-    with level when not is_nil(level) <- parse_level(params["level"]),
+    with level when not is_nil(level) <-
+           parse_level(socket.assigns.language, params["level"]),
          seed when not is_nil(seed) <- parse_seed(params["seed"]) do
       apply_session_params(socket, params, level, seed)
     else
@@ -88,7 +95,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
 
   @impl true
   def handle_event("choose_level", %{"level" => level}, socket) do
-    with level when not is_nil(level) <- parse_level(level),
+    with level when not is_nil(level) <- parse_level(socket.assigns.language, level),
          true <- playable_level?(socket.assigns.available_counts, level) do
       seed = random_seed()
       focus_ids = load_focus_ids(socket, level)
@@ -96,7 +103,10 @@ defmodule LanguageAppWeb.ListeningGameLive do
 
       params = session_params(level, seed, 0, [], nil, nil, focus_ids, sentence_ids)
 
-      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
+      {:noreply,
+       push_patch(socket,
+         to: listening_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       _ -> {:noreply, socket}
     end
@@ -122,10 +132,13 @@ defmodule LanguageAppWeb.ListeningGameLive do
       {:noreply,
        socket
        |> assign(:answer_error, nil)
-       |> push_patch(to: listening_path(params, socket.assigns.route_prefix))}
+       |> push_patch(
+         to: listening_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       {:error, :invalid_answer} ->
-        {:noreply, assign(socket, :answer_error, answer_error_message(raw))}
+        {:noreply,
+         assign(socket, :answer_error, answer_error_message(socket.assigns.language, raw))}
 
       _ ->
         {:noreply, socket}
@@ -133,7 +146,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
   end
 
   def handle_event("submit_answer", _params, socket) do
-    {:noreply, assign(socket, :answer_error, answer_error_message(nil))}
+    {:noreply, assign(socket, :answer_error, answer_error_message(socket.assigns.language, nil))}
   end
 
   def handle_event("retry_grade", _params, socket) do
@@ -166,7 +179,10 @@ defmodule LanguageAppWeb.ListeningGameLive do
           socket.assigns.sentence_ids
         )
 
-      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
+      {:noreply,
+       push_patch(socket,
+         to: listening_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       {:noreply, socket}
     end
@@ -179,7 +195,11 @@ defmodule LanguageAppWeb.ListeningGameLive do
       focus_ids = load_focus_ids(socket, level)
       sentence_ids = fresh_sentence_ids(socket, level, seed, focus_ids)
       params = session_params(level, seed, 0, [], nil, nil, focus_ids, sentence_ids)
-      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
+
+      {:noreply,
+       push_patch(socket,
+         to: listening_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       {:noreply, socket}
     end
@@ -213,7 +233,10 @@ defmodule LanguageAppWeb.ListeningGameLive do
           socket.assigns.sentence_ids
         )
 
-      {:noreply, push_patch(socket, to: listening_path(params, socket.assigns.route_prefix))}
+      {:noreply,
+       push_patch(socket,
+         to: listening_path(params, socket.assigns.route_prefix, socket.assigns.language)
+       )}
     else
       {:noreply, clear_grading_key(socket, key)}
     end
@@ -258,8 +281,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
             <h1 class="text-2xl font-semibold tracking-tight">{gettext("Listening game")}</h1>
             <p class="text-sm text-base-content/70">
               {if @setup?,
-                do:
-                  gettext("Choose an HSK level, hear ten sentences, and write what you understood."),
+                do: listening_setup_subtitle(@language),
                 else: gettext("Hear the sentence and type what you understood.")}
             </p>
           </div>
@@ -283,12 +305,10 @@ defmodule LanguageAppWeb.ListeningGameLive do
                   </span>
                   <div class="min-w-0">
                     <h2 class="text-base font-semibold tracking-tight">
-                      {gettext("Choose your HSK level")}
+                      {gettext("Choose your level")}
                     </h2>
                     <p class="mt-0.5 text-sm leading-relaxed text-base-content/65">
-                      {gettext(
-                        "Each game has 10 listening questions. Answer in English, Chinese characters, or pinyin (tones optional). You pass a question with a score of 80 or higher. Only Chinese-character answers can score 100; pinyin and English answers are capped at 90."
-                      )}
+                      {listening_setup_intro(@language)}
                     </p>
                   </div>
                 </div>
@@ -296,7 +316,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
 
               <section id="listening-levels" class="space-y-2">
                 <h2 class="px-0.5 text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55">
-                  {gettext("HSK categories")}
+                  {listening_levels_heading(@language)}
                 </h2>
                 <div class="grid grid-cols-3 gap-2">
                   <button
@@ -316,7 +336,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                     ]}
                   >
                     <span class="text-lg font-semibold tracking-tight">
-                      {gettext("HSK %{level}", level: level)}
+                      {level_label(@language, level)}
                     </span>
                     <span
                       id={"listening-level-#{level}-count"}
@@ -397,7 +417,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                 </div>
                 <h2 class="mt-4 text-lg font-semibold">{gettext("Not enough sentences yet")}</h2>
                 <p class="mt-1 text-sm text-base-content/65">
-                  {gettext("A listening game needs at least 10 published sentences at one HSK level.")}
+                  {listening_empty_level_copy(@language)}
                 </p>
               </div>
             </div>
@@ -410,7 +430,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
                 <.icon name="hero-language" class="size-7" />
               </div>
               <h2 class="mt-4 text-lg font-semibold">
-                {gettext("Not enough sentences at HSK %{level}", level: @level)}
+                {gettext("Not enough sentences at %{level}",
+                  level: level_label(@language, @level)
+                )}
               </h2>
               <p class="mt-1 text-sm text-base-content/65">
                 {gettext("This category needs at least 10 published sentences for a full game.")}
@@ -439,10 +461,10 @@ defmodule LanguageAppWeb.ListeningGameLive do
                 {gettext("Listening session complete")}
               </h2>
               <p id="listening-summary-score" class="mt-1 text-sm text-base-content/65">
-                {gettext("You passed %{passed} of %{total} questions at HSK %{level}.",
+                {gettext("You passed %{passed} of %{total} questions at %{level}.",
                   passed: summary_passed_count(@history),
                   total: @round_limit,
-                  level: @level
+                  level: level_label(@language, @level)
                 )}
               </p>
               <p id="listening-summary-average" class="mt-1 text-xs font-medium text-base-content/55">
@@ -510,6 +532,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
               data-answered={to_string(@answer != nil)}
               data-audio-url={@audio_url || ""}
               data-audio-text={@audio_text || ""}
+              data-audio-lang={@language.locale()}
               data-audio-start-ms={@audio_start_ms || 0}
               data-audio-end-ms={@audio_end_ms || ""}
               class="space-y-4"
@@ -523,7 +546,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                 <span class="inline-flex min-w-0 items-center gap-1.5 font-medium text-base-content/70">
                   <.icon name="hero-language" class="size-3.5 shrink-0 text-primary" />
                   <span id="listening-selection-label" class="truncate">
-                    {gettext("HSK %{level} · 10 questions", level: @level)}
+                    {gettext("%{level} · 10 questions", level: level_label(@language, @level))}
                   </span>
                 </span>
                 <button
@@ -595,9 +618,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
                     required
                   />
                   <p class="text-xs leading-relaxed text-base-content/55">
-                    {gettext(
-                      "Write the sentence in English, Chinese characters, or pinyin. Tone marks are optional. Score 100 requires Chinese characters."
-                    )}
+                    {listening_answer_hint(@language)}
                   </p>
                   <p
                     :if={@answer_error}
@@ -703,11 +724,18 @@ defmodule LanguageAppWeb.ListeningGameLive do
                         </p>
                         <p
                           id="listen-correct-zh"
-                          class="font-cjk text-base font-semibold leading-relaxed"
+                          class={[
+                            "text-base font-semibold leading-relaxed",
+                            zh_language?(@language) && "font-cjk"
+                          ]}
                         >
                           {@current && @current.sentence.zh_text}
                         </p>
-                        <p id="listen-correct-pinyin" class="text-sm font-medium text-primary">
+                        <p
+                          :if={@current && @current.sentence.pinyin not in [nil, ""]}
+                          id="listen-correct-pinyin"
+                          class="text-sm font-medium text-primary"
+                        >
                           {@current && @current.sentence.pinyin}
                         </p>
                         <p id="listen-correct-en" class="text-sm text-base-content/70">
@@ -859,15 +887,20 @@ defmodule LanguageAppWeb.ListeningGameLive do
             try {
               window.speechSynthesis.cancel();
               const utterance = new SpeechSynthesisUtterance(text);
-              utterance.lang = "zh-CN";
+              const lang = this.el.dataset.audioLang || "en-US";
+              utterance.lang = lang;
               utterance.rate = 0.9;
               const voices = window.speechSynthesis.getVoices
                 ? window.speechSynthesis.getVoices()
                 : [];
-              const zhVoice = voices.find((voice) =>
-                (voice.lang || "").toLowerCase().startsWith("zh")
-              );
-              if (zhVoice) utterance.voice = zhVoice;
+              const lowerLang = lang.toLowerCase();
+              const baseLang = lowerLang.split("-")[0];
+              const match =
+                voices.find((voice) => (voice.lang || "").toLowerCase() === lowerLang) ||
+                voices.find((voice) =>
+                  (voice.lang || "").toLowerCase().startsWith(baseLang)
+                );
+              if (match) utterance.voice = match;
               window.speechSynthesis.speak(utterance);
             } catch (_e) {}
           },
@@ -917,15 +950,15 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp apply_setup_params(socket, params) do
     user_id = socket.assigns[:current_user] && socket.assigns.current_user.id
 
+    language_code = language_code(socket)
+
     socket =
       socket
       |> assign_session_defaults()
-      |> assign(:available_counts, ListeningRounds.available_counts())
+      |> assign(:available_counts, ListeningRounds.available_counts(language_code))
       |> assign(
         :missed_counts,
-        ListeningMisses.missed_counts(user_id,
-          language: socket.assigns.language_code || "zh"
-        )
+        ListeningMisses.missed_counts(user_id, language: language_code)
       )
 
     if canonical_params_match?(params, %{}) do
@@ -965,6 +998,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
     rounds =
       ListeningRounds.list_rounds(
         hsk_level: level,
+        language: language_code(socket),
         seed: seed,
         limit: @round_limit,
         focus_sentence_ids: focus_ids,
@@ -1077,7 +1111,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
     else
       {:noreply,
        push_patch(socket,
-         to: listening_path(expected, socket.assigns.route_prefix),
+         to: listening_path(expected, socket.assigns.route_prefix, socket.assigns.language),
          replace: true
        )}
     end
@@ -1228,14 +1262,14 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp maybe_put(params, _key, ""), do: params
   defp maybe_put(params, key, value), do: Map.put(params, key, value)
 
-  defp listening_path(params, prefix) do
+  defp listening_path(params, prefix, language) do
     path =
       case URI.encode_query(params) do
         "" -> @session_path
         query -> @session_path <> "?" <> query
       end
 
-    route_language_path(prefix, "zh", path)
+    route_language_path(prefix, language, path)
   end
 
   defp canonical_params_match?(params, expected) do
@@ -1250,16 +1284,9 @@ defmodule LanguageAppWeb.ListeningGameLive do
     only_allowed_keys? and normalized == expected
   end
 
-  defp parse_level(level) when is_integer(level) and level in 1..9, do: level
-
-  defp parse_level(level) when is_binary(level) do
-    case Integer.parse(String.trim(level)) do
-      {parsed, ""} when parsed in 1..9 -> parsed
-      _ -> nil
-    end
+  defp parse_level(language, level) do
+    Languages.parse_level(language, level)
   end
-
-  defp parse_level(_level), do: nil
 
   defp parse_seed(seed) when is_binary(seed) do
     case Integer.parse(String.trim(seed)) do
@@ -1284,9 +1311,12 @@ defmodule LanguageAppWeb.ListeningGameLive do
     last_seen = load_last_seen(socket, level)
     miss_ids = load_all_miss_ids(socket, level)
 
+    language_code = language_code(socket)
+
     rounds =
       ListeningRounds.list_rounds(
         hsk_level: level,
+        language: language_code,
         seed: seed,
         limit: @round_limit,
         focus_sentence_ids: focus_ids,
@@ -1298,6 +1328,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
       if length(rounds) < @round_limit do
         ListeningRounds.list_rounds(
           hsk_level: level,
+          language: language_code,
           seed: seed,
           limit: @round_limit,
           focus_sentence_ids: focus_ids,
@@ -1314,7 +1345,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
     case socket.assigns[:current_user] do
       %{id: user_id} when is_integer(user_id) ->
         ListeningMisses.list_focus_sentence_ids(user_id, level, 200,
-          language: socket.assigns.language_code || "zh"
+          language: language_code(socket)
         )
 
       _ ->
@@ -1325,7 +1356,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
   defp load_last_seen(socket, level) do
     case socket.assigns[:current_user] do
       %{id: user_id} when is_integer(user_id) ->
-        ListeningHistory.last_seen_by_sentence_id(user_id, level)
+        ListeningHistory.last_seen_by_sentence_id(user_id, level, language: language_code(socket))
 
       _ ->
         %{}
@@ -1354,7 +1385,7 @@ defmodule LanguageAppWeb.ListeningGameLive do
     case socket.assigns[:current_user] do
       %{id: user_id} when is_integer(user_id) ->
         ListeningMisses.list_focus_sentence_ids(user_id, level, @max_focus_misses,
-          language: socket.assigns.language_code || "zh"
+          language: language_code(socket)
         )
 
       _ ->
@@ -1455,14 +1486,73 @@ defmodule LanguageAppWeb.ListeningGameLive do
 
   defp storage_url(_key), do: nil
 
-  defp answer_error_message(nil),
+  defp answer_error_message(_language, nil),
     do: gettext("Type what you heard before checking your answer.")
 
-  defp answer_error_message(_raw) do
-    gettext(
-      "Your answer must be 1 to %{max} characters. Enter what you heard in English, Chinese, or pinyin.",
-      max: @max_answer_graphemes
-    )
+  defp answer_error_message(language, _raw) do
+    if zh_language?(language) do
+      gettext(
+        "Your answer must be 1 to %{max} characters. Enter what you heard in English, Chinese, or pinyin.",
+        max: @max_answer_graphemes
+      )
+    else
+      gettext(
+        "Your answer must be 1 to %{max} characters. Enter what you heard in Spanish or English.",
+        max: @max_answer_graphemes
+      )
+    end
+  end
+
+  defp language_code(socket) do
+    socket.assigns[:language_code] || Languages.code(socket.assigns.language)
+  end
+
+  defp zh_language?(language), do: Languages.code(language) == "zh"
+
+  defp level_label(language, level), do: Languages.level_label(language, level)
+
+  defp listening_setup_subtitle(language) do
+    if zh_language?(language) do
+      gettext("Choose an HSK level, hear ten sentences, and write what you understood.")
+    else
+      gettext("Choose a level, hear ten sentences, and write what you understood.")
+    end
+  end
+
+  defp listening_setup_intro(language) do
+    if zh_language?(language) do
+      gettext(
+        "Each game has 10 listening questions. Answer in English, Chinese characters, or pinyin (tones optional). You pass a question with a score of 80 or higher. Only Chinese-character answers can score 100; pinyin and English answers are capped at 90."
+      )
+    else
+      gettext(
+        "Each game has 10 listening questions. Answer in Spanish or English. You pass a question with a score of 80 or higher. Only a correct Spanish sentence can score 100; English answers are capped at 90."
+      )
+    end
+  end
+
+  defp listening_levels_heading(language) do
+    if zh_language?(language), do: gettext("HSK categories"), else: gettext("CEFR levels")
+  end
+
+  defp listening_empty_level_copy(language) do
+    if zh_language?(language) do
+      gettext("A listening game needs at least 10 published sentences at one HSK level.")
+    else
+      gettext("A listening game needs at least 10 published sentences at one CEFR level.")
+    end
+  end
+
+  defp listening_answer_hint(language) do
+    if zh_language?(language) do
+      gettext(
+        "Write the sentence in English, Chinese characters, or pinyin. Tone marks are optional. Score 100 requires Chinese characters."
+      )
+    else
+      gettext(
+        "Write the sentence in Spanish or English. A score of 100 requires a correct Spanish sentence; English answers are capped at 90."
+      )
+    end
   end
 
   defp grade_error_message({:rate_limited, retry_after_ms}) do

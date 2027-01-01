@@ -42,6 +42,21 @@ defmodule Mix.Tasks.ContentTasksTest do
              ]
     end
 
+    test "parses Spanish CEFR levels and labels" do
+      assert Mix.Tasks.Content.GenerateStories.parse_levels("1-6", "es") == [1, 2, 3, 4, 5, 6]
+      assert Mix.Tasks.Content.GenerateStories.parse_levels("A1,B2,a2", "es") == [1, 2, 4]
+      assert Mix.Tasks.Content.GenerateStories.parse_levels("C1", "es") == [5]
+
+      assert_raise ArgumentError, fn ->
+        Mix.Tasks.Content.GenerateStories.parse_levels("7", "es")
+      end
+
+      assert SeedGenerator.next_slot_slugs([%{"slug" => "es1-1"}], 1, 2, "es") == [
+               "es1-2",
+               "es1-3"
+             ]
+    end
+
     test "rejects invalid specifications" do
       for bad <- ["", "0", "10", "9-2", "abc", "1-10", "1,"] do
         assert_raise ArgumentError, fn ->
@@ -545,6 +560,25 @@ defmodule Mix.Tasks.ContentTasksTest do
           "--language",
           "ru",
           "--coverage",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/--coverage is only supported for zh/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--language",
+          "es",
+          "--coverage",
+          "--manifest",
+          context.manifest_path
+        ])
+      end
+
+      assert_raise Mix.Error, ~r/unsupported language/, fn ->
+        Mix.Tasks.Content.GenerateStories.run([
+          "--language",
+          "fr",
           "--manifest",
           context.manifest_path
         ])

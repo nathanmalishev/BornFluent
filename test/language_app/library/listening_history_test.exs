@@ -3,8 +3,12 @@ defmodule LanguageApp.Library.ListeningHistoryTest do
 
   alias LanguageApp.Library.{ListeningHistory, UserListeningHistory}
 
-  defp create_sentence(level \\ 1) do
-    story = story_fixture(%{status: "published", hsk_level: level, source: "seed"})
+  defp create_sentence(level \\ 1, opts \\ []) do
+    story =
+      story_fixture(
+        Map.merge(%{status: "published", hsk_level: level, source: "seed"}, Map.new(opts))
+      )
+
     chapter = chapter_fixture(story)
 
     sentence_fixture(chapter, %{
@@ -84,6 +88,35 @@ defmodule LanguageApp.Library.ListeningHistoryTest do
       assert ListeningHistory.last_seen_by_sentence_id(user.id, 2) == %{level_two.id => t2}
       assert ListeningHistory.last_seen_by_sentence_id(user.id) |> map_size() == 2
       assert ListeningHistory.last_seen_by_sentence_id(other_user.id, 1) == %{level_one.id => t2}
+    end
+
+    test "filters recency by language so Spanish does not mix with Chinese or Russian" do
+      user = user_fixture()
+      es_sentence = create_sentence(1, language_code: "es")
+      zh_sentence = create_sentence(1, language_code: "zh")
+      ru_sentence = create_sentence(2, language_code: "ru")
+
+      t1 = ~U[2026-01-01 10:00:00Z]
+      t2 = ~U[2026-01-02 10:00:00Z]
+      t3 = ~U[2026-01-03 10:00:00Z]
+
+      ListeningHistory.record_seen(user.id, es_sentence.id, now: t1)
+      ListeningHistory.record_seen(user.id, zh_sentence.id, now: t2)
+      ListeningHistory.record_seen(user.id, ru_sentence.id, now: t3)
+
+      assert ListeningHistory.last_seen_by_sentence_id(user.id, 1, language: "es") == %{
+               es_sentence.id => t1
+             }
+
+      assert ListeningHistory.last_seen_by_sentence_id(user.id, 1, language: "zh") == %{
+               zh_sentence.id => t2
+             }
+
+      assert ListeningHistory.last_seen_by_sentence_id(user.id, 2, language: "ru") == %{
+               ru_sentence.id => t3
+             }
+
+      assert map_size(ListeningHistory.last_seen_by_sentence_id(user.id, 1)) == 2
     end
   end
 end

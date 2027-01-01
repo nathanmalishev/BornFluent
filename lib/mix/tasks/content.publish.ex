@@ -182,11 +182,14 @@ defmodule Mix.Tasks.Content.Publish do
     language = opts[:language] || "zh"
 
     unless Languages.get(language) do
-      Mix.raise("unsupported language: #{inspect(language)} (expected zh or ru)")
+      Mix.raise("unsupported language: #{inspect(language)} (expected zh, ru, or es)")
     end
 
     language = Languages.code(language)
-    default_levels = opts[:levels] || if(language == "ru", do: "1-6", else: @default_levels)
+
+    default_levels =
+      opts[:levels] ||
+        if(Languages.data(language)[:level_system] == "cefr", do: "1-6", else: @default_levels)
 
     levels =
       try do

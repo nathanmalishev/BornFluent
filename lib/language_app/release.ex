@@ -34,9 +34,11 @@ defmodule LanguageApp.Release do
     SeedAssetCacheBackfill,
     SeedAssets,
     SeedManifest,
+    SpanishImport,
     WordAudio
   }
 
+  alias LanguageApp.Languages
   alias LanguageApp.MobileAPI.{ContentIds, MediaManifest, SeedReadiness}
   alias LanguageApp.Repo
   alias LanguageApp.Storage
@@ -68,7 +70,7 @@ defmodule LanguageApp.Release do
   end
 
   defp write_manifest_index_safely do
-    Enum.each(["zh", "ru"], fn language ->
+    Enum.each(["zh", "ru", "es"], fn language ->
       try do
         if File.exists?(ContentIds.manifest_path(language)) do
           ContentIds.write_manifest_index!(language)
@@ -96,34 +98,56 @@ defmodule LanguageApp.Release do
   def sync_seed_assets(opts \\ []) do
     load_app()
     base_opts = seed_asset_opts(opts)
-    summary = SeedAssets.sync!(base_opts)
-    linked = WordAudio.link_seed_audio!(link_opts(opts, "zh"))
+    explicit_root? = Keyword.has_key?(opts, :seed_audio_root) or Keyword.has_key?(opts, :root)
+
+    languages =
+      cond do
+        explicit_root? ->
+          [Languages.code_or_default(Keyword.get(opts, :language, "zh"))]
+
+        true ->
+          Enum.filter(["zh", "ru", "es"], fn language ->
+            language == "zh" or File.dir?(SeedAssets.default_root(language))
+          end)
+      end
 
     {summary, linked} =
-      if File.dir?(SeedAssets.default_root("ru")) do
-        ru_root = SeedAssets.default_root("ru")
+      Enum.reduce(languages, {%{uploaded: 0, skipped: 0, failed: []}, 0}, fn language,
+                                                                             {acc, linked_acc} ->
+        root =
+          Keyword.get(opts, :seed_audio_root) || Keyword.get(opts, :root) ||
+            SeedAssets.default_root(language)
 
-        ru_opts =
-          base_opts
-          |> Keyword.put(:root, ru_root)
-          |> Keyword.put(:language, "ru")
-          |> Keyword.put(:key_prefix, "ru/seed")
+        prefix = Languages.data(language)[:storage_prefix] || "seed"
 
-        ru_summary = SeedAssets.sync!(ru_opts)
+        lang_opts =
+          if explicit_root? do
+            base_opts
+          else
+            base_opts
+            |> Keyword.put(:root, root)
+            |> Keyword.put(:language, language)
+            |> Keyword.put(:key_prefix, prefix)
+          end
 
-        ru_linked = WordAudio.link_seed_audio!(root: ru_root, prefix: "ru/seed")
+        lang_summary = SeedAssets.sync!(lang_opts)
+
+        lang_linked =
+          WordAudio.link_seed_audio!(
+            root: root,
+            prefix: prefix,
+            language: language
+          )
 
         {
           %{
-            uploaded: summary.uploaded + ru_summary.uploaded,
-            skipped: summary.skipped + ru_summary.skipped,
-            failed: summary.failed ++ ru_summary.failed
+            uploaded: acc.uploaded + lang_summary.uploaded,
+            skipped: acc.skipped + lang_summary.skipped,
+            failed: acc.failed ++ lang_summary.failed
           },
-          linked + ru_linked
+          linked_acc + lang_linked
         }
-      else
-        {summary, linked}
-      end
+      end)
 
     SeedReadiness.mark_ready()
 
@@ -264,12 +288,11 @@ defmodule LanguageApp.Release do
     priv = priv_dir()
     language = Keyword.get(opts, :language, "zh")
 
-    {default_manifest, default_dictionary} =
-      if language == "ru" do
-        {Path.join(priv, "repo/seed_data/ru/stories.json"), Path.join(priv, "data/ru/words.json")}
-      else
-        {Path.join(priv, "repo/seed_data/stories.json"), Path.join(priv, "data/hsk_words.json")}
-      end
+    language = Languages.code_or_default(language)
+    data = Languages.data(language)
+
+    default_manifest = Path.join(priv, data[:manifest_priv_relative])
+    default_dictionary = Path.join(priv, data[:dictionary_priv_relative])
 
     manifest_path = Keyword.get(opts, :manifest_path, default_manifest)
     dictionary_path = Keyword.get(opts, :dictionary_path, default_dictionary)
@@ -317,8 +340,8 @@ defmodule LanguageApp.Release do
     priv = priv_dir()
 
     languages =
-      Enum.filter(["zh", "ru"], fn language ->
-        language == "zh" or russian_sync_available?(priv, opts, language)
+      Enum.filter(["zh", "ru", "es"], fn language ->
+        language == "zh" or language_sync_available?(priv, opts, language)
       end)
 
     summaries =
@@ -357,16 +380,18 @@ defmodule LanguageApp.Release do
     Map.put(totals, :languages, summaries)
   end
 
-  defp russian_sync_available?(priv, opts, language) do
+  defp language_sync_available?(priv, opts, language) do
     manifest_exists? =
       Keyword.has_key?(opts, :manifest_path) and File.exists?(opts[:manifest_path])
 
     dictionary_exists? =
       Keyword.has_key?(opts, :dictionary_path) and File.exists?(opts[:dictionary_path])
 
+    data = Languages.data(language)
+
     packaged? =
-      File.exists?(Path.join(priv, "repo/seed_data/ru/stories.json")) or
-        File.exists?(Path.join(priv, "data/ru/words.json"))
+      File.exists?(Path.join(priv, data[:manifest_priv_relative])) or
+        File.exists?(Path.join(priv, data[:dictionary_priv_relative]))
 
     db_rows? =
       try do
@@ -415,9 +440,10 @@ defmodule LanguageApp.Release do
 
   defp link_opts(opts, language \\ nil) do
     language = language || Keyword.get(opts, :language, "zh")
-    prefix = if language in ["ru", :ru], do: "ru/seed", else: "seed"
+    language = Languages.code_or_default(language)
+    prefix = Languages.data(language)[:storage_prefix] || "seed"
     root = Keyword.get(opts, :seed_audio_root) || SeedAssets.default_root(language)
-    [root: root, prefix: prefix]
+    [root: root, prefix: prefix, language: language]
   end
 
   defp seed_asset_opts(opts) do
@@ -440,13 +466,14 @@ defmodule LanguageApp.Release do
       )
 
     if existing_count == 0 and Keyword.get(opts, :auto_import_hsk, true) do
-      if language == "ru" do
-        report = RussianImport.import_file!(path)
-        report.unique_entries
-      else
-        report = HskImport.import_file!(path)
-        report.unique_entries
-      end
+      report =
+        case language do
+          "ru" -> RussianImport.import_file!(path)
+          "es" -> SpanishImport.import_file!(path)
+          _ -> HskImport.import_file!(path)
+        end
+
+      report.unique_entries
     else
       0
     end

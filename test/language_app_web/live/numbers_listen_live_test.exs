@@ -244,4 +244,120 @@ defmodule LanguageAppWeb.NumbersListenLiveTest do
     assert has_element?(view, "#listening-numbers-practice-link[href='/vocab/listen/numbers']")
     assert has_element?(view, "#listening-numbers-spot-link[href='/vocab/listen/numbers/spot']")
   end
+
+  test "Spanish setup uses Spanish copy and grades digits and Spanish words under /es", %{
+    conn: conn,
+    user: user
+  } do
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+
+    tmp_root =
+      Path.join(System.tmp_dir!(), "numbers_live_es_#{System.unique_integer([:positive])}")
+
+    Application.put_env(:language_app, LanguageApp.Storage,
+      adapter: LanguageApp.Storage.Local,
+      local: [root: tmp_root]
+    )
+
+    on_exit(fn ->
+      File.rm_rf(tmp_root)
+      if old_storage, do: Application.put_env(:language_app, LanguageApp.Storage, old_storage)
+    end)
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live("/es/vocab/listen/numbers")
+
+    assert has_element?(view, "#numbers-setup")
+    setup_html = view |> element("#numbers-setup") |> render()
+    assert setup_html =~ "Spanish words"
+    refute setup_html =~ "Chinese characters"
+
+    view |> element("#numbers-level-easy") |> render_click()
+    path = assert_patch(view)
+    assert String.starts_with?(path, "/es/vocab/listen/numbers?")
+    query = query_of(path)
+    values = query["o"] |> String.split(",") |> Enum.map(&String.to_integer/1)
+
+    for value <- values do
+      assert {:ok, _clip} =
+               LanguageApp.Content.NumberAudio.generate_clip(Numbers.to_spanish(value),
+                 language: "es"
+               )
+    end
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(path)
+    refute has_element?(view, "#numbers-audio-error")
+    first = hd(values)
+
+    view
+    |> form("#numbers-answer-form", %{"answer" => Integer.to_string(first)})
+    |> render_submit()
+
+    graded_path = assert_patch(view)
+    assert String.starts_with?(graded_path, "/es/vocab/listen/numbers?")
+    assert query_of(graded_path)["s"] == "100"
+    assert has_element?(view, "#numbers-result[data-correct='true']")
+    assert view |> element("#numbers-correct-zh") |> render() =~ Numbers.to_spanish(first)
+
+    {:ok, restored, _html} = conn |> log_in_user(user) |> live(graded_path)
+    assert has_element?(restored, "#numbers-result[data-correct='true']")
+
+    restored |> element("#numbers-next") |> render_click()
+    next_path = assert_patch(restored)
+    assert String.starts_with?(next_path, "/es/vocab/listen/numbers?")
+    second = Enum.at(values, 1)
+
+    restored
+    |> form("#numbers-answer-form", %{"answer" => String.upcase(Numbers.to_spanish(second))})
+    |> render_submit()
+
+    scored_path = assert_patch(restored)
+    assert query_of(scored_path)["s"] == "100"
+    assert has_element?(restored, "#numbers-result[data-correct='true']")
+  end
+
+  test "Spanish number listening rejects Chinese numerals for the same value", %{
+    conn: conn,
+    user: user
+  } do
+    old_storage = Application.get_env(:language_app, LanguageApp.Storage)
+
+    tmp_root =
+      Path.join(System.tmp_dir!(), "numbers_live_es_iso_#{System.unique_integer([:positive])}")
+
+    Application.put_env(:language_app, LanguageApp.Storage,
+      adapter: LanguageApp.Storage.Local,
+      local: [root: tmp_root]
+    )
+
+    on_exit(fn ->
+      File.rm_rf(tmp_root)
+      if old_storage, do: Application.put_env(:language_app, LanguageApp.Storage, old_storage)
+    end)
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live("/es/vocab/listen/numbers")
+    view |> element("#numbers-level-easy") |> render_click()
+    path = assert_patch(view)
+    query = query_of(path)
+    first = query["o"] |> String.split(",") |> hd() |> String.to_integer()
+
+    assert {:ok, _clip} =
+             LanguageApp.Content.NumberAudio.generate_clip(Numbers.to_spanish(first),
+               language: "es"
+             )
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(path)
+
+    view
+    |> form("#numbers-answer-form", %{"answer" => Numbers.to_chinese(first)})
+    |> render_submit()
+
+    scored_path = assert_patch(view)
+    assert query_of(scored_path)["s"] == "0"
+    assert has_element?(view, "#numbers-result[data-correct='false']")
+  end
+
+  test "Russian number listening is still redirected", %{conn: conn, user: user} do
+    assert {:error, {:redirect, %{to: "/ru"}}} =
+             conn |> log_in_user(user) |> live("/ru/vocab/listen/numbers")
+  end
 end

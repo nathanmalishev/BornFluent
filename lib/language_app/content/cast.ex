@@ -46,12 +46,16 @@ defmodule LanguageApp.Content.Cast do
     爸爸 父亲 祖父 爷爷 外公 姥爷 外祖父 哥哥 弟弟 儿子 丈夫 先生
     叔叔 伯伯 舅舅 男孩 男生 男人 男子 男朋友 小伙子 男同学 男老师
     老爸 老爹 新郎
+    padre papá abuelo hermano hijo tío primo amigo novio chico niño hombre
+    profesor doctor señor
   )
 
   @female_roles ~w(
     妈妈 母亲 祖母 奶奶 外婆 姥姥 外祖母 姐姐 妹妹 女儿 妻子 太太
     夫人 女士 阿姨 姑姑 舅妈 女孩 女生 女人 女子 女朋友 老妈 大娘
     大婶 新娘
+    madre mamá abuela hermana hija tía prima amiga novia chica niña mujer
+    profesora doctora señora
   )
 
   @type t :: %{String.t() => term()}

@@ -143,6 +143,36 @@ defmodule LanguageApp.Content.WordAudioTest do
     end
   end
 
+  describe "language scoping for seed word audio" do
+    test "link_seed_audio!/1 only links entries for the requested language" do
+      root = Path.join(System.tmp_dir!(), "seed-audio-lang-#{System.unique_integer([:positive])}")
+      on_exit(fn -> File.rm_rf(root) end)
+
+      zh_entry =
+        dictionary_entry_fixture(%{language_code: "zh", simplified: "hola", pinyin: "hola"})
+
+      es_entry =
+        dictionary_entry_fixture(%{language_code: "es", simplified: "hola", pinyin: "hola"})
+
+      es_key = WordAudio.key("hola", "hola", "es/seed")
+      es_path = Path.join(root, String.replace_prefix(es_key, "es/seed/", ""))
+      File.mkdir_p!(Path.dirname(es_path))
+      File.write!(es_path, "mp3")
+
+      assert WordAudio.link_seed_audio!(root: root, prefix: "es/seed", language: "es") == 1
+      assert Vocabulary.get_dictionary_entry(es_entry.id).audio_url == es_key
+      assert Vocabulary.get_dictionary_entry(zh_entry.id).audio_url == nil
+
+      zh_key = WordAudio.key("hola", "hola", "seed")
+      zh_path = Path.join(root, String.replace_prefix(zh_key, "seed/", ""))
+      File.mkdir_p!(Path.dirname(zh_path))
+      File.write!(zh_path, "mp3")
+
+      assert WordAudio.link_seed_audio!(root: root, prefix: "seed", language: "zh") == 1
+      assert Vocabulary.get_dictionary_entry(zh_entry.id).audio_url == zh_key
+    end
+  end
+
   describe "ensure_entries_for_record/2" do
     test "generates one clip per distinct token word and reuses entries", %{prefix: prefix} do
       apple = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})

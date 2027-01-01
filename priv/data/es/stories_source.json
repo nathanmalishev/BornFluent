@@ -1,0 +1,1753 @@
+{
+  "stories": [
+    {
+      "slug": "es1-1",
+      "hsk_level": 1,
+      "title_zh": "Mi familia",
+      "title_en": "My Family",
+      "description": "A simple story about a family, their home, and their daily life in a small city.",
+      "chapters": [
+        {
+          "title_zh": "La mañana",
+          "title_en": "Morning",
+          "sentences": [
+            {
+              "zh_text": "Soy una mujer y vivo en una casa pequeña.",
+              "en_text": "I am a woman and I live in a small house."
+            },
+            {
+              "zh_text": "Tengo una familia grande y contenta.",
+              "en_text": "I have a big and happy family."
+            },
+            {
+              "zh_text": "Mi madre está en la cocina con el desayuno y mi padre lee un libro.",
+              "en_text": "My mother is in the kitchen with breakfast and my father reads a book."
+            },
+            {
+              "zh_text": "Mi hermano pequeño juega en la casa.",
+              "en_text": "My little brother plays in the house."
+            },
+            {
+              "zh_text": "Todos estamos contentos en la mesa.",
+              "en_text": "We are all happy at the table."
+            }
+          ]
+        },
+        {
+          "title_zh": "La tarde",
+          "title_en": "Afternoon",
+          "sentences": [
+            {
+              "zh_text": "Por la tarde, mi madre y yo vamos a la tienda.",
+              "en_text": "In the afternoon, my mother and I go to the shop."
+            },
+            {
+              "zh_text": "Compramos pan, leche y manzanas para la comida.",
+              "en_text": "We buy bread, milk and apples for the meal."
+            },
+            {
+              "zh_text": "Mi padre trabaja en la escuela y mi madre trabaja en la casa.",
+              "en_text": "My father works at the school and my mother works at home."
+            },
+            {
+              "zh_text": "Mi hermana pequeña lee un libro bonito en su habitación.",
+              "en_text": "My little sister reads a nice book in her room."
+            },
+            {
+              "zh_text": "En la noche, todos dormimos un poco.",
+              "en_text": "At night, we all sleep a little."
+            }
+          ]
+        },
+        {
+          "title_zh": "La noche",
+          "title_en": "Night",
+          "sentences": [
+            {
+              "zh_text": "En la noche, mi familia está en la casa.",
+              "en_text": "At night, my family is at home."
+            },
+            {
+              "zh_text": "Mi hermano y yo jugamos en la habitación.",
+              "en_text": "My brother and I play in the room."
+            },
+            {
+              "zh_text": "Mi madre lee y mi padre escucha y mira la ventana.",
+              "en_text": "My mother reads and my father listens and looks at the window."
+            },
+            {
+              "zh_text": "Yo escribo en un libro.",
+              "en_text": "I write in a book."
+            },
+            {
+              "zh_text": "Todos estamos felices en la casa.",
+              "en_text": "We are all happy in the house."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es1-2",
+      "hsk_level": 1,
+      "title_zh": "Un día en la escuela",
+      "title_en": "A Day at School",
+      "description": "A teacher and a student share a simple day of reading and writing in class.",
+      "cast": {
+        "characters": [
+          "profesor",
+          "estudiante"
+        ],
+        "genders": {
+          "profesor": "male",
+          "estudiante": "female"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "En la clase",
+          "title_en": "In Class",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Es un día nuevo en la escuela.",
+              "en_text": "It is a new day at school."
+            },
+            {
+              "speaker": "profesor",
+              "zh_text": "Hola, estudiantes. ¿Cómo están?",
+              "en_text": "Hello, students. How are you?"
+            },
+            {
+              "speaker": "estudiante",
+              "zh_text": "Estoy bien, profesor. ¿Y usted?",
+              "en_text": "I am fine, teacher. And you?"
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "La clase empieza y todos escuchan.",
+              "en_text": "The class begins and everyone listens."
+            },
+            {
+              "speaker": "profesor",
+              "zh_text": "Abran el libro y lean.",
+              "en_text": "Open the book and read."
+            }
+          ]
+        },
+        {
+          "title_zh": "El libro",
+          "title_en": "The Book",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Los niños leen y escriben en la clase.",
+              "en_text": "The children read and write in class."
+            },
+            {
+              "speaker": "estudiante",
+              "zh_text": "Profesor, yo no tengo libro.",
+              "en_text": "Teacher, I do not have a book."
+            },
+            {
+              "speaker": "profesor",
+              "zh_text": "Mira el libro y lee aquí.",
+              "en_text": "Look at the book and read here."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "El estudiante mira el libro y lee bien.",
+              "en_text": "The student looks at the book and reads well."
+            },
+            {
+              "speaker": "profesor",
+              "zh_text": "Muy bien. Ahora puedes ir a la casa.",
+              "en_text": "Very good. Now you can go home."
+            }
+          ]
+        },
+        {
+          "title_zh": "La tarde",
+          "title_en": "The Afternoon",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "En la tarde, los estudiantes van a la casa.",
+              "en_text": "In the afternoon, the students go home."
+            },
+            {
+              "speaker": "estudiante",
+              "zh_text": "Hoy estoy muy contento en la escuela.",
+              "en_text": "Today I am very happy at school."
+            },
+            {
+              "speaker": "profesor",
+              "zh_text": "Hasta mañana, estudiantes.",
+              "en_text": "See you tomorrow, students."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Todos dicen adiós y van a la casa.",
+              "en_text": "Everyone says goodbye and goes home."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "La escuela no tiene niños en la noche.",
+              "en_text": "The school has no children at night."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es1-3",
+      "hsk_level": 1,
+      "title_zh": "La casa nueva",
+      "title_en": "The New House",
+      "description": "A family moves into a new house near a park and enjoys a quiet evening together.",
+      "chapters": [
+        {
+          "title_zh": "La casa",
+          "title_en": "The House",
+          "sentences": [
+            {
+              "zh_text": "Mi familia tiene una casa nueva en la ciudad.",
+              "en_text": "My family has a new house in the city."
+            },
+            {
+              "zh_text": "La casa es grande y tiene cuatro habitaciones.",
+              "en_text": "The house is big and has four rooms."
+            },
+            {
+              "zh_text": "En la casa hay una cocina, un baño y una mesa grande.",
+              "en_text": "In the house there is a kitchen, a bathroom and a big table."
+            },
+            {
+              "zh_text": "Mi habitación tiene una cama, una mesa y dos ventanas.",
+              "en_text": "My room has a bed, a table and two windows."
+            },
+            {
+              "zh_text": "Me gusta mucho la casa nueva.",
+              "en_text": "I like the new house very much."
+            }
+          ]
+        },
+        {
+          "title_zh": "El parque",
+          "title_en": "The Park",
+          "sentences": [
+            {
+              "zh_text": "En la ciudad hay un parque grande.",
+              "en_text": "In the city there is a big park."
+            },
+            {
+              "zh_text": "Yo voy al parque con mi madre.",
+              "en_text": "I go to the park with my mother."
+            },
+            {
+              "zh_text": "En el parque hay árboles y flores.",
+              "en_text": "In the park there are trees and flowers."
+            },
+            {
+              "zh_text": "Mi madre lee un libro y yo juego con un niño.",
+              "en_text": "My mother reads a book and I play with a child."
+            },
+            {
+              "zh_text": "Los niños corren en el parque.",
+              "en_text": "The children run in the park."
+            }
+          ]
+        },
+        {
+          "title_zh": "La noche",
+          "title_en": "Night",
+          "sentences": [
+            {
+              "zh_text": "En la noche, la casa está bonita.",
+              "en_text": "At night, the house is pretty."
+            },
+            {
+              "zh_text": "Mi padre lee y mi madre escribe en la mesa.",
+              "en_text": "My father reads and my mother writes at the table."
+            },
+            {
+              "zh_text": "Yo tomo leche.",
+              "en_text": "I drink milk."
+            },
+            {
+              "zh_text": "Mi hermano duerme en su habitación.",
+              "en_text": "My brother sleeps in his room."
+            },
+            {
+              "zh_text": "Todos estamos contentos en la casa nueva.",
+              "en_text": "We are all happy in the new house."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es1-4",
+      "hsk_level": 1,
+      "title_zh": "El día de mi madre",
+      "title_en": "My Mother's Day",
+      "description": "A warm slice of everyday life: breakfast, a trip to the shop, and a family evening.",
+      "chapters": [
+        {
+          "title_zh": "El desayuno",
+          "title_en": "Breakfast",
+          "sentences": [
+            {
+              "zh_text": "Hoy es un día bonito.",
+              "en_text": "Today is a beautiful day."
+            },
+            {
+              "zh_text": "Mi madre está en la cocina con el desayuno.",
+              "en_text": "My mother is in the kitchen with breakfast."
+            },
+            {
+              "zh_text": "Yo tomo café con leche y pan.",
+              "en_text": "I have coffee with milk and bread."
+            },
+            {
+              "zh_text": "Mi padre come un huevo y una manzana.",
+              "en_text": "My father eats an egg and an apple."
+            },
+            {
+              "zh_text": "Mi hermana bebe agua y lee un libro.",
+              "en_text": "My sister drinks water and reads a book."
+            }
+          ]
+        },
+        {
+          "title_zh": "La tienda",
+          "title_en": "The Shop",
+          "sentences": [
+            {
+              "zh_text": "Mi madre y yo vamos a la tienda.",
+              "en_text": "My mother and I go to the shop."
+            },
+            {
+              "zh_text": "La tienda está en la calle y tiene mucha comida.",
+              "en_text": "The shop is on the street and has a lot of food."
+            },
+            {
+              "zh_text": "Compramos queso, fruta y pan.",
+              "en_text": "We buy cheese, fruit and bread."
+            },
+            {
+              "zh_text": "Yo llevo la comida.",
+              "en_text": "I carry the food."
+            },
+            {
+              "zh_text": "Mi madre habla con la mujer de la tienda.",
+              "en_text": "My mother talks with the woman from the shop."
+            }
+          ]
+        },
+        {
+          "title_zh": "La noche",
+          "title_en": "Night",
+          "sentences": [
+            {
+              "zh_text": "En la noche, mi madre lee y yo escribo.",
+              "en_text": "At night, my mother reads and I write."
+            },
+            {
+              "zh_text": "Mi padre escucha y mi hermana juega.",
+              "en_text": "My father listens and my sister plays."
+            },
+            {
+              "zh_text": "Todos estamos en la casa y estamos contentos.",
+              "en_text": "We are all at home and we are happy."
+            },
+            {
+              "zh_text": "Yo doy las gracias a mi madre.",
+              "en_text": "I thank my mother."
+            },
+            {
+              "zh_text": "Mañana es otro día bonito.",
+              "en_text": "Tomorrow is another beautiful day."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es2-1",
+      "hsk_level": 2,
+      "title_zh": "Un viaje a la playa",
+      "title_en": "A Trip to the Beach",
+      "description": "A family drives to the beach for a summer holiday and returns home happy.",
+      "chapters": [
+        {
+          "title_zh": "El viaje",
+          "title_en": "The Journey",
+          "sentences": [
+            {
+              "zh_text": "En el verano, mi familia y yo viajamos a la playa.",
+              "en_text": "In summer, my family and I travel to the beach."
+            },
+            {
+              "zh_text": "Viajamos en coche y llevamos mucha comida.",
+              "en_text": "We travel by car and carry a lot of food."
+            },
+            {
+              "zh_text": "El viaje es largo y el sol está caliente.",
+              "en_text": "The journey is long and the sun is hot."
+            },
+            {
+              "zh_text": "Mi padre conduce y mi madre lee un mapa.",
+              "en_text": "My father drives and my mother reads a map."
+            },
+            {
+              "zh_text": "Yo miro por la ventana y veo muchas montañas.",
+              "en_text": "I look through the window and see many mountains."
+            }
+          ]
+        },
+        {
+          "title_zh": "En la playa",
+          "title_en": "At the Beach",
+          "sentences": [
+            {
+              "zh_text": "Llegamos al hotel y el hotel está cerca de la playa.",
+              "en_text": "We arrive at the hotel and the hotel is near the beach."
+            },
+            {
+              "zh_text": "El agua está fría, pero a mí me gusta mucho.",
+              "en_text": "The water is cold, but I like it very much."
+            },
+            {
+              "zh_text": "Mi hermano corre en la playa y yo camino con mi madre.",
+              "en_text": "My brother runs on the beach and I walk with my mother."
+            },
+            {
+              "zh_text": "Comemos pescado y fruta en un restaurante.",
+              "en_text": "We eat fish and fruit in a restaurant."
+            },
+            {
+              "zh_text": "Por la noche, todos estamos cansados.",
+              "en_text": "At night, we are all tired."
+            }
+          ]
+        },
+        {
+          "title_zh": "El regreso",
+          "title_en": "The Return",
+          "sentences": [
+            {
+              "zh_text": "El domingo, volvemos a la casa.",
+              "en_text": "On Sunday, we return home."
+            },
+            {
+              "zh_text": "El viaje es corto y tranquilo.",
+              "en_text": "The journey is short and calm."
+            },
+            {
+              "zh_text": "Mi madre dice que el verano es bonito.",
+              "en_text": "My mother says that summer is beautiful."
+            },
+            {
+              "zh_text": "Yo pienso en la playa y sonrío.",
+              "en_text": "I think about the beach and smile."
+            },
+            {
+              "zh_text": "Todos queremos volver a la playa.",
+              "en_text": "We all want to return to the beach."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es2-2",
+      "hsk_level": 2,
+      "title_zh": "En el restaurante",
+      "title_en": "At the Restaurant",
+      "description": "Two friends share a simple meal and practise ordering food politely.",
+      "cast": {
+        "characters": [
+          "amigo"
+        ],
+        "genders": {
+          "amigo": "male"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "En el restaurante",
+          "title_en": "At the Restaurant",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Hoy estoy en un restaurante con mi amigo.",
+              "en_text": "Today I am in a restaurant with my friend."
+            },
+            {
+              "speaker": "amigo",
+              "zh_text": "¿Qué quieres comer hoy?",
+              "en_text": "What do you want to eat today?"
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Quiero pescado con arroz y una sopa.",
+              "en_text": "I want fish with rice and a soup."
+            },
+            {
+              "speaker": "amigo",
+              "zh_text": "Yo prefiero carne con pan.",
+              "en_text": "I prefer meat with bread."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "El restaurante es pequeño pero bonito.",
+              "en_text": "The restaurant is small but pretty."
+            }
+          ]
+        },
+        {
+          "title_zh": "La comida",
+          "title_en": "The Food",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "El camarero trae la comida.",
+              "en_text": "The waiter brings the food."
+            },
+            {
+              "speaker": "amigo",
+              "zh_text": "La sopa está caliente y rica.",
+              "en_text": "The soup is hot and tasty."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Yo bebo agua y mi amigo bebe un vaso de leche.",
+              "en_text": "I drink water and my friend drinks a glass of milk."
+            },
+            {
+              "speaker": "amigo",
+              "zh_text": "¿Quieres probar el postre?",
+              "en_text": "Do you want to try the dessert?"
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Sí, quiero probar el postre de manzana.",
+              "en_text": "Yes, I want to try the apple dessert."
+            }
+          ]
+        },
+        {
+          "title_zh": "La cuenta",
+          "title_en": "The Bill",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Después de comer, pedimos la cuenta.",
+              "en_text": "After eating, we ask for the bill."
+            },
+            {
+              "speaker": "amigo",
+              "zh_text": "La comida es muy rica.",
+              "en_text": "The food is very tasty."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Yo doy el dinero y mi amigo da las gracias.",
+              "en_text": "I give the money and my friend says thank you."
+            },
+            {
+              "speaker": "amigo",
+              "zh_text": "El restaurante es bueno y el camarero es amable.",
+              "en_text": "The restaurant is good and the waiter is kind."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Volvemos a la casa contentos y con mucha comida.",
+              "en_text": "We return home happy and with a lot of food."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es2-3",
+      "hsk_level": 2,
+      "title_zh": "El perro perdido",
+      "title_en": "The Lost Dog",
+      "description": "A kind neighbour finds a small dog in the park and helps it return home.",
+      "chapters": [
+        {
+          "title_zh": "El perro",
+          "title_en": "The Dog",
+          "sentences": [
+            {
+              "zh_text": "Ayer caminé por el parque y encontré un perro.",
+              "en_text": "Yesterday I walked through the park and found a dog."
+            },
+            {
+              "zh_text": "El perro era pequeño y tenía los ojos grandes.",
+              "en_text": "The dog was small and had big eyes."
+            },
+            {
+              "zh_text": "El perro no tenía casa.",
+              "en_text": "The dog had no home."
+            },
+            {
+              "zh_text": "Yo le llevé agua y pan.",
+              "en_text": "I brought it water and bread."
+            },
+            {
+              "zh_text": "El perro me miró y caminó conmigo.",
+              "en_text": "The dog looked at me and walked with me."
+            }
+          ]
+        },
+        {
+          "title_zh": "La búsqueda",
+          "title_en": "The Search",
+          "sentences": [
+            {
+              "zh_text": "Pregunté a mi madre y a mi padre si conocían al perro.",
+              "en_text": "I asked my mother and father if they knew the dog."
+            },
+            {
+              "zh_text": "Ellos no conocían al perro.",
+              "en_text": "They did not know the dog."
+            },
+            {
+              "zh_text": "Estuve en la tienda y hablé con una mujer.",
+              "en_text": "I was at the shop and spoke with a woman."
+            },
+            {
+              "zh_text": "La mujer no conocía al perro.",
+              "en_text": "The woman did not know the dog."
+            },
+            {
+              "zh_text": "Busqué en la calle y en el parque.",
+              "en_text": "I searched in the street and in the park."
+            }
+          ]
+        },
+        {
+          "title_zh": "La casa nueva",
+          "title_en": "The New Home",
+          "sentences": [
+            {
+              "zh_text": "Un niño del barrio vio al perro y habló con su madre.",
+              "en_text": "A child from the neighbourhood saw the dog and spoke with his mother."
+            },
+            {
+              "zh_text": "La madre del niño conocía al perro.",
+              "en_text": "The child's mother knew the dog."
+            },
+            {
+              "zh_text": "El perro era de una familia de la ciudad.",
+              "en_text": "The dog belonged to a family from the city."
+            },
+            {
+              "zh_text": "Yo llevé el perro a su casa y todos estaban contentos.",
+              "en_text": "I took the dog to its home and everyone was happy."
+            },
+            {
+              "zh_text": "El perro me miró y yo sonreí.",
+              "en_text": "The dog looked at me and I smiled."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es3-1",
+      "hsk_level": 3,
+      "title_zh": "El trabajo nuevo",
+      "title_en": "The New Job",
+      "description": "A young worker starts a new office job, completes a difficult project, and gains confidence.",
+      "chapters": [
+        {
+          "title_zh": "El primer día",
+          "title_en": "The First Day",
+          "sentences": [
+            {
+              "zh_text": "El lunes empecé un trabajo nuevo en una oficina de la ciudad.",
+              "en_text": "On Monday I started a new job in an office in the city."
+            },
+            {
+              "zh_text": "Mi jefe me habló de mi trabajo nuevo.",
+              "en_text": "My boss spoke to me about my new job."
+            },
+            {
+              "zh_text": "La oficina es grande y tiene muchas ventanas.",
+              "en_text": "The office is big and has many windows."
+            },
+            {
+              "zh_text": "Yo tengo un ordenador y un teléfono.",
+              "en_text": "I have a computer and a telephone."
+            },
+            {
+              "zh_text": "Todos son amables conmigo.",
+              "en_text": "Everyone is kind to me."
+            }
+          ]
+        },
+        {
+          "title_zh": "El proyecto",
+          "title_en": "The Project",
+          "sentences": [
+            {
+              "zh_text": "Esta semana tengo un proyecto importante.",
+              "en_text": "This week I have an important project."
+            },
+            {
+              "zh_text": "Mi jefe quiere un plan para el mercado.",
+              "en_text": "My boss wants a plan for the market."
+            },
+            {
+              "zh_text": "Trabajo mucho con dos personas de la oficina.",
+              "en_text": "I work a lot with two people from the office."
+            },
+            {
+              "zh_text": "El proyecto es difícil, pero me gusta.",
+              "en_text": "The project is difficult, but I like it."
+            },
+            {
+              "zh_text": "Por la tarde, presento el proyecto a mi jefe.",
+              "en_text": "In the afternoon, I present the project to my boss."
+            }
+          ]
+        },
+        {
+          "title_zh": "El resultado",
+          "title_en": "The Result",
+          "sentences": [
+            {
+              "zh_text": "El viernes, el proyecto está bien.",
+              "en_text": "On Friday, the project is good."
+            },
+            {
+              "zh_text": "Mi jefe está contento y me da las gracias.",
+              "en_text": "My boss is happy and thanks me."
+            },
+            {
+              "zh_text": "Recibo un buen resultado y mucha confianza.",
+              "en_text": "I receive a good result and a lot of confidence."
+            },
+            {
+              "zh_text": "Ahora tengo más experiencia en el trabajo.",
+              "en_text": "Now I have more experience at work."
+            },
+            {
+              "zh_text": "En el futuro quiero desarrollar proyectos nuevos.",
+              "en_text": "In the future I want to develop new projects."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es3-2",
+      "hsk_level": 3,
+      "title_zh": "El examen",
+      "title_en": "The Exam",
+      "description": "A teacher and a nervous student face a history exam and discover the value of calm work.",
+      "cast": {
+        "characters": [
+          "profesora",
+          "alumno"
+        ],
+        "genders": {
+          "profesora": "female",
+          "alumno": "male"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "Antes del examen",
+          "title_en": "Before the Exam",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Hoy es el examen de historia en la universidad.",
+              "en_text": "Today is the history exam at the university."
+            },
+            {
+              "speaker": "profesora",
+              "zh_text": "Buenos días, alumnos. ¿Están listos para el examen?",
+              "en_text": "Good morning, students. Are you ready for the exam?"
+            },
+            {
+              "speaker": "alumno",
+              "zh_text": "Profesora, estoy un poco nervioso.",
+              "en_text": "Teacher, I am a little nervous."
+            },
+            {
+              "speaker": "profesora",
+              "zh_text": "No tienes miedo. Lee el libro y piensa.",
+              "en_text": "You have nothing to fear. Read the book and think."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "El alumno abre el libro y lee.",
+              "en_text": "The student opens the book and reads."
+            }
+          ]
+        },
+        {
+          "title_zh": "El examen",
+          "title_en": "The Exam Paper",
+          "sentences": [
+            {
+              "speaker": "profesora",
+              "zh_text": "Escribe una pregunta sobre la historia.",
+              "en_text": "Write a question about the history."
+            },
+            {
+              "speaker": "alumno",
+              "zh_text": "Profesora, tengo una pregunta.",
+              "en_text": "Teacher, I have a question."
+            },
+            {
+              "speaker": "profesora",
+              "zh_text": "Sí, puedes preguntar.",
+              "en_text": "Yes, you can ask."
+            },
+            {
+              "speaker": "alumno",
+              "zh_text": "¿Cuándo termina el examen?",
+              "en_text": "When does the exam finish?"
+            },
+            {
+              "speaker": "profesora",
+              "zh_text": "El examen termina a las doce.",
+              "en_text": "The exam finishes at twelve."
+            }
+          ]
+        },
+        {
+          "title_zh": "Después del examen",
+          "title_en": "After the Exam",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Los alumnos terminan el examen y salen de la clase.",
+              "en_text": "The students finish the exam and leave the classroom."
+            },
+            {
+              "speaker": "alumno",
+              "zh_text": "El examen era difícil, pero estudié mucho.",
+              "en_text": "The exam was difficult, but I studied a lot."
+            },
+            {
+              "speaker": "profesora",
+              "zh_text": "Ustedes trabajaron bien y recibieron buenos resultados.",
+              "en_text": "You worked well and received good results."
+            },
+            {
+              "speaker": "alumno",
+              "zh_text": "Gracias, profesora. Ahora quiero ir a casa.",
+              "en_text": "Thank you, teacher. Now I want to go home."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Los estudiantes están contentos y hablan en el parque.",
+              "en_text": "The students are happy and talk in the park."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es3-3",
+      "hsk_level": 3,
+      "title_zh": "El viaje en tren",
+      "title_en": "The Train Journey",
+      "description": "A traveller takes a long train ride through mountains and rivers to arrive in the city.",
+      "chapters": [
+        {
+          "title_zh": "La estación",
+          "title_en": "The Station",
+          "sentences": [
+            {
+              "zh_text": "El viernes por la mañana llegué a la estación de tren.",
+              "en_text": "On Friday morning I arrived at the train station."
+            },
+            {
+              "zh_text": "Compré un billete y estuve en la estación.",
+              "en_text": "I bought a ticket and waited in the station."
+            },
+            {
+              "zh_text": "El tren llegó tarde y yo estaba cansado.",
+              "en_text": "The train arrived late and I was tired."
+            },
+            {
+              "zh_text": "Hablé con una mujer que viajaba con su hijo.",
+              "en_text": "I spoke with a woman who was travelling with her son."
+            },
+            {
+              "zh_text": "El tren era largo y tenía muchas ventanas.",
+              "en_text": "The train was long and had many windows."
+            }
+          ]
+        },
+        {
+          "title_zh": "En el tren",
+          "title_en": "On the Train",
+          "sentences": [
+            {
+              "zh_text": "Entré en el tren con mi maleta.",
+              "en_text": "I got on the train with my suitcase."
+            },
+            {
+              "zh_text": "El viaje era bonito: montañas, ríos y campos.",
+              "en_text": "The journey was beautiful: mountains, rivers and fields."
+            },
+            {
+              "zh_text": "Leí un libro y miré por la ventana.",
+              "en_text": "I read a book and looked out of the window."
+            },
+            {
+              "zh_text": "Una niña pequeña jugaba con un perro.",
+              "en_text": "A little girl was playing with a dog."
+            },
+            {
+              "zh_text": "El sol estaba caliente y el cielo era azul.",
+              "en_text": "The sun was hot and the sky was blue."
+            }
+          ]
+        },
+        {
+          "title_zh": "La llegada",
+          "title_en": "Arrival",
+          "sentences": [
+            {
+              "zh_text": "A las seis, el tren llegó a la ciudad.",
+              "en_text": "At six o'clock, the train arrived in the city."
+            },
+            {
+              "zh_text": "Mi padre esperaba en la estación.",
+              "en_text": "My father was waiting at the station."
+            },
+            {
+              "zh_text": "Me miró y me dio una manzana.",
+              "en_text": "He looked at me and gave me an apple."
+            },
+            {
+              "zh_text": "Vamos a la casa en coche.",
+              "en_text": "We go home by car."
+            },
+            {
+              "zh_text": "Era un viaje muy bonito.",
+              "en_text": "It was a very beautiful journey."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es4-1",
+      "hsk_level": 4,
+      "title_zh": "Una decisión difícil",
+      "title_en": "A Difficult Decision",
+      "description": "A woman considers a job offer in another city and talks it through with her mother.",
+      "cast": {
+        "characters": [
+          "madre"
+        ],
+        "genders": {
+          "madre": "female"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "La propuesta",
+          "title_en": "The Offer",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Ayer recibí una propuesta de trabajo en otra ciudad.",
+              "en_text": "Yesterday I received a job offer in another city."
+            },
+            {
+              "speaker": "madre",
+              "zh_text": "¿Qué vas a hacer con la casa y con tu familia?",
+              "en_text": "What are you going to do with the house and your family?"
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "No tengo una respuesta. El trabajo es bueno, pero la ciudad está lejos.",
+              "en_text": "I do not have an answer. The job is good, but the city is far away."
+            },
+            {
+              "speaker": "madre",
+              "zh_text": "La decisión es difícil, pero tienes tiempo.",
+              "en_text": "The decision is difficult, but you have time."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Sí, necesito pensar mucho.",
+              "en_text": "Yes, I need to think a lot."
+            }
+          ]
+        },
+        {
+          "title_zh": "La conversación",
+          "title_en": "The Conversation",
+          "sentences": [
+            {
+              "speaker": "madre",
+              "zh_text": "¿Qué es lo más importante para ti?",
+              "en_text": "What is the most important thing for you?"
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Para mí, mi familia y mi bienestar son importantes.",
+              "en_text": "For me, my family and my well-being are important."
+            },
+            {
+              "speaker": "madre",
+              "zh_text": "Puedes aceptar el trabajo y conocer la ciudad primero.",
+              "en_text": "You can accept the job and get to know the city first."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Es una buena idea.",
+              "en_text": "It is a good idea."
+            },
+            {
+              "speaker": "madre",
+              "zh_text": "Habla con tu jefe y pide más información.",
+              "en_text": "Talk to your boss and ask for more information."
+            }
+          ]
+        },
+        {
+          "title_zh": "La respuesta",
+          "title_en": "The Answer",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Después de una semana, hablé con mi jefe.",
+              "en_text": "After a week, I spoke with my boss."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Acepté el trabajo y decidí ir a la ciudad nueva.",
+              "en_text": "I accepted the job and decided to go to the new city."
+            },
+            {
+              "speaker": "madre",
+              "zh_text": "Estoy muy contenta por ti.",
+              "en_text": "I am very happy for you."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "La decisión era difícil, pero estoy bien.",
+              "en_text": "The decision was difficult, but I am fine."
+            },
+            {
+              "speaker": "madre",
+              "zh_text": "El cambio es una oportunidad.",
+              "en_text": "The change is an opportunity."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es4-2",
+      "hsk_level": 4,
+      "title_zh": "La ciudad y el campo",
+      "title_en": "The City and the Countryside",
+      "description": "A reflection on the different rhythms and gifts of urban life and the countryside.",
+      "chapters": [
+        {
+          "title_zh": "La ciudad",
+          "title_en": "The City",
+          "sentences": [
+            {
+              "zh_text": "Vivo en una ciudad grande y moderna.",
+              "en_text": "I live in a big, modern city."
+            },
+            {
+              "zh_text": "Hay muchos edificios y muchos coches.",
+              "en_text": "There are many buildings and many cars."
+            },
+            {
+              "zh_text": "La contaminación es un problema importante.",
+              "en_text": "Pollution is an important problem."
+            },
+            {
+              "zh_text": "Por la noche, las calles tienen muchas luces.",
+              "en_text": "At night, the streets have many lights."
+            },
+            {
+              "zh_text": "Me gusta el cine, los museos y los restaurantes.",
+              "en_text": "I like the cinema, the museums and the restaurants."
+            }
+          ]
+        },
+        {
+          "title_zh": "El campo",
+          "title_en": "The Countryside",
+          "sentences": [
+            {
+              "zh_text": "En el verano visito a mi familia en el campo.",
+              "en_text": "In summer I visit my family in the countryside."
+            },
+            {
+              "zh_text": "El campo es tranquilo y el aire es limpio.",
+              "en_text": "The countryside is quiet and the air is clean."
+            },
+            {
+              "zh_text": "Hay árboles, flores y un río cerca de la casa.",
+              "en_text": "There are trees, flowers and a river near the house."
+            },
+            {
+              "zh_text": "Por la mañana, el sol sale y los pájaros cantan.",
+              "en_text": "In the morning, the sun rises and the birds sing."
+            },
+            {
+              "zh_text": "En el campo, el tiempo pasa más despacio.",
+              "en_text": "In the countryside, time passes more slowly."
+            }
+          ]
+        },
+        {
+          "title_zh": "El equilibrio",
+          "title_en": "The Balance",
+          "sentences": [
+            {
+              "zh_text": "La ciudad tiene oportunidades y el campo tiene paz.",
+              "en_text": "The city has opportunities and the countryside has peace."
+            },
+            {
+              "zh_text": "Muchas personas quieren vivir cerca de la naturaleza.",
+              "en_text": "Many people want to live near nature."
+            },
+            {
+              "zh_text": "Otras prefieren la energía de la ciudad.",
+              "en_text": "Others prefer the energy of the city."
+            },
+            {
+              "zh_text": "Yo creo que los dos lugares son importantes.",
+              "en_text": "I believe that both places are important."
+            },
+            {
+              "zh_text": "El equilibrio entre la ciudad y el campo es posible.",
+              "en_text": "The balance between the city and the countryside is possible."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es4-3",
+      "hsk_level": 4,
+      "title_zh": "El proyecto del barrio",
+      "title_en": "The Neighbourhood Project",
+      "description": "Neighbours turn an empty old building into a community library and discover shared strength.",
+      "chapters": [
+        {
+          "title_zh": "La idea",
+          "title_en": "The Idea",
+          "sentences": [
+            {
+              "zh_text": "En mi barrio hay un edificio viejo y vacío.",
+              "en_text": "In my neighbourhood there is an old, empty building."
+            },
+            {
+              "zh_text": "Un grupo de personas propuso una biblioteca para el barrio.",
+              "en_text": "A group of people proposed a library for the neighbourhood."
+            },
+            {
+              "zh_text": "La propuesta interesó a muchas familias.",
+              "en_text": "The proposal interested many families."
+            },
+            {
+              "zh_text": "El gobierno de la ciudad ofreció apoyo y un plan.",
+              "en_text": "The city government offered support and a plan."
+            },
+            {
+              "zh_text": "Todos pensamos que la idea era necesaria.",
+              "en_text": "We all thought that the idea was necessary."
+            }
+          ]
+        },
+        {
+          "title_zh": "El trabajo",
+          "title_en": "The Work",
+          "sentences": [
+            {
+              "zh_text": "Los vecinos limpiaron el edificio y pintaron las paredes.",
+              "en_text": "The neighbours cleaned the building and painted the walls."
+            },
+            {
+              "zh_text": "Los niños dibujaron libros y estrellas en las ventanas.",
+              "en_text": "The children drew books and stars on the windows."
+            },
+            {
+              "zh_text": "Una empresa dio libros y ordenadores.",
+              "en_text": "A company gave books and computers."
+            },
+            {
+              "zh_text": "Muchas personas trabajaron durante el verano.",
+              "en_text": "Many people worked during the summer."
+            },
+            {
+              "zh_text": "El proyecto tuvo mucho éxito en el barrio.",
+              "en_text": "The project had great success in the neighbourhood."
+            }
+          ]
+        },
+        {
+          "title_zh": "La biblioteca",
+          "title_en": "The Library",
+          "sentences": [
+            {
+              "zh_text": "La biblioteca abrió sus puertas en septiembre.",
+              "en_text": "The library opened its doors in September."
+            },
+            {
+              "zh_text": "Ahora los niños leen y estudian en la biblioteca.",
+              "en_text": "Now the children read and study in the library."
+            },
+            {
+              "zh_text": "Los adultos también leen y aprenden.",
+              "en_text": "Adults also read and learn."
+            },
+            {
+              "zh_text": "La comunidad participa y el barrio es más fuerte.",
+              "en_text": "The community participates and the neighbourhood is stronger."
+            },
+            {
+              "zh_text": "Este proyecto demuestra que la solidaridad cambia las ciudades.",
+              "en_text": "This project shows that solidarity changes cities."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es5-1",
+      "hsk_level": 5,
+      "title_zh": "La memoria del agua",
+      "title_en": "The Memory of Water",
+      "description": "A river remembers the history of a village through drought, rain, and renewal.",
+      "chapters": [
+        {
+          "title_zh": "El río",
+          "title_en": "The River",
+          "sentences": [
+            {
+              "zh_text": "El río guarda la memoria de los años y de las personas.",
+              "en_text": "The river keeps the memory of the years and of the people."
+            },
+            {
+              "zh_text": "Cada árbol cuenta una historia del pasado.",
+              "en_text": "Each tree tells a story from the past."
+            },
+            {
+              "zh_text": "El agua que corre parece recordar a quienes ya no están.",
+              "en_text": "The water that flows seems to remember those who are no longer here."
+            },
+            {
+              "zh_text": "En el invierno, el río es un espejo gris bajo el cielo.",
+              "en_text": "In winter, the river is a grey mirror beneath the sky."
+            },
+            {
+              "zh_text": "En el verano, su voz es más clara y profunda.",
+              "en_text": "In summer, its voice is clearer and deeper."
+            }
+          ]
+        },
+        {
+          "title_zh": "La sequía",
+          "title_en": "The Drought",
+          "sentences": [
+            {
+              "zh_text": "Aquel año, la lluvia no llegó y el río disminuyó.",
+              "en_text": "That year, the rain did not come and the river shrank."
+            },
+            {
+              "zh_text": "Los habitantes del pueblo miraban el cielo con incertidumbre.",
+              "en_text": "The villagers looked at the sky with uncertainty."
+            },
+            {
+              "zh_text": "Las plantas perdieron su color y la tierra se abrió.",
+              "en_text": "The plants lost their colour and the earth cracked open."
+            },
+            {
+              "zh_text": "Los ancianos recordaban las lluvias de su infancia.",
+              "en_text": "The old people remembered the rains of their childhood."
+            },
+            {
+              "zh_text": "Nadie sabía si el agua iba a volver.",
+              "en_text": "Nobody knew whether the water would return."
+            }
+          ]
+        },
+        {
+          "title_zh": "La lluvia",
+          "title_en": "The Rain",
+          "sentences": [
+            {
+              "zh_text": "Una noche, el viento cambió y llegó la lluvia.",
+              "en_text": "One night, the wind changed and the rain arrived."
+            },
+            {
+              "zh_text": "El agua llenó el río y despertó al pueblo.",
+              "en_text": "The water filled the river and woke the village."
+            },
+            {
+              "zh_text": "La gente salió a las calles y sonrió bajo la lluvia.",
+              "en_text": "The people went out into the streets and smiled in the rain."
+            },
+            {
+              "zh_text": "La memoria del agua volvió con cada gota.",
+              "en_text": "The memory of water returned with every drop."
+            },
+            {
+              "zh_text": "El río sigue contando su historia, lenta y constante.",
+              "en_text": "The river keeps telling its story, slow and constant."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es5-2",
+      "hsk_level": 5,
+      "title_zh": "El arte de escuchar",
+      "title_en": "The Art of Listening",
+      "description": "An essay-like story about how attentive listening opens doors between people.",
+      "chapters": [
+        {
+          "title_zh": "La conversación",
+          "title_en": "The Conversation",
+          "sentences": [
+            {
+              "zh_text": "A veces, una conversación vale más que mil palabras.",
+              "en_text": "Sometimes a conversation is worth more than a thousand words."
+            },
+            {
+              "zh_text": "Escuchar es un acto de generosidad y de atención.",
+              "en_text": "Listening is an act of generosity and attention."
+            },
+            {
+              "zh_text": "No se trata solo de oír las palabras, sino de comprender.",
+              "en_text": "It is not only about hearing words, but about understanding."
+            },
+            {
+              "zh_text": "El silencio también habla cuando las palabras no alcanzan.",
+              "en_text": "Silence also speaks when words are not enough."
+            },
+            {
+              "zh_text": "La persona que escucha con paciencia descubre lo que el otro siente.",
+              "en_text": "The person who listens patiently discovers what the other feels."
+            }
+          ]
+        },
+        {
+          "title_zh": "El otro",
+          "title_en": "The Other",
+          "sentences": [
+            {
+              "zh_text": "Escuchar al otro exige dejar a un lado el propio juicio.",
+              "en_text": "Listening to the other requires setting aside one's own judgement."
+            },
+            {
+              "zh_text": "No se trata de dar respuestas, sino de preguntar.",
+              "en_text": "It is not about giving answers, but about asking."
+            },
+            {
+              "zh_text": "Una buena pregunta puede abrir una puerta inesperada.",
+              "en_text": "A good question can open an unexpected door."
+            },
+            {
+              "zh_text": "La empatía nace cuando dejamos de pensar solo en nosotros.",
+              "en_text": "Empathy is born when we stop thinking only about ourselves."
+            },
+            {
+              "zh_text": "Aprender a escuchar es aprender a respetar.",
+              "en_text": "Learning to listen is learning to respect."
+            }
+          ]
+        },
+        {
+          "title_zh": "El arte",
+          "title_en": "The Art",
+          "sentences": [
+            {
+              "zh_text": "El arte de escuchar se practica con el tiempo.",
+              "en_text": "The art of listening is practised over time."
+            },
+            {
+              "zh_text": "Cada conversación es una oportunidad para comprender mejor.",
+              "en_text": "Every conversation is an opportunity to understand better."
+            },
+            {
+              "zh_text": "Las palabras pueden ser puentes o muros.",
+              "en_text": "Words can be bridges or walls."
+            },
+            {
+              "zh_text": "El que escucha con atención recibe más de lo que dice.",
+              "en_text": "The one who listens attentively receives more than they say."
+            },
+            {
+              "zh_text": "En resumen, escuchar es una forma de cuidar.",
+              "en_text": "In short, listening is a way of caring."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es5-3",
+      "hsk_level": 5,
+      "title_zh": "Un encuentro inesperado",
+      "title_en": "An Unexpected Meeting",
+      "description": "A stranger arrives with an old letter and fulfils a promise made many years earlier.",
+      "chapters": [
+        {
+          "title_zh": "El umbral",
+          "title_en": "The Threshold",
+          "sentences": [
+            {
+              "zh_text": "Aquella tarde, el umbral de la casa estaba lleno de hojas.",
+              "en_text": "That afternoon, the threshold of the house was full of leaves."
+            },
+            {
+              "zh_text": "Un hombre mayor esperaba con una carta en la mano.",
+              "en_text": "An older man was waiting with a letter in his hand."
+            },
+            {
+              "zh_text": "Su rostro era sereno, pero sus ojos mostraban una tristeza antigua.",
+              "en_text": "His face was serene, but his eyes showed an old sadness."
+            },
+            {
+              "zh_text": "No dijo su nombre, pero mostró la carta con cuidado.",
+              "en_text": "He did not say his name, but he showed the letter carefully."
+            },
+            {
+              "zh_text": "La carta era antigua y el papel estaba húmedo.",
+              "en_text": "The letter was old and the paper was damp."
+            }
+          ]
+        },
+        {
+          "title_zh": "La historia",
+          "title_en": "The Story",
+          "sentences": [
+            {
+              "zh_text": "El hombre contó una historia sobre una promesa de juventud.",
+              "en_text": "The man told a story about a promise from his youth."
+            },
+            {
+              "zh_text": "Muchos años atrás, él y su amigo sembraron un árbol juntos.",
+              "en_text": "Many years earlier, he and his friend planted a tree together."
+            },
+            {
+              "zh_text": "Prometieron volver y mirar el árbol grande.",
+              "en_text": "They promised to return and look at the big tree."
+            },
+            {
+              "zh_text": "La vida los llevó por caminos distintos.",
+              "en_text": "Life took them along different paths."
+            },
+            {
+              "zh_text": "Su amigo nunca regresó, pero él mantuvo la promesa.",
+              "en_text": "His friend never returned, but he kept the promise."
+            }
+          ]
+        },
+        {
+          "title_zh": "El reencuentro",
+          "title_en": "The Reunion",
+          "sentences": [
+            {
+              "zh_text": "El hombre abrió la carta y leyó unas palabras simples.",
+              "en_text": "The man opened the letter and read a few simple words."
+            },
+            {
+              "zh_text": "«Gracias por esperar», decía el mensaje.",
+              "en_text": "\"Thank you for waiting,\" said the message."
+            },
+            {
+              "zh_text": "En aquel instante, el umbral dejó de ser una frontera.",
+              "en_text": "In that moment, the threshold stopped being a border."
+            },
+            {
+              "zh_text": "El hombre sonrió y sintió una paz profunda.",
+              "en_text": "The man smiled and felt a deep peace."
+            },
+            {
+              "zh_text": "Comprendió que algunos encuentros llegan en el momento preciso.",
+              "en_text": "He understood that some meetings arrive at the precise moment."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es6-1",
+      "hsk_level": 6,
+      "title_zh": "El último tren",
+      "title_en": "The Last Train",
+      "description": "An ageing traveller takes the final train of the night towards an uncertain destination.",
+      "chapters": [
+        {
+          "title_zh": "La estación vacía",
+          "title_en": "The Empty Station",
+          "sentences": [
+            {
+              "zh_text": "La estación estaba desierta cuando llegó el último tren.",
+              "en_text": "The station was deserted when the last train arrived."
+            },
+            {
+              "zh_text": "El andén tenía olor a lluvia y a hierro viejo.",
+              "en_text": "The platform smelled of rain and old iron."
+            },
+            {
+              "zh_text": "Solo un hombre esperaba bajo la luz amarilla.",
+              "en_text": "Only one man was waiting under the yellow light."
+            },
+            {
+              "zh_text": "Su maleta era vieja y su abrigo estaba húmedo.",
+              "en_text": "His suitcase was old and his coat was damp."
+            },
+            {
+              "zh_text": "No había nadie más en la estación.",
+              "en_text": "There was nobody else in the station."
+            }
+          ]
+        },
+        {
+          "title_zh": "El viaje",
+          "title_en": "The Journey",
+          "sentences": [
+            {
+              "zh_text": "El tren salió despacio y la noche cubrió los campos.",
+              "en_text": "The train left slowly and the night covered the fields."
+            },
+            {
+              "zh_text": "El hombre miró por la ventana y recordó su juventud.",
+              "en_text": "The man looked out of the window and remembered his youth."
+            },
+            {
+              "zh_text": "Las luces de la ciudad parecían estrellas lejanas.",
+              "en_text": "The city lights looked like distant stars."
+            },
+            {
+              "zh_text": "Sintió una nostalgia profunda y un júbilo extraño.",
+              "en_text": "He felt a deep nostalgia and a strange joy."
+            },
+            {
+              "zh_text": "El tren avanzaba sin prisa hacia el norte.",
+              "en_text": "The train moved without haste towards the north."
+            }
+          ]
+        },
+        {
+          "title_zh": "El destino",
+          "title_en": "The Destination",
+          "sentences": [
+            {
+              "zh_text": "Al amanecer, el tren llegó a un pueblo pequeño.",
+              "en_text": "At dawn, the train arrived at a small village."
+            },
+            {
+              "zh_text": "El hombre bajó con su maleta y respiró el aire frío.",
+              "en_text": "The man got down with his suitcase and breathed the cold air."
+            },
+            {
+              "zh_text": "En el horizonte, la aurora teñía el cielo de color.",
+              "en_text": "On the horizon, the dawn tinted the sky with colour."
+            },
+            {
+              "zh_text": "El letargo del viaje desapareció con la luz del día.",
+              "en_text": "The lethargy of the journey disappeared with the daylight."
+            },
+            {
+              "zh_text": "El hombre sonrió: su destino lo esperaba al final del camino.",
+              "en_text": "The man smiled: his destiny was waiting for him at the end of the road."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es6-2",
+      "hsk_level": 6,
+      "title_zh": "Cartas desde el faro",
+      "title_en": "Letters from the Lighthouse",
+      "description": "A lonely lighthouse keeper writes letters through a storm and finds a message from the sea.",
+      "chapters": [
+        {
+          "title_zh": "El faro",
+          "title_en": "The Lighthouse",
+          "sentences": [
+            {
+              "zh_text": "En lo alto del acantilado se alzaba un faro solitario.",
+              "en_text": "High on the cliff stood a lonely lighthouse."
+            },
+            {
+              "zh_text": "Cada noche, su luz recorría el mar con paciencia.",
+              "en_text": "Every night, its light travelled over the sea with patience."
+            },
+            {
+              "zh_text": "El farero escribía cartas que nadie leía.",
+              "en_text": "The lighthouse keeper wrote letters that nobody read."
+            },
+            {
+              "zh_text": "Las guardaba en un cajón junto a la ventana.",
+              "en_text": "He kept them in a drawer beside the window."
+            },
+            {
+              "zh_text": "El silencio del mar era su único compañero.",
+              "en_text": "The silence of the sea was his only companion."
+            }
+          ]
+        },
+        {
+          "title_zh": "La tormenta",
+          "title_en": "The Storm",
+          "sentences": [
+            {
+              "zh_text": "Una noche de invierno, una tormenta terrible sacudió el faro.",
+              "en_text": "One winter night, a terrible storm shook the lighthouse."
+            },
+            {
+              "zh_text": "Las olas golpeaban las rocas con furia.",
+              "en_text": "The waves struck the rocks with fury."
+            },
+            {
+              "zh_text": "El farero subió a la torre y mantuvo la luz encendida.",
+              "en_text": "The lighthouse keeper climbed the tower and kept the light on."
+            },
+            {
+              "zh_text": "Su corazón latía con fuerza, pero no sentía miedo.",
+              "en_text": "His heart beat hard, but he did not feel fear."
+            },
+            {
+              "zh_text": "Gracias a su luz, un barco encontró el camino a la costa.",
+              "en_text": "Thanks to his light, a ship found the way to the coast."
+            }
+          ]
+        },
+        {
+          "title_zh": "La carta",
+          "title_en": "The Letter",
+          "sentences": [
+            {
+              "zh_text": "Al día siguiente, el mar estaba en calma.",
+              "en_text": "The next day, the sea was calm."
+            },
+            {
+              "zh_text": "El farero encontró una botella con una carta en la playa.",
+              "en_text": "The lighthouse keeper found a bottle with a letter on the beach."
+            },
+            {
+              "zh_text": "La carta decía: «Gracias por salvar mi barco».",
+              "en_text": "The letter said: \"Thank you for saving my ship.\""
+            },
+            {
+              "zh_text": "El farero sonrió y guardó la carta en su cajón.",
+              "en_text": "The lighthouse keeper smiled and kept the letter in his drawer."
+            },
+            {
+              "zh_text": "Comprendió que su soledad tenía un sentido.",
+              "en_text": "He understood that his solitude had a meaning."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "es6-3",
+      "hsk_level": 6,
+      "title_zh": "La biblioteca invisible",
+      "title_en": "The Invisible Library",
+      "description": "A forgotten manuscript leads a reader into a hidden library built from memory and imagination.",
+      "chapters": [
+        {
+          "title_zh": "El manuscrito",
+          "title_en": "The Manuscript",
+          "sentences": [
+            {
+              "zh_text": "En el sótano de la biblioteca encontré un manuscrito olvidado.",
+              "en_text": "In the basement of the library I found a forgotten manuscript."
+            },
+            {
+              "zh_text": "Sus páginas tenían una tinta casi invisible.",
+              "en_text": "Its pages had an almost invisible ink."
+            },
+            {
+              "zh_text": "El texto hablaba de una biblioteca que nadie podía ver.",
+              "en_text": "The text spoke of a library that nobody could see."
+            },
+            {
+              "zh_text": "Cada libro tenía una historia distinta y un secreto.",
+              "en_text": "Each book had a different story and a secret."
+            },
+            {
+              "zh_text": "El manuscrito parecía una llave hacia otro mundo.",
+              "en_text": "The manuscript seemed like a key towards another world."
+            }
+          ]
+        },
+        {
+          "title_zh": "El umbral",
+          "title_en": "The Threshold",
+          "sentences": [
+            {
+              "zh_text": "Toqué una página y la biblioteca cambió de forma.",
+              "en_text": "I touched a page and the library changed shape."
+            },
+            {
+              "zh_text": "Los pasillos se llenaron de luz y de voces antiguas.",
+              "en_text": "The corridors filled with light and ancient voices."
+            },
+            {
+              "zh_text": "Los estantes mostraban libros que aún no existían.",
+              "en_text": "The shelves showed books that did not yet exist."
+            },
+            {
+              "zh_text": "Una voz me dijo: «Lee el primer capítulo».",
+              "en_text": "A voice told me: \"Read the first chapter.\""
+            },
+            {
+              "zh_text": "Obedecí y el mundo cambió a mi alrededor.",
+              "en_text": "I obeyed and the world changed around me."
+            }
+          ]
+        },
+        {
+          "title_zh": "La memoria",
+          "title_en": "Memory",
+          "sentences": [
+            {
+              "zh_text": "El libro contaba la historia de mi propia vida.",
+              "en_text": "The book told the story of my own life."
+            },
+            {
+              "zh_text": "Recordé lugares, personas y sueños que había olvidado.",
+              "en_text": "I remembered places, people and dreams that I had forgotten."
+            },
+            {
+              "zh_text": "La biblioteca invisible guardaba todas las historias posibles.",
+              "en_text": "The invisible library kept all possible stories."
+            },
+            {
+              "zh_text": "Cerré el manuscrito y sentí una gratitud profunda.",
+              "en_text": "I closed the manuscript and felt a deep gratitude."
+            },
+            {
+              "zh_text": "Desde entonces, entendí que algunas puertas solo se abren con la imaginación.",
+              "en_text": "Since then, I understood that some doors open only with imagination."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

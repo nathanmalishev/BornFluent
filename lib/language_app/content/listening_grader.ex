@@ -83,7 +83,7 @@ defmodule LanguageApp.Content.ListeningGrader do
   """
   @spec grade(map(), term(), keyword() | map()) :: {:ok, result()} | {:error, term()}
   def grade(sentence, answer, opts \\ []) when is_map(sentence) do
-    language = opt(opts, :language) || "zh"
+    language = LanguageApp.Languages.code_or_default(opt(opts, :language) || "zh")
 
     with {:ok, normalized} <- normalize_answer(answer),
          pinyin <- Map.get(sentence, :pinyin) || Map.get(sentence, "pinyin") || "",
@@ -98,15 +98,25 @@ defmodule LanguageApp.Content.ListeningGrader do
       zh_text = Map.get(sentence, :zh_text) || Map.get(sentence, "zh_text") || ""
 
       score =
-        if language == "ru" do
-          apply_russian_script_score_cap(score, normalized)
-        else
-          score
-          |> apply_exact_homophone_leniency(normalized, zh_text, pinyin)
-          |> apply_pinyin_leniency(normalized, pinyin)
-          |> apply_chinese_minor_typo_leniency(normalized, zh_text, pinyin)
-          |> apply_phonetic_leniency(normalized, zh_text, pinyin)
-          |> apply_script_score_cap(normalized)
+        case language do
+          "ru" ->
+            apply_russian_script_score_cap(score, normalized)
+
+          "es" ->
+            apply_spanish_translation_score_cap(
+              score,
+              normalized,
+              zh_text,
+              Map.get(sentence, :en_text) || Map.get(sentence, "en_text") || ""
+            )
+
+          _ ->
+            score
+            |> apply_exact_homophone_leniency(normalized, zh_text, pinyin)
+            |> apply_pinyin_leniency(normalized, pinyin)
+            |> apply_chinese_minor_typo_leniency(normalized, zh_text, pinyin)
+            |> apply_phonetic_leniency(normalized, zh_text, pinyin)
+            |> apply_script_score_cap(normalized)
         end
 
       {:ok, %{score: score, passed: score >= @passing_score}}
@@ -115,6 +125,33 @@ defmodule LanguageApp.Content.ListeningGrader do
       _other -> {:error, :invalid_grade}
     end
   end
+
+  defp apply_spanish_translation_score_cap(score, answer, target_text, en_text) do
+    normalized_answer = normalize_spanish_for_compare(answer)
+    normalized_target = normalize_spanish_for_compare(target_text)
+    normalized_english = normalize_spanish_for_compare(en_text)
+
+    cond do
+      normalized_english != "" and normalized_answer == normalized_english and
+          normalized_answer != normalized_target ->
+        min(score, @non_character_max_score)
+
+      true ->
+        score
+    end
+  end
+
+  defp normalize_spanish_for_compare(text) when is_binary(text) do
+    text
+    |> String.normalize(:nfd)
+    |> String.replace(~r/\p{Mn}+/u, "")
+    |> String.downcase()
+    |> String.replace(~r/[^\p{L}\p{N}]+/u, " ")
+    |> String.trim()
+    |> String.replace(~r/\s+/u, " ")
+  end
+
+  defp normalize_spanish_for_compare(_), do: ""
 
   defp apply_russian_script_score_cap(score, answer) do
     if Regex.match?(~r/\p{Cyrillic}/u, answer) do

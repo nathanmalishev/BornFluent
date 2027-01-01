@@ -54,7 +54,12 @@ defmodule LanguageApp.Practice.WordAudio do
   @doc "Builds the Azure SSML request body with XML-escaped text."
   @spec build_ssml(String.t(), String.t()) :: String.t()
   def build_ssml(text, voice) when is_binary(text) and is_binary(voice) do
-    locale = if String.starts_with?(voice, "ru-"), do: "ru-RU", else: "zh-CN"
+    locale =
+      cond do
+        String.starts_with?(voice, "es-") -> "es-ES"
+        String.starts_with?(voice, "ru-") -> "ru-RU"
+        true -> "zh-CN"
+      end
 
     "<speak version='1.0' xml:lang='#{locale}'><voice name='#{escape_xml(voice)}'>#{escape_xml(text)}</voice></speak>"
   end

@@ -21,7 +21,7 @@ defmodule LanguageApp.MobileAPI.CatalogCache do
   @catalog_builds_key {__MODULE__, :catalog_builds}
   @dictionary_builds_key {__MODULE__, :dictionary_builds}
 
-  @languages ["zh", "ru"]
+  @languages ["zh", "ru", "es"]
 
   @doc "Clears cached catalog/dictionary payloads and build counters."
   def reset do

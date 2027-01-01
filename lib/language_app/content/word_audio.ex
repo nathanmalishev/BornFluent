@@ -234,13 +234,18 @@ defmodule LanguageApp.Content.WordAudio do
   def link_seed_audio!(opts \\ []) do
     root = Keyword.get_lazy(opts, :root, &SeedAssets.default_root/0)
     prefix = normalize_prefix(Keyword.get(opts, :prefix, @seed_prefix))
+    language = Keyword.get(opts, :language)
+
+    base = from d in DictionaryEntry, where: is_nil(d.audio_url) or d.audio_url == ""
+
+    query =
+      case language do
+        nil -> base
+        lang -> from d in base, where: d.language_code == ^lang
+      end
 
     entries =
-      Repo.all(
-        from d in DictionaryEntry,
-          where: is_nil(d.audio_url) or d.audio_url == "",
-          select: {d.simplified, d.pinyin}
-      )
+      Repo.all(from d in query, select: {d.simplified, d.pinyin})
 
     rows =
       entries
@@ -257,15 +262,22 @@ defmodule LanguageApp.Content.WordAudio do
     {:ok, linked} =
       Repo.transaction(fn ->
         Enum.reduce(rows, 0, fn row, acc ->
-          {count, _} =
-            Repo.update_all(
-              from(d in DictionaryEntry,
-                where:
-                  d.simplified == ^row.simplified and d.pinyin == ^row.pinyin and
-                    (is_nil(d.audio_url) or d.audio_url == "")
-              ),
-              set: [audio_url: row.audio_url]
+          update_query =
+            from(d in DictionaryEntry,
+              where:
+                d.simplified == ^row.simplified and d.pinyin == ^row.pinyin and
+                  (is_nil(d.audio_url) or d.audio_url == "")
             )
+
+          update_query =
+            if is_binary(language) and language != "" do
+              from d in update_query, where: d.language_code == ^language
+            else
+              update_query
+            end
+
+          {count, _} =
+            Repo.update_all(update_query, set: [audio_url: row.audio_url])
 
           acc + count
         end)

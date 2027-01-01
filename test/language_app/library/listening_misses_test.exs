@@ -125,5 +125,39 @@ defmodule LanguageApp.Library.ListeningMissesTest do
       assert [eligible.id] == ListeningMisses.list_focus_sentence_ids(user.id, 1)
       assert ListeningMisses.missed_counts(user.id)[1] == 1
     end
+
+    test "isolates Spanish misses from Chinese and Russian and reports CEFR levels" do
+      user = user_fixture()
+      es_sentence = create_sentence(6, language_code: "es")
+      zh_sentence = create_sentence(1, language_code: "zh")
+      ru_sentence = create_sentence(2, language_code: "ru")
+
+      {:ok, _} = ListeningMisses.record_result(user.id, es_sentence.id, 40)
+      {:ok, _} = ListeningMisses.record_result(user.id, zh_sentence.id, 40)
+      {:ok, _} = ListeningMisses.record_result(user.id, ru_sentence.id, 40)
+
+      es_counts = ListeningMisses.missed_counts(user.id, language: "es")
+      assert Map.keys(es_counts) |> Enum.sort() == Enum.to_list(1..6)
+      assert es_counts[6] == 1
+
+      zh_counts = ListeningMisses.missed_counts(user.id, language: "zh")
+      assert Map.keys(zh_counts) |> Enum.sort() == Enum.to_list(1..9)
+      assert zh_counts[1] == 1
+      assert zh_counts[6] == 0
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 6, 10, language: "es") == [
+               es_sentence.id
+             ]
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1, 10, language: "es") == []
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1, 10, language: "zh") == [
+               zh_sentence.id
+             ]
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 2, 10, language: "ru") == [
+               ru_sentence.id
+             ]
+    end
   end
 end

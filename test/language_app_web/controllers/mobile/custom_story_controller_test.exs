@@ -20,6 +20,20 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
     dictionary_entry_fixture(%{simplified: "猫", pinyin: "māo", hsk_level: 2})
     dictionary_entry_fixture(%{simplified: "旅游", pinyin: "lǚyóu", hsk_level: 2})
 
+    dictionary_entry_fixture(%{
+      language_code: "es",
+      simplified: "hola",
+      pinyin: "hóla",
+      hsk_level: 1
+    })
+
+    dictionary_entry_fixture(%{
+      language_code: "es",
+      simplified: "madre",
+      pinyin: "mádre",
+      hsk_level: 1
+    })
+
     %{user: user, token: token}
   end
 
@@ -130,6 +144,22 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
       end
     end
 
+    test "validates Spanish word lists with CEFR levels and Latin-only tokens", %{token: token} do
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/word-list/validate?language=es", %{
+          "text" => "¿hola?, «madre», 你好 привет",
+          "hsk_level" => "A1"
+        })
+        |> json_response(200)
+
+      assert body["recognized"] == ["hola", "madre"]
+      assert body["unrecognized"] == ["你好", "привет"]
+      assert body["hsk_level_hint"]["selected_level"] == 1
+      assert body["hsk_level_hint"]["suggested"] == 1
+    end
+
     test "handles dictionary entries with nil HSK level without crashing", %{token: token} do
       dictionary_entry_fixture(%{simplified: "无级", pinyin: "wújí", hsk_level: nil})
 
@@ -189,6 +219,43 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
   end
 
   describe "POST /api/v1/custom/requests" do
+    test "creates a Spanish request with CEFR A1 and rejects out-of-range levels", %{
+      user: user,
+      token: token
+    } do
+      params = %{
+        "kind" => "word_list",
+        "format" => "story",
+        "title" => "Mi casa",
+        "word_list_text" => "hola madre",
+        "hsk_level" => "A1",
+        "vocab_preference" => "level",
+        "voice" => "es-ES-ElviraNeural",
+        "max_story_tokens" => 90
+      }
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests?language=es", params)
+
+      assert conn.status == 201
+      request = json_response(conn, 201)["request"]
+      assert request["hskLevel"] == 1
+      assert request["voice"] == "es-ES-ElviraNeural"
+      assert request["wordList"] == ["hola", "madre"]
+      assert CustomStories.get_request(request["id"]).language_code == "es"
+
+      bad =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests?language=es", Map.put(params, "hsk_level", "7"))
+
+      assert bad.status == 422
+      assert json_response(bad, 422)["error"]["fields"] |> Map.has_key?("hsk_level")
+      assert Accounts.get_user(user.id).credits == 60
+    end
+
     test "creates a word_list request, parses/discards word list, enqueues Oban, and deducts credits",
          %{user: user, token: token} do
       params = %{

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="Un encuentro inesperado — C1">
+  <title>Un encuentro inesperado — C1</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#EEF0FA"/>
+      <stop offset="100%" stop-color="#D2D8F2"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p-es5-3" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0 34 L34 0" stroke="#4A5FA8" stroke-opacity="0.12" stroke-width="1.5"/>
+      <circle cx="7" cy="7" r="1.4" fill="#4A5FA8" opacity="0.25"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="600" fill="url(#bg)"/>
+  <rect width="960" height="600" fill="url(#p-es5-3)"/>
+  <circle cx="146" cy="165" r="116" fill="url(#glow)"/>
+  <circle cx="146" cy="165" r="58" fill="#4A5FA8" opacity="0.22"/>
+  <g transform="rotate(-2 480 300)" opacity="0.85">
+    <rect x="67" y="-10" width="18" height="640" fill="#4A5FA8" opacity="0.18"/>
+  </g>
+  <rect x="42" y="42" width="876" height="516" rx="28" fill="none" stroke="#232F63" stroke-opacity="0.22" stroke-width="2.5"/>
+  <g>
+    <rect x="72" y="78" width="118" height="52" rx="26" fill="#4A5FA8"/>
+    <text x="131" y="112" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="28" font-weight="700" fill="#FFFFFF">C1</text>
+    <text x="852" y="108" text-anchor="end" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#232F63" opacity="0.65">Español</text>
+  </g>
+  <text x="72" y="300" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" fill="#232F63">Un encuentro inesperado</text>
+  <text x="72" y="362" font-family="Georgia, 'Times New Roman', serif" font-size="28" fill="#232F63" opacity="0.72">An Unexpected Meeting</text>
+  <g>
+    <circle cx="295" cy="356" r="35" fill="#4A5FA8" opacity="0.3"/>
+    <circle cx="174" cy="384" r="17" fill="#4A5FA8" opacity="0.4"/>
+    <circle cx="445" cy="410" r="16" fill="#4A5FA8" opacity="0.5"/>
+    <circle cx="726" cy="385" r="25" fill="#4A5FA8" opacity="0.6"/>
+    <circle cx="668" cy="424" r="13" fill="#4A5FA8" opacity="0.3"/>
+    <circle cx="278" cy="490" r="39" fill="#4A5FA8" opacity="0.4"/>
+  </g>
+  <path d="M72 488 C 210 462, 330 512, 470 486 S 720 462, 888 490" fill="none" stroke="#4A5FA8" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+</svg>

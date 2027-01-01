@@ -199,7 +199,7 @@ defmodule LanguageAppWeb.Layouts do
     """
   end
 
-  @default_description "BornFluent is a Mandarin graded reader: HSK 1–9 stories with synchronized audio, tap-to-look-up words, and spaced-repetition vocabulary review."
+  @default_description "BornFluent is a graded reader for Mandarin Chinese (HSK 1–9), Russian, and Spanish (CEFR A1–C2) with synchronized audio, tap-to-look-up words, and spaced-repetition vocabulary review."
 
   @doc "Default meta description used when a page does not assign `:page_description`."
   def default_description, do: @default_description
@@ -210,7 +210,7 @@ defmodule LanguageAppWeb.Layouts do
       "@context" => "https://schema.org",
       "@type" => "WebSite",
       "name" => "BornFluent",
-      "alternateName" => "BornFluent Mandarin Graded Reader",
+      "alternateName" => "BornFluent Graded Reader",
       "url" => url(~p"/"),
       "description" => @default_description,
       "inLanguage" => "en"
@@ -233,7 +233,7 @@ defmodule LanguageAppWeb.Layouts do
   ## Options
 
     * `:size` - `:sm` (compact header use) or `:lg` (auth pages)
-    * `:tagline` - show "Mandarin Graded Reader" under the wordmark (defaults
+    * `:tagline` - show "Graded Reader" under the wordmark (defaults
       to `true` for `:lg` and `false` for `:sm`)
     * `:navigate` - optional LiveView path; wraps the lockup in a link when set
   """
@@ -279,7 +279,7 @@ defmodule LanguageAppWeb.Layouts do
             :if={@tagline}
             class="mt-2 text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-base-content/55"
           >
-            Mandarin Graded Reader
+            Graded Reader
           </span>
         </span>
       </.link>
@@ -300,7 +300,7 @@ defmodule LanguageAppWeb.Layouts do
             :if={@tagline}
             class="mt-2 text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-base-content/55"
           >
-            Mandarin Graded Reader
+            Graded Reader
           </span>
         </span>
       </span>

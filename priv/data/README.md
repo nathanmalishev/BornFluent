@@ -34,6 +34,16 @@ known upstream errors such as 鸟/麦); see
 [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt) for the LGPL-3.0-or-later, GPLv3,
 and Unihan notices.
 
+## Spanish starter dictionary
+
+`priv/data/es/words.json` is a curated 549-entry Spanish CEFR A1–C2 starter
+vocabulary fixture with stress-marked readings, English glosses, POS, frequency
+ranks, and 3,971 inflected forms (including verb conjugations and gender/number
+variants). It is imported with `mix content.import_spanish` and documented in
+[`es/ATTRIBUTION.md`](es/ATTRIBUTION.md). The matching curated seed stories live
+in `priv/repo/seed_data/es/stories.json` (19 stories across A1–C2 with committed
+covers and audio under `priv/static/uploads/es/seed/`).
+
 ## Tone guesser word pools
 
 `priv/data/tone_pools.json` is a generated derivative of

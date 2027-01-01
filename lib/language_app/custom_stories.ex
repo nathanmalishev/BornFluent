@@ -58,6 +58,7 @@ defmodule LanguageApp.CustomStories do
 
   alias LanguageApp.Accounts.User
   alias LanguageApp.Content.{Speech, StoryLength}
+  alias LanguageApp.Languages
   alias LanguageApp.Content.Workers.GenerateStoryWorker
   alias LanguageApp.CustomStories.{Request, Vote, WordPool}
   alias LanguageApp.Library.{Chapter, Story}
@@ -367,7 +368,7 @@ defmodule LanguageApp.CustomStories do
   @spec hsk_level_hint(term(), term(), keyword()) :: map() | nil
   def hsk_level_hint(word_list, selected_level, opts \\ []) do
     words = parse_word_list(word_list, opts)
-    selected_level = parse_hsk_level(selected_level)
+    selected_level = parse_hsk_level(selected_level, Keyword.get(opts, :language, "zh"))
 
     if words == [] or is_nil(selected_level) do
       nil
@@ -826,16 +827,7 @@ defmodule LanguageApp.CustomStories do
     |> MapSet.new()
   end
 
-  defp parse_hsk_level(level) when is_integer(level) and level in 1..9, do: level
-
-  defp parse_hsk_level(level) when is_binary(level) do
-    case Integer.parse(String.trim(level)) do
-      {parsed, ""} when parsed in 1..9 -> parsed
-      _ -> nil
-    end
-  end
-
-  defp parse_hsk_level(_level), do: nil
+  defp parse_hsk_level(level, language), do: Languages.parse_level(language, level)
 
   defp word_lists_by_story_id([]), do: %{}
 

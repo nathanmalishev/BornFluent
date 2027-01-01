@@ -441,7 +441,9 @@ defmodule LanguageAppWeb.CustomStoryLive do
   defp default_params(language_code, kind \\ "word_list") do
     language = Languages.get!(language_code)
     speech = language.speech()
-    default_level = if language_code == "ru", do: 1, else: 3
+
+    default_level =
+      if Languages.data(language_code)[:level_system] == "cefr", do: 1, else: 3
 
     %{
       "language_code" => language_code,
@@ -492,7 +494,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
   defp unrecognized_words_for(_params, _kind, _language_code), do: []
 
   defp known_words_count(user_id, level, language_code) do
-    case parse_level(level) do
+    case Languages.parse_level(language_code, level) do
       nil -> 0
       parsed -> length(CustomStories.known_words(user_id, parsed, language: language_code))
     end
@@ -507,17 +509,6 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
     CustomStories.story_credit_cost(max_tokens)
   end
-
-  defp parse_level(level) when is_integer(level) and level in 1..9, do: level
-
-  defp parse_level(level) when is_binary(level) do
-    case Integer.parse(level) do
-      {parsed, ""} when parsed in 1..9 -> parsed
-      _ -> nil
-    end
-  end
-
-  defp parse_level(_level), do: nil
 
   defp hsk_options(language) do
     Enum.map(Languages.levels(language), fn level ->
@@ -548,7 +539,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
   defp details_heading(_), do: gettext("Story details")
 
   defp level_preference_label(language) do
-    if Languages.code(language) == "ru",
+    if Languages.data(language)[:level_system] == "cefr",
       do: gettext("CEFR level"),
       else: gettext("HSK level preference")
   end
@@ -794,16 +785,22 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       rows="4"
                       maxlength="2000"
                       placeholder={
-                        if(Languages.code(@language) == "ru",
-                          do:
+                        case Languages.code(@language) do
+                          "ru" ->
                             gettext(
                               "A story about a student who gets lost in Moscow and makes a new friend."
-                            ),
-                          else:
+                            )
+
+                          "es" ->
+                            gettext(
+                              "A story about a student who gets lost in Madrid and makes a new friend."
+                            )
+
+                          _ ->
                             gettext(
                               "A story about a student who gets lost in Beijing and makes a new friend."
                             )
-                        )
+                        end
                       }
                     />
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
@@ -822,21 +819,27 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       value={@word_list_text}
                       rows="3"
                       placeholder={
-                        if(Languages.code(@language) == "ru",
-                          do: "привет, мама, папа",
-                          else: "你好，学习，朋友"
-                        )
+                        case Languages.code(@language) do
+                          "ru" -> "привет, мама, папа"
+                          "es" -> "hola, madre, casa"
+                          _ -> "你好，学习，朋友"
+                        end
                       }
                     />
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
-                      <%= if Languages.code(@language) == "ru" do %>
-                        {gettext(
-                          "Separate Russian words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Russian dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
-                        )}
-                      <% else %>
-                        {gettext(
-                          "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
-                        )}
+                      <%= case Languages.code(@language) do %>
+                        <% "ru" -> %>
+                          {gettext(
+                            "Separate Russian words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Russian dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
+                          )}
+                        <% "es" -> %>
+                          {gettext(
+                            "Separate Spanish words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Spanish dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
+                          )}
+                        <% _ -> %>
+                          {gettext(
+                            "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
+                          )}
                       <% end %>
                     </p>
                   <% end %>
@@ -992,7 +995,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         examples:
                           Enum.join(
                             Enum.take(@hsk_hint.above_words, 4),
-                            if(Languages.code(@language) == "ru", do: ", ", else: "、")
+                            if(Languages.code(@language) in ["ru", "es"], do: ", ", else: "、")
                           )
                       )}
                     </span>
@@ -1067,14 +1070,19 @@ defmodule LanguageAppWeb.CustomStoryLive do
                       </span>
                     </div>
                     <p class="mt-1.5 text-[0.7rem] text-base-content/50">
-                      <%= if Languages.code(@language) == "ru" do %>
-                        {gettext(
-                          "These words aren't in the Russian dictionary and will be discarded when you generate the story."
-                        )}
-                      <% else %>
-                        {gettext(
-                          "These words aren't in the HSK dictionary and will be discarded when you generate the story."
-                        )}
+                      <%= case Languages.code(@language) do %>
+                        <% "ru" -> %>
+                          {gettext(
+                            "These words aren't in the Russian dictionary and will be discarded when you generate the story."
+                          )}
+                        <% "es" -> %>
+                          {gettext(
+                            "These words aren't in the Spanish dictionary and will be discarded when you generate the story."
+                          )}
+                        <% _ -> %>
+                          {gettext(
+                            "These words aren't in the HSK dictionary and will be discarded when you generate the story."
+                          )}
                       <% end %>
                     </p>
                   </div>

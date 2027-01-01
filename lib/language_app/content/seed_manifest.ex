@@ -46,6 +46,9 @@ defmodule LanguageApp.Content.SeedManifest do
   def default_path(language) when language in ["ru", :ru],
     do: "priv/repo/seed_data/ru/stories.json"
 
+  def default_path(language) when language in ["es", :es],
+    do: "priv/repo/seed_data/es/stories.json"
+
   def default_path(_), do: @default_path
 
   @doc "Manifest schema version."

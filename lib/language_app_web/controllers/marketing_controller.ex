@@ -9,8 +9,8 @@ defmodule LanguageAppWeb.MarketingController do
   """
   use LanguageAppWeb, :controller
 
-  @page_title "Learn Mandarin Chinese & Russian with graded stories"
-  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2): 123+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, tone and listening games, speaking practice, and a web portal. The native Android app adds offline downloads, background audio, and car mode. The iOS app is coming soon."
+  @page_title "Learn Mandarin Chinese, Russian & Spanish with graded stories"
+  @page_description "BornFluent is a free graded reader for Mandarin Chinese (HSK 1–9), Russian, and Spanish (CEFR A1–C2): 123+ leveled stories with synchronized audio, tap-to-look-up words, spaced-repetition flashcards, listening and number games, speaking practice, and a web portal. The native Android app adds offline downloads, background audio, and car mode. The iOS app is coming soon."
 
   @app_store_url "https://play.google.com/store/apps/details?id=dev.bornfluent.app"
   @api_repo_url "https://github.com/nathanmalishev/BornFluent"
@@ -23,7 +23,7 @@ defmodule LanguageAppWeb.MarketingController do
       tag: "Graded reader",
       title: "Stories that meet you at your level",
       body:
-        "Read HSK 1–9 Mandarin Chinese and CEFR A1–C2 Russian graded stories. Vocabulary and grammar are calibrated so every page is challenging without feeling like homework."
+        "Read HSK 1–9 Mandarin Chinese and CEFR A1–C2 Russian and Spanish graded stories. Vocabulary and grammar are calibrated so every page is challenging without feeling like homework."
     },
     %{
       icon: "hero-speaker-wave",
@@ -140,7 +140,7 @@ defmodule LanguageAppWeb.MarketingController do
     %{
       q: "Which languages can I learn?",
       a:
-        "BornFluent currently supports Mandarin Chinese (HSK 1–9) and Russian (CEFR A1–C2), with leveled stories, audio, vocabulary review, and practice games for both."
+        "BornFluent currently supports Mandarin Chinese (HSK 1–9), Russian, and Spanish (CEFR A1–C2), with leveled stories, audio, vocabulary review, and listening/number games."
     },
     %{
       q: "Does BornFluent work offline?",
@@ -190,10 +190,10 @@ defmodule LanguageAppWeb.MarketingController do
           "@type" => "WebSite",
           "@id" => url(~p"/") <> "#website",
           "name" => "BornFluent",
-          "alternateName" => "BornFluent Mandarin & Russian Graded Reader",
+          "alternateName" => "BornFluent Chinese, Russian & Spanish Graded Reader",
           "url" => url(~p"/"),
           "description" => @page_description,
-          "inLanguage" => ["en", "zh", "ru"]
+          "inLanguage" => ["en", "zh", "ru", "es"]
         },
         %{
           "@type" => "Organization",

@@ -95,6 +95,10 @@ defmodule LanguageApp.Content.SeedAssets do
     Path.join([Path.dirname(default_root()), "ru", "seed"])
   end
 
+  def default_root(language) when language in ["es", :es] do
+    Path.join([Path.dirname(default_root()), "es", "seed"])
+  end
+
   def default_root(_), do: default_root()
 
   @doc """

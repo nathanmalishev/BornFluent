@@ -48,11 +48,11 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
   test "audio hook recognizes language-scoped car-mode paths" do
     source = File.read!("lib/language_app_web/live/car_mode_live.ex")
-    assert source =~ ~s(["/car-mode", "/zh/car-mode", "/ru/car-mode"])
+    assert source =~ ~s(["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode"])
   end
 
-  test "scoped car-mode patches preserve /zh and /ru prefixes and reload" do
-    for {prefix, language_code} <- [{"/zh", "zh"}, {"/ru", "ru"}] do
+  test "scoped car-mode patches preserve /zh, /ru, and /es prefixes and reload" do
+    for {prefix, language_code} <- [{"/zh", "zh"}, {"/ru", "ru"}, {"/es", "es"}] do
       story =
         story_fixture(%{
           language_code: language_code,

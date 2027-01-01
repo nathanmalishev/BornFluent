@@ -19,10 +19,13 @@ defmodule LanguageAppWeb.PracticeSetupLive do
   @url_param_keys ~w(mode level id)
 
   @impl true
-  def mount(_params, _session, %{assigns: %{language_code: "ru"}} = socket) do
+  def mount(_params, _session, %{assigns: %{language_features: %{assessment: false}}} = socket) do
     {:ok,
      socket
-     |> put_flash(:error, gettext("Pronunciation practice is not available for Russian yet."))
+     |> put_flash(
+       :error,
+       gettext("Pronunciation practice is not available for this language yet.")
+     )
      |> redirect(to: language_home_path(socket.assigns.language))}
   end
 

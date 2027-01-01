@@ -28,6 +28,11 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       assert Path.type(ContentIds.manifest_path()) == :absolute
       assert File.regular?(ContentIds.hsk_path())
       assert File.regular?(ContentIds.manifest_path())
+
+      assert ContentIds.hsk_path("es") == Path.join(priv, "data/es/words.json")
+      assert ContentIds.manifest_path("es") == Path.join(priv, "repo/seed_data/es/stories.json")
+      assert File.regular?(ContentIds.hsk_path("es"))
+      assert File.regular?(ContentIds.manifest_path("es"))
     end
   end
 
@@ -315,6 +320,37 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
 
       assert manifest_sentence(manifest, "hsk9-2", 1, 3) ==
                {"老人没有停下，继续寻找，终于在学校操场旁边看见一个中年男子。", 12_102_004}
+    end
+
+    test "preserves legacy mobile story order for existing Spanish seed stories" do
+      fixture = legacy_mobile_story_order()
+
+      manifest = SeedManifest.load!(SeedManifest.default_path("es"))
+      slugs = Enum.map(manifest["stories"], & &1["slug"])
+
+      assert length(fixture["es"]) == 19
+      assert length(Enum.uniq(fixture["es"])) == 19
+      assert slugs == fixture["es"]
+    end
+
+    test "resolves Spanish dictionary IDs and es/seed word audio keys" do
+      ContentIds.put_language("es")
+
+      try do
+        entries = ContentIds.dictionary_entries()
+        assert length(entries) == 549
+
+        hola = Enum.find(entries, &(&1.simplified == "hola"))
+        assert hola
+        assert hola.pinyin == "hóla"
+
+        assert ContentIds.word_audio_key("hola", "hóla") =~
+                 ~r/^es\/seed\/audio\/words\/[0-9a-f]{24}\.mp3$/
+
+        assert ContentIds.dict_mobile_id("hola", "hóla") == hola.id
+      after
+        ContentIds.put_language("zh")
+      end
     end
 
     test "preserves legacy mobile story order for existing Russian seed stories" do

@@ -36,11 +36,11 @@ defmodule LanguageAppWeb.Mobile.Params do
     end
   end
 
-  @doc "Parses an HSK level as an integer in 1..9."
-  def parse_hsk_level(value) do
-    case parse_integer(value) do
-      {:ok, parsed} when parsed in 1..9 -> {:ok, parsed}
-      _ -> :error
+  @doc "Parses a study level (numeric or CEFR/HSK label) for a language."
+  def parse_hsk_level(value, language \\ "zh") do
+    case LanguageApp.Languages.parse_level(language, value) do
+      nil -> :error
+      level -> {:ok, level}
     end
   end
 end

@@ -28,7 +28,11 @@ defmodule LanguageApp.Library.ListeningRounds do
 
   `list_rounds/1` accepts:
 
-    * `:hsk_level` - required integer 1..9; restricts sentences to that HSK level
+    * `:hsk_level` - required level within the language's level range (HSK
+      1..9 for Chinese, CEFR 1..6 for Spanish/Russian); restricts sentences to
+      that level
+    * `:language` - language code (default `"zh"`); filters stories by
+      `language_code`
     * `:seed` - non-negative integer (or numeric string) used for deterministic
       shuffling; omit for a random order
     * `:limit` - maximum number of rounds (default 10)
@@ -40,13 +44,15 @@ defmodule LanguageApp.Library.ListeningRounds do
       map enabling unseen-first / least-recently-seen ordering
     * `:sentence_ids` - optional ordered sentence ids snapshot to restore exactly
 
-  `available_counts/0` returns the number of usable sentences per HSK level so
-  the setup screen can show counts and disable categories that cannot supply a
-  full ten-question game.
+  `available_counts/1` returns the number of usable sentences per level for the
+  language (HSK 1..9 for Chinese, CEFR 1..6 for Spanish/Russian) so the setup
+  screen can show counts and disable categories that cannot supply a full
+  ten-question game.
   """
 
   import Ecto.Query
 
+  alias LanguageApp.Languages
   alias LanguageApp.Library.{Chapter, Sentence, Story}
   alias LanguageApp.Repo
 
@@ -54,6 +60,23 @@ defmodule LanguageApp.Library.ListeningRounds do
   @minimum_questions 10
   @pool_limit 200
   @minimum_listening_han 3
+  @minimum_spanish_words 3
+  @minimum_spanish_letters 8
+
+  # Tokens that only appear in greeting/thanks/leave-taking or trivial replies.
+  @spanish_greeting_tokens MapSet.new(~w(
+    hola buenas buenos dias tardes noches gracias muchas adios por favor de nada
+    perdon disculpa lo siento si no vale claro bueno hasta luego pronto nos
+    vemos bienvenido bienvenida bienvenidos bienvenidas mucho gusto encantado
+    encantada que tal como estas esta a todos todas
+  ))
+
+  @spanish_excluded_utterances MapSet.new(~w(
+    hola buenos dias buenas tardes buenas noches gracias muchas gracias adios
+    por favor de nada perdon lo siento si no claro vale bueno hasta luego
+    hasta pronto nos vemos bienvenido bienvenidos mucho gusto encantado
+    encantada que tal como estas como esta
+  ))
 
   @excluded_greeting_fragments ~w(
     你好 您好 大家好 早上好 上午好 中午好 下午好 晚上好 晚安
@@ -90,7 +113,8 @@ defmodule LanguageApp.Library.ListeningRounds do
   @spec list_rounds(keyword()) :: [round()]
   def list_rounds(opts \\ []) do
     limit = normalize_limit(Keyword.get(opts, :limit, @default_limit)) |> min(@pool_limit)
-    hsk_level = normalize_hsk_level(Keyword.get(opts, :hsk_level))
+    language = normalize_language(Keyword.get(opts, :language, "zh"))
+    hsk_level = normalize_hsk_level(Keyword.get(opts, :hsk_level), language)
     seed = normalize_seed(Keyword.get(opts, :seed))
     focus_ids = normalize_focus_ids(Keyword.get(opts, :focus_sentence_ids))
     exclude_ids = normalize_focus_ids(Keyword.get(opts, :exclude_sentence_ids))
@@ -99,7 +123,7 @@ defmodule LanguageApp.Library.ListeningRounds do
     if is_nil(hsk_level) or limit == 0 do
       []
     else
-      sentences = fetch_sentences(hsk_level)
+      sentences = fetch_sentences(hsk_level, language)
 
       selected =
         cond do
@@ -127,10 +151,13 @@ defmodule LanguageApp.Library.ListeningRounds do
   end
 
   @doc """
-  Returns usable sentence counts keyed by HSK level 1..9.
+  Returns usable sentence counts keyed by the language's levels (HSK 1..9 for
+  Chinese, CEFR 1..6 for Spanish/Russian).
   """
-  @spec available_counts() :: %{(1..9) => non_neg_integer()}
-  def available_counts do
+  @spec available_counts(String.t()) :: %{required(integer()) => non_neg_integer()}
+  def available_counts(language \\ "zh") do
+    language = normalize_language(language)
+
     counts =
       from(s in Sentence,
         join: c in Chapter,
@@ -138,27 +165,29 @@ defmodule LanguageApp.Library.ListeningRounds do
         join: story in Story,
         on: story.id == c.story_id,
         where: story.status == "published" and story.source != "custom",
+        where: story.language_code == ^language,
         select: {coalesce(s.hsk_level, story.hsk_level), s}
       )
       |> Repo.all()
       |> Enum.reduce(%{}, fn {level, sentence}, acc ->
-        if usable_sentence?(sentence) do
+        if usable_sentence?(sentence, language) do
           Map.update(acc, level, 1, &(&1 + 1))
         else
           acc
         end
       end)
 
-    Map.new(1..9, fn level -> {level, Map.get(counts, level, 0)} end)
+    Map.new(level_range(language), fn level -> {level, Map.get(counts, level, 0)} end)
   end
 
-  defp fetch_sentences(hsk_level) do
+  defp fetch_sentences(hsk_level, language) do
     from(s in Sentence,
       join: c in Chapter,
       on: c.id == s.chapter_id,
       join: story in Story,
       on: story.id == c.story_id,
       where: story.status == "published" and story.source != "custom",
+      where: story.language_code == ^language,
       where: coalesce(s.hsk_level, story.hsk_level) == ^hsk_level,
       where: not is_nil(s.zh_text) and s.zh_text != "",
       where: not is_nil(s.en_text) and s.en_text != "",
@@ -166,7 +195,7 @@ defmodule LanguageApp.Library.ListeningRounds do
       select: s
     )
     |> Repo.all()
-    |> Enum.filter(&usable_sentence?/1)
+    |> Enum.filter(&usable_sentence?(&1, language))
   end
 
   defp default_sentences(sentences, focus_ids, exclude_ids, seed, limit) do
@@ -279,13 +308,13 @@ defmodule LanguageApp.Library.ListeningRounds do
 
   defp normalize_focus_ids(_ids), do: []
 
-  defp usable_sentence?(%{zh_text: zh_text, en_text: en_text}) do
-    usable_text?(zh_text) and usable_text?(en_text) and listening_content?(zh_text)
+  defp usable_sentence?(%{zh_text: zh_text, en_text: en_text}, language) do
+    usable_text?(zh_text) and usable_text?(en_text) and listening_content?(zh_text, language)
   end
 
-  defp usable_sentence?(_sentence), do: false
+  defp usable_sentence?(_sentence, _language), do: false
 
-  defp listening_content?(zh_text) when is_binary(zh_text) do
+  defp listening_content?(zh_text, "zh") when is_binary(zh_text) do
     han = String.replace(zh_text, ~r/[^\x{4E00}-\x{9FFF}\x{3400}-\x{4DBF}]/u, "")
 
     String.length(han) >= @minimum_listening_han and
@@ -293,22 +322,58 @@ defmodule LanguageApp.Library.ListeningRounds do
       not Enum.any?(@excluded_greeting_fragments, &String.contains?(han, &1))
   end
 
+  defp listening_content?(text, _language) when is_binary(text) do
+    trimmed = String.trim(text)
+    words = String.split(trimmed, ~r/\s+/u, trim: true)
+    letters = String.replace(text, ~r/[^\p{L}]/u, "")
+    normalized = normalize_spanish_text(text)
+
+    length(words) >= @minimum_spanish_words and
+      String.length(letters) >= @minimum_spanish_letters and
+      not MapSet.member?(@spanish_excluded_utterances, normalized) and
+      not greeting_only_spanish?(normalized)
+  end
+
+  defp greeting_only_spanish?(normalized) do
+    tokens = String.split(normalized, " ", trim: true)
+    tokens != [] and Enum.all?(tokens, &MapSet.member?(@spanish_greeting_tokens, &1))
+  end
+
+  defp normalize_spanish_text(text) do
+    text
+    |> String.normalize(:nfd)
+    |> String.replace(~r/\p{Mn}+/u, "")
+    |> String.downcase()
+    |> String.replace(~r/[^a-z0-9]+/u, " ")
+    |> String.trim()
+    |> String.replace(~r/\s+/u, " ")
+  end
+
+  defp normalize_language(language) when is_atom(language) and not is_nil(language),
+    do: normalize_language(Atom.to_string(language))
+
+  defp normalize_language(language) when is_binary(language) do
+    Languages.normalize(language) || "zh"
+  end
+
+  defp normalize_language(_language), do: "zh"
+
+  defp level_range(language) do
+    case Languages.get(language) do
+      nil -> 1..9
+      module -> module.level_range()
+    end
+  end
+
+  defp normalize_hsk_level(level, language) do
+    Languages.parse_level(language, level)
+  end
+
   defp usable_text?(text) when is_binary(text), do: String.trim(text) != ""
   defp usable_text?(_text), do: false
 
   defp normalize_limit(limit) when is_integer(limit) and limit >= 0, do: limit
   defp normalize_limit(_limit), do: @default_limit
-
-  defp normalize_hsk_level(level) when is_integer(level) and level in 1..9, do: level
-
-  defp normalize_hsk_level(level) when is_binary(level) do
-    case Integer.parse(String.trim(level)) do
-      {parsed, ""} when parsed in 1..9 -> parsed
-      _ -> nil
-    end
-  end
-
-  defp normalize_hsk_level(_level), do: nil
 
   defp normalize_seed(seed) when is_integer(seed) and seed >= 0 do
     rem(seed, 1_000_000_000)

@@ -63,7 +63,7 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
     language = opts[:language] || "zh"
 
     unless Languages.get(language) do
-      Mix.raise("unsupported language: #{inspect(language)} (expected zh or ru)")
+      Mix.raise("unsupported language: #{inspect(language)} (expected zh, ru, or es)")
     end
 
     language = Languages.code(language)
@@ -117,7 +117,7 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
 
     manifest_updated? =
       if update_manifest? do
-        update_manifest!(manifest_path)
+        update_manifest!(manifest_path, language)
       else
         false
       end
@@ -180,12 +180,13 @@ defmodule Mix.Tasks.Content.GenerateWordAudio do
     end
   end
 
-  defp update_manifest!(manifest_path) do
+  defp update_manifest!(manifest_path, language) do
     case SeedManifest.load(manifest_path) do
       {:ok, manifest} ->
         words_by_key =
           Repo.all(
             from d in DictionaryEntry,
+              where: d.language_code == ^language,
               where: not is_nil(d.audio_url) and d.audio_url != "",
               select: {d.simplified, d.pinyin, d.audio_url}
           )

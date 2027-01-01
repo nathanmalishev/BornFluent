@@ -134,3 +134,48 @@ if File.exists?(russian_manifest) do
       raise "Could not load Russian seed manifest #{russian_manifest}: #{inspect(reason)}"
   end
 end
+
+# Spanish seed data (optional starter/full dataset when present).
+spanish_dictionary = Path.expand("../data/es/words.json", __DIR__)
+spanish_manifest = Path.expand("../repo/seed_data/es/stories.json", __DIR__)
+
+if File.exists?(spanish_dictionary) do
+  alias LanguageApp.Content.SpanishImport
+
+  IO.puts("== Seeding Spanish dictionary ==")
+  es_report = SpanishImport.import_file!(spanish_dictionary)
+
+  IO.puts("""
+    unique entries:   #{es_report.unique_entries}
+    forms upserted:   #{es_report.forms_upserted}
+    database verified:#{es_report.db_matched}
+  """)
+end
+
+if File.exists?(spanish_manifest) do
+  IO.puts("== Seeding Spanish stories from #{spanish_manifest} ==")
+
+  case LanguageApp.Content.SeedManifest.load(spanish_manifest) do
+    {:ok, manifest} ->
+      stats = LanguageApp.Content.SeedManifest.restore!(manifest)
+
+      IO.puts("""
+        restored stories:  #{stats.stories}
+        restored chapters: #{stats.chapters}
+        restored sentences:#{stats.sentences}
+        restored tokens:   #{stats.tokens}
+      """)
+
+      es_linked =
+        WordAudio.link_seed_audio!(
+          root: SeedAssets.default_root("es"),
+          prefix: "es/seed",
+          language: "es"
+        )
+
+      IO.puts("  linked Spanish seed word audio: #{es_linked}")
+
+    {:error, reason} ->
+      raise "Could not load Spanish seed manifest #{spanish_manifest}: #{inspect(reason)}"
+  end
+end

@@ -67,7 +67,7 @@ defmodule LanguageApp.Vocabulary.DictionaryEntry do
     |> validate_length(:pos, max: 32)
     |> validate_number(:hsk_level, greater_than_or_equal_to: 1, less_than_or_equal_to: 9)
     |> validate_number(:frequency_rank, greater_than_or_equal_to: 1)
-    |> validate_inclusion(:language_code, ~w(zh ru))
+    |> validate_inclusion(:language_code, ~w(zh ru es))
     |> unique_constraint(:simplified,
       name: :dictionary_entries_language_code_simplified_pinyin_index
     )

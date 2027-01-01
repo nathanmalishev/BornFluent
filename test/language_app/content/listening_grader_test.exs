@@ -105,6 +105,55 @@ defmodule LanguageApp.Content.ListeningGraderTest do
                ListeningGrader.grade(@sentence, "wo chi pingguo", adapter: Fake)
     end
 
+    test "grades Spanish answers, caps English translations at 90, and passes language through" do
+      sentence = %{
+        zh_text: "Hoy vamos al parque con amigos.",
+        pinyin: "Hoy vamos al parque con amigos.",
+        en_text: "Today we go to the park with friends."
+      }
+
+      Fake.set(grade: [%{"score" => 100}, %{"score" => 100}, %{"score" => 0}])
+
+      assert {:ok, %{score: 100, passed: true}} =
+               ListeningGrader.grade(sentence, "Hoy vamos al parque con amigos.",
+                 adapter: Fake,
+                 language: "es"
+               )
+
+      assert {:ok, %{score: 90, passed: true}} =
+               ListeningGrader.grade(sentence, "Today we go to the park with friends.",
+                 adapter: Fake,
+                 language: "es"
+               )
+
+      assert {:ok, %{score: 0, passed: false}} =
+               ListeningGrader.grade(sentence, "Mañana llueve mucho.",
+                 adapter: Fake,
+                 language: "es"
+               )
+
+      assert Enum.all?(Fake.calls(), &(&1.opts[:language] == "es"))
+    end
+
+    test "keeps Chinese and Russian script rules unchanged" do
+      Fake.set(grade: [%{"score" => 100}, %{"score" => 100}])
+
+      assert {:ok, %{score: 100, passed: true}} =
+               ListeningGrader.grade(@sentence, "我吃苹果。", adapter: Fake)
+
+      ru_sentence = %{
+        zh_text: "Я читаю книгу.",
+        pinyin: "Я читаю книгу.",
+        en_text: "I am reading a book."
+      }
+
+      assert {:ok, %{score: 100, passed: true}} =
+               ListeningGrader.grade(ru_sentence, "Я читаю книгу.",
+                 adapter: Fake,
+                 language: "ru"
+               )
+    end
+
     test "caps answers without Chinese characters at 90" do
       Fake.set(
         grade: [
@@ -413,6 +462,50 @@ defmodule LanguageApp.Content.ListeningGraderTest do
       assert {:error, :missing_api_key} =
                Client.grade_answer(@sentence, "I eat apples.", api_key: "")
     end
+
+    test "dispatches the configured language prompt pack for Spanish" do
+      parent = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(parent, {:grade_request, Jason.decode!(body)})
+
+        response =
+          Jason.encode!(%{
+            "choices" => [
+              %{
+                "finish_reason" => "stop",
+                "message" => %{"content" => Jason.encode!(%{"score" => 90})}
+              }
+            ]
+          })
+
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      sentence = %{
+        zh_text: "Hoy vamos al parque.",
+        pinyin: "Hoy vamos al parque.",
+        en_text: "Today we go to the park."
+      }
+
+      assert {:ok, %{"score" => 90}} =
+               Client.grade_answer(sentence, "Today we go to the park.",
+                 api_key: "test-key",
+                 base_url: "https://example.test",
+                 language: "es",
+                 req_options: [plug: plug]
+               )
+
+      assert_receive {:grade_request, body}
+
+      assert [%{"role" => "system", "content" => system}, %{"role" => "user"}] =
+               body["messages"]
+
+      assert system =~ "Spanish listening-comprehension grader"
+      assert system =~ "es-grade-v1"
+      refute system =~ "Mandarin listening-comprehension grader"
+    end
   end
 
   describe "DeepSeek dispatcher and Fake adapter" do
@@ -430,6 +523,18 @@ defmodule LanguageApp.Content.ListeningGraderTest do
       assert [call] = Fake.calls()
       assert call.type == :grade
       assert call.input == {@sentence, "I eat apples."}
+    end
+
+    test "forwards the language option through DeepSeek.grade_answer/3" do
+      Fake.set(grade: [%{"score" => 95}])
+
+      sentence = %{zh_text: "Hola amigo.", pinyin: "Hola amigo.", en_text: "Hello friend."}
+
+      assert {:ok, %{"score" => 95}} =
+               DeepSeek.grade_answer(sentence, "Hola amigo.", adapter: Fake, language: "es")
+
+      assert [call] = Fake.calls()
+      assert call.opts[:language] == "es"
     end
 
     test "supports grade handler lists and error tuples" do

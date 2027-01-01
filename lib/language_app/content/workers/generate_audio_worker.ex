@@ -215,10 +215,17 @@ defmodule LanguageApp.Content.Workers.GenerateAudioWorker do
     end
   end
 
-  defp default_key_prefix(%{source: "custom"}, "ru"), do: "ru/custom"
-  defp default_key_prefix(%{source: "custom"}, _), do: "custom"
-  defp default_key_prefix(_story, "ru"), do: "ru/seed"
-  defp default_key_prefix(_story, _), do: "seed"
+  defp default_key_prefix(%{source: "custom"}, language) do
+    case LanguageApp.Languages.code_or_default(language) do
+      "zh" -> "custom"
+      code -> "#{code}/custom"
+    end
+  end
+
+  defp default_key_prefix(_story, language) do
+    LanguageApp.Languages.data(LanguageApp.Languages.code_or_default(language))[:storage_prefix] ||
+      "seed"
+  end
 
   defp ensure_cover(story, record, key_prefix) do
     if is_binary(story.cover_image_url) and story.cover_image_url != "" do

@@ -1208,7 +1208,7 @@ defmodule LanguageAppWeb.VocabLive do
               type="search"
               id="vocab-search"
               label={gettext("Search saved words")}
-              placeholder={gettext("Hanzi, pinyin, or English")}
+              placeholder={vocab_search_placeholder(@language)}
               phx-debounce="200"
               autocomplete="off"
               class="w-full input bg-base-100/60"
@@ -1261,6 +1261,25 @@ defmodule LanguageAppWeb.VocabLive do
       </div>
     </Layouts.app>
     """
+  end
+
+  defp vocab_search_placeholder(language) do
+    case LanguageApp.Languages.code(language) do
+      "ru" -> gettext("Russian, stress marks, or English")
+      "es" -> gettext("Spanish or English")
+      _ -> gettext("Hanzi, pinyin, or English")
+    end
+  end
+
+  defp import_copy("es") do
+    %{
+      instruction:
+        gettext("Paste Spanish words separated by commas and choose zero or more tags."),
+      label: gettext("Spanish words"),
+      placeholder: "hola, madre, casa",
+      invalid: gettext("No words were imported. Make sure each entry contains Spanish letters."),
+      empty: gettext("Enter at least one Spanish word separated by commas.")
+    }
   end
 
   defp import_copy("ru") do

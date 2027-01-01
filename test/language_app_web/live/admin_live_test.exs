@@ -91,6 +91,10 @@ defmodule LanguageAppWeb.AdminLiveTest do
         LanguageAppWeb.AdminRoutes.validate_prefix!("zh")
       end
 
+      assert_raise ArgumentError, ~r/reserved language route prefix/, fn ->
+        LanguageAppWeb.AdminRoutes.validate_prefix!("es")
+      end
+
       assert LanguageAppWeb.AdminRoutes.validate_prefix!("secret-console") == "secret-console"
     end
 

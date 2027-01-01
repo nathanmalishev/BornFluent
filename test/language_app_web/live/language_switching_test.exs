@@ -37,6 +37,47 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     story
   end
 
+  defp spanish_story_fixture do
+    entry =
+      dictionary_entry_fixture(%{
+        language_code: "es",
+        simplified: "hola#{unique_suffix()}",
+        pinyin: "hola#{unique_suffix()}",
+        definitions: ["hello"],
+        hsk_level: 1
+      })
+
+    story =
+      story_fixture(%{
+        language_code: "es",
+        title_zh: "Historia en español",
+        title_en: "Spanish Story",
+        hsk_level: 1,
+        status: "published"
+      })
+
+    chapter = chapter_fixture(story, %{title_zh: "Capítulo uno", title_en: "Chapter 1"})
+
+    sentence =
+      sentence_fixture(chapter, %{
+        zh_text: "Hola, ¿cómo estás?",
+        pinyin: "Hola, ¿cómo estás?",
+        en_text: "Hello, how are you?"
+      })
+
+    token_fixture(sentence, %{
+      surface: "Hola",
+      lemma: "hola",
+      pinyin: "hola",
+      dictionary_entry_id: entry.id,
+      hsk_level: 1,
+      char_start: 0,
+      char_end: 4
+    })
+
+    story
+  end
+
   test "switching between Chinese and Russian changes the library and preserves URLs", %{
     conn: conn
   } do
@@ -77,6 +118,36 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert {:error, {:redirect, %{to: "/ru"}}} = live(conn, "/ru/stories/#{chinese.id}")
   end
 
+  test "Spanish library and reader are isolated and restore URL state", %{conn: conn} do
+    chinese =
+      story_fixture(%{
+        title_en: "Chinese Story",
+        title_zh: "中文故事",
+        hsk_level: 1,
+        status: "published"
+      })
+
+    russian = russian_story_fixture()
+    spanish = spanish_story_fixture()
+
+    {:ok, es_view, _html} = live(conn, "/es")
+    assert has_element?(es_view, "#story-card-#{spanish.id}")
+    refute has_element?(es_view, "#story-card-#{chinese.id}")
+    refute has_element?(es_view, "#story-card-#{russian.id}")
+    assert has_element?(es_view, "#library-greeting", "Hola")
+    assert es_view |> render() =~ "A1"
+    refute es_view |> render() =~ "HSK 1"
+
+    {:ok, reloaded, _html} = live(conn, "/es?q=Historia")
+    assert has_element?(reloaded, "#story-card-#{spanish.id}")
+
+    {:ok, reader, _html} = live(conn, "/es/stories/#{spanish.id}")
+    assert render(reader) =~ "Hola"
+
+    assert {:error, {:redirect, %{to: "/es"}}} = live(conn, "/es/stories/#{chinese.id}")
+    assert {:error, {:redirect, %{to: "/es"}}} = live(conn, "/es/stories/#{russian.id}")
+  end
+
   test "unknown single-segment paths return 404", %{conn: conn} do
     assert get(conn, "/xx").status == 404
   end
@@ -112,6 +183,8 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert body =~ "CC BY-SA 4.0"
     assert body =~ "OpenRussian"
     assert body =~ "HSK 3.0"
+    assert body =~ "Spanish"
+    assert body =~ "FrequencyWords"
   end
 
   test "settings language cards switch routes and persist default_language", %{conn: conn} do
@@ -148,6 +221,57 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert get_session(reloaded, "language_code") == "zh"
   end
 
+  test "settings exposes Spanish and switching persists default_language", %{conn: conn} do
+    user = user_fixture()
+    conn = log_in_user(conn, user)
+
+    {:ok, view, _html} = live(conn, "/settings")
+    assert has_element?(view, "#settings-language-es[aria-pressed='false']")
+
+    view |> element("#settings-language-es") |> render_click()
+    assert_redirect(view, "/es/settings")
+    assert LanguageApp.Settings.get_user_settings(user.id).default_language == "es"
+
+    {:ok, es_view, _html} = live(conn, "/es/settings")
+    assert has_element?(es_view, "#settings-language-es[aria-pressed='true']")
+    assert has_element?(es_view, "#settings-language-zh[aria-pressed='false']")
+  end
+
+  test "signed-in default_language redirects unprefixed home to Spanish", %{conn: conn} do
+    user = user_fixture()
+
+    {:ok, _settings} =
+      LanguageApp.Settings.update_user_settings(user.id, %{default_language: "es"})
+
+    conn = log_in_user(conn, user)
+
+    assert {:error, {:live_redirect, %{to: "/es"}}} = live(conn, "/")
+  end
+
+  test "Spanish routes forward language to bottom navigation and hide Practice", %{conn: conn} do
+    user = user_fixture()
+    conn = log_in_user(conn, user)
+
+    for path <- [
+          "/es/settings",
+          "/es/account",
+          "/es/vocab",
+          "/es/vocab/tags",
+          "/es/community",
+          "/es/custom",
+          "/es/vocab/review"
+        ] do
+      {:ok, view, _html} = live(conn, path)
+      assert has_element?(view, "#nav-library[href='/es']"), "missing es library nav on #{path}"
+      assert has_element?(view, "#nav-vocab[href='/es/vocab']"), "missing es vocab nav on #{path}"
+
+      assert has_element?(view, "#nav-settings[href='/es/settings']"),
+             "missing es settings nav on #{path}"
+
+      refute has_element?(view, "#nav-practice"), "unexpected Practice nav on #{path}"
+    end
+  end
+
   test "library has no language toggle; study language lives in Settings", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/")
     assert has_element?(view, "#library-header")
@@ -160,6 +284,7 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert has_element?(settings_view, "#settings-language-section")
     assert has_element?(settings_view, "#settings-language-zh")
     assert has_element?(settings_view, "#settings-language-ru")
+    assert has_element?(settings_view, "#settings-language-es")
   end
 
   test "Russian routes forward language to bottom navigation and hide Practice", %{conn: conn} do
@@ -297,6 +422,67 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     refute has_element?(vocab_view, "#listening-game-link")
 
     assert {:error, {:redirect, %{to: "/ru"}}} = live(conn, "/ru/vocab/listen")
+  end
+
+  test "Spanish library, car mode, custom story, and flashcards show CEFR A1 labels", %{
+    conn: conn
+  } do
+    spanish = spanish_story_fixture()
+    user = user_fixture()
+    {:ok, user} = LanguageApp.Accounts.accept_terms(user)
+    conn = log_in_user(conn, user)
+
+    {:ok, lib, _html} = live(conn, "/es")
+    assert lib |> element("#filter-hsk-1") |> render() =~ "A1"
+    refute lib |> element("#filter-hsk-1") |> render() =~ "HSK"
+    assert lib |> element("#story-card-#{spanish.id}") |> render() =~ "A1"
+    refute lib |> element("#story-card-#{spanish.id}") |> render() =~ "HSK"
+
+    {:ok, car, _html} = live(conn, "/es/car-mode")
+    assert car |> element("#car-category-hsk-1") |> render() =~ "A1"
+    refute car |> element("#car-category-hsk-1") |> render() =~ "HSK"
+
+    {:ok, custom, _html} = live(conn, "/es/custom/new/prompt")
+    level_options = custom |> element("#custom-hsk-level") |> render()
+    assert level_options =~ "A1"
+    assert level_options =~ "C2"
+    refute level_options =~ "HSK"
+
+    entry =
+      dictionary_entry_fixture(%{
+        language_code: "es",
+        simplified: "casa#{unique_suffix()}",
+        pinyin: "casa#{unique_suffix()}",
+        definitions: ["house"],
+        hsk_level: 1
+      })
+
+    {:ok, _} = LanguageApp.Vocabulary.mark_word(user.id, entry.id, "needs_practice")
+    {:ok, review, _html} = live(conn, "/es/vocab/review?level=1")
+    assert review |> element("#flashcard-level-1") |> render() =~ "A1"
+    refute review |> element("#flashcard-level-1") |> render() =~ "HSK"
+    assert has_element?(review, "#flashcard-level-label", "A1")
+  end
+
+  test "Spanish hides tone guesser and practice and redirects direct URLs", %{conn: conn} do
+    user = user_fixture()
+    conn = log_in_user(conn, user)
+
+    {:ok, lib_view, _html} = live(conn, "/es")
+    refute has_element?(lib_view, "#library-tone-guess-link")
+    refute has_element?(lib_view, "#nav-practice")
+
+    {:ok, vocab_view, _html} = live(conn, "/es/vocab")
+    refute has_element?(vocab_view, "#tone-guess-link")
+    assert has_element?(vocab_view, "#listening-game-link")
+
+    {:ok, listen_view, _html} = live(conn, "/es/vocab/listen")
+    assert has_element?(listen_view, "#listening-setup")
+    assert listen_view |> render() =~ "A1"
+    refute listen_view |> render() =~ "HSK"
+
+    assert {:error, {:redirect, %{to: "/es"}}} = live(conn, "/es/vocab/tone-guess")
+    assert {:error, {:redirect, %{to: "/es"}}} = live(conn, "/es/practice")
   end
 
   test "Russian library, car mode, custom story, and flashcards show CEFR A1 labels", %{

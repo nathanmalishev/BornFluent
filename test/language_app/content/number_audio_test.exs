@@ -118,4 +118,64 @@ defmodule LanguageApp.Content.NumberAudioTest do
     assert second.generated == 0
     assert second.skipped == 2
   end
+
+  test "Spanish clips use the es seed prefix and pinned Elvira voice while zh stays unchanged" do
+    zh_key = NumberAudio.key("一百零五")
+    es_key = NumberAudio.key("ciento cinco", language: "es")
+
+    assert String.starts_with?(zh_key, "seed/audio/numbers/")
+    assert String.starts_with?(es_key, "es/seed/audio/numbers/")
+    assert zh_key != es_key
+    assert NumberAudio.key("ciento cinco", "es") == es_key
+
+    assert {:ok, generated} = NumberAudio.generate_clip("ciento cinco", language: "es")
+    assert generated.synthesized == true
+    assert generated.key == es_key
+    assert generated.key =~ "es/seed/audio/numbers/"
+
+    assert [%{text: "ciento cinco", opts: opts}] = SpeechFake.calls()
+    assert opts[:voice] == Speech.default_voice("es")
+    assert opts[:voice] == "es-ES-ElviraNeural"
+    assert opts[:language] == "es"
+
+    assert {:ok, url_info} = NumberAudio.ensure_url("ciento cinco", language: "es")
+    assert url_info.cached? == true
+    assert url_info.key == es_key
+
+    # Language isolation: the same text under zh has a different prefix/key and is missing.
+    assert {:error, :missing_number_audio} = NumberAudio.ensure_url("ciento cinco")
+    assert {:error, :missing_number_audio} = NumberAudio.ensure_url("一百零五", language: "es")
+  end
+
+  test "Spanish generation ignores per-request voice overrides" do
+    assert {:ok, %{synthesized: true}} =
+             NumberAudio.generate_clip("veintiuno",
+               language: "es",
+               speech_opts: [voice: "zh-CN-XiaoxiaoNeural"]
+             )
+
+    assert [%{text: "veintiuno", opts: opts}] = SpeechFake.calls()
+    assert opts[:voice] == "es-ES-ElviraNeural"
+    assert opts[:language] == "es"
+  end
+
+  test "generator helper generates Spanish texts with fake adapter and rejects unsupported languages" do
+    summary =
+      Mix.Tasks.Content.GenerateNumberAudio.generate(["veintiuno", "ciento cinco"],
+        speech_opts: [adapter: SpeechFake],
+        language: "es",
+        concurrency: 1
+      )
+
+    assert summary.generated == 2
+    assert summary.skipped == 0
+    assert summary.failed == []
+    assert Enum.map(SpeechFake.calls(), & &1.text) |> Enum.sort() == ["ciento cinco", "veintiuno"]
+    assert Enum.all?(SpeechFake.calls(), &(&1.opts[:voice] == "es-ES-ElviraNeural"))
+    assert Enum.all?(SpeechFake.calls(), &(&1.opts[:language] == "es"))
+
+    assert_raise Mix.Error, ~r/unsupported language/, fn ->
+      Mix.Tasks.Content.GenerateNumberAudio.generate(["uno"], language: "ru")
+    end
+  end
 end

@@ -1830,7 +1830,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   <h2 class="text-sm font-semibold">{gettext("English mode")}</h2>
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Play each sentence in Chinese, play English, then play Chinese again. Shadow mode controls the pauses around the English segment."
+                      "Play each sentence in the study language, play English, then play it again. Shadow mode controls the pauses around the English segment."
                     )}
                   </p>
                 </div>
@@ -1936,7 +1936,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   <h2 class="text-sm font-semibold">{gettext("Shadow mode")}</h2>
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Pause after each sentence before moving on. In English mode this pauses before English and again after the Chinese replay."
+                      "Pause after each sentence before moving on. In English mode this pauses before English and again after the study-language replay."
                     )}
                   </p>
                 </div>
@@ -2039,7 +2039,7 @@ defmodule LanguageAppWeb.CarModeLive do
                   <h2 class="text-sm font-semibold">{gettext("Repeat sentence")}</h2>
                   <p class="text-xs leading-relaxed text-base-content/55">
                     {gettext(
-                      "Always add one extra replay of each Chinese sentence. In English mode this plays once more after the Chinese replay."
+                      "Always add one extra replay of each study-language sentence. In English mode this plays once more after the study-language replay."
                     )}
                   </p>
                 </div>
@@ -2081,7 +2081,7 @@ defmodule LanguageAppWeb.CarModeLive do
                 <div
                   class="flex flex-wrap gap-1.5"
                   role="group"
-                  aria-label={gettext("Pause after the repeated Chinese sentence")}
+                  aria-label={gettext("Pause after the repeated study-language sentence")}
                 >
                   <button
                     :for={seconds <- ReaderHelpers.shadow_pause_presets()}
@@ -2990,7 +2990,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode"];
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode"];
               if (carModePaths.includes(url.pathname) && url.searchParams.get("step") === "play") {
                 const urlT = parseInt(url.searchParams.get("t") || "", 10);
                 if (
@@ -3019,7 +3019,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode"];
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode"];
               if (!carModePaths.includes(url.pathname)) return;
               const t = Math.round(this.currentTimeMs());
               if (t > 0 || url.searchParams.has("t")) url.searchParams.set("t", String(t));

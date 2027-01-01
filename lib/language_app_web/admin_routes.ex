@@ -9,11 +9,11 @@ defmodule LanguageAppWeb.AdminRoutes do
   """
 
   @default_prefix "admin"
-  @reserved_prefixes ~w(zh ru)
+  @reserved_prefixes ~w(zh ru es)
 
   @doc """
   Validates and normalizes a configured `ADMIN_PREFIX`, raising when it
-  collides with a reserved language route prefix (`zh` or `ru`).
+  collides with a reserved language route prefix (`zh`, `ru`, or `es`).
   """
   @spec validate_prefix!(String.t()) :: String.t()
   def validate_prefix!(prefix) when is_binary(prefix) do
