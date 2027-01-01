@@ -430,8 +430,10 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       # Tone colors on: tone 3 (amber) token uses its tone class.
       assert view |> element("#token-#{token1.id}") |> render() =~ "text-amber-600"
 
-      # English hidden by default.
+      # English hidden by default, but a compact one-line slot keeps the layout
+      # stable so toggling it on does not push following sentences down.
       refute has_element?(view, "#sentence-#{sentence.id}-en")
+      assert has_element?(view, "#sentence-#{sentence.id}-en-slot")
 
       # Open settings sheet.
       view |> element("#reader-settings-button") |> render_click()
@@ -459,6 +461,8 @@ defmodule LanguageAppWeb.ReaderLiveTest do
       view |> element("#show-english-toggle") |> render_click()
       assert has_element?(view, "#reader-page[data-show-english='true']")
       assert view |> element("#sentence-#{sentence.id}-en") |> render() =~ "Hello, world!"
+      refute has_element?(view, "#sentence-#{sentence.id}-en-slot")
+      assert view |> element("#sentence-#{sentence.id}-en") |> render() =~ "truncate"
       assert Settings.get_user_settings(user.id).show_english == true
 
       # Tone colors toggle removes tone classes.

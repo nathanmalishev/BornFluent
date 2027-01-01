@@ -177,7 +177,7 @@ defmodule LanguageAppWeb.ReaderComponents do
 
   def sentence_list(assigns) do
     ~H"""
-    <div id={@id} class="space-y-2">
+    <div id={@id} class="space-y-1">
       <.sentence_block
         :for={sentence <- @sentences}
         sentence={sentence}
@@ -216,7 +216,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       }
       data-current={to_string(@current?)}
       class={[
-        "-mx-3 cursor-pointer rounded-2xl px-3 py-3 transition-colors duration-200",
+        "-mx-3 cursor-pointer rounded-2xl px-3 py-2 transition-colors duration-200",
         if(@current?,
           do: "bg-base-200/55 ring-1 ring-primary/20",
           else: "hover:bg-base-200/35"
@@ -226,7 +226,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       <div
         :if={@sentence.speaker not in [nil, "", "narrator"]}
         id={"sentence-#{@sentence.id}-speaker"}
-        class="mb-1.5"
+        class="mb-1"
       >
         <span class={[
           "inline-flex items-center rounded-full px-2 py-0.5 font-cjk text-[11px] font-medium tracking-wide",
@@ -257,13 +257,25 @@ defmodule LanguageAppWeb.ReaderComponents do
         </p>
       <% end %>
 
-      <p
-        :if={@settings.show_english && @sentence.en_text not in [nil, ""]}
-        id={"sentence-#{@sentence.id}-en"}
-        class="mt-2 text-sm leading-relaxed text-base-content/60"
+      <div
+        :if={@sentence.en_text not in [nil, ""]}
+        class="mt-0.5 flex h-4 items-center overflow-hidden"
       >
-        {@sentence.en_text}
-      </p>
+        <p
+          :if={@settings.show_english}
+          id={"sentence-#{@sentence.id}-en"}
+          class="w-full truncate text-xs leading-4 text-base-content/60"
+          title={@sentence.en_text}
+        >
+          {@sentence.en_text}
+        </p>
+        <span
+          :if={!@settings.show_english}
+          id={"sentence-#{@sentence.id}-en-slot"}
+          aria-hidden="true"
+          class="block h-4 w-full"
+        ></span>
+      </div>
     </div>
     """
   end
