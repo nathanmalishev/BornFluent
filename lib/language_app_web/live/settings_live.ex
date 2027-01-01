@@ -624,7 +624,11 @@ defmodule LanguageAppWeb.SettingsLive do
                 />
               </div>
 
-              <div id="traditional-note" class="flex items-center gap-3 px-4 py-3.5 opacity-75">
+              <div
+                :if={@language_code == "zh"}
+                id="traditional-note"
+                class="flex items-center gap-3 px-4 py-3.5 opacity-75"
+              >
                 <span
                   class="flex size-9 shrink-0 items-center justify-center rounded-[0.7rem] bg-base-300/70 text-base-content/50"
                   aria-hidden="true"
