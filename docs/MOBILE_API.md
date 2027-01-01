@@ -58,7 +58,9 @@
 
 - **Location:** `/Users/nathan/coding/language_device/app` (React + Capacitor 7).
 - **Local-first:** the app bundles the catalog (`public/content/catalog.json`,
-  123 stories), dictionary (`public/content/dictionary.json`, 11,008 entries),
+  generated from the backend seed manifest; the current mobile snapshot has
+  123 stories and needs rebuilding when the manifest adds stories), dictionary
+  (`public/content/dictionary.json`, 11,008 entries),
   and covers; reading progress, vocabulary SRS, settings and offline downloads
   work offline. The API powers accounts, sync backup, community, custom-story
   generation, listening grading, speaking assessment and media delivery.
@@ -716,8 +718,9 @@ e.g. `LanguageApp.MobileAPI.ContentIds` (or `LanguageApp.MobileContentIds`).
 
 ### 4.1 Mobile ID algorithms (must match exactly)
 
-Sources (in this repo): `priv/repo/seed_data/stories.json` (123 stories) and
-`priv/data/hsk_words.json` (11,092 rows → 11,008 deduped entries).
+Sources (in this repo): `priv/repo/seed_data/stories.json` (156 stories; the
+first 123 legacy stories keep their original IDs) and `priv/data/hsk_words.json`
+(11,092 rows → 11,008 deduped entries).
 
 1. **Dictionary mobile ID** — 1-based index of the first occurrence of
    `(simplified, pinyin || "")` when iterating `hsk_words.json` in file order
@@ -735,14 +738,23 @@ Sources (in this repo): `priv/repo/seed_data/stories.json` (123 stories) and
    where index is the chapter's 0-based position in that story's manifest
    `chapters` array (e.g., story 1 chapter 1 → 101; story 26 chapter 3 → 2603).
 4. **Sentence mobile ID** — `chapter_mobile_id * 1000 + sentence_array_index + 1`
-   (e.g., story 1 first sentence → 101001; max ≈ 12,303,006). Use the index in
+   (e.g., story 1 first sentence → 101001; max = 15,603,006). Use the index in
    the manifest's ordered `sentences` array.
 5. **Token `dictionaryEntryId`** — map `token.dictionary_simplified` +
    `token.dictionary_pinyin` through the dictionary map (fallback: first entry
    with the simplified form). 15,349 tokens; 256 have no matching entry → null.
 
+**Manifest order is an append-only contract.** Existing stories must never be
+reordered, inserted before, or removed because that renumbers every following
+story/chapter/sentence mobile ID (shipped apps and saved `referenceSentenceId`
+values would then resolve to unrelated sentences). Add new stories only at the
+end of the manifest: `SeedManifest.save!/2` preserves order and
+`SeedManifest.upsert_story/3` replaces matching stories in place. The first 123
+Chinese stories (and first 9 Russian stories) are pinned by
+`test/fixtures/legacy_mobile_story_order.json` + `content_ids_test.exs`.
+
 Ranges used by the bundled catalog (avoid collisions for custom stories):
-stories `1..123`; chapters `101..12303`; sentences `101001..12303006`.
+stories `1..156`; chapters `101..15603`; sentences `101001..15603006`.
 
 ### 4.2 Matching manifest/mobile content to DB rows
 
@@ -1349,7 +1361,8 @@ Phoenix):
 ### A. Complete Story example (mobile shape)
 See the Example in §4.5 and the bundled mobile data:
 `/Users/nathan/coding/language_device/app/public/content/catalog.json`
-(123 stories; story 1 = `authored-hsk1-01`) and
+(current bundled snapshot has 123 stories; the backend manifest has 156 in
+append-only order, story 1 = `authored-hsk1-01`) and
 `/Users/nathan/coding/language_device/app/public/content/dictionary.json`
 (11,008 entries). The mock builds its `/catalog` and `/dictionary` responses
 from those exact files; the real API should produce the same shape via DB +

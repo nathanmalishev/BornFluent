@@ -239,10 +239,7 @@ defmodule LanguageApp.Content.AuthoredImporter do
   end
 
   defp replace_story(stories, record) do
-    slug = story_str(record, "slug")
-
-    filtered = Enum.reject(stories, fn story -> story_str(story, "slug") == slug end)
-    SeedManifest.sort_stories(filtered ++ [record])
+    SeedManifest.upsert_story(stories, record, match: ["slug"])
   end
 
   defp story_str(story, key) when is_map(story) do

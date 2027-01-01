@@ -7,7 +7,9 @@ defmodule LanguageApp.MobileAPI.ContentIds do
   `{simplified, pinyin || ""}` in `priv/data/hsk_words.json`. Seed story,
   chapter and sentence IDs come from the manifest (`priv/repo/seed_data/stories.json`):
   story = 1-based manifest index, chapter = `story_id * 100 + index + 1`,
-  sentence = `chapter_id * 1000 + index + 1`.
+  sentence = `chapter_id * 1000 + index + 1`. Manifest story order is therefore
+  append-only: never reorder or insert stories before existing ones or every
+  following mobile ID silently points at a different story/sentence.
 
   Dictionary entries that exist in the database but are not in the bundled HSK
   dataset (for example learner-imported custom words) use a non-colliding

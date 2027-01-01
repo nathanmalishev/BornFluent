@@ -1,0 +1,4 @@
+{"ts":"2026-12-31T16:17:38Z","kind":"rearm","baseline":"2026-12-31T16:12:42Z","started":1798733562,"checks":"pending=1 failure=0 total=4","settle":0,"last_event":0,"summary":"segment limit 280s reached; restart with AI_WATCH_RESUME=1"}
+{"ts":"2026-12-31T16:12:41Z","kind":"comment","id":"IC_kwDOWW0Hzs8AAAAB7EnSyQ","author":"coderabbitai","is_bot":true,"body":"<!-- coderabbit-ai-generated:v1 -->  <!-- This is an auto-generated comment: summarize by coderabbit.ai --> <!-- review_stack_entry_start -->  <a href=\"https://app.coderabbit.ai/change-stack/nathanmalishev/BornFluent/pull/60?scope=ghh_OusAJ"}
+{"ts":"2026-12-31T16:18:23Z","kind":"check","conclusion":"success","summary":"pending=0 failure=0 total=4"}
+{"ts":"2026-12-31T16:20:32Z","kind":"review_settled","summary":"quiet for 120s after review activity"}

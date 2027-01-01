@@ -387,15 +387,7 @@ defmodule LanguageApp.Content.SeedGenerator do
   end
 
   defp replace_story(stories, record) do
-    slug = story_str(record, "slug")
-    level = story_int(record, "hsk_level")
-
-    filtered =
-      Enum.reject(stories, fn story ->
-        story_str(story, "slug") == slug and story_int(story, "hsk_level") == level
-      end)
-
-    SeedManifest.sort_stories(filtered ++ [record])
+    SeedManifest.upsert_story(stories, record, match: ["slug", "hsk_level"])
   end
 
   defp ensure_dictionary!(opts, progress) do

@@ -111,8 +111,11 @@ defmodule LanguageApp.Content.SeedManifest do
   @doc """
   Saves a manifest map to `path` (pretty JSON), creating parent directories.
 
-  Stories are sorted by `hsk_level` then `slug` for stable diffs. Top-level
-  metadata (story counts, attribution, generated_at) is refreshed.
+  Story order is preserved exactly as given because mobile content IDs encode
+  each story's 1-based position in this list (`LanguageApp.MobileAPI.ContentIds`).
+  Never sort or reorder existing manifest stories; add new stories at the end
+  with `upsert_story/3`. Top-level metadata (story counts, attribution,
+  generated_at) is refreshed.
   """
   @spec save!(map(), String.t()) :: :ok
   def save!(manifest, path \\ @default_path) when is_map(manifest) do
@@ -123,7 +126,7 @@ defmodule LanguageApp.Content.SeedManifest do
         "generated_at",
         DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
       )
-      |> Map.put("stories", sort_stories(Map.get(manifest, "stories", [])))
+      |> Map.put("stories", Map.get(manifest, "stories", []))
       |> Map.put("story_count", length(Map.get(manifest, "stories", [])))
       |> Map.put("stories_by_level", count_by_level(Map.get(manifest, "stories", [])))
 
@@ -132,15 +135,54 @@ defmodule LanguageApp.Content.SeedManifest do
     :ok
   end
 
-  @doc "Sorts stories deterministically by HSK level then slug."
-  def sort_stories(stories) when is_list(stories) do
-    Enum.sort_by(stories, fn story ->
-      {
-        story_int(story, "hsk_level", 0),
-        story_str(story, "slug")
-      }
+  @doc """
+  Inserts or replaces a story while preserving manifest order.
+
+  Existing stories are matched by the keys in `:match` (default `["slug"]`);
+  matching keys must be non-empty strings. The first match is replaced in
+  place (and any later duplicate matches are removed) so its mobile story ID
+  stays stable. A story with no existing match is appended to the end. This is
+  the only supported way to add stories to a seed manifest after initial
+  creation.
+  """
+  @spec upsert_story([map()], map(), keyword()) :: [map()]
+  def upsert_story(stories, story, opts \\ []) when is_list(stories) and is_map(story) do
+    match_keys = Keyword.get(opts, :match, ["slug"])
+
+    unless is_list(match_keys) and match_keys != [] and Enum.all?(match_keys, &is_binary/1) do
+      raise ArgumentError, "upsert_story/3 :match must be a non-empty list of string keys"
+    end
+
+    index =
+      Enum.find_index(stories, fn existing ->
+        story_matches?(existing, story, match_keys)
+      end)
+
+    case index do
+      nil ->
+        stories ++ [story]
+
+      index ->
+        stories
+        |> Enum.with_index()
+        |> Enum.flat_map(fn {existing, current_index} ->
+          cond do
+            current_index == index -> [story]
+            story_matches?(existing, story, match_keys) -> []
+            true -> [existing]
+          end
+        end)
+    end
+  end
+
+  defp story_matches?(existing, story, match_keys) do
+    Enum.all?(match_keys, fn key ->
+      story_match_value(existing, key) == story_match_value(story, key)
     end)
   end
+
+  defp story_match_value(story, "hsk_level"), do: story_int(story, "hsk_level", nil)
+  defp story_match_value(story, key), do: story_get(story, key)
 
   @doc "Counts stories per HSK level."
   def count_by_level(stories) when is_list(stories) do
