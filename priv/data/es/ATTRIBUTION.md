@@ -9,7 +9,7 @@ Spanish tokenizer, importer, validator, seed manifest, and offline app setup.
 
 The Spanish headwords, stress-marked reading aids (acute accents showing
 syllable stress), English glosses, CEFR level assignments (`hsk_level`
-1=A1 ... 6=C2), parts of speech, inflection tables, and all 19 graded-reader
+1=A1 ... 6=C2), parts of speech, inflection tables, and all 37 graded-reader
 stories were authored for this fixture. They are not a bulk export of any
 dictionary or frequency corpus.
 
@@ -42,8 +42,8 @@ present to reproduce the documented ranking.
 ## Audio
 
 Committed Spanish audio lives under `priv/static/uploads/es/seed/`
-(549 word clips, 369 number clips, 285 target + 285 English sentence clips,
-57 chapter clips) and was generated offline with `scripts/es_generate_audio.py`
+(549 word clips, 369 number clips, 573 target + 573 English sentence clips,
+111 chapter clips) and was generated offline with `scripts/es_generate_audio.py`
 using `edge-tts` and the same **Azure AI Speech** Spanish (`es-ES`) neural
 voices; `mix content.generate_word_audio --language es` and
 `mix content.generate_number_audio --language es` can also regenerate clips

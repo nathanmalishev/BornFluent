@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="La torre y la carta — B1">
+  <title>La torre y la carta — B1</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#EAF7F0"/>
+      <stop offset="100%" stop-color="#C7EBD8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p-es3-6" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0 34 L34 0" stroke="#2E8B68" stroke-opacity="0.12" stroke-width="1.5"/>
+      <circle cx="7" cy="7" r="1.4" fill="#2E8B68" opacity="0.25"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="600" fill="url(#bg)"/>
+  <rect width="960" height="600" fill="url(#p-es3-6)"/>
+  <circle cx="197" cy="143" r="122" fill="url(#glow)"/>
+  <circle cx="197" cy="143" r="61" fill="#2E8B68" opacity="0.22"/>
+  <g transform="rotate(-2 480 300)" opacity="0.85">
+    <rect x="51" y="-10" width="18" height="640" fill="#2E8B68" opacity="0.18"/>
+  </g>
+  <rect x="42" y="42" width="876" height="516" rx="28" fill="none" stroke="#174C38" stroke-opacity="0.22" stroke-width="2.5"/>
+  <g>
+    <rect x="72" y="78" width="118" height="52" rx="26" fill="#2E8B68"/>
+    <text x="131" y="112" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="28" font-weight="700" fill="#FFFFFF">B1</text>
+    <text x="852" y="108" text-anchor="end" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#174C38" opacity="0.65">Español</text>
+  </g>
+  <text x="72" y="300" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" fill="#174C38">La torre y la carta</text>
+  <text x="72" y="362" font-family="Georgia, 'Times New Roman', serif" font-size="28" fill="#174C38" opacity="0.72">The Tower and the Letter</text>
+  <g>
+    <circle cx="769" cy="442" r="23" fill="#2E8B68" opacity="0.3"/>
+    <circle cx="518" cy="358" r="29" fill="#2E8B68" opacity="0.4"/>
+    <circle cx="125" cy="510" r="35" fill="#2E8B68" opacity="0.5"/>
+    <circle cx="186" cy="404" r="42" fill="#2E8B68" opacity="0.6"/>
+    <circle cx="801" cy="475" r="35" fill="#2E8B68" opacity="0.3"/>
+    <circle cx="686" cy="458" r="23" fill="#2E8B68" opacity="0.4"/>
+  </g>
+  <path d="M72 488 C 210 462, 330 512, 470 486 S 720 462, 888 490" fill="none" stroke="#2E8B68" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+</svg>

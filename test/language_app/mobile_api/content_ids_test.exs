@@ -328,9 +328,15 @@ defmodule LanguageApp.MobileAPI.ContentIdsTest do
       manifest = SeedManifest.load!(SeedManifest.default_path("es"))
       slugs = Enum.map(manifest["stories"], & &1["slug"])
 
-      assert length(fixture["es"]) == 19
-      assert length(Enum.uniq(fixture["es"])) == 19
+      assert length(fixture["es"]) == 37
+      assert length(Enum.uniq(fixture["es"])) == 37
       assert slugs == fixture["es"]
+
+      assert manifest_sentence(manifest, "es1-1", 0, 0) ==
+               {"Soy una mujer y vivo en una casa pequeña.", 101_001}
+
+      assert manifest_sentence(manifest, "es6-6", 0, 0) ==
+               {"En el estante más alto había un texto invisible.", 3_701_001}
     end
 
     test "resolves Spanish dictionary IDs and es/seed word audio keys" do

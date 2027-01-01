@@ -2,6 +2,7 @@ defmodule LanguageApp.Content.SpanishSeedContentTest do
   use LanguageApp.DataCase, async: false
 
   alias LanguageApp.Content.{
+    Coverage,
     NumberAudio,
     SeedAssets,
     SeedManifest,
@@ -59,15 +60,15 @@ defmodule LanguageApp.Content.SpanishSeedContentTest do
 
     manifest = SeedManifest.load!(SeedManifest.default_path("es"))
     assert manifest["language"] == "es"
-    assert manifest["story_count"] == 19
+    assert manifest["story_count"] == 37
 
     assert manifest["stories_by_level"] == %{
-             "1" => 4,
-             "2" => 3,
-             "3" => 3,
-             "4" => 3,
-             "5" => 3,
-             "6" => 3
+             "1" => 7,
+             "2" => 6,
+             "3" => 6,
+             "4" => 6,
+             "5" => 6,
+             "6" => 6
            }
 
     index = SpanishTokenizer.load_index()
@@ -101,6 +102,16 @@ defmodule LanguageApp.Content.SpanishSeedContentTest do
         end
       end
 
+      lemmas =
+        for chapter <- story["chapters"],
+            sentence <- chapter["sentences"],
+            token <- sentence["tokens"],
+            into: MapSet.new() do
+          token["dictionary_simplified"]
+        end
+
+      assert MapSet.new(Enum.map(story["word_audio"], & &1["simplified"])) == lemmas
+
       for word <- story["word_audio"] do
         assert String.starts_with?(word["audio_url"], "es/seed/audio/words/")
         assert File.regular?(local_path(word["audio_url"]))
@@ -108,19 +119,35 @@ defmodule LanguageApp.Content.SpanishSeedContentTest do
     end
 
     stats = SeedManifest.restore!(manifest)
-    assert stats.stories == 19
-    assert stats.chapters == 57
-    assert stats.sentences == 285
-    assert stats.tokens == 2_316
+    assert stats.stories == 37
+    assert stats.chapters == 111
+    assert stats.sentences == 573
+    assert stats.tokens == 4_967
 
-    assert length(Library.list_published_stories(nil, language: "es")) == 19
+    assert length(Library.list_published_stories(nil, language: "es")) == 37
     assert Library.list_hsk_levels(language: "es") == [1, 2, 3, 4, 5, 6]
     assert Library.list_published_stories(nil, language: "zh") == []
 
     # Restore is idempotent and scoped to Spanish.
     skip_stats = SeedManifest.restore_missing!(manifest, language: "es")
     assert skip_stats.stories == 0
-    assert skip_stats.skipped == 19
-    assert length(Library.list_published_stories(nil, language: "es")) == 19
+    assert skip_stats.skipped == 37
+    assert length(Library.list_published_stories(nil, language: "es")) == 37
+  end
+
+  test "Spanish seed stories cover every dictionary entry at or below its CEFR level" do
+    {:ok, rows, _total, _dups, _extra} = SpanishImport.prepare(SpanishImport.default_path())
+    assert length(rows) == 549
+
+    manifest = SeedManifest.load!(SeedManifest.default_path("es"))
+    report = Coverage.analyze(manifest["stories"], rows)
+
+    assert report.totals.total == 549
+    assert report.totals.covered_by_level == 549
+    assert report.totals.missing_by_level == 0
+
+    assert Enum.all?(report.levels, fn {_level, stats} ->
+             stats.missing_by_level == 0
+           end)
   end
 end
