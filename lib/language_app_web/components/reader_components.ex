@@ -216,7 +216,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       }
       data-current={to_string(@current?)}
       class={[
-        "-mx-3 cursor-pointer rounded-2xl px-3 py-2 transition-colors duration-200",
+        "-mx-3 cursor-pointer rounded-2xl px-3 pt-2 pb-1 transition-colors duration-200",
         if(@current?,
           do: "bg-base-200/55 ring-1 ring-primary/20",
           else: "hover:bg-base-200/35"
@@ -259,7 +259,7 @@ defmodule LanguageAppWeb.ReaderComponents do
 
       <div
         :if={@sentence.en_text not in [nil, ""]}
-        class="mt-0.5 flex h-4 items-center overflow-hidden"
+        class="mt-0 flex h-4 items-center overflow-hidden"
       >
         <p
           :if={@settings.show_english}
