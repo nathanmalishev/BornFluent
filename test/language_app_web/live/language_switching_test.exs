@@ -251,6 +251,26 @@ defmodule LanguageAppWeb.LanguageSwitchingTest do
     assert {:error, {:redirect, %{to: ^target}}} = live(fresh, "/stories/#{russian.id}")
   end
 
+  test "unprefixed Russian story URL preserves the word query on redirect", %{conn: conn} do
+    russian = russian_story_fixture()
+
+    token =
+      LanguageApp.Library.get_story_with_content(russian.id).chapters
+      |> hd()
+      |> Map.fetch!(:sentences)
+      |> hd()
+      |> Map.fetch!(:tokens)
+      |> hd()
+
+    target = "/ru/stories/#{russian.id}?word=#{token.id}"
+
+    assert {:error, {:redirect, %{to: ^target}}} =
+             live(conn, "/stories/#{russian.id}?word=#{token.id}")
+
+    {:ok, view, _html} = live(conn, target)
+    assert has_element?(view, "#word-sheet")
+  end
+
   test "/zh review route keeps the literal /zh prefix on connected patches", %{conn: conn} do
     user = user_fixture()
     entry = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ", hsk_level: 1})

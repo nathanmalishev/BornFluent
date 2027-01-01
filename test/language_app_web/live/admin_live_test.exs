@@ -219,9 +219,11 @@ defmodule LanguageAppWeb.AdminLiveTest do
 
       assert has_element?(view, "#admin-user-page")
       assert has_element?(view, "#admin-back-to-users[href='/admin/users']")
+      current_year = Date.utc_today().year |> Integer.to_string()
+
       assert view |> element("#admin-user-username") |> render() =~ "learner_detail"
-      assert view |> element("#admin-user-created-at") |> render() =~ "2026"
-      assert view |> element("#admin-user-last-login") |> render() =~ "2026"
+      assert view |> element("#admin-user-created-at") |> render() =~ current_year
+      assert view |> element("#admin-user-last-login") |> render() =~ current_year
       assert view |> element("#admin-user-stories-started") |> render() =~ "1"
       assert view |> element("#admin-user-stories-in-progress") |> render() =~ "1"
       assert view |> element("#admin-user-words-saved") |> render() =~ "1"

@@ -356,6 +356,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-tone={@token.tone}
       data-status={@status}
       data-entry-id={@token.entry_id}
+      data-card-key={Map.get(@token, :card_key)}
       data-pinyin={@token.pinyin}
       aria-label={@token.surface}
       class={[
@@ -385,6 +386,198 @@ defmodule LanguageAppWeb.ReaderComponents do
     """
   end
 
+  @doc """
+  Shared word detail card: headword, reading, HSK badge, definitions, and a
+  character/component breakdown for Chinese words.
+  """
+  attr :card, :map, required: true
+  attr :id_prefix, :string, default: nil
+  attr :language, :any, default: nil
+  attr :status, :string, default: "new"
+  attr :show_status?, :boolean, default: false
+
+  def word_card(assigns) do
+    ~H"""
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2
+          id={@id_prefix && "#{@id_prefix}-surface"}
+          class="font-cjk text-3xl font-semibold leading-tight"
+        >
+          {@card.surface}
+        </h2>
+        <span
+          id={@id_prefix && "#{@id_prefix}-pinyin"}
+          class="text-base text-base-content/65"
+        >
+          {@card.pinyin}
+        </span>
+        <span
+          :if={@card.hsk_level}
+          id={@id_prefix && "#{@id_prefix}-hsk"}
+          class="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary"
+        >
+          {LanguageApp.Languages.level_label(@language || "zh", @card.hsk_level)}
+        </span>
+        <span
+          :if={@show_status? and @status not in [nil, "", "new"]}
+          data-word-status={@status}
+          class={[
+            "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em]",
+            status_badge_class(@status)
+          ]}
+        >
+          {status_label(@status)}
+        </span>
+      </div>
+
+      <div
+        id={@id_prefix && "#{@id_prefix}-definitions"}
+        class="mt-3 space-y-1 text-sm leading-snug text-base-content/85"
+      >
+        <p :for={definition <- @card.definitions}>{definition}</p>
+        <p
+          :if={@card.definitions == []}
+          id={@id_prefix && "#{@id_prefix}-no-definition"}
+          class="text-base-content/55"
+        >
+          {gettext("No definition available.")}
+        </p>
+      </div>
+
+      <.character_breakdown
+        :if={@card.chars not in [nil, []]}
+        chars={@card.chars}
+        id_prefix={@id_prefix}
+      />
+    </div>
+    """
+  end
+
+  @doc "Character-by-character breakdown with components, radical, and etymology."
+  attr :chars, :list, required: true
+  attr :id_prefix, :string, default: nil
+
+  def character_breakdown(assigns) do
+    ~H"""
+    <div
+      id={@id_prefix && "#{@id_prefix}-breakdown"}
+      data-character-breakdown="true"
+      class="mt-3 rounded-xl bg-base-200/55 p-3"
+    >
+      <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-base-content/50">
+        {gettext("Characters & components")}
+      </p>
+      <div class="mt-2 space-y-2.5">
+        <div
+          :for={{char, index} <- Enum.with_index(@chars)}
+          id={@id_prefix && "#{@id_prefix}-char-#{index}"}
+          data-breakdown-char={char.char}
+          class="rounded-lg border border-base-300/60 bg-base-100/60 p-2.5"
+        >
+          <div class="flex items-start gap-2.5">
+            <span class="font-cjk text-2xl leading-none text-base-content">{char.char}</span>
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span
+                  :if={char.pinyin not in [nil, ""]}
+                  class="text-sm font-medium text-base-content/80"
+                >
+                  {char.pinyin}
+                </span>
+                <span
+                  :if={char.radical not in [nil, ""]}
+                  class="rounded-full bg-base-200 px-1.5 py-0.5 text-[10px] font-medium text-base-content/55"
+                >
+                  {gettext("Radical")} {char.radical}
+                </span>
+                <span
+                  :if={char.hsk_level}
+                  class="text-[10px] font-semibold uppercase tracking-wide text-primary/70"
+                >
+                  {LanguageApp.Languages.level_label("zh", char.hsk_level)}
+                </span>
+              </div>
+              <p :if={char.definitions != []} class="text-xs leading-snug text-base-content/65">
+                {Enum.join(char.definitions, " · ")}
+              </p>
+            </div>
+          </div>
+          <div :if={char.components != []} class="mt-2 flex flex-wrap items-center gap-1">
+            <span class="text-[10px] font-medium uppercase tracking-wide text-base-content/40">
+              {gettext("Parts")}
+            </span>
+            <span
+              :for={component <- char.components}
+              class="inline-flex flex-wrap items-baseline gap-1 rounded-md bg-base-200/80 px-1.5 py-0.5 text-xs text-base-content/75"
+            >
+              <span class="font-cjk">{component.char}</span>
+              <span
+                :if={component.pinyin not in [nil, ""]}
+                class="text-[10px] text-base-content/45"
+              >
+                {component.pinyin}
+              </span>
+              <span
+                :if={component.definitions != []}
+                data-component-meaning
+                class="text-[10px] text-base-content/55"
+              >
+                {Enum.join(component.definitions, "; ")}
+              </span>
+            </span>
+          </div>
+          <p
+            :if={char.hint not in [nil, ""]}
+            class="mt-1.5 text-[11px] leading-snug text-base-content/50"
+          >
+            {char.hint}
+          </p>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  @doc """
+  Hidden server-rendered word cards used by the `HoverDictionary` hook to
+  render an instant desktop hover popover with no network roundtrip.
+
+  These are plain hidden `<div>`s (not `<template>`s) so LiveView patches their
+  contents normally when word statuses or async definitions change; the JS hook
+  clones the live node into its floating popover.
+  """
+  attr :cards, :map, required: true
+  attr :word_statuses, :map, default: %{}
+  attr :language, :any, default: nil
+
+  def dictionary_card_store(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :ordered_cards,
+        assigns.cards |> Map.values() |> Enum.sort_by(& &1.key)
+      )
+
+    ~H"""
+    <div id="dictionary-card-store" hidden aria-hidden="true">
+      <div :for={card <- @ordered_cards} data-dictionary-card={card.key}>
+        <div class="space-y-3">
+          <.word_card
+            card={card}
+            language={@language}
+            status={Map.get(@word_statuses, card.entry_id, "new")}
+            show_status?={true}
+          />
+          <p class="border-t border-base-300/60 pt-2 text-[11px] font-medium text-base-content/40">
+            {gettext("Click the word to open details and save it")}
+          </p>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
   @doc "Bottom sheet with a word's reading, level, definitions, and mark actions."
   attr :language, :any, default: nil
   attr :word_sheet, :map, required: true
@@ -410,141 +603,122 @@ defmodule LanguageAppWeb.ReaderComponents do
         class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
       ></button>
 
-      <div class="relative w-full max-w-2xl rounded-t-3xl border-t border-base-300/70 bg-base-100 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
-        <div class="mx-auto mb-4 h-1 w-10 rounded-full bg-base-300"></div>
+      <div class="relative w-full max-w-2xl overflow-hidden rounded-t-3xl border-t border-base-300/70 bg-base-100 shadow-2xl">
+        <div class="mx-auto mb-2 mt-3 h-1 w-10 rounded-full bg-base-300"></div>
 
-        <div class="flex items-start justify-between gap-4">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 id="word-sheet-surface" class="font-cjk text-3xl font-semibold leading-tight">
-                {@word_sheet.surface}
-              </h2>
-              <span id="word-sheet-pinyin" class="text-base text-base-content/65">
-                {@word_sheet.pinyin}
-              </span>
-              <span
-                :if={@word_sheet.hsk_level}
-                id="word-sheet-hsk"
-                class="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary"
-              >
-                {LanguageApp.Languages.level_label(@language || "zh", @word_sheet.hsk_level)}
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            id="word-sheet-close"
-            phx-click="close_word_sheet"
-            aria-label={gettext("Close word details")}
-            class="flex size-10 shrink-0 items-center justify-center rounded-full bg-base-200/70 text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content"
-          >
-            <.icon name="hero-x-mark" class="size-5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          id="word-sheet-close"
+          phx-click="close_word_sheet"
+          aria-label={gettext("Close word details")}
+          class="absolute right-5 top-5 z-10 flex size-10 shrink-0 items-center justify-center rounded-full bg-base-200/70 text-base-content/70 transition-colors hover:bg-base-300 hover:text-base-content"
+        >
+          <.icon name="hero-x-mark" class="size-5" />
+        </button>
 
         <div
-          id="word-sheet-definitions"
-          class="mt-4 space-y-1 text-sm leading-relaxed text-base-content/85"
+          data-word-sheet-scroll
+          class="max-h-[calc(85dvh-2.5rem)] overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1"
         >
-          <p :for={definition <- @word_sheet.definitions}>{definition}</p>
+          <div class="pr-11">
+            <.word_card
+              card={@word_sheet}
+              id_prefix="word-sheet"
+              language={@language}
+              status={@word_sheet.status}
+            />
+          </div>
+
           <p
-            :if={@word_sheet.definitions == []}
-            id="word-sheet-no-definition"
-            class="text-base-content/55"
+            id="word-sheet-status"
+            class="mt-3 text-xs font-medium uppercase tracking-[0.14em] text-base-content/50"
           >
-            {gettext("No definition available.")}
+            {status_label(@word_sheet.status)}
           </p>
-        </div>
 
-        <p
-          id="word-sheet-status"
-          class="mt-3 text-xs font-medium uppercase tracking-[0.14em] text-base-content/50"
-        >
-          {status_label(@word_sheet.status)}
-        </p>
-
-        <%= cond do %>
-          <% @signed_in? && @word_sheet.entry_id -> %>
-            <div class="mt-4 grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                id="mark-learning-button"
-                phx-click="mark_word"
-                phx-value-status="learning"
-                data-mark-word-status="learning"
-                aria-pressed={to_string(@word_sheet.status == "learning")}
-                class={[
-                  "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
-                  if(@word_sheet.status == "learning",
-                    do: "border-primary bg-primary text-primary-content",
-                    else:
-                      "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
-                  )
-                ]}
+          <%= cond do %>
+            <% @signed_in? && @word_sheet.entry_id -> %>
+              <div class="mt-4 grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  id="mark-learning-button"
+                  phx-click="mark_word"
+                  phx-value-status="learning"
+                  data-mark-word-status="learning"
+                  aria-pressed={to_string(@word_sheet.status == "learning")}
+                  class={[
+                    "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
+                    if(@word_sheet.status == "learning",
+                      do: "border-primary bg-primary text-primary-content",
+                      else:
+                        "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("Learning")}
+                </button>
+                <button
+                  type="button"
+                  id="mark-known-button"
+                  phx-click="mark_word"
+                  phx-value-status="known"
+                  data-mark-word-status="known"
+                  aria-pressed={to_string(@word_sheet.status == "known")}
+                  class={[
+                    "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
+                    if(@word_sheet.status == "known",
+                      do: "border-success bg-success text-success-content",
+                      else:
+                        "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("Known")}
+                </button>
+                <button
+                  type="button"
+                  id="mark-needs-practice-button"
+                  phx-click="mark_word"
+                  phx-value-status="needs_practice"
+                  data-mark-word-status="needs_practice"
+                  aria-pressed={to_string(@word_sheet.status == "needs_practice")}
+                  class={[
+                    "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
+                    if(@word_sheet.status == "needs_practice",
+                      do: "border-warning bg-warning text-warning-content",
+                      else:
+                        "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
+                    )
+                  ]}
+                >
+                  {gettext("Practice")}
+                </button>
+              </div>
+            <% @signed_in? -> %>
+              <p
+                id="word-sheet-no-entry"
+                class="mt-4 rounded-xl bg-base-200/60 px-3 py-2.5 text-sm text-base-content/65"
               >
-                {gettext("Learning")}
-              </button>
-              <button
-                type="button"
-                id="mark-known-button"
-                phx-click="mark_word"
-                phx-value-status="known"
-                data-mark-word-status="known"
-                aria-pressed={to_string(@word_sheet.status == "known")}
-                class={[
-                  "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
-                  if(@word_sheet.status == "known",
-                    do: "border-success bg-success text-success-content",
-                    else:
-                      "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
-                  )
-                ]}
-              >
-                {gettext("Known")}
-              </button>
-              <button
-                type="button"
-                id="mark-needs-practice-button"
-                phx-click="mark_word"
-                phx-value-status="needs_practice"
-                data-mark-word-status="needs_practice"
-                aria-pressed={to_string(@word_sheet.status == "needs_practice")}
-                class={[
-                  "min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors duration-150",
-                  if(@word_sheet.status == "needs_practice",
-                    do: "border-warning bg-warning text-warning-content",
-                    else:
-                      "border-base-300 bg-base-200/60 text-base-content/75 hover:bg-base-300 hover:text-base-content"
-                  )
-                ]}
-              >
-                {gettext("Practice")}
-              </button>
-            </div>
-          <% @signed_in? -> %>
-            <p
-              id="word-sheet-no-entry"
-              class="mt-4 rounded-xl bg-base-200/60 px-3 py-2.5 text-sm text-base-content/65"
-            >
-              {gettext("This word isn't in the dictionary yet.")}
-            </p>
-          <% true -> %>
-            <div
-              id="word-sheet-sign-in"
-              class="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5"
-            >
-              <p class="text-sm text-base-content/75">
-                {gettext("Sign in to save words and track progress.")}
+                {gettext("This word isn't in the dictionary yet.")}
               </p>
-              <.link
-                id="word-sheet-sign-in-link"
-                navigate={~p"/users/log-in"}
-                class="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-content transition-opacity hover:opacity-90"
+            <% true -> %>
+              <div
+                id="word-sheet-sign-in"
+                class="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5"
               >
-                {gettext("Sign in")}
-              </.link>
-            </div>
-        <% end %>
+                <p class="text-sm text-base-content/75">
+                  {gettext("Sign in to save words and track progress.")}
+                </p>
+                <.link
+                  id="word-sheet-sign-in-link"
+                  navigate={~p"/users/log-in"}
+                  class="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-content transition-opacity hover:opacity-90"
+                >
+                  {gettext("Sign in")}
+                </.link>
+              </div>
+          <% end %>
+        </div>
       </div>
     </div>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".WordMarking">
@@ -2432,6 +2606,12 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp status_label("learning"), do: "Learning"
   defp status_label("needs_practice"), do: "Needs practice"
   defp status_label(_), do: "Not saved yet"
+
+  defp status_badge_class("known"), do: "bg-success/15 text-success"
+  defp status_badge_class("saved"), do: "bg-base-300 text-base-content/70"
+  defp status_badge_class("learning"), do: "bg-primary/15 text-primary"
+  defp status_badge_class("needs_practice"), do: "bg-warning/20 text-warning"
+  defp status_badge_class(_), do: "bg-base-200 text-base-content/60"
 
   defp reading_aid_label(language) do
     if LanguageApp.Languages.code(language || "zh") == "ru", do: "Stress marks", else: "Pinyin"

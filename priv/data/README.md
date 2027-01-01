@@ -19,6 +19,21 @@ refresh it with `mix content.import_cedict`; production imports it on boot only
 when `cedict_entries` is empty. See [`ATTRIBUTION.md`](ATTRIBUTION.md) for
 licenses and required notices.
 
+## Chinese character components and etymology
+
+`priv/data/hanzi_components.json` is a compact dataset of ~9,574 single
+characters derived from makemeahanzi `dictionary.txt` (commit
+`00a40192cc20ebf7d44fcd2978fba3a72cee798a`). It provides the IDS decomposition
+string, Kangxi radical, and etymology hint/type used by the reader's hover
+dictionary to break words into characters and components. Regenerate it with
+`python3 scripts/generate_hanzi_components.py` (the script verifies the source
+SHA-256 against the pinned snapshot and applies a small hint-override map for
+known upstream errors such as 鸟/麦); see
+[`ATTRIBUTION.md`](ATTRIBUTION.md) and
+[`licenses/makemeahanzi-LICENSE.txt`](licenses/makemeahanzi-LICENSE.txt) plus
+[`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt) for the LGPL-3.0-or-later, GPLv3,
+and Unihan notices.
+
 ## Tone guesser word pools
 
 `priv/data/tone_pools.json` is a generated derivative of
@@ -36,6 +51,7 @@ with `python3 scripts/generate_tone_pools.py`; see
 | English definitions | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) export `cedict_1_0_ts_utf-8_mdbg.txt.gz` | header date `2026-12-15T21:47:50Z`, 125,591 entries; plain-text SHA-256 `030a8e3537dd3e6e30645ac0940aa354a6ecbca37541af9ae9eb4621c27bb765` | CC BY-SA 4.0 |
 | Full local lookup dictionary (`cedict_entries`) | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) export `cedict_1_0_ts_utf-8_mdbg.txt.gz` | header date `2026-12-29T05:38:59Z`, 125,680 entries; packaged gzip SHA-256 `5a0248e6068f347aa9c74c9ca12f83b1b89dc32b1e4c23eca57d3c5aec69acdb` | CC BY-SA 4.0 |
 | Frequency ranks | [drkameleon/complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) `complete.min.json` (`q` field) | commit `7ac65bf1a6387d35f1ade478906172a19311c7f9`; SHA-256 `52d8e64ba65a6db4a38ea34302c6de5df53cdb5145254b25edcbf93b80676434` | MIT |
+| Character decomposition, radicals, etymology hints | [makemeahanzi](https://github.com/skishore/makemeahanzi) `dictionary.txt` | commit `00a40192cc20ebf7d44fcd2978fba3a72cee798a`; source SHA-256 `744bb05d5b0742e9ee35c37791f94d56a173349b3367569e7ca11e510364d203`; generated file SHA-256 `b5055fcaeb4d71e8d25c588afdbfbafea546ada441bf8d9a6fc393ee60bad7d8` | LGPL-3.0-or-later + Unihan notice |
 
 ## Record schema
 

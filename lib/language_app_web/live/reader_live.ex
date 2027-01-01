@@ -35,7 +35,7 @@ defmodule LanguageAppWeb.ReaderLive do
     Vocabulary
   }
 
-  alias LanguageApp.Content.WordLookup
+  alias LanguageApp.Content.{WordBreakdown, WordLookup}
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Settings.UserSettings
   alias LanguageAppWeb.{ReaderComponents, ReaderHelpers}
@@ -53,7 +53,7 @@ defmodule LanguageAppWeb.ReaderLive do
   ## Mount
 
   @impl true
-  def mount(%{"id" => id}, session, socket) do
+  def mount(%{"id" => id} = params, session, socket) do
     case parse_integer(id) do
       nil ->
         redirect_missing(socket)
@@ -77,11 +77,21 @@ defmodule LanguageAppWeb.ReaderLive do
               else
                 {:ok,
                  redirect(socket,
-                   to: language_path(story.language_code, "/stories/#{story.id}")
+                   to: language_redirect_path(story.language_code, story.id, params["word"])
                  )}
               end
           end
         end
+    end
+  end
+
+  defp language_redirect_path(language_code, story_id, word) do
+    base = language_path(language_code, "/stories/#{story_id}")
+
+    if is_binary(word) and String.trim(word) != "" do
+      base <> "?" <> URI.encode_query(%{"word" => word})
+    else
+      base
     end
   end
 
@@ -173,6 +183,12 @@ defmodule LanguageAppWeb.ReaderLive do
     progress = if user, do: Library.get_user_story_progress(user.id, story.id)
 
     chapter_sections = build_chapter_sections(chapters)
+
+    dictionary_cards =
+      if terms_accepted?,
+        do: build_dictionary_cards(chapter_sections, story.language_code),
+        else: %{}
+
     {chapter, chapter_index} = initial_chapter(chapters, progress)
     chapter_data = Enum.at(chapter_sections, chapter_index) || build_chapter_data(nil)
     sentence_index = initial_sentence_index(chapter_data.sentences, progress)
@@ -208,7 +224,9 @@ defmodule LanguageAppWeb.ReaderLive do
         not ReaderHelpers.pause_preset?(settings.repeat_pause_seconds)
       )
       |> assign(:settings_open?, false)
+      |> assign(:dictionary_cards, dictionary_cards)
       |> assign(:word_sheet, nil)
+      |> assign(:word_param, nil)
       |> assign(:word_statuses, word_statuses)
       |> assign(:signed_in?, not is_nil(user))
       |> assign(:seek_ms, 0)
@@ -230,6 +248,55 @@ defmodule LanguageAppWeb.ReaderLive do
     {:ok, socket}
   end
 
+  ## Routing / URL state
+
+  @impl true
+  def handle_params(params, uri, socket) do
+    socket = assign(socket, :current_path, URI.parse(uri).path || "/")
+
+    if socket.assigns.terms_accepted? do
+      case Map.get(params, "word") do
+        nil ->
+          {:noreply,
+           socket
+           |> assign(:word_param, nil)
+           |> assign(:word_sheet, nil)}
+
+        raw ->
+          case parse_integer(raw) do
+            nil ->
+              {:noreply, push_patch(socket, to: reader_path(socket), replace: true)}
+
+            id ->
+              case find_token(rendered_sentences(socket), id) do
+                {sentence, token} ->
+                  {:noreply, open_word_sheet(socket, id, sentence, token)}
+
+                nil ->
+                  # Deep links can point at a token in a chapter that is not
+                  # rendered when continuous reading is off; switch to it.
+                  case find_token_in_sections(socket.assigns.chapter_sections, id) do
+                    {section, section_index, sentence, token} ->
+                      socket =
+                        activate_section_for_token(socket, section, section_index, sentence)
+
+                      {:noreply, open_word_sheet(socket, id, sentence, token)}
+
+                    nil ->
+                      {:noreply, push_patch(socket, to: reader_path(socket), replace: true)}
+                  end
+              end
+          end
+      end
+    else
+      if Map.has_key?(params, "word") do
+        {:noreply, push_patch(socket, to: reader_path(socket), replace: true)}
+      else
+        {:noreply, assign(socket, word_param: nil, word_sheet: nil)}
+      end
+    end
+  end
+
   ## Events
 
   @impl true
@@ -242,6 +309,7 @@ defmodule LanguageAppWeb.ReaderLive do
               socket
               |> assign(:current_user, updated_user)
               |> assign(:terms_accepted?, true)
+              |> ensure_dictionary_cards()
               |> put_flash(:info, gettext("Terms of Service accepted."))
 
             {:noreply, socket}
@@ -380,32 +448,21 @@ defmodule LanguageAppWeb.ReaderLive do
 
   def handle_event("select_token", %{"token-id" => token_id}, socket) do
     with id when is_integer(id) <- parse_integer(token_id),
-         {sentence, token} <- find_token(rendered_sentences(socket), id) do
-      status = Map.get(socket.assigns.word_statuses, token.entry_id, "new")
-
-      if is_integer(token.entry_id) and token.definitions == [] do
-        _ = WordLookup.enqueue_if_missing(token.entry_id)
-      end
-
-      word_sheet = %{
-        token_id: token.id,
-        sentence_id: sentence.id,
-        surface: token.surface,
-        pinyin: token.pinyin,
-        hsk_level: token.hsk_level,
-        definitions: token.definitions,
-        entry_id: token.entry_id,
-        status: status
-      }
-
-      {:noreply, assign(socket, :word_sheet, word_sheet)}
+         {_sentence, _token} <- find_token(rendered_sentences(socket), id) do
+      {:noreply, push_patch(socket, to: reader_path(socket, word: id))}
     else
       _ -> {:noreply, socket}
     end
   end
 
   def handle_event("close_word_sheet", _params, socket) do
-    {:noreply, assign(socket, :word_sheet, nil)}
+    socket = assign(socket, :word_sheet, nil)
+
+    if is_integer(socket.assigns[:word_param]) do
+      {:noreply, push_patch(socket, to: reader_path(socket))}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_event("mark_word", %{"status" => status}, socket) when status in @mark_statuses do
@@ -605,20 +662,17 @@ defmodule LanguageAppWeb.ReaderLive do
     socket = assign_updated_entries(socket, updates)
 
     case socket.assigns[:word_sheet] do
-      %{entry_id: entry_id} = sheet when is_integer(entry_id) ->
-        case Map.get(updates, entry_id) do
-          nil ->
+      %{token_id: token_id} when is_integer(token_id) ->
+        sheet_token =
+          find_token(rendered_sentences(socket), token_id) ||
+            find_any_token(socket.assigns.chapter_sections, token_id)
+
+        case sheet_token do
+          {sentence, token} ->
+            {:noreply, assign(socket, :word_sheet, build_word_sheet(socket, sentence, token))}
+
+          _ ->
             {:noreply, socket}
-
-          update ->
-            sheet = %{
-              sheet
-              | definitions: update.definitions,
-                pinyin: non_blank_or(sheet.pinyin, update.pinyin),
-                hsk_level: update.hsk_level || sheet.hsk_level
-            }
-
-            {:noreply, assign(socket, :word_sheet, sheet)}
         end
 
       _ ->
@@ -717,7 +771,10 @@ defmodule LanguageAppWeb.ReaderLive do
 
     case result do
       {:ok, settings} ->
-        socket = assign(socket, :settings, settings)
+        socket =
+          socket
+          |> assign(:settings, settings)
+          |> assign_visible_dictionary_cards()
 
         if key == :theme do
           push_event(socket, "set-theme", %{theme: settings.theme})
@@ -740,6 +797,7 @@ defmodule LanguageAppWeb.ReaderLive do
       socket
       |> assign_sentence(new_index, %{word_sheet: nil})
       |> persist_progress()
+      |> maybe_clear_word_url()
     else
       socket
     end
@@ -757,6 +815,7 @@ defmodule LanguageAppWeb.ReaderLive do
       |> assign(:chapter_count, length(sections))
       |> assign_chapter_data(section, playing?: playing?, sentence_index: 0)
       |> persist_progress()
+      |> maybe_clear_word_url()
     else
       socket
     end
@@ -850,6 +909,7 @@ defmodule LanguageAppWeb.ReaderLive do
     |> assign_sentence(sentence_index)
     |> assign_word_position(word_index)
     |> persist_progress()
+    |> maybe_clear_word_url()
   end
 
   defp step_lines_across_chapters(socket, direction) do
@@ -899,28 +959,31 @@ defmodule LanguageAppWeb.ReaderLive do
   end
 
   defp select_play_sentence(socket, sentence) do
-    if socket.assigns.settings.continuous_reading and
-         sentence.chapter_id != socket.assigns.chapter.id do
-      case Enum.find_index(socket.assigns.chapter_sections, &(&1.id == sentence.chapter_id)) do
-        nil ->
-          socket
+    socket =
+      if socket.assigns.settings.continuous_reading and
+           sentence.chapter_id != socket.assigns.chapter.id do
+        case Enum.find_index(socket.assigns.chapter_sections, &(&1.id == sentence.chapter_id)) do
+          nil ->
+            socket
 
-        chapter_index ->
-          section = Enum.at(socket.assigns.chapter_sections, chapter_index)
-          sentence_index = Enum.find_index(section.sentences, &(&1.id == sentence.id)) || 0
+          chapter_index ->
+            section = Enum.at(socket.assigns.chapter_sections, chapter_index)
+            sentence_index = Enum.find_index(section.sentences, &(&1.id == sentence.id)) || 0
 
-          socket
-          |> assign(:chapter, section.chapter)
-          |> assign(:chapter_index, chapter_index)
-          |> assign(:chapter_count, length(socket.assigns.chapter_sections))
-          |> assign_chapter_data(section, playing?: false, sentence_index: sentence_index)
+            socket
+            |> assign(:chapter, section.chapter)
+            |> assign(:chapter_index, chapter_index)
+            |> assign(:chapter_count, length(socket.assigns.chapter_sections))
+            |> assign_chapter_data(section, playing?: false, sentence_index: sentence_index)
+        end
+      else
+        case sentence_index(socket.assigns.sentences, sentence.id) do
+          nil -> socket
+          index -> assign_sentence(socket, index, %{word_sheet: nil})
+        end
       end
-    else
-      case sentence_index(socket.assigns.sentences, sentence.id) do
-        nil -> socket
-        index -> assign_sentence(socket, index, %{word_sheet: nil})
-      end
-    end
+
+    maybe_clear_word_url(socket)
   end
 
   defp assign_chapter_data(socket, data, opts) do
@@ -939,6 +1002,7 @@ defmodule LanguageAppWeb.ReaderLive do
     |> assign(:word_sheet, nil)
     |> assign_sentence(sentence_index)
     |> assign_word_position(initial_word_index(data.word_timeline))
+    |> assign_visible_dictionary_cards()
   end
 
   defp assign_sentence(socket, index, extra \\ %{}) do
@@ -1071,6 +1135,107 @@ defmodule LanguageAppWeb.ReaderLive do
       |> build_chapter_data()
       |> Map.merge(%{id: chapter.id, chapter: chapter, index: index})
     end)
+  end
+
+  defp visible_dictionary_cards(cards, settings, sentences, chapter_sections) do
+    rendered =
+      if settings.continuous_reading do
+        Enum.flat_map(chapter_sections, & &1.sentences)
+      else
+        sentences
+      end
+
+    keys =
+      rendered
+      |> Enum.flat_map(& &1.tokens)
+      |> Enum.map(&Map.get(&1, :card_key))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+
+    Map.take(cards, keys)
+  end
+
+  defp assign_visible_dictionary_cards(socket) do
+    cards = socket.assigns[:dictionary_cards] || %{}
+    settings = socket.assigns[:settings] || %UserSettings{}
+    sentences = socket.assigns[:sentences] || []
+    sections = socket.assigns[:chapter_sections] || []
+
+    assign(
+      socket,
+      :visible_dictionary_cards,
+      visible_dictionary_cards(cards, settings, sentences, sections)
+    )
+  end
+
+  defp ensure_dictionary_cards(socket) do
+    if map_size(socket.assigns[:dictionary_cards] || %{}) == 0 do
+      cards =
+        build_dictionary_cards(
+          socket.assigns.chapter_sections,
+          socket.assigns.story.language_code
+        )
+
+      socket
+      |> assign(:dictionary_cards, cards)
+      |> assign_visible_dictionary_cards()
+    else
+      socket
+    end
+  end
+
+  defp find_token_in_sections(sections, token_id) do
+    sections
+    |> Enum.with_index()
+    |> Enum.find_value(fn {section, section_index} ->
+      case find_token(section.sentences, token_id) do
+        {sentence, token} -> {section, section_index, sentence, token}
+        nil -> nil
+      end
+    end)
+  end
+
+  defp find_any_token(sections, token_id) do
+    case find_token_in_sections(sections, token_id) do
+      {_section, _section_index, sentence, token} -> {sentence, token}
+      nil -> nil
+    end
+  end
+
+  defp activate_section_for_token(socket, section, section_index, sentence) do
+    sentence_index = Enum.find_index(section.sentences, &(&1.id == sentence.id)) || 0
+
+    socket
+    |> assign(:chapter, section.chapter)
+    |> assign(:chapter_index, section_index)
+    |> assign(:chapter_count, length(socket.assigns.chapter_sections))
+    |> assign_chapter_data(section, playing?: false, sentence_index: sentence_index)
+  end
+
+  defp open_word_sheet(socket, id, sentence, token) do
+    maybe_enqueue_definition_lookup(token)
+
+    socket
+    |> assign(:word_param, id)
+    |> assign(:word_sheet, build_word_sheet(socket, sentence, token))
+  end
+
+  defp build_dictionary_cards(chapter_sections, language_code) do
+    words =
+      chapter_sections
+      |> Enum.flat_map(& &1.sentences)
+      |> Enum.flat_map(& &1.tokens)
+      |> Enum.map(fn token ->
+        %{
+          surface: token.surface,
+          pinyin: token.pinyin,
+          definitions: token.definitions,
+          hsk_level: token.hsk_level,
+          entry_id: token.entry_id
+        }
+      end)
+
+    WordBreakdown.build_cards(words, language_code)
   end
 
   defp build_chapter_data(nil) do
@@ -1218,6 +1383,7 @@ defmodule LanguageAppWeb.ReaderLive do
       timed?: timed?,
       word_index: nil,
       entry_id: entry && entry.id,
+      card_key: WordBreakdown.card_key(entry && entry.id, token.surface, pinyin),
       definitions: ReaderHelpers.normalize_definitions(entry && entry.definitions)
     }
   end
@@ -1282,6 +1448,48 @@ defmodule LanguageAppWeb.ReaderLive do
     end)
   end
 
+  defp build_word_sheet(socket, sentence, token) do
+    card = Map.get(socket.assigns[:dictionary_cards] || %{}, token.card_key)
+    status = Map.get(socket.assigns.word_statuses, token.entry_id, "new")
+
+    %{
+      token_id: token.id,
+      sentence_id: sentence.id,
+      surface: token.surface,
+      pinyin: non_blank_or(token.pinyin, (card && card.pinyin) || ""),
+      hsk_level: token.hsk_level || (card && card.hsk_level),
+      definitions: (card && card.definitions) || token.definitions,
+      entry_id: token.entry_id,
+      status: status,
+      traditional: card && card.traditional,
+      chars: (card && card.chars) || []
+    }
+  end
+
+  defp maybe_enqueue_definition_lookup(token) do
+    if is_integer(token.entry_id) and token.definitions == [] do
+      _ = WordLookup.enqueue_if_missing(token.entry_id)
+    end
+  end
+
+  defp reader_path(socket, opts \\ []) do
+    prefix = route_prefix(socket.assigns[:current_path])
+    base = prefix <> "/stories/#{socket.assigns.story.id}"
+
+    case Keyword.get(opts, :word) do
+      id when is_integer(id) -> base <> "?word=#{id}"
+      _ -> base
+    end
+  end
+
+  defp maybe_clear_word_url(socket) do
+    if is_integer(socket.assigns[:word_param]) do
+      push_patch(socket, to: reader_path(socket))
+    else
+      socket
+    end
+  end
+
   defp index_entry_updates(entries) do
     Map.new(entries, fn entry ->
       {entry.id,
@@ -1296,6 +1504,57 @@ defmodule LanguageAppWeb.ReaderLive do
   defp assign_updated_entries(socket, updates) when map_size(updates) == 0, do: socket
 
   defp assign_updated_entries(socket, updates) do
+    relevant_ids =
+      socket.assigns.chapter_sections
+      |> Enum.flat_map(fn section ->
+        Enum.flat_map(section.sentences, fn sentence ->
+          Enum.map(sentence.tokens, & &1.entry_id)
+        end)
+      end)
+      |> MapSet.new()
+      |> MapSet.union(card_dependency_ids(socket.assigns[:dictionary_cards] || %{}))
+
+    relevant? = Enum.any?(Map.keys(updates), &MapSet.member?(relevant_ids, &1))
+
+    if relevant? do
+      do_assign_updated_entries(socket, updates)
+    else
+      socket
+    end
+  end
+
+  defp card_dependency_ids(cards) do
+    Enum.reduce(cards, MapSet.new(), fn {_key, card}, acc ->
+      acc =
+        acc
+        |> put_entry_id(Map.get(card, :entry_id))
+        |> put_entry_ids(Map.get(card, :dependency_ids, []))
+
+      Enum.reduce(Map.get(card, :chars, []), acc, fn char, acc ->
+        acc =
+          acc
+          |> put_entry_id(Map.get(char, :entry_id))
+          |> put_entry_ids(Map.get(char, :dependency_ids, []))
+
+        Enum.reduce(Map.get(char, :components, []), acc, fn component, acc ->
+          acc
+          |> put_entry_id(Map.get(component, :entry_id))
+          |> put_entry_ids(Map.get(component, :dependency_ids, []))
+        end)
+      end)
+    end)
+  end
+
+  defp put_entry_id(set, id) when is_integer(id), do: MapSet.put(set, id)
+  defp put_entry_id(set, _id), do: set
+
+  defp put_entry_ids(set, ids) when is_list(ids) do
+    Enum.reduce(ids, set, fn id, acc -> put_entry_id(acc, id) end)
+  end
+
+  defp put_entry_ids(set, _ids), do: set
+
+  defp do_assign_updated_entries(socket, updates) do
     update_sentences = fn sentences ->
       Enum.map(sentences, fn sentence ->
         if Enum.any?(sentence.tokens, &Map.has_key?(updates, &1.entry_id)) do
@@ -1321,10 +1580,19 @@ defmodule LanguageAppWeb.ReaderLive do
         _ -> nil
       end
 
+    dictionary_cards =
+      if socket.assigns.terms_accepted? do
+        build_dictionary_cards(chapter_sections, socket.assigns.story.language_code)
+      else
+        %{}
+      end
+
     socket
     |> assign(:chapter_sections, chapter_sections)
     |> assign(:sentences, sentences)
     |> assign(:current_sentence, current_sentence)
+    |> assign(:dictionary_cards, dictionary_cards)
+    |> assign_visible_dictionary_cards()
   end
 
   defp update_token(token, updates) do
@@ -1340,7 +1608,8 @@ defmodule LanguageAppWeb.ReaderLive do
           | definitions: update.definitions,
             pinyin: pinyin,
             tone: ReaderHelpers.tone_of(pinyin),
-            hsk_level: update.hsk_level || token.hsk_level
+            hsk_level: update.hsk_level || token.hsk_level,
+            card_key: WordBreakdown.card_key(token.entry_id, token.surface, pinyin)
         }
     end
   end
@@ -1397,6 +1666,7 @@ defmodule LanguageAppWeb.ReaderLive do
     >
       <div
         id="reader-page"
+        phx-hook="HoverDictionary"
         class="flex min-h-[60dvh] flex-col gap-2"
         data-pinyin-mode={@settings.pinyin_mode}
         data-show-english={to_string(@settings.show_english)}
@@ -1677,6 +1947,13 @@ defmodule LanguageAppWeb.ReaderLive do
             </.form>
           </section>
         <% end %>
+
+        <ReaderComponents.dictionary_card_store
+          :if={@terms_accepted?}
+          cards={@visible_dictionary_cards}
+          word_statuses={@word_statuses}
+          language={@language}
+        />
       </div>
 
       <ReaderComponents.audio_player
