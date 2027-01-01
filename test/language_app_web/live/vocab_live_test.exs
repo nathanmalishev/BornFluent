@@ -624,7 +624,14 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert flat.pinyin == ""
       assert flat.definitions == []
       assert has_element?(view, "#vocab-word-#{flat.id}")
-      assert view |> element("#vocab-word-#{flat.id}") |> render() =~ "No definition yet"
+      assert has_element?(view, "#vocab-definition-loading-#{flat.id}")
+      assert view |> element("#vocab-word-#{flat.id}") |> render() =~ "Looking up definition…"
+
+      assert has_element?(
+               view,
+               "#vocab-definitions-loading-banner",
+               "Looking up definitions for 2 words…"
+             )
 
       assert [job] = all_enqueued(worker: LookupWordDefinitionsWorker)
       assert Enum.sort(job.args["entry_ids"]) == Enum.sort([flat.id, buddha.id])
@@ -655,6 +662,27 @@ defmodule LanguageAppWeb.VocabLiveTest do
 
       assert render(view) =~ "to lie flat"
       assert view |> element("#vocab-word-#{buddha.id}") |> render() =~ "laid-back"
+      refute has_element?(view, "#vocab-definitions-loading-banner")
+      refute has_element?(view, "#vocab-definition-loading-#{flat.id}")
+      refute has_element?(view, "#vocab-definition-loading-#{buddha.id}")
+    end
+
+    test "import form exposes a clear submitting/loading state", %{conn: conn, user: user} do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      assert has_element?(view, "#vocab-import-form[phx-submit='import_words']")
+      assert has_element?(view, "#vocab-import-submit")
+      assert render(view) =~ "Importing…"
+
+      assert has_element?(
+               view,
+               "#vocab-import-loading-note",
+               "Saving words and queueing definition lookups"
+             )
+
+      submit_html = view |> element("#vocab-import-submit") |> render()
+      assert submit_html =~ "phx-submit-loading:"
     end
 
     test "shows an error when importing an empty list", %{conn: conn, user: user} do
@@ -718,5 +746,139 @@ defmodule LanguageAppWeb.VocabLiveTest do
       assert view |> element("#vocab-word-#{entry.id}") |> render() =~ "Needs practice"
       assert has_element?(view, "#due-count", "1")
     end
+  end
+
+  describe "pagination" do
+    setup do
+      user = user_fixture()
+
+      entries =
+        for _ <- 1..55 do
+          entry = dictionary_entry_fixture(%{simplified: "词#{unique_suffix()}"})
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          entry
+        end
+
+      %{user: user, entries: entries}
+    end
+
+    test "renders only one page of saved words and restores the page from the URL", %{
+      conn: conn,
+      user: user,
+      entries: entries
+    } do
+      newest = List.last(entries)
+      oldest = List.first(entries)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+
+      assert has_element?(view, "#vocab-pagination")
+      assert has_element?(view, "#vocab-page-info", "Page 1 of 2")
+      assert has_element?(view, "#vocab-page-prev[disabled]")
+      refute has_element?(view, "#vocab-page-next[disabled]")
+      assert vocab_card_count(view) == Vocabulary.default_saved_words_page_size()
+      assert has_element?(view, "#vocab-word-#{newest.id}")
+      refute has_element?(view, "#vocab-word-#{oldest.id}")
+
+      view |> element("#vocab-page-next") |> render_click()
+      assert_patch(view, ~p"/vocab?page=2")
+      assert has_element?(view, "#vocab-page-info", "Page 2 of 2")
+      assert has_element?(view, "#vocab-page-next[disabled]")
+      assert vocab_card_count(view) == 5
+      assert has_element?(view, "#vocab-word-#{oldest.id}")
+      refute has_element?(view, "#vocab-word-#{newest.id}")
+
+      # Reloading the URL restores the same page.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(~p"/vocab?page=2")
+      assert has_element?(reloaded, "#vocab-page-info", "Page 2 of 2")
+      assert has_element?(reloaded, "#vocab-word-#{oldest.id}")
+      refute has_element?(reloaded, "#vocab-word-#{newest.id}")
+    end
+
+    test "clamps an out-of-range page param to the last page", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab?page=99")
+
+      assert has_element?(view, "#vocab-page-info", "Page 2 of 2")
+      assert vocab_card_count(view) == 5
+      refute has_element?(view, "#vocab-page-prev[disabled]")
+
+      # The rewritten canonical URL is rebuilt from the clamped page state.
+      view |> element("#vocab-page-prev") |> render_click()
+      assert_patch(view, ~p"/vocab")
+      assert has_element?(view, "#vocab-page-info", "Page 1 of 2")
+    end
+
+    test "filtering, searching, and tag changes reset to page 1", %{
+      conn: conn,
+      user: user,
+      entries: entries
+    } do
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, _} = Vocabulary.add_word_tag(user.id, List.last(entries).id, tag.id)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab?page=2")
+      assert has_element?(view, "#vocab-page-info", "Page 2 of 2")
+
+      view |> element("#vocab-filter-learning") |> render_click()
+      assert_patch(view, ~p"/vocab?filter=learning")
+      assert has_element?(view, "#vocab-page-info", "Page 1 of 2")
+
+      view |> element("#vocab-page-next") |> render_click()
+      assert_patch(view, ~p"/vocab?filter=learning&page=2")
+
+      view |> form("#vocab-search-form", %{"query" => "词"}) |> render_change()
+      search_path = assert_patch(view)
+      refute URI.parse(search_path).query |> URI.decode_query() |> Map.has_key?("page")
+      assert has_element?(view, "#vocab-page-info", "Page 1 of 2")
+
+      view |> element("#vocab-tag-filter-#{tag.id}") |> render_click()
+      tag_path = assert_patch(view)
+      refute URI.parse(tag_path).query |> URI.decode_query() |> Map.has_key?("page")
+    end
+
+    test "importing with an existing and a new tag on a large vocabulary stays on page 1", %{
+      conn: conn,
+      user: user,
+      entries: entries
+    } do
+      {:ok, existing_tag} = Vocabulary.create_tag(user.id, "Judy")
+      target = List.first(entries)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab?page=2")
+      view |> element("#vocab-import-toggle") |> render_click()
+
+      view
+      |> form("#vocab-import-form", %{
+        "import" => %{
+          "words" => target.simplified,
+          "status" => "learning",
+          "tag_ids" => [to_string(existing_tag.id)],
+          "new_tags" => "clothes",
+          "add_to_existing" => "true"
+        }
+      })
+      |> render_submit()
+
+      assert_patch(view, ~p"/vocab?import=1")
+      assert has_element?(view, "#vocab-page-info", "Page 1 of 2")
+      assert vocab_card_count(view) == Vocabulary.default_saved_words_page_size()
+
+      clothes = Repo.get_by!(Tag, user_id: user.id, name: "clothes")
+      progress = Vocabulary.get_user_progress(user.id, target.id)
+
+      assert Enum.sort(Enum.map(progress.tags, & &1.id)) ==
+               Enum.sort([existing_tag.id, clothes.id])
+    end
+  end
+
+  defp vocab_card_count(view) do
+    view
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("#vocab-list article")
+    |> Enum.count()
   end
 end

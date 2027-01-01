@@ -482,6 +482,86 @@ defmodule LanguageApp.VocabularyTest do
 
       assert Enum.all?(saved_ids, fn id -> id in all_ids end)
     end
+
+    test "list_saved_words_page/2 paginates in the database and clamps pages", %{user: user} do
+      entries =
+        for _ <- 1..7 do
+          entry = dictionary_entry_fixture()
+          {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+          entry
+        end
+
+      page1 = Vocabulary.list_saved_words_page(user.id, page: 1, page_size: 3)
+      assert page1.total == 7
+      assert page1.total_pages == 3
+      assert page1.page == 1
+      assert length(page1.words) == 3
+
+      assert Enum.map(page1.words, & &1.dictionary_entry_id) ==
+               entries |> Enum.reverse() |> Enum.take(3) |> Enum.map(& &1.id)
+
+      page3 = Vocabulary.list_saved_words_page(user.id, page: 3, page_size: 3)
+      assert page3.page == 3
+      assert length(page3.words) == 1
+
+      clamped = Vocabulary.list_saved_words_page(user.id, page: 99, page_size: 3)
+      assert clamped.page == 3
+      assert length(clamped.words) == 1
+
+      above_max = Vocabulary.list_saved_words_page(user.id, page: 1, page_size: 500)
+      assert above_max.page_size == 100
+
+      empty_user = user_fixture()
+      empty = Vocabulary.list_saved_words_page(empty_user.id)
+      assert empty.total == 0
+      assert empty.total_pages == 0
+      assert empty.page == 1
+      assert empty.words == []
+    end
+
+    test "list_saved_words_page/2 filters by status, search, and tags", %{user: user} do
+      apple =
+        dictionary_entry_fixture(%{
+          simplified: "苹果",
+          pinyin: "píng guǒ",
+          definitions: ["apple"]
+        })
+
+      book = dictionary_entry_fixture(%{simplified: "书", pinyin: "shū", definitions: ["book"]})
+      {:ok, _} = Vocabulary.mark_word(user.id, apple.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, book.id, "known")
+      {:ok, tag} = Vocabulary.create_tag(user.id, "Food")
+      {:ok, _} = Vocabulary.add_word_tag(user.id, apple.id, tag.id)
+
+      known = Vocabulary.list_saved_words_page(user.id, status: "known")
+      assert Enum.map(known.words, & &1.dictionary_entry_id) == [book.id]
+
+      by_search = Vocabulary.list_saved_words_page(user.id, query: "APPLE")
+      assert Enum.map(by_search.words, & &1.dictionary_entry_id) == [apple.id]
+
+      by_tag = Vocabulary.list_saved_words_page(user.id, tags: [tag.id])
+      assert Enum.map(by_tag.words, & &1.dictionary_entry_id) == [apple.id]
+
+      untagged = Vocabulary.list_saved_words_page(user.id, tags: :untagged)
+      assert Enum.map(untagged.words, & &1.dictionary_entry_id) == [book.id]
+    end
+
+    test "saved_word_stats/2 aggregates totals, tag counts, and untagged counts", %{user: user} do
+      a = dictionary_entry_fixture()
+      b = dictionary_entry_fixture()
+      c = dictionary_entry_fixture()
+      {:ok, _} = Vocabulary.mark_word(user.id, a.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, b.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, c.id, "needs_practice")
+      {:ok, tag} = Vocabulary.create_tag(user.id, "T")
+      {:ok, _} = Vocabulary.add_word_tag(user.id, a.id, tag.id)
+
+      stats = Vocabulary.saved_word_stats(user.id)
+
+      assert stats.counts == %{all: 3, learning: 1, known: 1, needs_practice: 1}
+      assert stats.tag_counts == %{tag.id => 1}
+      assert stats.untagged_count == 2
+    end
   end
 
   describe "due_words/2 and count_due_words/2" do

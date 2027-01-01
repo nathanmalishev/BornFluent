@@ -39,6 +39,9 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:import_selected_tag_ids, [])
       |> assign(:word_counts_by_tag, %{})
       |> assign(:untagged_count, 0)
+      |> assign(:page, 1)
+      |> assign(:total_pages, 0)
+      |> assign(:pending_definitions_count, 0)
 
     if connected?(socket) do
       _ = WordLookup.subscribe()
@@ -50,11 +53,9 @@ defmodule LanguageAppWeb.VocabLive do
 
   def handle_params(params, uri, socket) do
     user = socket.assigns.current_user
-    language_code = socket.assigns.language_code || "zh"
     prefix = route_prefix(URI.parse(uri).path || "/")
 
     owned_tags = Vocabulary.list_tags(user.id)
-    saved_all = Vocabulary.list_saved_words(user.id, status: :all, language: language_code)
 
     filter = normalize_filter(Map.get(params, "filter"))
     query = normalize_query(Map.get(params, "q"))
@@ -62,18 +63,8 @@ defmodule LanguageAppWeb.VocabLive do
     tag_match = normalize_tag_match(Map.get(params, "tag_match"))
     tag_match = if tag_ids == [] or untagged?, do: "any", else: tag_match
     import_open? = truthy?(Map.get(params, "import"))
-    edit_tags_entry_id = parse_edit_tags(Map.get(params, "edit_tags"), saved_all)
-
-    canonical =
-      build_params(%{
-        filter: filter,
-        query: query,
-        selected_tag_ids: tag_ids,
-        untagged?: untagged?,
-        tag_match: tag_match,
-        import_open?: import_open?,
-        edit_tags_entry_id: edit_tags_entry_id
-      })
+    edit_tags_entry_id = parse_edit_tags(user.id, Map.get(params, "edit_tags"))
+    page = parse_page(Map.get(params, "page"))
 
     socket =
       socket
@@ -87,7 +78,21 @@ defmodule LanguageAppWeb.VocabLive do
       |> assign(:tag_match, tag_match)
       |> assign(:import_open?, import_open?)
       |> assign(:edit_tags_entry_id, edit_tags_entry_id)
-      |> load_vocab()
+      |> load_vocab(page: page)
+
+    # Canonicalize after loading so an out-of-range `page` (or a page that no
+    # longer exists after filtering) is clamped and rewritten in the URL.
+    canonical =
+      build_params(%{
+        filter: socket.assigns.filter,
+        query: socket.assigns.query,
+        selected_tag_ids: socket.assigns.selected_tag_ids,
+        untagged?: socket.assigns.untagged?,
+        tag_match: socket.assigns.tag_match,
+        import_open?: socket.assigns.import_open?,
+        edit_tags_entry_id: socket.assigns.edit_tags_entry_id,
+        page: socket.assigns.page
+      })
 
     if canonical_params(params) == canonical or not connected?(socket) do
       {:noreply, socket}
@@ -105,13 +110,13 @@ defmodule LanguageAppWeb.VocabLive do
   end
 
   def handle_event("filter", %{"filter" => filter}, socket) when filter in @filters do
-    {:noreply, push_vocab(socket, %{filter: filter})}
+    {:noreply, push_vocab(socket, %{filter: filter, page: 1})}
   end
 
   def handle_event("filter", _params, socket), do: {:noreply, socket}
 
   def handle_event("search", %{"query" => query}, socket) when is_binary(query) do
-    {:noreply, push_vocab(socket, %{query: String.slice(query, 0, 80)})}
+    {:noreply, push_vocab(socket, %{query: String.slice(query, 0, 80), page: 1})}
   end
 
   def handle_event("search", _params, socket), do: {:noreply, socket}
@@ -124,12 +129,19 @@ defmodule LanguageAppWeb.VocabLive do
        selected_tag_ids: [],
        untagged?: false,
        tag_match: "any",
-       edit_tags_entry_id: nil
+       edit_tags_entry_id: nil,
+       page: 1
      })}
   end
 
   def handle_event("toggle_tag_filter", %{"tag" => "all"}, socket) do
-    {:noreply, push_vocab(socket, %{selected_tag_ids: [], untagged?: false, tag_match: "any"})}
+    {:noreply,
+     push_vocab(socket, %{
+       selected_tag_ids: [],
+       untagged?: false,
+       tag_match: "any",
+       page: 1
+     })}
   end
 
   def handle_event("toggle_tag_filter", %{"tag" => "untagged"}, socket) do
@@ -137,7 +149,8 @@ defmodule LanguageAppWeb.VocabLive do
      push_vocab(socket, %{
        untagged?: not socket.assigns.untagged?,
        selected_tag_ids: [],
-       tag_match: "any"
+       tag_match: "any",
+       page: 1
      })}
   end
 
@@ -154,7 +167,7 @@ defmodule LanguageAppWeb.VocabLive do
             Enum.sort(socket.assigns.selected_tag_ids ++ [id])
           end
 
-        {:noreply, push_vocab(socket, %{selected_tag_ids: selected, untagged?: false})}
+        {:noreply, push_vocab(socket, %{selected_tag_ids: selected, untagged?: false, page: 1})}
     end
   end
 
@@ -162,10 +175,16 @@ defmodule LanguageAppWeb.VocabLive do
 
   def handle_event("set_tag_match", %{"tag_match" => match}, socket)
       when match in ["any", "all"] do
-    {:noreply, push_vocab(socket, %{tag_match: match})}
+    {:noreply, push_vocab(socket, %{tag_match: match, page: 1})}
   end
 
   def handle_event("set_tag_match", _params, socket), do: {:noreply, socket}
+
+  def handle_event("go_page", %{"page" => page}, socket) do
+    {:noreply, push_vocab(socket, %{page: parse_page(page)})}
+  end
+
+  def handle_event("go_page", _params, socket), do: {:noreply, socket}
 
   def handle_event("toggle_tag_editor", %{"entry-id" => entry_id}, socket) do
     case parse_id(entry_id) do
@@ -308,7 +327,8 @@ defmodule LanguageAppWeb.VocabLive do
            selected_tag_ids: [],
            untagged?: false,
            tag_match: "any",
-           edit_tags_entry_id: nil
+           edit_tags_entry_id: nil,
+           page: 1
          })}
 
       {:error, :empty} ->
@@ -380,7 +400,8 @@ defmodule LanguageAppWeb.VocabLive do
         untagged?: Map.get(overrides, :untagged?, assigns.untagged?),
         tag_match: Map.get(overrides, :tag_match, assigns.tag_match),
         import_open?: Map.get(overrides, :import_open?, assigns.import_open?),
-        edit_tags_entry_id: Map.get(overrides, :edit_tags_entry_id, assigns.edit_tags_entry_id)
+        edit_tags_entry_id: Map.get(overrides, :edit_tags_entry_id, assigns.edit_tags_entry_id),
+        page: Map.get(overrides, :page, assigns.page)
       })
 
     push_patch(socket,
@@ -388,7 +409,7 @@ defmodule LanguageAppWeb.VocabLive do
     )
   end
 
-  defp load_vocab(socket) do
+  defp load_vocab(socket, opts \\ []) do
     user = socket.assigns.current_user
     language_code = socket.assigns.language_code || "zh"
     filter = socket.assigns.filter
@@ -397,42 +418,37 @@ defmodule LanguageAppWeb.VocabLive do
     untagged? = socket.assigns.untagged?
     tag_match = socket.assigns.tag_match
     owned_tags = Vocabulary.list_tags(user.id)
+    page = Keyword.get(opts, :page, socket.assigns[:page] || 1)
 
-    all = Vocabulary.list_saved_words(user.id, status: :all, language: language_code)
+    stats = Vocabulary.saved_word_stats(user.id, language: language_code)
+    counts = stats.counts
 
-    counts = %{
-      all: length(all),
-      needs_practice: Enum.count(all, &(&1.status == "needs_practice")),
-      learning: Enum.count(all, &(&1.status == "learning")),
-      known: Enum.count(all, &(&1.status == "known"))
-    }
+    tag_scope = if untagged?, do: :untagged, else: selected_tag_ids
 
-    tag_scope =
-      cond do
-        untagged? -> :untagged
-        selected_tag_ids == [] -> :all
-        true -> {:tags, selected_tag_ids, String.to_atom(tag_match)}
-      end
+    result =
+      Vocabulary.list_saved_words_page(user.id,
+        language: language_code,
+        status: if(filter == "all", do: :all, else: filter),
+        query: query,
+        tags: tag_scope,
+        tag_match: tag_match,
+        page: page,
+        page_size: Vocabulary.default_saved_words_page_size()
+      )
 
-    words =
-      all
-      |> Enum.filter(&matches_filter?(&1, filter))
-      |> Enum.filter(&matches_query?(&1, query))
-      |> Enum.filter(&Vocabulary.matches_tags?(&1, tag_scope))
-
-    word_counts_by_tag =
-      Enum.reduce(all, %{}, fn progress, acc ->
-        Enum.reduce(progress.tags, acc, fn tag, acc ->
-          Map.update(acc, tag.id, 1, &(&1 + 1))
-        end)
-      end)
+    words = result.words
+    page = result.page
+    total_pages = result.total_pages
 
     due_count =
       Vocabulary.count_due_words(user.id,
-        tags: if(untagged?, do: :untagged, else: selected_tag_ids),
+        tags: tag_scope,
         tag_match: tag_match,
         language: language_code
       )
+
+    pending_definitions_count =
+      Enum.count(words, fn progress -> WordLookup.lookup_eligible?(progress.dictionary_entry) end)
 
     assign(socket,
       filter: filter,
@@ -442,8 +458,8 @@ defmodule LanguageAppWeb.VocabLive do
       selected_tag_ids: selected_tag_ids,
       untagged?: untagged?,
       tag_match: tag_match,
-      word_counts_by_tag: word_counts_by_tag,
-      untagged_count: Enum.count(all, &(&1.tags == [])),
+      word_counts_by_tag: stats.tag_counts,
+      untagged_count: stats.untagged_count,
       search_form: to_form(%{"query" => query}),
       due_count: due_count,
       review_path:
@@ -455,6 +471,9 @@ defmodule LanguageAppWeb.VocabLive do
           socket.assigns.route_prefix
         ),
       counts: counts,
+      page: page,
+      total_pages: total_pages,
+      pending_definitions_count: pending_definitions_count,
       words_empty?: words == [],
       has_saved_words?: counts.all > 0
     )
@@ -462,6 +481,8 @@ defmodule LanguageAppWeb.VocabLive do
   end
 
   defp build_params(state) do
+    page = Map.get(state, :page, 1)
+
     %{}
     |> maybe_put("filter", if(state.filter != "all", do: state.filter))
     |> maybe_put("q", if(state.query != "", do: state.query))
@@ -477,6 +498,7 @@ defmodule LanguageAppWeb.VocabLive do
       "edit_tags",
       if(is_integer(state.edit_tags_entry_id), do: Integer.to_string(state.edit_tags_entry_id))
     )
+    |> maybe_put("page", if(is_integer(page) and page > 1, do: Integer.to_string(page)))
   end
 
   defp tags_param_value(_tag_ids, true), do: "untagged"
@@ -504,7 +526,7 @@ defmodule LanguageAppWeb.VocabLive do
 
   defp canonical_params(params) do
     params
-    |> Map.take(~w(filter q tags tag_match import edit_tags))
+    |> Map.take(~w(filter q tags tag_match import edit_tags page))
     |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
     |> Map.new()
   end
@@ -556,13 +578,20 @@ defmodule LanguageAppWeb.VocabLive do
 
   defp parse_tags_param(_value, _owned_tags), do: {[], false}
 
-  defp parse_edit_tags(value, saved_words) do
+  defp parse_edit_tags(user_id, value) do
     case parse_id(value) do
       nil ->
         nil
 
       id ->
-        if Enum.any?(saved_words, &(&1.dictionary_entry_id == id)), do: id, else: nil
+        if Vocabulary.get_user_progress(user_id, id), do: id, else: nil
+    end
+  end
+
+  defp parse_page(value) do
+    case parse_id(value) do
+      nil -> 1
+      page -> page
     end
   end
 
@@ -578,16 +607,15 @@ defmodule LanguageAppWeb.VocabLive do
   defp parse_id(_value), do: nil
 
   defp enqueue_missing_word_audio(%{imported_entry_ids: entry_ids}) do
-    Enum.each(entry_ids, fn entry_id ->
-      case Vocabulary.get_dictionary_entry(entry_id) do
-        %{audio_url: url} when is_binary(url) and url != "" -> :ok
-        %{} -> GenerateWordAudioWorker.enqueue(entry_id)
-        _ -> :ok
-      end
-    end)
+    entry_ids
+    |> Vocabulary.get_dictionary_entries()
+    |> Enum.filter(&(not present_string?(&1.audio_url)))
+    |> Enum.each(fn entry -> GenerateWordAudioWorker.enqueue(entry.id) end)
   end
 
   defp enqueue_missing_word_audio(_report), do: :ok
+
+  defp present_string?(value), do: is_binary(value) and String.trim(value) != ""
 
   defp import_form(params) do
     defaults = %{
@@ -723,34 +751,6 @@ defmodule LanguageAppWeb.VocabLive do
 
   defp word_dom_id(%{dictionary_entry_id: entry_id}), do: "vocab-word-#{entry_id}"
 
-  defp matches_filter?(_progress, "all"), do: true
-  defp matches_filter?(progress, status), do: progress.status == status
-
-  defp matches_query?(_progress, query) when query in [nil, ""], do: true
-
-  defp matches_query?(progress, query) do
-    needle = query |> String.trim() |> String.downcase()
-
-    if needle == "" do
-      true
-    else
-      entry = progress.dictionary_entry
-
-      haystack =
-        [
-          entry.simplified,
-          entry.traditional,
-          entry.pinyin,
-          format_definitions(entry.definitions, 10)
-        ]
-        |> Enum.reject(&(&1 in [nil, ""]))
-        |> Enum.join(" ")
-        |> String.downcase()
-
-      String.contains?(haystack, needle)
-    end
-  end
-
   def render(assigns) do
     ~H"""
     <Layouts.app
@@ -784,7 +784,7 @@ defmodule LanguageAppWeb.VocabLive do
               type="button"
               phx-click="toggle_import"
               aria-expanded={to_string(@import_open?)}
-              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-semibold text-primary transition-all duration-150 hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60"
             >
               <.icon name={if @import_open?, do: "hero-x-mark", else: "hero-plus"} class="size-4" />
               {if @import_open?, do: gettext("Close"), else: gettext("Import")}
@@ -896,11 +896,27 @@ defmodule LanguageAppWeb.VocabLive do
             <button
               id="vocab-import-submit"
               type="submit"
-              class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-submit-loading:pointer-events-none phx-submit-loading:opacity-80"
             >
-              <.icon name="hero-arrow-up-tray" class="size-5" />
-              {gettext("Import words")}
+              <.icon
+                name="hero-arrow-path"
+                class="hidden size-5 motion-safe:animate-spin phx-submit-loading:inline-block"
+              />
+              <.icon name="hero-arrow-up-tray" class="size-5 phx-submit-loading:hidden" />
+              <span id="vocab-import-submit-label" class="phx-submit-loading:hidden">
+                {gettext("Import words")}
+              </span>
+              <span class="hidden phx-submit-loading:inline">{gettext("Importing…")}</span>
             </button>
+            <p
+              id="vocab-import-loading-note"
+              role="status"
+              aria-live="polite"
+              class="hidden items-center justify-center gap-1.5 text-xs font-medium text-primary/80 phx-submit-loading:flex"
+            >
+              <.icon name="hero-arrow-path" class="size-3.5 motion-safe:animate-spin" />
+              {gettext("Saving words and queueing definition lookups. Large lists can take a moment.")}
+            </p>
           </.form>
         </section>
 
@@ -1052,7 +1068,7 @@ defmodule LanguageAppWeb.VocabLive do
                 phx-value-filter={key}
                 aria-pressed={to_string(@filter == key)}
                 class={[
-                  "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60",
                   if(@filter == key,
                     do: "border-primary/60 bg-primary/15 text-primary shadow-sm",
                     else:
@@ -1138,7 +1154,7 @@ defmodule LanguageAppWeb.VocabLive do
                 phx-value-tag="all"
                 aria-pressed={to_string(@selected_tag_ids == [] and not @untagged?)}
                 class={[
-                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60",
                   if(@selected_tag_ids == [] and not @untagged?,
                     do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
                     else:
@@ -1159,7 +1175,7 @@ defmodule LanguageAppWeb.VocabLive do
                 phx-value-tag={tag.id}
                 aria-pressed={to_string(tag.id in @selected_tag_ids)}
                 class={[
-                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60",
                   if(tag.id in @selected_tag_ids,
                     do: tag_chip_class(tag) <> " border-transparent shadow-sm",
                     else:
@@ -1181,7 +1197,7 @@ defmodule LanguageAppWeb.VocabLive do
                 phx-value-tag="untagged"
                 aria-pressed={to_string(@untagged?)}
                 class={[
-                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60",
                   if(@untagged?,
                     do: "border-primary/50 bg-primary/15 text-primary shadow-sm",
                     else:
@@ -1211,9 +1227,25 @@ defmodule LanguageAppWeb.VocabLive do
               placeholder={vocab_search_placeholder(@language)}
               phx-debounce="200"
               autocomplete="off"
-              class="w-full input bg-base-100/60"
+              class="w-full input bg-base-100/60 phx-change-loading:opacity-60"
             />
           </.form>
+        </div>
+
+        <div
+          :if={@pending_definitions_count > 0}
+          id="vocab-definitions-loading-banner"
+          role="status"
+          aria-live="polite"
+          class="flex items-center gap-2 rounded-2xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm font-medium text-primary"
+        >
+          <.icon name="hero-arrow-path" class="size-4 motion-safe:animate-spin" />
+          {ngettext(
+            "Looking up definitions for %{count} word…",
+            "Looking up definitions for %{count} words…",
+            @pending_definitions_count,
+            count: @pending_definitions_count
+          )}
         </div>
 
         <div id="vocab-list" phx-update="stream" class="space-y-3">
@@ -1225,6 +1257,39 @@ defmodule LanguageAppWeb.VocabLive do
             tag_editor_open?={@edit_tags_entry_id == progress.dictionary_entry_id}
           />
         </div>
+
+        <nav
+          :if={@total_pages > 1}
+          id="vocab-pagination"
+          aria-label={gettext("Vocabulary pages")}
+          class="mt-4 flex items-center justify-between gap-3"
+        >
+          <button
+            id="vocab-page-prev"
+            type="button"
+            phx-click="go_page"
+            phx-value-page={@page - 1}
+            disabled={@page <= 1}
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300 bg-base-100/60 px-4 py-2 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60"
+          >
+            <.icon name="hero-chevron-left" class="size-4" />
+            {gettext("Previous")}
+          </button>
+          <span id="vocab-page-info" class="text-xs font-medium tabular-nums text-base-content/60">
+            {gettext("Page %{page} of %{total}", page: @page, total: @total_pages)}
+          </span>
+          <button
+            id="vocab-page-next"
+            type="button"
+            phx-click="go_page"
+            phx-value-page={@page + 1}
+            disabled={@page >= @total_pages}
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-base-300 bg-base-100/60 px-4 py-2 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60"
+          >
+            {gettext("Next")}
+            <.icon name="hero-chevron-right" class="size-4" />
+          </button>
+        </nav>
 
         <div
           :if={@words_empty?}
@@ -1252,7 +1317,7 @@ defmodule LanguageAppWeb.VocabLive do
             id="vocab-reset-filters"
             type="button"
             phx-click="reset_filters"
-            class="mt-4 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-base-300 bg-base-100/60 px-4 py-2 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="mt-4 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-base-300 bg-base-100/60 px-4 py-2 text-sm font-medium text-base-content/80 transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60"
           >
             <.icon name="hero-arrow-path" class="size-4" />
             {gettext("Show all words")}
