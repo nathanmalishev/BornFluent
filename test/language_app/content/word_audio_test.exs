@@ -4,7 +4,7 @@ defmodule LanguageApp.Content.WordAudioTest do
   import Ecto.Query
 
   alias LanguageApp.Vocabulary
-  alias LanguageApp.Content.{Speech, WordAudio, WordLookup}
+  alias LanguageApp.Content.{Speech, WordAudio}
   alias LanguageApp.Content.Speech.Fake, as: SpeechFake
   alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Storage.Local
@@ -223,7 +223,7 @@ defmodule LanguageApp.Content.WordAudioTest do
   end
 
   describe "GenerateWordAudioWorker" do
-    test "generates for entries without audio, broadcasts, and skips entries that already have it" do
+    test "generates for entries without audio and skips entries that already have it" do
       missing = dictionary_entry_fixture(%{simplified: "苹果", pinyin: "píng guǒ"})
 
       existing =
@@ -233,15 +233,12 @@ defmodule LanguageApp.Content.WordAudioTest do
           audio_url: "seed/audio/words/book.mp3"
         })
 
-      WordLookup.subscribe()
-
       assert {:ok, %{dictionary_entry_id: id, skipped: false}} =
                GenerateWordAudioWorker.perform(%Oban.Job{
                  args: %{"dictionary_entry_id" => missing.id}
                })
 
       assert id == missing.id
-      assert_receive {:word_definitions_updated, [^id]}
       assert Vocabulary.get_dictionary_entry(missing.id).audio_url =~ "audio/words/"
       assert length(SpeechFake.calls()) == 1
 
@@ -251,7 +248,6 @@ defmodule LanguageApp.Content.WordAudioTest do
                })
 
       assert existing_id == existing.id
-      refute_receive {:word_definitions_updated, _}, 50
       assert length(SpeechFake.calls()) == 1
 
       assert {:cancel, message} =

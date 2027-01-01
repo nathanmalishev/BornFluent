@@ -359,6 +359,11 @@ defmodule LanguageAppWeb.VocabLiveTest do
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
       assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
 
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(GenerateWordAudioWorker)),
+        set: [state: "executing"]
+      )
+
       {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
 
       assert has_element?(view, "#vocab-word-#{entry.id}")
@@ -375,9 +380,76 @@ defmodule LanguageAppWeb.VocabLiveTest do
         |> Ecto.Changeset.change(audio_url: "test/audio/words/pending-cleared.mp3")
         |> Repo.update()
 
-      :ok = WordLookup.broadcast_updated([entry.id])
+      # Oban emits telemetry after the job state is persisted as completed.
+      :telemetry.execute(
+        [:oban, :job, :stop],
+        %{},
+        %{
+          job: word_audio_job(entry),
+          state: :success,
+          result: {:ok, %{skipped: false}}
+        }
+      )
 
       refute has_element?(view, "#vocab-audio-loading-#{entry.id}")
+    end
+
+    test "clears a pending audio indicator when its job is discarded", %{
+      conn: conn,
+      user: user
+    } do
+      entry = dictionary_entry_fixture(%{definitions: ["banana"]})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      assert has_element?(view, "#vocab-audio-loading-#{entry.id}")
+
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(GenerateWordAudioWorker)),
+        set: [state: "discarded"]
+      )
+
+      :telemetry.execute(
+        [:oban, :job, :exception],
+        %{},
+        %{
+          job: word_audio_job(entry),
+          state: :discard,
+          result: {:error, :tts_failed}
+        }
+      )
+
+      refute has_element?(view, "#vocab-audio-loading-#{entry.id}")
+    end
+
+    test "keeps a pending audio indicator while its job remains retryable", %{
+      conn: conn,
+      user: user
+    } do
+      entry = dictionary_entry_fixture(%{definitions: ["cherry"]})
+      {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
+      assert :ok = GenerateWordAudioWorker.enqueue(entry.id)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/vocab")
+      assert has_element?(view, "#vocab-audio-loading-#{entry.id}")
+
+      Repo.update_all(
+        from(j in Oban.Job, where: j.worker == ^inspect(GenerateWordAudioWorker)),
+        set: [state: "retryable"]
+      )
+
+      :telemetry.execute(
+        [:oban, :job, :exception],
+        %{},
+        %{
+          job: word_audio_job(entry),
+          state: :failure,
+          result: {:error, :tts_failed}
+        }
+      )
+
+      assert has_element?(view, "#vocab-audio-loading-#{entry.id}")
     end
 
     test "imports words as saved, learning, or known", %{conn: conn, user: user} do
@@ -1017,6 +1089,13 @@ defmodule LanguageAppWeb.VocabLiveTest do
       refute has_element?(view, "#vocab-word-#{page_two_entry.id}")
       assert vocab_card_count(view) == 50
     end
+  end
+
+  defp word_audio_job(entry) do
+    %Oban.Job{
+      worker: inspect(GenerateWordAudioWorker),
+      args: %{"dictionary_entry_id" => entry.id}
+    }
   end
 
   defp vocab_card_count(view) do
