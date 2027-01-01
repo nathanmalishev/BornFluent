@@ -720,7 +720,7 @@ e.g. `LanguageApp.MobileAPI.ContentIds` (or `LanguageApp.MobileContentIds`).
 
 Sources (in this repo): `priv/repo/seed_data/stories.json` (156 stories; the
 first 123 legacy stories keep their original IDs), `priv/repo/seed_data/ru/stories.json` (19 stories),
-`priv/repo/seed_data/es/stories.json` (19 stories), `priv/data/hsk_words.json`
+`priv/repo/seed_data/es/stories.json` (37 stories), `priv/data/hsk_words.json`
 (11,092 rows → 11,008 deduped entries), `priv/data/ru/words.json` (317 entries),
 and `priv/data/es/words.json` (549 entries). Per-language dictionary story IDs use
 that language's manifest order and its own audio key prefix (`seed/`, `ru/seed/`, `es/seed/`).
@@ -753,7 +753,7 @@ story/chapter/sentence mobile ID (shipped apps and saved `referenceSentenceId`
 values would then resolve to unrelated sentences). Add new stories only at the
 end of the manifest: `SeedManifest.save!/2` preserves order and
 `SeedManifest.upsert_story/3` replaces matching stories in place. The first 123
-Chinese stories, first 9 Russian stories, and all 19 Spanish seed stories are pinned by
+Chinese stories, first 9 Russian stories, and all 37 Spanish seed stories are pinned by
 `test/fixtures/legacy_mobile_story_order.json` + `content_ids_test.exs`.
 
 Ranges used by the bundled catalog (avoid collisions for custom stories):

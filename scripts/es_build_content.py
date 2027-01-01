@@ -3,7 +3,7 @@
 
 Generates:
   * priv/data/es/words.json                (curated CEFR A1-C2 vocabulary)
-  * priv/repo/seed_data/es/stories.json    (curated 19-story graded reader manifest)
+  * priv/repo/seed_data/es/stories.json    (curated 37-story graded reader manifest)
   * priv/static/uploads/es/seed/covers/*.svg (deterministic cover art)
 
 Source stories live in priv/data/es/stories_source.json. Everything here is
@@ -51,7 +51,7 @@ ALLOWED_POS = {
     "phrase",
 }
 LEVEL_LABELS = {1: "A1", 2: "A2", 3: "B1", 4: "B2", 5: "C1", 6: "C2"}
-LEVEL_DISTRIBUTION = {1: 4, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3}
+LEVEL_DISTRIBUTION = {1: 7, 2: 6, 3: 6, 4: 6, 5: 6, 6: 6}
 
 # ---------------------------------------------------------------------------
 # Spanish reading aid (stress marking) and orthography helpers
@@ -3639,7 +3639,7 @@ Spanish tokenizer, importer, validator, seed manifest, and offline app setup.
 
 The Spanish headwords, stress-marked reading aids (acute accents showing
 syllable stress), English glosses, CEFR level assignments (`hsk_level`
-1=A1 ... 6=C2), parts of speech, inflection tables, and all 19 graded-reader
+1=A1 ... 6=C2), parts of speech, inflection tables, and all 37 graded-reader
 stories were authored for this fixture. They are not a bulk export of any
 dictionary or frequency corpus.
 
@@ -3672,8 +3672,8 @@ present to reproduce the documented ranking.
 ## Audio
 
 Committed Spanish audio lives under `priv/static/uploads/es/seed/`
-(549 word clips, 369 number clips, 285 target + 285 English sentence clips,
-57 chapter clips) and was generated offline with `scripts/es_generate_audio.py`
+(549 word clips, 369 number clips, 573 target + 573 English sentence clips,
+111 chapter clips) and was generated offline with `scripts/es_generate_audio.py`
 using `edge-tts` and the same **Azure AI Speech** Spanish (`es-ES`) neural
 voices; `mix content.generate_word_audio --language es` and
 `mix content.generate_number_audio --language es` can also regenerate clips
@@ -3758,15 +3758,20 @@ def validate_all(words: list[dict], manifest: dict, source: dict) -> dict:
                 errors.append(f"form reading mismatch {w['simplified']}: {form}")
 
     # Story checks
-    if manifest["story_count"] != 19:
-        errors.append(f"story_count {manifest['story_count']} != 19")
+    expected_story_count = sum(LEVEL_DISTRIBUTION.values())
+    if manifest["story_count"] != expected_story_count:
+        errors.append(
+            f"story_count {manifest['story_count']} != {expected_story_count}"
+        )
     expected_levels = {str(k): v for k, v in LEVEL_DISTRIBUTION.items()}
     if manifest["stories_by_level"] != expected_levels:
         errors.append(
             f"stories_by_level {manifest['stories_by_level']} != {expected_levels}"
         )
-    if len(manifest["stories"]) != 19:
-        errors.append("manifest stories list length != 19")
+    if len(manifest["stories"]) != expected_story_count:
+        errors.append(
+            f"manifest stories list length != {expected_story_count}"
+        )
     headword_map, form_map = build_lookup(words)
     slugs = [s["slug"] for s in manifest["stories"]]
     if len(set(slugs)) != len(slugs):

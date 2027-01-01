@@ -15,7 +15,7 @@ mix setup
 `mix setup` runs `deps.get`, `ecto.setup` (`ecto.create`, `ecto.migrate`, `priv/repo/seeds.exs`), `assets.setup`, and `assets.build`.
 
 - [ ] `mix setup` completes without errors.
-- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries), 156 restored Chinese seed stories across HSK levels 1–9, plus Russian (317 entries / 19 stories) and Spanish (549 entries / 3,971 forms / 19 stories) starter fixtures when their data files are present.
+- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries), 156 restored Chinese seed stories across HSK levels 1–9, plus Russian (317 entries / 19 stories) and Spanish (549 entries / 3,971 forms / 37 stories) starter fixtures when their data files are present.
 - [ ] `.env` is **not** required for setup or for this manual walkthrough. If regenerating content, `config/runtime.exs` loads a git-ignored `.env` via Dotenvy (existing shell variables take precedence).
 
 Reset the local dev database and re-seed (destructive for local users/progress):
