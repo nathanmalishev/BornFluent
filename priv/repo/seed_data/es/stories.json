@@ -44715,18 +44715,18 @@
           "title_zh": "La mañana del viaje",
           "title_en": "The Morning of the Trip",
           "audio_url": "es/seed/audio/es1-6/chapter-1.mp3",
-          "audio_duration_ms": 19392,
+          "audio_duration_ms": 19488,
           "sentences": [
             {
               "position": 0,
               "speaker": "narrator",
-              "zh_text": "Ayer fui a la ciudad en autobús con mi hija.",
-              "pinyin": "Ayér fui a la ciudád en autobús con mi híja.",
-              "en_text": "Yesterday I went to the city by bus with my daughter.",
+              "zh_text": "Ayer tomé el autobús a la ciudad con mi hija.",
+              "pinyin": "Ayér tomé el autobús a la ciudád con mi híja.",
+              "en_text": "Yesterday I took the bus to the city with my daughter.",
               "audio_url": "es/seed/audio/es1-6/chapter-1/sentence-1.mp3",
               "english_audio_url": "es/seed/audio/es1-6/chapter-1/sentence-1-en.mp3",
               "audio_start_ms": 0,
-              "audio_end_ms": 3384,
+              "audio_end_ms": 3480,
               "tokens": [
                 {
                   "position": 0,
@@ -44739,85 +44739,85 @@
                   "dictionary_simplified": "ayer",
                   "dictionary_pinyin": "ayér",
                   "start_ms": 100,
-                  "end_ms": 412
+                  "end_ms": 425
                 },
                 {
                   "position": 1,
-                  "surface": "fui",
-                  "lemma": "ser",
-                  "pinyin": "fui",
+                  "surface": "tomé",
+                  "lemma": "tomar",
+                  "pinyin": "tomé",
                   "hsk_level": 1,
                   "char_start": 5,
-                  "char_end": 8,
-                  "dictionary_simplified": "ser",
-                  "dictionary_pinyin": "ser",
-                  "start_ms": 412,
-                  "end_ms": 662
+                  "char_end": 9,
+                  "dictionary_simplified": "tomar",
+                  "dictionary_pinyin": "tomár",
+                  "start_ms": 425,
+                  "end_ms": 738
                 },
                 {
                   "position": 2,
-                  "surface": "a",
-                  "lemma": "a",
-                  "pinyin": "a",
+                  "surface": "el",
+                  "lemma": "el",
+                  "pinyin": "el",
                   "hsk_level": 1,
-                  "char_start": 9,
-                  "char_end": 10,
-                  "dictionary_simplified": "a",
-                  "dictionary_pinyin": "a",
-                  "start_ms": 662,
-                  "end_ms": 725
+                  "char_start": 10,
+                  "char_end": 12,
+                  "dictionary_simplified": "el",
+                  "dictionary_pinyin": "el",
+                  "start_ms": 738,
+                  "end_ms": 862
                 },
                 {
                   "position": 3,
-                  "surface": "la",
-                  "lemma": "el",
-                  "pinyin": "la",
-                  "hsk_level": 1,
-                  "char_start": 11,
-                  "char_end": 13,
-                  "dictionary_simplified": "el",
-                  "dictionary_pinyin": "el",
-                  "start_ms": 725,
-                  "end_ms": 838
-                },
-                {
-                  "position": 4,
-                  "surface": "ciudad",
-                  "lemma": "ciudad",
-                  "pinyin": "ciudád",
-                  "hsk_level": 1,
-                  "char_start": 14,
-                  "char_end": 20,
-                  "dictionary_simplified": "ciudad",
-                  "dictionary_pinyin": "ciudád",
-                  "start_ms": 838,
-                  "end_ms": 1212
-                },
-                {
-                  "position": 5,
-                  "surface": "en",
-                  "lemma": "en",
-                  "pinyin": "en",
-                  "hsk_level": 1,
-                  "char_start": 21,
-                  "char_end": 23,
-                  "dictionary_simplified": "en",
-                  "dictionary_pinyin": "en",
-                  "start_ms": 1212,
-                  "end_ms": 1325
-                },
-                {
-                  "position": 6,
                   "surface": "autobús",
                   "lemma": "autobús",
                   "pinyin": "autobús",
                   "hsk_level": 1,
-                  "char_start": 24,
-                  "char_end": 31,
+                  "char_start": 13,
+                  "char_end": 20,
                   "dictionary_simplified": "autobús",
                   "dictionary_pinyin": "autobús",
-                  "start_ms": 1325,
-                  "end_ms": 1825
+                  "start_ms": 862,
+                  "end_ms": 1375
+                },
+                {
+                  "position": 4,
+                  "surface": "a",
+                  "lemma": "a",
+                  "pinyin": "a",
+                  "hsk_level": 1,
+                  "char_start": 21,
+                  "char_end": 22,
+                  "dictionary_simplified": "a",
+                  "dictionary_pinyin": "a",
+                  "start_ms": 1375,
+                  "end_ms": 1425
+                },
+                {
+                  "position": 5,
+                  "surface": "la",
+                  "lemma": "el",
+                  "pinyin": "la",
+                  "hsk_level": 1,
+                  "char_start": 23,
+                  "char_end": 25,
+                  "dictionary_simplified": "el",
+                  "dictionary_pinyin": "el",
+                  "start_ms": 1425,
+                  "end_ms": 1538
+                },
+                {
+                  "position": 6,
+                  "surface": "ciudad",
+                  "lemma": "ciudad",
+                  "pinyin": "ciudád",
+                  "hsk_level": 1,
+                  "char_start": 26,
+                  "char_end": 32,
+                  "dictionary_simplified": "ciudad",
+                  "dictionary_pinyin": "ciudád",
+                  "start_ms": 1538,
+                  "end_ms": 1888
                 },
                 {
                   "position": 7,
@@ -44825,12 +44825,12 @@
                   "lemma": "con",
                   "pinyin": "con",
                   "hsk_level": 1,
-                  "char_start": 32,
-                  "char_end": 35,
+                  "char_start": 33,
+                  "char_end": 36,
                   "dictionary_simplified": "con",
                   "dictionary_pinyin": "con",
-                  "start_ms": 1825,
-                  "end_ms": 1988
+                  "start_ms": 1888,
+                  "end_ms": 2062
                 },
                 {
                   "position": 8,
@@ -44838,12 +44838,12 @@
                   "lemma": "mi",
                   "pinyin": "mi",
                   "hsk_level": 1,
-                  "char_start": 36,
-                  "char_end": 38,
+                  "char_start": 37,
+                  "char_end": 39,
                   "dictionary_simplified": "mi",
                   "dictionary_pinyin": "mi",
-                  "start_ms": 1988,
-                  "end_ms": 2125
+                  "start_ms": 2062,
+                  "end_ms": 2212
                 },
                 {
                   "position": 9,
@@ -44851,12 +44851,12 @@
                   "lemma": "hija",
                   "pinyin": "híja",
                   "hsk_level": 1,
-                  "char_start": 39,
-                  "char_end": 43,
+                  "char_start": 40,
+                  "char_end": 44,
                   "dictionary_simplified": "hija",
                   "dictionary_pinyin": "híja",
-                  "start_ms": 2125,
-                  "end_ms": 2388
+                  "start_ms": 2212,
+                  "end_ms": 2488
                 }
               ]
             },
@@ -44868,8 +44868,8 @@
               "en_text": "My daughter is twelve years old and wants to come with me.",
               "audio_url": "es/seed/audio/es1-6/chapter-1/sentence-2.mp3",
               "english_audio_url": "es/seed/audio/es1-6/chapter-1/sentence-2-en.mp3",
-              "audio_start_ms": 3384,
-              "audio_end_ms": 6960,
+              "audio_start_ms": 3480,
+              "audio_end_ms": 7056,
               "tokens": [
                 {
                   "position": 0,
@@ -44998,8 +44998,8 @@
               "en_text": "In her hand she carries a key and a pencil.",
               "audio_url": "es/seed/audio/es1-6/chapter-1/sentence-3.mp3",
               "english_audio_url": "es/seed/audio/es1-6/chapter-1/sentence-3-en.mp3",
-              "audio_start_ms": 6960,
-              "audio_end_ms": 9984,
+              "audio_start_ms": 7056,
+              "audio_end_ms": 10080,
               "tokens": [
                 {
                   "position": 0,
@@ -45128,8 +45128,8 @@
               "en_text": "The street is easy to walk along.",
               "audio_url": "es/seed/audio/es1-6/chapter-1/sentence-4.mp3",
               "english_audio_url": "es/seed/audio/es1-6/chapter-1/sentence-4-en.mp3",
-              "audio_start_ms": 9984,
-              "audio_end_ms": 12672,
+              "audio_start_ms": 10080,
+              "audio_end_ms": 12768,
               "tokens": [
                 {
                   "position": 0,
@@ -45219,8 +45219,8 @@
               "en_text": "There is a shop with red and blue clothes.",
               "audio_url": "es/seed/audio/es1-6/chapter-1/sentence-5.mp3",
               "english_audio_url": "es/seed/audio/es1-6/chapter-1/sentence-5-en.mp3",
-              "audio_start_ms": 12672,
-              "audio_end_ms": 15816,
+              "audio_start_ms": 12768,
+              "audio_end_ms": 15912,
               "tokens": [
                 {
                   "position": 0,
@@ -45336,8 +45336,8 @@
               "en_text": "I buy a green shirt and black shoes.",
               "audio_url": "es/seed/audio/es1-6/chapter-1/sentence-6.mp3",
               "english_audio_url": "es/seed/audio/es1-6/chapter-1/sentence-6-en.mp3",
-              "audio_start_ms": 15816,
-              "audio_end_ms": 19392,
+              "audio_start_ms": 15912,
+              "audio_end_ms": 19488,
               "tokens": [
                 {
                   "position": 0,
@@ -46974,8 +46974,8 @@
             {
               "position": 5,
               "speaker": "narrator",
-              "zh_text": "El domingo mi hija está triste, pero yo estoy contento.",
-              "pinyin": "El domíngo mi híja está tríste, péro yo estóy conténto.",
+              "zh_text": "El domingo mi hija está triste, pero yo estoy contenta.",
+              "pinyin": "El domíngo mi híja está tríste, péro yo estóy conténta.",
               "en_text": "On Sunday my daughter is sad, but I am happy.",
               "audio_url": "es/seed/audio/es1-6/chapter-3/sentence-6.mp3",
               "english_audio_url": "es/seed/audio/es1-6/chapter-3/sentence-6-en.mp3",
@@ -46993,7 +46993,7 @@
                   "dictionary_simplified": "el",
                   "dictionary_pinyin": "el",
                   "start_ms": 100,
-                  "end_ms": 238
+                  "end_ms": 250
                 },
                 {
                   "position": 1,
@@ -47005,8 +47005,8 @@
                   "char_end": 10,
                   "dictionary_simplified": "domingo",
                   "dictionary_pinyin": "domíngo",
-                  "start_ms": 238,
-                  "end_ms": 688
+                  "start_ms": 250,
+                  "end_ms": 700
                 },
                 {
                   "position": 2,
@@ -47018,8 +47018,8 @@
                   "char_end": 13,
                   "dictionary_simplified": "mi",
                   "dictionary_pinyin": "mi",
-                  "start_ms": 688,
-                  "end_ms": 825
+                  "start_ms": 700,
+                  "end_ms": 838
                 },
                 {
                   "position": 3,
@@ -47031,8 +47031,8 @@
                   "char_end": 18,
                   "dictionary_simplified": "hija",
                   "dictionary_pinyin": "híja",
-                  "start_ms": 825,
-                  "end_ms": 1038
+                  "start_ms": 838,
+                  "end_ms": 1050
                 },
                 {
                   "position": 4,
@@ -47044,8 +47044,8 @@
                   "char_end": 23,
                   "dictionary_simplified": "estar",
                   "dictionary_pinyin": "estár",
-                  "start_ms": 1038,
-                  "end_ms": 1238
+                  "start_ms": 1050,
+                  "end_ms": 1250
                 },
                 {
                   "position": 5,
@@ -47057,8 +47057,8 @@
                   "char_end": 30,
                   "dictionary_simplified": "triste",
                   "dictionary_pinyin": "tríste",
-                  "start_ms": 1238,
-                  "end_ms": 1675
+                  "start_ms": 1250,
+                  "end_ms": 1688
                 },
                 {
                   "position": 6,
@@ -47101,9 +47101,9 @@
                 },
                 {
                   "position": 9,
-                  "surface": "contento",
+                  "surface": "contenta",
                   "lemma": "contento",
-                  "pinyin": "conténto",
+                  "pinyin": "conténta",
                   "hsk_level": 1,
                   "char_start": 46,
                   "char_end": 54,
@@ -61666,18 +61666,18 @@
           "title_zh": "La conversación",
           "title_en": "The Conversation",
           "audio_url": "es/seed/audio/es3-4/chapter-2.mp3",
-          "audio_duration_ms": 17904,
+          "audio_duration_ms": 18024,
           "sentences": [
             {
               "position": 0,
               "speaker": "narrator",
-              "zh_text": "La conversación trata del pasado y del siguiente paso.",
-              "pinyin": "La conversación tráta del pasádo y del siguiénte páso.",
-              "en_text": "The conversation deals with the past and the next step.",
+              "zh_text": "La conversación trata del pasado y del siguiente proyecto.",
+              "pinyin": "La conversación tráta del pasádo y del siguiénte proyécto.",
+              "en_text": "The conversation deals with the past and the next project.",
               "audio_url": "es/seed/audio/es3-4/chapter-2/sentence-1.mp3",
               "english_audio_url": "es/seed/audio/es3-4/chapter-2/sentence-1-en.mp3",
               "audio_start_ms": 0,
-              "audio_end_ms": 3888,
+              "audio_end_ms": 4008,
               "tokens": [
                 {
                   "position": 0,
@@ -61742,7 +61742,7 @@
                   "dictionary_simplified": "pasado",
                   "dictionary_pinyin": "pasádo",
                   "start_ms": 1412,
-                  "end_ms": 1850
+                  "end_ms": 1838
                 },
                 {
                   "position": 5,
@@ -61754,8 +61754,8 @@
                   "char_end": 34,
                   "dictionary_simplified": "y",
                   "dictionary_pinyin": "y",
-                  "start_ms": 1850,
-                  "end_ms": 1912
+                  "start_ms": 1838,
+                  "end_ms": 1900
                 },
                 {
                   "position": 6,
@@ -61767,8 +61767,8 @@
                   "char_end": 38,
                   "dictionary_simplified": "del",
                   "dictionary_pinyin": "del",
-                  "start_ms": 1912,
-                  "end_ms": 2075
+                  "start_ms": 1900,
+                  "end_ms": 2062
                 },
                 {
                   "position": 7,
@@ -61780,21 +61780,21 @@
                   "char_end": 48,
                   "dictionary_simplified": "siguiente",
                   "dictionary_pinyin": "siguiénte",
-                  "start_ms": 2075,
-                  "end_ms": 2538
+                  "start_ms": 2062,
+                  "end_ms": 2512
                 },
                 {
                   "position": 8,
-                  "surface": "paso",
-                  "lemma": "pasar",
-                  "pinyin": "páso",
+                  "surface": "proyecto",
+                  "lemma": "proyecto",
+                  "pinyin": "proyécto",
                   "hsk_level": 2,
                   "char_start": 49,
-                  "char_end": 53,
-                  "dictionary_simplified": "pasar",
-                  "dictionary_pinyin": "pasár",
-                  "start_ms": 2538,
-                  "end_ms": 2912
+                  "char_end": 57,
+                  "dictionary_simplified": "proyecto",
+                  "dictionary_pinyin": "proyécto",
+                  "start_ms": 2512,
+                  "end_ms": 3025
                 }
               ]
             },
@@ -61806,8 +61806,8 @@
               "en_text": "An old man tells his own story about the river.",
               "audio_url": "es/seed/audio/es3-4/chapter-2/sentence-2.mp3",
               "english_audio_url": "es/seed/audio/es3-4/chapter-2/sentence-2-en.mp3",
-              "audio_start_ms": 3888,
-              "audio_end_ms": 7560,
+              "audio_start_ms": 4008,
+              "audio_end_ms": 7680,
               "tokens": [
                 {
                   "position": 0,
@@ -61936,8 +61936,8 @@
               "en_text": "Nobody wants to forget the memory of the deep river.",
               "audio_url": "es/seed/audio/es3-4/chapter-2/sentence-3.mp3",
               "english_audio_url": "es/seed/audio/es3-4/chapter-2/sentence-3-en.mp3",
-              "audio_start_ms": 7560,
-              "audio_end_ms": 11328,
+              "audio_start_ms": 7680,
+              "audio_end_ms": 11448,
               "tokens": [
                 {
                   "position": 0,
@@ -62053,8 +62053,8 @@
               "en_text": "Each person can practise with the group.",
               "audio_url": "es/seed/audio/es3-4/chapter-2/sentence-4.mp3",
               "english_audio_url": "es/seed/audio/es3-4/chapter-2/sentence-4-en.mp3",
-              "audio_start_ms": 11328,
-              "audio_end_ms": 14568,
+              "audio_start_ms": 11448,
+              "audio_end_ms": 14688,
               "tokens": [
                 {
                   "position": 0,
@@ -62157,8 +62157,8 @@
               "en_text": "The company offers support and a meeting.",
               "audio_url": "es/seed/audio/es3-4/chapter-2/sentence-5.mp3",
               "english_audio_url": "es/seed/audio/es3-4/chapter-2/sentence-5-en.mp3",
-              "audio_start_ms": 14568,
-              "audio_end_ms": 17904,
+              "audio_start_ms": 14688,
+              "audio_end_ms": 18024,
               "tokens": [
                 {
                   "position": 0,
@@ -63131,11 +63131,6 @@
           "audio_url": "es/seed/audio/words/828d177c1184c2313b1efecb.mp3"
         },
         {
-          "simplified": "pasar",
-          "pinyin": "pasár",
-          "audio_url": "es/seed/audio/words/cdc620fe0e3f5054b40a6844.mp3"
-        },
-        {
           "simplified": "persona",
           "pinyin": "persóna",
           "audio_url": "es/seed/audio/words/37107efe6172bf0f2f1ee369.mp3"
@@ -63179,6 +63174,11 @@
           "simplified": "proponer",
           "pinyin": "proponér",
           "audio_url": "es/seed/audio/words/92d58ed947738e9fa4cb9d1c.mp3"
+        },
+        {
+          "simplified": "proyecto",
+          "pinyin": "proyécto",
+          "audio_url": "es/seed/audio/words/2a537098407ab1eb7540cefa.mp3"
         },
         {
           "simplified": "que",

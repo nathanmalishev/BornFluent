@@ -1860,8 +1860,8 @@
           "title_en": "The Morning of the Trip",
           "sentences": [
             {
-              "zh_text": "Ayer fui a la ciudad en autobús con mi hija.",
-              "en_text": "Yesterday I went to the city by bus with my daughter."
+              "zh_text": "Ayer tomé el autobús a la ciudad con mi hija.",
+              "en_text": "Yesterday I took the bus to the city with my daughter."
             },
             {
               "zh_text": "Mi hija tiene doce años y quiere venir conmigo.",
@@ -1940,7 +1940,7 @@
               "en_text": "In the shop there are one hundred apples and zero eggs."
             },
             {
-              "zh_text": "El domingo mi hija está triste, pero yo estoy contento.",
+              "zh_text": "El domingo mi hija está triste, pero yo estoy contenta.",
               "en_text": "On Sunday my daughter is sad, but I am happy."
             }
           ]
@@ -2381,8 +2381,8 @@
           "title_en": "The Conversation",
           "sentences": [
             {
-              "zh_text": "La conversación trata del pasado y del siguiente paso.",
-              "en_text": "The conversation deals with the past and the next step."
+              "zh_text": "La conversación trata del pasado y del siguiente proyecto.",
+              "en_text": "The conversation deals with the past and the next project."
             },
             {
               "zh_text": "Un anciano cuenta una historia propia sobre el río.",
