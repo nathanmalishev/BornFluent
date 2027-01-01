@@ -1,6 +1,7 @@
 defmodule LanguageAppWeb.LegalController do
   @moduledoc """
-  Public legal pages: `/privacy` (privacy policy + AI disclosure) and `/terms`.
+  Public legal and support pages: `/privacy`, `/terms`, `/attribution`,
+  `/support`, and `/data-deletion`.
   """
   use LanguageAppWeb, :controller
 
@@ -34,6 +35,26 @@ defmodule LanguageAppWeb.LegalController do
       effective_date: effective_date(),
       terms_version: Terms.current_version(),
       canonical_url: url(~p"/terms")
+    )
+  end
+
+  def support(conn, _params) do
+    render(conn, :support,
+      page_title: "Support",
+      page_description:
+        "BornFluent support: contact email, reporting community content, blocking authors, and account deletion help.",
+      effective_date: effective_date(),
+      canonical_url: url(~p"/support")
+    )
+  end
+
+  def data_deletion(conn, _params) do
+    render(conn, :data_deletion,
+      page_title: "Delete Your Account and Data",
+      page_description:
+        "How to delete your BornFluent account and data in the app or by email, what is removed, and backup retention.",
+      effective_date: effective_date(),
+      canonical_url: url(~p"/data-deletion")
     )
   end
 

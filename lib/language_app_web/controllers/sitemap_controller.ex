@@ -17,6 +17,8 @@ defmodule LanguageAppWeb.SitemapController do
     body = """
     User-agent: *
     Allow: /
+    Allow: /support
+    Allow: /data-deletion
     Disallow: /users/
     Disallow: /vocab
     Disallow: /settings
@@ -38,7 +40,9 @@ defmodule LanguageAppWeb.SitemapController do
     urls = [
       %{loc: url(~p"/"), lastmod: today, changefreq: "daily", priority: "1.0"},
       %{loc: url(~p"/privacy"), lastmod: today, changefreq: "yearly", priority: "0.3"},
-      %{loc: url(~p"/terms"), lastmod: today, changefreq: "yearly", priority: "0.3"}
+      %{loc: url(~p"/terms"), lastmod: today, changefreq: "yearly", priority: "0.3"},
+      %{loc: url(~p"/support"), lastmod: today, changefreq: "yearly", priority: "0.3"},
+      %{loc: url(~p"/data-deletion"), lastmod: today, changefreq: "yearly", priority: "0.3"}
       | Enum.map(stories, fn story ->
           %{
             loc: url(~p"/stories/#{story.id}"),

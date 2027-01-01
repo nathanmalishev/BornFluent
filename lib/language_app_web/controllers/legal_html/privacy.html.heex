@@ -41,7 +41,27 @@
         </li>
         <li>
           {gettext(
+            "Community and custom-story data: prompts and word lists you submit, generated story content published to the community gallery, your username as the author name, and votes/upvotes."
+          )}
+        </li>
+        <li>
+          {gettext(
+            "Safety and moderation data: reports you submit about community stories (reason, optional details, story id) and the list of authors you block, used to review reports, remove violating content, and hide blocked authors from your view."
+          )}
+        </li>
+        <li>
+          {gettext(
+            "Support correspondence: if you email support, we receive your email address and message to respond to your request."
+          )}
+        </li>
+        <li>
+          {gettext(
             "Local browser storage: your selected theme may be kept in localStorage on your device."
+          )}
+        </li>
+        <li>
+          {gettext(
+            "Local-only progress analytics and reminders: activity history, streaks, daily goals, and reminder settings are kept on your device and are not uploaded to our servers. They are not used for tracking and can be turned off in Settings or cleared by clearing app data on your device."
           )}
         </li>
       </ul>
@@ -56,7 +76,7 @@
       <h2 class="text-base font-semibold text-base-content">{gettext("Service providers")}</h2>
       <p>
         {gettext(
-          "BornFluent runs on Fly.io and stores media in a private Cloudflare R2 bucket. These providers process data on our behalf to host the application and its content."
+          "BornFluent runs on Fly.io and stores media in a private Cloudflare R2 bucket. Story generation and verification use DeepSeek, and word and story audio is generated with Azure AI Speech from text (not learner recordings). These providers process data on our behalf to host the application and generate learning content."
         )}
       </p>
       <p>
@@ -86,7 +106,16 @@
       <h2 class="text-base font-semibold text-base-content">{gettext("AI-generated content")}</h2>
       <p>
         {gettext(
-          "Stories, translations, and audio may be produced with AI services and automatically validated before publication. AI-generated learning content can contain mistakes; please use it as a study aid rather than an authoritative reference. Your account data is not sent to content-generation providers."
+          "Stories, translations, and audio may be produced with AI services and automatically validated before publication. AI-generated learning content can contain mistakes; please use it as a study aid rather than an authoritative reference. Your account data is not sent to content-generation providers; custom-story requests send your prompt or word list and generation settings to DeepSeek only to generate the requested story."
+        )}
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">
+        {gettext("Community content and moderation")}
+      </h2>
+      <p>
+        {gettext(
+          "Community stories are visible to other learners with the author username and word list. Signed-in learners can report a story from the community gallery or reader and can block an author to hide that author's stories from their view. Reports and blocks are used to review content, enforce our Terms, remove violating stories, and restrict abusive accounts. We may remove content or accounts that violate our Terms."
         )}
       </p>
 
@@ -104,8 +133,25 @@
       </h2>
       <p>
         {gettext(
-          "Account and learning data are kept while your account exists. Deleting your account also deletes your practice attempts and per-syllable practice results (database cascade); practice audio is never stored by us. To request deletion of your account or data, email support@bornfluent.app or use the in-app Account → Delete account option."
+          "Account and learning data are kept while your account exists. You can delete your account in the app from Account → Delete account (type DELETE to confirm). Deleting your account also deletes your practice attempts and per-syllable practice results (database cascade), settings, progress, tags, listening data, votes, custom story requests and authored stories, reports you submitted, and block lists; associated data is removed from active systems immediately and from backups within 30 days. Practice audio is never stored by us. Moderation records may be retained only where required for abuse handling or legal compliance. You can also request deletion by emailing support@bornfluent.app or by following the steps at"
         )}
+        <a
+          href="/data-deletion"
+          class="font-medium text-primary underline underline-offset-2"
+        >/data-deletion</a>.
+      </p>
+
+      <h2 class="text-base font-semibold text-base-content">{gettext("Contact")}</h2>
+      <p>
+        {gettext("Questions about this policy, your data, or account deletion can be sent to")}
+        <a
+          href="mailto:support@bornfluent.app"
+          class="font-medium text-primary underline underline-offset-2"
+        >support@bornfluent.app</a>. {gettext("Our support page is at")}
+        <a
+          href="/support"
+          class="font-medium text-primary underline underline-offset-2"
+        >/support</a>.
       </p>
 
       <h2 class="text-base font-semibold text-base-content">{gettext("Changes")}</h2>

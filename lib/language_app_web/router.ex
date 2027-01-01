@@ -100,6 +100,8 @@ defmodule LanguageAppWeb.Router do
     get "/privacy", LegalController, :privacy
     get "/terms", LegalController, :terms
     get "/attribution", LegalController, :attribution
+    get "/support", LegalController, :support
+    get "/data-deletion", LegalController, :data_deletion
     get "/marketing", MarketingController, :show
     post "/terms/accept", TermsController, :accept
   end
@@ -301,10 +303,14 @@ defmodule LanguageAppWeb.Router do
 
     delete "/auth/session", AuthController, :logout
     get "/me", MeController, :show
+    delete "/me", MeController, :delete
     get "/sync", SyncController, :show
     post "/sync", SyncController, :update
     get "/community/liked", CommunityController, :liked
+    post "/community/stories/:id/report", CommunityController, :report
     post "/community/stories/:id/upvote", CommunityController, :upvote
+    post "/community/users/:username/block", CommunityController, :block
+    delete "/community/users/:username/block", CommunityController, :block
     get "/custom/options", CustomStoryController, :options
     post "/custom/word-list/validate", CustomStoryController, :validate_word_list
     post "/custom/requests", CustomStoryController, :create

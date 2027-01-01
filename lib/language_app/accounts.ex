@@ -24,7 +24,10 @@ defmodule LanguageApp.Accounts do
 
   import Ecto.Query
 
+  require Logger
+
   alias LanguageApp.Accounts.{Scope, User, UserToken}
+  alias LanguageApp.Library.Story
   alias LanguageApp.Repo
   alias LanguageApp.Terms
 
@@ -166,6 +169,43 @@ defmodule LanguageApp.Accounts do
   @spec terms_accepted?(User.t() | nil) :: boolean()
   def terms_accepted?(%User{} = user), do: Terms.user_accepted?(user)
   def terms_accepted?(nil), do: false
+
+  @doc """
+  Permanently deletes a user account and all user-owned data in a single
+  transaction.
+
+  Authored custom stories are deleted first (their chapters, sentences, tokens,
+  votes, progress, and reports cascade); deleting the user then cascades
+  tokens, settings, progress, tags, listening data, sync revisions, custom
+  story requests, practice attempts/results, votes, reports submitted by the
+  user, and blocked-author rows. Shared dictionary entries, seed stories,
+  media, and practice reference contours are not deleted.
+
+  Returns `:ok` or `{:error, reason}` when the transaction cannot commit.
+  """
+  @spec delete_account(User.t()) :: :ok | {:error, term()}
+  def delete_account(%User{id: user_id} = user) when is_integer(user_id) do
+    result =
+      Repo.transaction(fn ->
+        Repo.delete_all(from s in Story, where: s.author_id == ^user_id)
+
+        case Repo.delete(user) do
+          {:ok, _deleted} -> :ok
+          {:error, reason} -> Repo.rollback(reason)
+        end
+      end)
+
+    case result do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    error ->
+      Logger.error("Account deletion failed: #{inspect(error.__struct__)}")
+      {:error, error}
+  end
+
+  def delete_account(_user), do: {:error, :invalid_user}
 
   ## Session tokens
 

@@ -7,6 +7,8 @@ defmodule LanguageAppWeb.Mobile.CommunityControllerTest do
   alias LanguageApp.CustomStories
   alias LanguageApp.Library.Story
   alias LanguageApp.MobileAPI.ContentIds
+  alias LanguageApp.Moderation
+  alias LanguageApp.Moderation.UserBlockedAuthor
   alias LanguageApp.Repo
 
   setup do
@@ -376,6 +378,351 @@ defmodule LanguageAppWeb.Mobile.CommunityControllerTest do
       unauth = post(build_conn(), "/api/v1/community/stories/#{missing_id}/upvote")
       assert unauth.status == 401
       assert json_response(unauth, 401)["error"]["code"] == "unauthorized"
+    end
+  end
+
+  describe "POST /api/v1/community/stories/:id/report" do
+    test "requires authentication" do
+      conn = post(build_conn(), "/api/v1/community/stories/1000001/report", %{"reason" => "spam"})
+      assert conn.status == 401
+      assert json_response(conn, 401)["error"]["code"] == "unauthorized"
+    end
+
+    test "stores a report for a published community story", %{
+      author: author,
+      viewer: viewer,
+      viewer_token: viewer_token,
+      ni_entry: ni_entry
+    } do
+      story = community_story(author, ni_entry)
+      mobile_id = ContentIds.custom_story_id(story.id)
+
+      conn =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> post("/api/v1/community/stories/#{mobile_id}/report", %{
+          "reason" => "offensive",
+          "details" => "  mean words  "
+        })
+
+      assert conn.status == 201
+      assert json_response(conn, 201) == %{"reported" => true}
+      assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+
+      assert [report] = Moderation.list_story_reports(story.id)
+      assert report.reporter_id == viewer.id
+      assert report.story_id == story.id
+      assert report.reason == "offensive"
+      assert report.details == "mean words"
+      assert report.status == "open"
+      assert %DateTime{} = report.inserted_at
+    end
+
+    test "trims blank details to nil and allows multiple reports for the same story", %{
+      author: author,
+      viewer_token: viewer_token,
+      ni_entry: ni_entry
+    } do
+      story = community_story(author, ni_entry)
+      mobile_id = ContentIds.custom_story_id(story.id)
+
+      for body <- [
+            %{"reason" => "spam", "details" => "   "},
+            %{"reason" => "other", "details" => nil}
+          ] do
+        conn =
+          build_conn()
+          |> put_bearer(viewer_token)
+          |> post("/api/v1/community/stories/#{mobile_id}/report", body)
+
+        assert conn.status == 201
+      end
+
+      reports = Moderation.list_story_reports(story.id)
+      assert length(reports) == 2
+      assert Enum.all?(reports, &is_nil(&1.details))
+    end
+
+    test "returns 422 validation errors for invalid reason and details", %{
+      author: author,
+      viewer_token: viewer_token,
+      ni_entry: ni_entry
+    } do
+      story = community_story(author, ni_entry)
+      mobile_id = ContentIds.custom_story_id(story.id)
+
+      for body <- [%{}, %{"reason" => nil}, %{"reason" => "not-a-reason"}, %{"reason" => "Spam"}] do
+        conn =
+          build_conn()
+          |> put_bearer(viewer_token)
+          |> post("/api/v1/community/stories/#{mobile_id}/report", body)
+
+        assert conn.status == 422
+        payload = json_response(conn, 422)
+        assert payload["error"]["code"] == "validation_error"
+        assert payload["error"]["fields"] == %{"reason" => ["is invalid"]}
+      end
+
+      long =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> post("/api/v1/community/stories/#{mobile_id}/report", %{
+          "reason" => "other",
+          "details" => String.duplicate("x", 1001)
+        })
+
+      assert long.status == 422
+
+      assert json_response(long, 422)["error"]["fields"] == %{
+               "details" => ["should be at most 1000 character(s)"]
+             }
+
+      assert Moderation.list_story_reports(story.id) == []
+    end
+
+    test "returns 404 story_not_found for unknown, draft, non-community, and wrong-language stories",
+         %{author: author, viewer_token: viewer_token} do
+      draft =
+        story_fixture(%{
+          status: "draft",
+          source: "custom",
+          author_id: author.id,
+          hsk_level: 1
+        })
+
+      seed = story_fixture(%{status: "published", source: "seed", hsk_level: 1})
+
+      ru_story =
+        story_fixture(%{
+          status: "published",
+          source: "custom",
+          author_id: author.id,
+          hsk_level: 1,
+          language_code: "ru"
+        })
+
+      for id <- [
+            ContentIds.custom_story_id(999_999),
+            ContentIds.custom_story_id(draft.id),
+            ContentIds.custom_story_id(seed.id),
+            ContentIds.custom_story_id(ru_story.id),
+            1,
+            "not-a-number"
+          ] do
+        conn =
+          build_conn()
+          |> put_bearer(viewer_token)
+          |> post("/api/v1/community/stories/#{id}/report", %{"reason" => "spam"})
+
+        assert conn.status == 404, "expected 404 for #{id}"
+        assert json_response(conn, 404)["error"]["code"] == "story_not_found"
+      end
+    end
+  end
+
+  describe "POST/DELETE /api/v1/community/users/:username/block" do
+    test "requires authentication" do
+      post_conn = post(build_conn(), "/api/v1/community/users/demo_writer/block")
+      assert post_conn.status == 401
+      assert json_response(post_conn, 401)["error"]["code"] == "unauthorized"
+
+      delete_conn = delete(build_conn(), "/api/v1/community/users/demo_writer/block")
+      assert delete_conn.status == 401
+      assert json_response(delete_conn, 401)["error"]["code"] == "unauthorized"
+    end
+
+    test "validates empty and overlong usernames", %{viewer_token: viewer_token} do
+      for username <- [
+            URI.encode("   ", &URI.char_unreserved?/1),
+            String.duplicate("a", 31)
+          ] do
+        post_conn =
+          build_conn()
+          |> put_bearer(viewer_token)
+          |> post("/api/v1/community/users/#{username}/block")
+
+        assert post_conn.status == 422, "expected 422 for #{inspect(username)}"
+
+        assert json_response(post_conn, 422)["error"]["fields"] == %{
+                 "username" => ["is invalid"]
+               }
+
+        delete_conn =
+          build_conn()
+          |> put_bearer(viewer_token)
+          |> delete("/api/v1/community/users/#{username}/block")
+
+        assert delete_conn.status == 422
+      end
+    end
+
+    test "blocks idempotently, filters stories/liked/levels for that viewer only, and unblocks idempotently",
+         %{
+           author: author,
+           viewer: viewer,
+           viewer_token: viewer_token,
+           ni_entry: ni_entry
+         } do
+      story = community_story(author, ni_entry)
+      {:ok, _} = CustomStories.toggle_upvote(story.id, viewer.id)
+      mobile_id = ContentIds.custom_story_id(story.id)
+      upper_username = String.upcase(author.username)
+
+      first =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> post("/api/v1/community/users/#{upper_username}/block")
+
+      assert first.status == 200
+      assert json_response(first, 200) == %{"blocked" => true, "username" => upper_username}
+      assert Moderation.blocked?(viewer.id, author.username)
+
+      assert Repo.aggregate(
+               from(b in UserBlockedAuthor, where: b.blocker_id == ^viewer.id),
+               :count,
+               :id
+             ) == 1
+
+      second =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> post("/api/v1/community/users/#{upper_username}/block")
+
+      assert second.status == 200
+
+      assert Repo.aggregate(
+               from(b in UserBlockedAuthor, where: b.blocker_id == ^viewer.id),
+               :count,
+               :id
+             ) == 1
+
+      viewer_body =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> get("/api/v1/community/stories")
+        |> json_response(200)
+
+      assert viewer_body["stories"] == []
+      assert viewer_body["liked"] == []
+
+      viewer_liked =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> get("/api/v1/community/liked")
+        |> json_response(200)
+
+      assert viewer_liked["stories"] == []
+
+      viewer_levels =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> get("/api/v1/community/levels")
+        |> json_response(200)
+
+      assert Enum.find(viewer_levels["levels"], &(&1["level"] == 1))["count"] == 0
+
+      guest_body = get(build_conn(), "/api/v1/community/stories") |> json_response(200)
+      assert Enum.map(guest_body["stories"], & &1["story"]["id"]) == [mobile_id]
+
+      guest_levels = get(build_conn(), "/api/v1/community/levels") |> json_response(200)
+      assert Enum.find(guest_levels["levels"], &(&1["level"] == 1))["count"] == 1
+
+      other = user_fixture()
+      other_token = mobile_token_for(other)
+
+      other_body =
+        build_conn()
+        |> put_bearer(other_token)
+        |> get("/api/v1/community/stories")
+        |> json_response(200)
+
+      assert Enum.map(other_body["stories"], & &1["story"]["id"]) == [mobile_id]
+
+      unblock =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> delete("/api/v1/community/users/#{author.username}/block")
+
+      assert unblock.status == 200
+      assert json_response(unblock, 200) == %{"blocked" => false, "username" => author.username}
+      refute Moderation.blocked?(viewer.id, author.username)
+
+      second_unblock =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> delete("/api/v1/community/users/#{author.username}/block")
+
+      assert second_unblock.status == 200
+
+      restored =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> get("/api/v1/community/stories")
+        |> json_response(200)
+
+      assert Enum.map(restored["stories"], & &1["story"]["id"]) == [mobile_id]
+      assert Enum.map(restored["liked"], & &1["story"]["id"]) == [mobile_id]
+    end
+
+    test "can block a username before it signs up and accepts the 30-character boundary", %{
+      viewer: viewer,
+      viewer_token: viewer_token,
+      ni_entry: ni_entry
+    } do
+      future_username = "future_#{System.unique_integer([:positive])}"
+
+      assert byte_size(future_username) <= 30
+
+      block =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> post("/api/v1/community/users/#{future_username}/block")
+
+      assert block.status == 200
+      assert json_response(block, 200) == %{"blocked" => true, "username" => future_username}
+      assert Moderation.blocked?(viewer.id, future_username)
+
+      boundary = String.duplicate("b", 30)
+
+      boundary_conn =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> post("/api/v1/community/users/#{boundary}/block")
+
+      assert boundary_conn.status == 200
+      assert json_response(boundary_conn, 200)["blocked"] == true
+
+      future = user_fixture(%{username: future_username})
+      {:ok, future} = Accounts.accept_terms(future)
+      story = community_story(future, ni_entry)
+
+      viewer_body =
+        build_conn()
+        |> put_bearer(viewer_token)
+        |> get("/api/v1/community/stories")
+        |> json_response(200)
+
+      assert viewer_body["stories"] == []
+
+      guest_body = get(build_conn(), "/api/v1/community/stories") |> json_response(200)
+
+      assert Enum.map(guest_body["stories"], & &1["story"]["id"]) == [
+               ContentIds.custom_story_id(story.id)
+             ]
+    end
+
+    test "OPTIONS preflight returns 204 and CORS headers for the new endpoints" do
+      for path <- [
+            "/api/v1/me",
+            "/api/v1/community/stories/1000001/report",
+            "/api/v1/community/users/someone/block"
+          ] do
+        conn = options(build_conn(), path)
+
+        assert conn.status == 204, "expected 204 for OPTIONS #{path}"
+        assert conn.resp_body == ""
+        assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+      end
     end
   end
 

@@ -1,7 +1,7 @@
 defmodule LanguageAppWeb.CommunityLiveTest do
   use LanguageAppWeb.ConnCase, async: false
 
-  alias LanguageApp.{Accounts, CustomStories}
+  alias LanguageApp.{Accounts, CustomStories, Moderation}
   alias LanguageApp.ContentFixtures
 
   setup do
@@ -124,6 +124,31 @@ defmodule LanguageAppWeb.CommunityLiveTest do
       view |> element("#community-filter-hsk-all") |> render_click()
       assert has_element?(view, "#community-story-#{level_one.id}")
       assert has_element?(view, "#community-story-#{level_two.id}")
+    end
+
+    test "blocks an author from the viewer's story list and level filters only", %{
+      conn: conn,
+      author: author
+    } do
+      viewer = user_fixture()
+      blocked_story = community_story(author, %{hsk_level: 3, title_en: "Blocked Level"})
+      visible_author = user_fixture(%{username: "visible_#{System.unique_integer([:positive])}"})
+      {:ok, visible_author} = Accounts.accept_terms(visible_author)
+      {:ok, visible_author} = Accounts.update_credits(visible_author, 10_000)
+      visible_story = community_story(visible_author, %{hsk_level: 5, title_en: "Visible Level"})
+      {:ok, _} = Moderation.block_author(viewer.id, author.username)
+
+      {:ok, view, _html} = conn |> log_in_user(viewer) |> live(~p"/community")
+
+      refute has_element?(view, "#community-story-#{blocked_story.id}")
+      refute has_element?(view, "#community-filter-hsk-3")
+      assert has_element?(view, "#community-filter-hsk-5")
+      assert has_element?(view, "#community-story-#{visible_story.id}")
+
+      {:ok, guest_view, _html} = live(conn, ~p"/community")
+
+      assert has_element?(guest_view, "#community-story-#{blocked_story.id}")
+      assert has_element?(guest_view, "#community-filter-hsk-3")
     end
 
     test "signed-in learners can toggle an upvote and see the count", %{
