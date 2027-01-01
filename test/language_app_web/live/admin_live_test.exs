@@ -3,6 +3,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
 
   alias LanguageApp.{Accounts, Library, Vocabulary}
   alias LanguageApp.TestWorker
+  alias LanguageAppWeb.AdminComponents
 
   @admin_username "admin"
   @admin_password "admin-password"
@@ -203,6 +204,7 @@ defmodule LanguageAppWeb.AdminLiveTest do
     test "shows account, reading, vocabulary, and settings details", %{conn: conn} do
       learner = user_fixture(%{username: "learner_detail"})
       Accounts.record_login(learner)
+      learner = Accounts.get_user(learner.id)
 
       story = story_fixture(%{status: "published", hsk_level: 2, title_en: "Detail Story"})
       entry = dictionary_entry_fixture(%{simplified: "朋友", pinyin: "péng you"})
@@ -219,11 +221,14 @@ defmodule LanguageAppWeb.AdminLiveTest do
 
       assert has_element?(view, "#admin-user-page")
       assert has_element?(view, "#admin-back-to-users[href='/admin/users']")
-      current_year = Date.utc_today().year |> Integer.to_string()
-
       assert view |> element("#admin-user-username") |> render() =~ "learner_detail"
-      assert view |> element("#admin-user-created-at") |> render() =~ current_year
-      assert view |> element("#admin-user-last-login") |> render() =~ current_year
+
+      assert view |> element("#admin-user-created-at") |> render() =~
+               AdminComponents.format_datetime(learner.inserted_at)
+
+      assert view |> element("#admin-user-last-login") |> render() =~
+               AdminComponents.format_datetime(learner.last_login_at)
+
       assert view |> element("#admin-user-stories-started") |> render() =~ "1"
       assert view |> element("#admin-user-stories-in-progress") |> render() =~ "1"
       assert view |> element("#admin-user-words-saved") |> render() =~ "1"
