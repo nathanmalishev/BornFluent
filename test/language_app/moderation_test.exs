@@ -68,6 +68,15 @@ defmodule LanguageApp.ModerationTest do
       assert length(Moderation.list_story_reports(story.id)) == 2
       assert Repo.aggregate(UserStoryReport, :count, :id) == 2
     end
+
+    test "returns a controlled error when the story disappears before insert", %{
+      viewer: viewer
+    } do
+      assert {:error, :not_found} =
+               Moderation.report_story(viewer.id, 999_999, %{"reason" => "spam"})
+
+      assert Repo.aggregate(UserStoryReport, :count, :id) == 0
+    end
   end
 
   describe "block/unblock" do

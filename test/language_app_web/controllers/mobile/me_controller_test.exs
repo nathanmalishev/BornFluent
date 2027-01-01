@@ -204,7 +204,7 @@ defmodule LanguageAppWeb.Mobile.MeControllerTest do
       {:ok, tag} = Vocabulary.create_tag(user.id, "Mine")
       {:ok, other_tag} = Vocabulary.create_tag(other.id, "Other")
       {:ok, _} = Vocabulary.mark_word(user.id, entry.id, "learning")
-      {:ok, _} = Vocabulary.add_word_tag(user.id, entry.id, tag.id)
+      {:ok, word_tag} = Vocabulary.add_word_tag(user.id, entry.id, tag.id)
       {:ok, _} = Vocabulary.mark_word(other.id, other_entry.id, "known")
       {:ok, _} = Vocabulary.add_word_tag(other.id, other_entry.id, other_tag.id)
 
@@ -279,9 +279,10 @@ defmodule LanguageAppWeb.Mobile.MeControllerTest do
 
       {:ok, attempt} = Practice.start_attempt(user.id, :word, entry)
 
-      %SyllableResult{attempt_id: attempt.id}
-      |> SyllableResult.changeset(%{index: 0, hanzi: "你", policy_outcome: "exact"})
-      |> Repo.insert!()
+      syllable_result =
+        %SyllableResult{attempt_id: attempt.id}
+        |> SyllableResult.changeset(%{index: 0, hanzi: "你", policy_outcome: "exact"})
+        |> Repo.insert!()
 
       conn =
         build_conn()
@@ -310,15 +311,7 @@ defmodule LanguageAppWeb.Mobile.MeControllerTest do
 
       assert Repo.aggregate(from(t in Tag, where: t.user_id == ^user.id), :count, :id) == 0
 
-      assert Repo.aggregate(
-               from(w in WordTag,
-                 join: p in UserWordProgress,
-                 on: p.id == w.user_word_progress_id,
-                 where: p.user_id == ^user.id
-               ),
-               :count,
-               :id
-             ) == 0
+      assert Repo.get(WordTag, word_tag.id) == nil
 
       assert Repo.aggregate(
                from(p in UserStoryProgress, where: p.user_id == ^user.id),
@@ -371,15 +364,8 @@ defmodule LanguageAppWeb.Mobile.MeControllerTest do
                :id
              ) == 0
 
-      assert Repo.aggregate(
-               from(s in SyllableResult,
-                 join: a in Attempt,
-                 on: a.id == s.attempt_id,
-                 where: a.user_id == ^user.id
-               ),
-               :count,
-               :id
-             ) == 0
+      assert Repo.get(Attempt, attempt.id) == nil
+      assert Repo.get(SyllableResult, syllable_result.id) == nil
 
       assert Repo.aggregate(
                from(r in UserStoryReport, where: r.reporter_id == ^user.id),

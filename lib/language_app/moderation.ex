@@ -38,6 +38,11 @@ defmodule LanguageApp.Moderation do
     %UserStoryReport{reporter_id: reporter_id, story_id: story_id}
     |> UserStoryReport.changeset(attrs)
     |> Repo.insert()
+  rescue
+    # The story or reporter can be deleted between the caller's lookup and the
+    # insert. SQLite does not name the violated FK, so normalize the constraint
+    # error instead of letting it escape as a 500.
+    Ecto.ConstraintError -> {:error, :not_found}
   end
 
   def report_story(_reporter_id, _story_id, _attrs) do

@@ -100,6 +100,9 @@ defmodule LanguageAppWeb.Mobile.CommunityController do
           |> put_status(:created)
           |> json(%{reported: true})
 
+        {:error, :not_found} ->
+          MobileJSON.error(conn, 404, "story_not_found", "Community story not found.")
+
         {:error, changeset} ->
           MobileJSON.validation_error(conn, changeset)
       end
