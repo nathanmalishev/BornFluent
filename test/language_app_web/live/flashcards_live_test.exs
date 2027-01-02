@@ -53,6 +53,54 @@ defmodule LanguageAppWeb.FlashcardsLiveTest do
       refute render(retry_view) =~ "你好"
     end
 
+    test "French review excludes Chinese due cards, shows CEFR labels, and hides pinyin", %{
+      conn: conn,
+      user: user
+    } do
+      fr_entry =
+        dictionary_entry_fixture(%{
+          language_code: "fr",
+          simplified: "bonjour",
+          pinyin: "",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      zh_entry =
+        dictionary_entry_fixture(%{
+          simplified: "你好",
+          pinyin: "nǐ hǎo",
+          definitions: ["hello"],
+          hsk_level: 1
+        })
+
+      {:ok, _} = Vocabulary.mark_word(user.id, fr_entry.id, "needs_practice")
+      {:ok, _} = Vocabulary.mark_word(user.id, zh_entry.id, "needs_practice")
+
+      conn = log_in_user(conn, user)
+      {:ok, view, _html} = live(conn, "/fr/vocab/review?level=1")
+
+      assert has_element?(view, "#flashcard-study[data-text='bonjour']")
+      refute render(view) =~ "你好"
+      assert view |> element("#flashcard-level-1") |> render() =~ "A1"
+      refute view |> element("#flashcard-level-1") |> render() =~ "HSK"
+      assert has_element?(view, "#flashcard-level-label", "A1")
+      assert view |> element("#flashcard") |> render() =~ "bonjour"
+
+      refute has_element?(view, "#flashcard-pinyin")
+      view |> element("#show-answer-button") |> render_click()
+      assert has_element?(view, "#rate-good")
+      refute has_element?(view, "#flashcard-pinyin")
+
+      {:ok, retry_view, _html} =
+        live(
+          conn,
+          "/fr/vocab/review?requeue=#{zh_entry.id}&order=#{zh_entry.id}&completed=0&total=1&seed=42"
+        )
+
+      refute render(retry_view) =~ "你好"
+    end
+
     test "shows the empty state when there are no due words", %{conn: conn, user: user} do
       known = dictionary_entry_fixture(%{simplified: "知道"})
       {:ok, _} = Vocabulary.mark_word(user.id, known.id, "known")

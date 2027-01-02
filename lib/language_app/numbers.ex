@@ -2,18 +2,20 @@ defmodule LanguageApp.Numbers do
   @moduledoc """
   Number utilities for the listening-game number modes.
 
-  Supports Mandarin Chinese (`zh`, default) and Spanish (`es`).
+  Supports Mandarin Chinese (`zh`, default), Spanish (`es`), and French
+  (`fr`).
 
   For Chinese it handles number→Chinese reading conversion (standard,
   colloquial `两`/shorthand, and digit-by-digit forms), learner answer
   parsing/matching (digits, Chinese characters, tone-less pinyin),
   deterministic number-round generation, and deterministic sequence/hit-window
-  validation for the Spot Your Number game. Spanish uses Spanish number words,
-  accepts digits or accent/punctuation-insensitive Spanish words, and keeps the
-  same round/sequence data contract.
+  validation for the Spot Your Number game. Spanish and French use their
+  respective number words, accept digits or accent/punctuation-insensitive
+  words, and keep the same round/sequence data contract.
   """
 
   alias LanguageApp.Languages
+  alias LanguageApp.Numbers.French, as: FrenchNumbers
   alias LanguageApp.Numbers.Spanish, as: SpanishNumbers
 
   @levels [:easy, :medium, :hard]
@@ -114,6 +116,9 @@ defmodule LanguageApp.Numbers do
       "es" ->
         SpanishNumbers.variants(number)
 
+      "fr" ->
+        FrenchNumbers.variants(number)
+
       _ ->
         [
           to_chinese(number),
@@ -191,6 +196,9 @@ defmodule LanguageApp.Numbers do
       "es" ->
         SpanishNumbers.variants(number)
 
+      "fr" ->
+        FrenchNumbers.variants(number)
+
       _ ->
         [
           to_chinese(number),
@@ -207,6 +215,7 @@ defmodule LanguageApp.Numbers do
   def to_words(number, language \\ "zh") when is_integer(number) and number >= 0 do
     case normalize_language(language) do
       "es" -> SpanishNumbers.to_words(number)
+      "fr" -> FrenchNumbers.to_words(number)
       _ -> to_chinese(number)
     end
   end
@@ -215,6 +224,12 @@ defmodule LanguageApp.Numbers do
   @spec to_spanish(non_neg_integer()) :: String.t()
   def to_spanish(number) when is_integer(number) and number >= 0 do
     SpanishNumbers.to_words(number)
+  end
+
+  @doc "Converts 0..99,999 to standard French number words."
+  @spec to_french(non_neg_integer()) :: String.t()
+  def to_french(number) when is_integer(number) and number >= 0 do
+    FrenchNumbers.to_words(number)
   end
 
   @doc "Converts a Chinese number reading into spaces-separated pinyin."
@@ -247,6 +262,9 @@ defmodule LanguageApp.Numbers do
     case normalize_language(language) do
       "es" ->
         SpanishNumbers.parse_answer(answer)
+
+      "fr" ->
+        FrenchNumbers.parse_answer(answer)
 
       _ ->
         parse_answer_zh(answer)
@@ -285,6 +303,9 @@ defmodule LanguageApp.Numbers do
     case normalize_language(language) do
       "es" ->
         SpanishNumbers.matches?(number, answer)
+
+      "fr" ->
+        FrenchNumbers.matches?(number, answer)
 
       _ ->
         matches_zh?(number, answer)
@@ -340,8 +361,8 @@ defmodule LanguageApp.Numbers do
     language = normalize_language(language)
 
     case language do
-      "es" ->
-        words = SpanishNumbers.to_words(number)
+      latin when latin in ["es", "fr"] ->
+        words = latin_to_words(number, latin)
 
         %{
           id: "#{index}-#{number}",
@@ -678,8 +699,8 @@ defmodule LanguageApp.Numbers do
 
   defp pick_spoken_variant(number, reading_variants, seed, index, language \\ "zh") do
     case language do
-      "es" ->
-        SpanishNumbers.to_words(number)
+      latin when latin in ["es", "fr"] ->
+        latin_to_words(number, latin)
 
       _ ->
         kind =
@@ -693,14 +714,19 @@ defmodule LanguageApp.Numbers do
     end
   end
 
-  defp item_pinyin(_spoken, "es"), do: ""
+  defp item_pinyin(_spoken, language) when language in ["es", "fr"], do: ""
   defp item_pinyin(spoken, _language), do: to_pinyin(spoken)
 
-  defp target_chinese(target, "es"), do: SpanishNumbers.to_words(target)
+  defp target_chinese(target, language) when language in ["es", "fr"],
+    do: latin_to_words(target, language)
+
   defp target_chinese(target, _language), do: to_chinese(target)
 
-  defp target_pinyin(_target, "es"), do: ""
+  defp target_pinyin(_target, language) when language in ["es", "fr"], do: ""
   defp target_pinyin(target, _language), do: to_pinyin(to_chinese(target))
+
+  defp latin_to_words(number, "es"), do: SpanishNumbers.to_words(number)
+  defp latin_to_words(number, "fr"), do: FrenchNumbers.to_words(number)
 
   defp normalize_language(language) when is_atom(language) and not is_nil(language),
     do: normalize_language(Atom.to_string(language))
@@ -708,6 +734,7 @@ defmodule LanguageApp.Numbers do
   defp normalize_language(language) when is_binary(language) do
     case Languages.normalize(language) do
       "es" -> "es"
+      "fr" -> "fr"
       _ -> "zh"
     end
   end
@@ -716,7 +743,7 @@ defmodule LanguageApp.Numbers do
 
   defp hit_window_ms(duration_ms), do: max(duration_ms, @hit_window_ms)
 
-  defp estimate_duration_ms(spoken, "es") do
+  defp estimate_duration_ms(spoken, language) when language in ["es", "fr"] do
     max(700, 62 * String.length(spoken) + 350)
   end
 

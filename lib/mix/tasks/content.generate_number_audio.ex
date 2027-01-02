@@ -5,18 +5,21 @@ defmodule Mix.Tasks.Content.GenerateNumberAudio do
 
       mix content.generate_number_audio
       mix content.generate_number_audio --language es --force --concurrency 8
+      mix content.generate_number_audio --language fr --force --concurrency 8
 
   Generates every catalog reading with Azure Speech using the language's
-  pinned default female voice (`zh` default Mandarin, or `es` Spanish) and
-  writes clips under the language's seed asset tree
+  pinned default female voice (`zh` default Mandarin, `es` Spanish, or `fr`
+  French) and writes clips under the language's seed asset tree
   (`priv/static/uploads/seed/audio/numbers/<hash>.mp3` for Chinese,
-  `priv/static/uploads/es/seed/audio/numbers/<hash>.mp3` for Spanish, deployed
+  `priv/static/uploads/es/seed/audio/numbers/<hash>.mp3` for Spanish,
+  `priv/static/uploads/fr/seed/audio/numbers/<hash>.mp3` for French, deployed
   with seed assets). Existing clips are skipped unless `--force` is passed.
   """
 
   use Mix.Task
 
   alias LanguageApp.Content.NumberAudio
+  alias LanguageApp.Languages
   alias LanguageApp.Numbers
 
   @default_concurrency 8
@@ -108,22 +111,32 @@ defmodule Mix.Tasks.Content.GenerateNumberAudio do
 
   defp parse_language(nil), do: "zh"
 
+  defp parse_language(language) when is_atom(language) and not is_nil(language) do
+    parse_language(Atom.to_string(language))
+  end
+
   defp parse_language(language) when is_binary(language) do
-    case language |> String.trim() |> String.downcase() do
+    case Languages.normalize(language) do
       "zh" ->
         "zh"
 
       "es" ->
         "es"
 
-      "ru" ->
-        Mix.raise("unsupported language \"ru\" for number audio (supported: zh, es)")
+      "fr" ->
+        "fr"
 
-      other ->
-        Mix.raise("unsupported language #{inspect(other)} for number audio (supported: zh, es)")
+      "ru" ->
+        Mix.raise("unsupported language \"ru\" for number audio (supported: zh, es, fr)")
+
+      _other ->
+        Mix.raise(
+          "unsupported language #{inspect(language)} for number audio (supported: zh, es, fr)"
+        )
     end
   end
 
   defp parse_language(other),
-    do: Mix.raise("unsupported language #{inspect(other)} for number audio (supported: zh, es)")
+    do:
+      Mix.raise("unsupported language #{inspect(other)} for number audio (supported: zh, es, fr)")
 end

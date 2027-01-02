@@ -693,7 +693,18 @@ defmodule LanguageAppWeb.LibraryLive do
     case Languages.code(language) do
       "ru" -> gettext("Search English, Russian, or stress marks…")
       "es" -> gettext("Search English, Spanish, or accents…")
+      "fr" -> gettext("Search English, French, or accents…")
       _ -> gettext("Search English, pinyin, or Chinese characters…")
+    end
+  end
+
+  defp search_hint(language) do
+    if Languages.code(language) == "zh" do
+      gettext(
+        "Find stories by meaning, pinyin, or characters — ranked by how often the word appears."
+      )
+    else
+      gettext("Find stories by meaning or words — ranked by how often the word appears.")
     end
   end
 
@@ -701,6 +712,7 @@ defmodule LanguageAppWeb.LibraryLive do
     case Languages.code(language) do
       "ru" -> "Привет"
       "es" -> "Hola"
+      "fr" -> "Bonjour"
       _ -> gettext("你好")
     end
   end
@@ -1144,9 +1156,7 @@ defmodule LanguageAppWeb.LibraryLive do
           >
             <.icon name="hero-sparkles" class="size-3.5 shrink-0 text-primary/60" />
             <span>
-              {gettext(
-                "Find stories by meaning, pinyin, or characters — ranked by how often the word appears."
-              )}
+              {search_hint(@language)}
             </span>
           </p>
 

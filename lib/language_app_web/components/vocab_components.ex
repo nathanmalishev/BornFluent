@@ -52,7 +52,14 @@ defmodule LanguageAppWeb.VocabComponents do
             <h3 class="font-cjk text-2xl font-semibold leading-tight tracking-tight">
               {@entry.simplified}
             </h3>
-            <span :if={@entry.pinyin not in [nil, ""]} class="text-sm font-medium text-primary/90">
+            <span
+              :if={
+                @entry.pinyin not in [nil, ""] and
+                  Languages.feature?(@entry.language_code || "zh", :reading_aid)
+              }
+              id={"vocab-word-pinyin-#{@entry.id}"}
+              class="text-sm font-medium text-primary/90"
+            >
               {@entry.pinyin}
             </span>
           </div>

@@ -1,0 +1,1747 @@
+{
+  "stories": [
+    {
+      "slug": "fr1-1",
+      "hsk_level": 1,
+      "title_zh": "Ma famille",
+      "title_en": "My Family",
+      "description": "A simple story about a family's daily routine at home.",
+      "chapters": [
+        {
+          "title_zh": "Le matin",
+          "title_en": "Morning",
+          "sentences": [
+            {
+              "zh_text": "J'habite dans une petite maison avec ma famille.",
+              "en_text": "I live in a small house with my family."
+            },
+            {
+              "zh_text": "Le matin, ma mère prépare le petit déjeuner dans la cuisine.",
+              "en_text": "In the morning, my mother prepares breakfast in the kitchen."
+            },
+            {
+              "zh_text": "Mon père lit le journal et boit un café.",
+              "en_text": "My father reads the newspaper and drinks a coffee."
+            },
+            {
+              "zh_text": "Mon frère et ma sœur sont encore dans leur chambre.",
+              "en_text": "My brother and my sister are still in their bedroom."
+            },
+            {
+              "zh_text": "Nous mangeons du pain et du fromage.",
+              "en_text": "We eat bread and cheese."
+            }
+          ]
+        },
+        {
+          "title_zh": "L'école",
+          "title_en": "School",
+          "sentences": [
+            {
+              "zh_text": "Après le déjeuner, les enfants vont à l'école.",
+              "en_text": "After lunch, the children go to school."
+            },
+            {
+              "zh_text": "Ma sœur aime beaucoup son professeur de musique.",
+              "en_text": "My sister likes her music teacher very much."
+            },
+            {
+              "zh_text": "Mon frère joue avec ses amis.",
+              "en_text": "My brother plays with his friends."
+            },
+            {
+              "zh_text": "Moi, je reste à la maison et je lis un livre.",
+              "en_text": "As for me, I stay at home and I read a book."
+            },
+            {
+              "zh_text": "Le soir, nous préparons le repas ensemble.",
+              "en_text": "In the evening, we prepare the meal together."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le soir",
+          "title_en": "Evening",
+          "sentences": [
+            {
+              "zh_text": "À sept heures, toute la famille est à table.",
+              "en_text": "At seven o'clock, the whole family is at the table."
+            },
+            {
+              "zh_text": "Nous parlons de notre journée et nous rions ensemble.",
+              "en_text": "We talk about our day and we laugh together."
+            },
+            {
+              "zh_text": "Après le repas, mon père lave les assiettes.",
+              "en_text": "After the meal, my father washes the plates."
+            },
+            {
+              "zh_text": "Ma mère lit et ma sœur dessine.",
+              "en_text": "My mother reads and my sister draws."
+            },
+            {
+              "zh_text": "À dix heures, tout le monde va dormir.",
+              "en_text": "At ten o'clock, everyone goes to sleep."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr1-2",
+      "hsk_level": 1,
+      "title_zh": "Dans la classe",
+      "title_en": "In Class",
+      "description": "A teacher and a student share a first French lesson in class.",
+      "cast": {
+        "characters": [
+          "professeur",
+          "étudiante"
+        ],
+        "genders": {
+          "narrator": "female",
+          "professeur": "male",
+          "étudiante": "female"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "Le matin",
+          "title_en": "Morning",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "C'est le matin et les élèves sont dans la classe.",
+              "en_text": "It is morning and the pupils are in the classroom."
+            },
+            {
+              "speaker": "professeur",
+              "zh_text": "Bonjour ! Ouvrez vos livres à la page dix.",
+              "en_text": "Hello! Open your books to page ten."
+            },
+            {
+              "speaker": "étudiante",
+              "zh_text": "Bonjour, professeur. J'ai une question.",
+              "en_text": "Hello, teacher. I have a question."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Le professeur regarde l'étudiante et il sourit.",
+              "en_text": "The teacher looks at the student and he smiles."
+            },
+            {
+              "speaker": "professeur",
+              "zh_text": "Oui, écoutez bien et répétez la phrase.",
+              "en_text": "Yes, listen carefully and repeat the sentence."
+            }
+          ]
+        },
+        {
+          "title_zh": "La question",
+          "title_en": "The Question",
+          "sentences": [
+            {
+              "speaker": "étudiante",
+              "zh_text": "Comment dit-on « fenêtre » en français ?",
+              "en_text": "How do you say “fenêtre” in French?"
+            },
+            {
+              "speaker": "professeur",
+              "zh_text": "C'est un mot anglais.",
+              "en_text": "It is an English word."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "L'étudiante écrit le mot dans son cahier.",
+              "en_text": "The student writes the word in her notebook."
+            },
+            {
+              "speaker": "étudiante",
+              "zh_text": "Merci ! Je comprends maintenant.",
+              "en_text": "Thank you! I understand now."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "La classe est calme et tout le monde travaille.",
+              "en_text": "The class is quiet and everyone is working."
+            }
+          ]
+        },
+        {
+          "title_zh": "La fin du cours",
+          "title_en": "The End of Class",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Après une heure, le professeur ferme son livre.",
+              "en_text": "After an hour, the teacher closes his book."
+            },
+            {
+              "speaker": "professeur",
+              "zh_text": "Le cours est fini. Vous pouvez partir.",
+              "en_text": "The lesson is over. You can leave."
+            },
+            {
+              "speaker": "étudiante",
+              "zh_text": "Merci beaucoup ! À demain, professeur.",
+              "en_text": "Thank you very much! See you tomorrow, teacher."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "L'étudiante prend son sac et sort de la classe.",
+              "en_text": "The student takes her bag and leaves the classroom."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Le professeur reste seul et prépare la leçon.",
+              "en_text": "The teacher stays alone and prepares the lesson."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr1-3",
+      "hsk_level": 1,
+      "title_zh": "Le petit chat",
+      "title_en": "The Little Cat",
+      "description": "A child finds a lost cat in the garden and helps it find its home.",
+      "cast": {
+        "characters": [],
+        "genders": {
+          "narrator": "male"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "Dans le jardin",
+          "title_en": "In the Garden",
+          "sentences": [
+            {
+              "zh_text": "Ce matin, un petit chat gris est dans mon jardin.",
+              "en_text": "This morning, a little grey cat is in my garden."
+            },
+            {
+              "zh_text": "Il est seul et il a très faim.",
+              "en_text": "He is alone and he is very hungry."
+            },
+            {
+              "zh_text": "Je prends un bol de lait et je le pose sur l'herbe.",
+              "en_text": "I take a bowl of milk and I put it on the grass."
+            },
+            {
+              "zh_text": "Le chat boit le lait et il me regarde.",
+              "en_text": "The cat drinks the milk and he looks at me."
+            },
+            {
+              "zh_text": "Je lui donne un peu de pain et il mange vite.",
+              "en_text": "I give him a little bread and he eats quickly."
+            }
+          ]
+        },
+        {
+          "title_zh": "Un nouvel ami",
+          "title_en": "A New Friend",
+          "sentences": [
+            {
+              "zh_text": "Le lendemain, le chat revient devant ma porte.",
+              "en_text": "The next day, the cat comes back in front of my door."
+            },
+            {
+              "zh_text": "Il est propre et il porte un collier rouge.",
+              "en_text": "He is clean and he wears a red collar."
+            },
+            {
+              "zh_text": "Je lis le collier : il y a un nom et un numéro.",
+              "en_text": "I read the collar: there is a name and a number."
+            },
+            {
+              "zh_text": "Je téléphone à la maison voisine.",
+              "en_text": "I phone the neighbouring house."
+            },
+            {
+              "zh_text": "Une dame répond et elle est très contente.",
+              "en_text": "A lady answers and she is very happy."
+            }
+          ]
+        },
+        {
+          "title_zh": "À la maison",
+          "title_en": "At Home",
+          "sentences": [
+            {
+              "zh_text": "La voisine arrive avec un grand sourire.",
+              "en_text": "The neighbour arrives with a big smile."
+            },
+            {
+              "zh_text": "Elle dit que le chat aime beaucoup le lait.",
+              "en_text": "She says that the cat likes milk very much."
+            },
+            {
+              "zh_text": "Le chat est content de retrouver sa maison.",
+              "en_text": "The cat is happy to find its home again."
+            },
+            {
+              "zh_text": "La dame me donne un gâteau pour me remercier.",
+              "en_text": "The lady gives me a cake to thank me."
+            },
+            {
+              "zh_text": "Le soir, je pense à mon nouvel ami gris.",
+              "en_text": "In the evening, I think about my new grey friend."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr1-4",
+      "hsk_level": 1,
+      "title_zh": "Le marché du samedi",
+      "title_en": "Saturday Market",
+      "description": "A Saturday morning at the market with bread, flowers, and family lunch.",
+      "chapters": [
+        {
+          "title_zh": "Le matin",
+          "title_en": "Morning",
+          "sentences": [
+            {
+              "zh_text": "Le samedi matin, je vais au marché avec un grand panier.",
+              "en_text": "On Saturday morning, I go to the market with a big basket."
+            },
+            {
+              "zh_text": "Il y a beaucoup de monde devant les petits magasins.",
+              "en_text": "There are many people in front of the little shops."
+            },
+            {
+              "zh_text": "J'achète du pain chaud et des pommes rouges.",
+              "en_text": "I buy warm bread and red apples."
+            },
+            {
+              "zh_text": "Le marchand me donne aussi un morceau de fromage.",
+              "en_text": "The seller also gives me a piece of cheese."
+            },
+            {
+              "zh_text": "Je paie avec quelques pièces et je range mon panier.",
+              "en_text": "I pay with a few coins and I put my basket away."
+            }
+          ]
+        },
+        {
+          "title_zh": "Les fleurs",
+          "title_en": "The Flowers",
+          "sentences": [
+            {
+              "zh_text": "Près de la porte, une vieille femme vend des fleurs.",
+              "en_text": "Near the door, an old woman sells flowers."
+            },
+            {
+              "zh_text": "Ses roses sont belles et elles sentent très bon.",
+              "en_text": "Her roses are beautiful and they smell very good."
+            },
+            {
+              "zh_text": "Je choisis un bouquet jaune pour ma mère.",
+              "en_text": "I choose a yellow bouquet for my mother."
+            },
+            {
+              "zh_text": "La femme me dit que les fleurs viennent du jardin.",
+              "en_text": "The woman tells me that the flowers come from the garden."
+            },
+            {
+              "zh_text": "Je la remercie et je rentre à la maison.",
+              "en_text": "I thank her and I go back home."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le déjeuner",
+          "title_en": "Lunch",
+          "sentences": [
+            {
+              "zh_text": "À midi, ma mère met les fleurs sur la table.",
+              "en_text": "At noon, my mother puts the flowers on the table."
+            },
+            {
+              "zh_text": "Mon père prépare une soupe de légumes.",
+              "en_text": "My father prepares a vegetable soup."
+            },
+            {
+              "zh_text": "Nous mangeons ensemble et nous parlons du marché.",
+              "en_text": "We eat together and we talk about the market."
+            },
+            {
+              "zh_text": "Mon petit frère veut goûter le fromage.",
+              "en_text": "My little brother wants to taste the cheese."
+            },
+            {
+              "zh_text": "Après le repas, tout le monde est heureux.",
+              "en_text": "After the meal, everyone is happy."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr2-1",
+      "hsk_level": 2,
+      "title_zh": "Un voyage à la mer",
+      "title_en": "A Trip to the Sea",
+      "description": "A family takes a weekend train trip to the sea and enjoys the beach.",
+      "chapters": [
+        {
+          "title_zh": "Le départ",
+          "title_en": "Departure",
+          "sentences": [
+            {
+              "zh_text": "Samedi dernier, ma famille et moi avons pris le train pour aller à la mer.",
+              "en_text": "Last Saturday, my family and I took the train to go to the sea."
+            },
+            {
+              "zh_text": "Le voyage a duré presque trois heures et j'ai regardé les champs par la fenêtre.",
+              "en_text": "The journey lasted almost three hours and I watched the fields through the window."
+            },
+            {
+              "zh_text": "Ma sœur a lu un magazine et mon frère a dormi.",
+              "en_text": "My sister read a magazine and my brother slept."
+            },
+            {
+              "zh_text": "Quand nous sommes arrivés, il faisait beau et le ciel était bleu.",
+              "en_text": "When we arrived, the weather was fine and the sky was blue."
+            },
+            {
+              "zh_text": "Nous avons laissé nos valises à l'hôtel et nous sommes allés à la plage.",
+              "en_text": "We left our suitcases at the hotel and we went to the beach."
+            }
+          ]
+        },
+        {
+          "title_zh": "La plage",
+          "title_en": "The Beach",
+          "sentences": [
+            {
+              "zh_text": "La mer était calme et l'eau était encore un peu froide.",
+              "en_text": "The sea was calm and the water was still a little cold."
+            },
+            {
+              "zh_text": "Les enfants ont construit un grand château de sable.",
+              "en_text": "The children built a big sandcastle."
+            },
+            {
+              "zh_text": "Ma mère a acheté des glaces et nous avons mangé sur le sable.",
+              "en_text": "My mother bought ice creams and we ate on the sand."
+            },
+            {
+              "zh_text": "L'après-midi, nous avons marché jusqu'au petit port.",
+              "en_text": "In the afternoon, we walked as far as the little harbour."
+            },
+            {
+              "zh_text": "Il y avait beaucoup de bateaux blancs et des pêcheurs.",
+              "en_text": "There were many white boats and fishermen."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le soir",
+          "title_en": "Evening",
+          "sentences": [
+            {
+              "zh_text": "Le soir, nous avons choisi un petit restaurant près de la mer.",
+              "en_text": "In the evening, we chose a small restaurant near the sea."
+            },
+            {
+              "zh_text": "J'ai mangé du poisson grillé avec des légumes.",
+              "en_text": "I ate grilled fish with vegetables."
+            },
+            {
+              "zh_text": "Mon frère a voulu goûter le dessert au chocolat.",
+              "en_text": "My brother wanted to taste the chocolate dessert."
+            },
+            {
+              "zh_text": "Nous sommes rentrés à l'hôtel quand il a commencé à pleuvoir.",
+              "en_text": "We went back to the hotel when it began to rain."
+            },
+            {
+              "zh_text": "Le lendemain, nous avons dit au revoir à la mer et nous avons promis de revenir.",
+              "en_text": "The next day, we said goodbye to the sea and we promised to come back."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr2-2",
+      "hsk_level": 2,
+      "title_zh": "Au café du coin",
+      "title_en": "At the Corner Café",
+      "description": "Two neighbours meet at the corner café and talk about their quarter.",
+      "cast": {
+        "characters": [
+          "mère",
+          "voisine"
+        ],
+        "genders": {
+          "narrator": "male",
+          "mère": "female",
+          "voisine": "female"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "La rencontre",
+          "title_en": "The Meeting",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Hier après-midi, ma mère est allée au café du coin.",
+              "en_text": "Yesterday afternoon, my mother went to the corner café."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Elle a rencontré sa voisine devant la porte et elles sont entrées ensemble.",
+              "en_text": "She met her neighbour in front of the door and they went in together."
+            },
+            {
+              "speaker": "mère",
+              "zh_text": "Bonjour ! Vous avez le temps de prendre un café avec moi ?",
+              "en_text": "Hello! Do you have time to have a coffee with me?"
+            },
+            {
+              "speaker": "voisine",
+              "zh_text": "Oui, avec plaisir. Il fait froid ce matin ?",
+              "en_text": "Yes, with pleasure. Is it cold this morning?"
+            },
+            {
+              "speaker": "mère",
+              "zh_text": "Un peu, mais le café est chaud et le gâteau est délicieux.",
+              "en_text": "A little, but the coffee is hot and the cake is delicious."
+            }
+          ]
+        },
+        {
+          "title_zh": "La conversation",
+          "title_en": "The Conversation",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Les deux femmes se sont installées près de la fenêtre.",
+              "en_text": "The two women sat down near the window."
+            },
+            {
+              "speaker": "voisine",
+              "zh_text": "Vous habitez dans le quartier depuis longtemps ?",
+              "en_text": "Have you lived in the neighbourhood for a long time?"
+            },
+            {
+              "speaker": "mère",
+              "zh_text": "Nous sommes arrivés il y a cinq ans, quand ma fille était petite.",
+              "en_text": "We arrived five years ago, when my daughter was little."
+            },
+            {
+              "speaker": "voisine",
+              "zh_text": "Le quartier est agréable et les voisins sont gentils.",
+              "en_text": "The neighbourhood is pleasant and the neighbours are kind."
+            },
+            {
+              "speaker": "mère",
+              "zh_text": "Oui, mais il y a beaucoup de bruit le soir.",
+              "en_text": "Yes, but there is a lot of noise in the evening."
+            }
+          ]
+        },
+        {
+          "title_zh": "La pluie",
+          "title_en": "The Rain",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Quand elles sont sorties, la pluie avait commencé.",
+              "en_text": "When they went out, the rain had started."
+            },
+            {
+              "speaker": "voisine",
+              "zh_text": "J'ai un parapluie, nous pouvons rentrer ensemble.",
+              "en_text": "I have an umbrella, we can go home together."
+            },
+            {
+              "speaker": "mère",
+              "zh_text": "Merci, vous êtes très gentille.",
+              "en_text": "Thank you, you are very kind."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Elles ont avancé lentement sous la pluie.",
+              "en_text": "They walked slowly forward in the rain."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Ma mère est rentrée à la maison avec un grand sourire.",
+              "en_text": "My mother went back home with a big smile."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr2-3",
+      "hsk_level": 2,
+      "title_zh": "Le chien perdu",
+      "title_en": "The Lost Dog",
+      "description": "A girl finds a lost dog in the park and searches for its owner.",
+      "chapters": [
+        {
+          "title_zh": "Dans le parc",
+          "title_en": "In the Park",
+          "sentences": [
+            {
+              "zh_text": "Dimanche matin, je me promenais dans le parc quand j'ai vu un chien seul.",
+              "en_text": "On Sunday morning, I was walking in the park when I saw a dog alone."
+            },
+            {
+              "zh_text": "Il portait un collier rouge mais il n'avait pas de nom.",
+              "en_text": "He was wearing a red collar but he had no name."
+            },
+            {
+              "zh_text": "Le petit chien semblait triste et il ne bougeait pas.",
+              "en_text": "The little dog seemed sad and he did not move."
+            },
+            {
+              "zh_text": "Je me suis approchée lentement et je lui ai parlé doucement.",
+              "en_text": "I approached slowly and I spoke to him gently."
+            },
+            {
+              "zh_text": "Il a remué la queue et il m'a suivi jusqu'à la maison.",
+              "en_text": "He wagged his tail and he followed me all the way home."
+            }
+          ]
+        },
+        {
+          "title_zh": "La recherche",
+          "title_en": "The Search",
+          "sentences": [
+            {
+              "zh_text": "J'ai écrit une petite annonce et je l'ai affichée près de la boulangerie.",
+              "en_text": "I wrote a small notice and I put it up near the bakery."
+            },
+            {
+              "zh_text": "Ma mère a téléphoné à la vétérinaire du quartier.",
+              "en_text": "My mother phoned the neighbourhood vet."
+            },
+            {
+              "zh_text": "Le lendemain, une vieille dame a appelé la maison.",
+              "en_text": "The next day, an old lady called the house."
+            },
+            {
+              "zh_text": "Elle cherchait son chien depuis deux jours.",
+              "en_text": "She had been looking for her dog for two days."
+            },
+            {
+              "zh_text": "Elle habitait dans la rue voisine et elle pleurait.",
+              "en_text": "She lived in the neighbouring street and she was crying."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le retour",
+          "title_en": "The Return",
+          "sentences": [
+            {
+              "zh_text": "La dame est venue chercher son chien avec un grand panier.",
+              "en_text": "The lady came to fetch her dog with a big basket."
+            },
+            {
+              "zh_text": "Le chien a couru vers elle et il a sauté dans ses bras.",
+              "en_text": "The dog ran towards her and jumped into her arms."
+            },
+            {
+              "zh_text": "Elle m'a remerciée et elle m'a donné un petit livre.",
+              "en_text": "She thanked me and she gave me a little book."
+            },
+            {
+              "zh_text": "Ce soir-là, j'ai senti que j'avais fait une bonne action.",
+              "en_text": "That evening, I felt that I had done a good deed."
+            },
+            {
+              "zh_text": "Depuis ce jour, le chien vient souvent jouer dans le parc.",
+              "en_text": "Since that day, the dog often comes to play in the park."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr3-1",
+      "hsk_level": 3,
+      "title_zh": "Le nouvel emploi",
+      "title_en": "The New Job",
+      "description": "A young woman starts her first job at a local library.",
+      "chapters": [
+        {
+          "title_zh": "Le premier jour",
+          "title_en": "The First Day",
+          "sentences": [
+            {
+              "zh_text": "Samedi matin, la jeune femme est arrivée à la bibliothèque pour son travail.",
+              "en_text": "On Saturday morning, the young woman arrived at the library for her work."
+            },
+            {
+              "zh_text": "Elle avait préparé son sac, car elle voulait être à l'heure.",
+              "en_text": "She had prepared her bag, because she wanted to be on time."
+            },
+            {
+              "zh_text": "La directrice était devant la porte avec un grand sourire.",
+              "en_text": "The director was in front of the door with a big smile."
+            },
+            {
+              "zh_text": "Elle lui a présenté ses collègues et son bureau.",
+              "en_text": "She introduced her colleagues and her office to her."
+            },
+            {
+              "zh_text": "La jeune femme était un peu nerveuse, mais elle a souri.",
+              "en_text": "The young woman was a little nervous, but she smiled."
+            }
+          ]
+        },
+        {
+          "title_zh": "La première tâche",
+          "title_en": "The First Task",
+          "sentences": [
+            {
+              "zh_text": "Sa première tâche était de ranger les livres sur les étagères.",
+              "en_text": "Her first task was to put the books away on the shelves."
+            },
+            {
+              "zh_text": "Elle a trouvé un vieux roman avec une vieille couverture.",
+              "en_text": "She found an old novel with an old cover."
+            },
+            {
+              "zh_text": "Elle a décidé de le réparer.",
+              "en_text": "She decided to repair it."
+            },
+            {
+              "zh_text": "Après le café, une collègue lui a offert un gâteau et elles ont discuté.",
+              "en_text": "After coffee, a colleague offered her a cake and they chatted."
+            },
+            {
+              "zh_text": "La collègue lui a expliqué que la bibliothèque organisait un cours pour les enfants.",
+              "en_text": "The colleague explained to her that the library was organising a class for children."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le samedi soir",
+          "title_en": "Saturday Evening",
+          "sentences": [
+            {
+              "zh_text": "Le samedi soir, la directrice a souri à la jeune femme pour son travail.",
+              "en_text": "On Saturday evening, the director smiled at the young woman for her work."
+            },
+            {
+              "zh_text": "Elle a dit qu'elle avait bien travaillé et qu'elle était contente.",
+              "en_text": "She said that she had worked well and that she was pleased."
+            },
+            {
+              "zh_text": "La jeune femme est rentrée à la maison avec un grand sourire.",
+              "en_text": "The young woman went home with a big smile."
+            },
+            {
+              "zh_text": "Elle aimait beaucoup ce travail.",
+              "en_text": "She liked this work very much."
+            },
+            {
+              "zh_text": "Le lendemain, elle a commencé à travailler avec les enfants.",
+              "en_text": "The next day, she began to work with the children."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr3-2",
+      "hsk_level": 3,
+      "title_zh": "L'examen de français",
+      "title_en": "The French Exam",
+      "description": "Two friends revise for their French exam and share the day of the test.",
+      "cast": {
+        "characters": [
+          "ami",
+          "amie"
+        ],
+        "genders": {
+          "narrator": "female",
+          "ami": "male",
+          "amie": "female"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "Les révisions",
+          "title_en": "Revision",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Depuis deux jours, les deux amis révisaient leur examen de français.",
+              "en_text": "For two days, the two friends had been revising for their French exam."
+            },
+            {
+              "speaker": "ami",
+              "zh_text": "Tu crois que nous sommes prêts pour l'examen de demain ?",
+              "en_text": "Do you think we are ready for tomorrow's exam?"
+            },
+            {
+              "speaker": "amie",
+              "zh_text": "Je ne suis pas sûre, mais j'ai révisé tous les chapitres.",
+              "en_text": "I am not sure, but I have revised all the chapters."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Ils ont travaillé toute la journée et ils ont lu des poèmes.",
+              "en_text": "They worked all day and they read poems."
+            },
+            {
+              "speaker": "ami",
+              "zh_text": "Il faut aussi réviser la grammaire et les verbes irréguliers.",
+              "en_text": "We also need to revise grammar and irregular verbs."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le jour de l'examen",
+          "title_en": "Exam Day",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Le matin de l'examen, il pleuvait et le ciel était gris.",
+              "en_text": "On the morning of the exam, it was raining and the sky was grey."
+            },
+            {
+              "speaker": "amie",
+              "zh_text": "As-tu bien dormi ? Moi, je n'ai presque pas dormi.",
+              "en_text": "Did you sleep well? As for me, I hardly slept."
+            },
+            {
+              "speaker": "ami",
+              "zh_text": "Non, mais je me sens bien maintenant que je vous vois.",
+              "en_text": "No, but I feel good now that I see you."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Ils sont entrés dans la salle et le professeur a distribué les sujets.",
+              "en_text": "They went into the room and the teacher handed out the topics."
+            },
+            {
+              "speaker": "amie",
+              "zh_text": "Lis toutes les questions avec attention.",
+              "en_text": "Read all the questions carefully."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le résultat",
+          "title_en": "The Result",
+          "sentences": [
+            {
+              "speaker": "narrator",
+              "zh_text": "Après une heure, ils sont sortis en silence.",
+              "en_text": "After an hour, they came out in silence."
+            },
+            {
+              "speaker": "ami",
+              "zh_text": "Je crois que j'ai fait une erreur dans la dernière question.",
+              "en_text": "I think I made a mistake in the last question."
+            },
+            {
+              "speaker": "amie",
+              "zh_text": "Ne sois pas triste, nous avons fait ce que nous pouvions.",
+              "en_text": "Don't be sad, we did what we could."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Quand les résultats sont arrivés, les deux amis ont souri.",
+              "en_text": "When the results arrived, the two friends smiled."
+            },
+            {
+              "speaker": "narrator",
+              "zh_text": "Ils avaient réussi et ils ont décidé de prendre un café.",
+              "en_text": "They had passed and they decided to have a coffee."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr3-3",
+      "hsk_level": 3,
+      "title_zh": "Le train de nuit",
+      "title_en": "The Night Train",
+      "description": "A traveller takes a night train and meets an elderly woman on the way.",
+      "cast": {
+        "characters": [],
+        "genders": {
+          "narrator": "male"
+        }
+      },
+      "chapters": [
+        {
+          "title_zh": "Le départ",
+          "title_en": "Departure",
+          "sentences": [
+            {
+              "zh_text": "Le train de nuit est parti de la gare le soir.",
+              "en_text": "The night train left the station in the evening."
+            },
+            {
+              "zh_text": "Je me suis mis dans un compartiment près de la fenêtre.",
+              "en_text": "I settled into a compartment near the window."
+            },
+            {
+              "zh_text": "Une femme âgée est entrée avec une petite valise.",
+              "en_text": "An elderly woman came in with a small suitcase."
+            },
+            {
+              "zh_text": "Elle m'a dit bonjour et elle a mis son sac sur la couchette.",
+              "en_text": "She said hello to me and put her bag on the bunk."
+            },
+            {
+              "zh_text": "Le train a quitté la gare et la ville a disparu lentement.",
+              "en_text": "The train left the station and the town slowly disappeared."
+            }
+          ]
+        },
+        {
+          "title_zh": "La nuit",
+          "title_en": "Night",
+          "sentences": [
+            {
+              "zh_text": "La nuit, le train passait près des montagnes sombres.",
+              "en_text": "At night, the train passed near dark mountains."
+            },
+            {
+              "zh_text": "Je n'arrivais pas à dormir et je regardais les lumières.",
+              "en_text": "I could not sleep and I watched the lights."
+            },
+            {
+              "zh_text": "La femme âgée m'a demandé si je venais pour le travail.",
+              "en_text": "The elderly woman asked me if I was coming for work."
+            },
+            {
+              "zh_text": "Je lui ai répondu que je rentrais voir ma famille.",
+              "en_text": "I answered that I was going home to see my family."
+            },
+            {
+              "zh_text": "Elle a souri et elle m'a raconté une histoire de son village.",
+              "en_text": "She smiled and told me a story from her village."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le matin",
+          "title_en": "Morning",
+          "sentences": [
+            {
+              "zh_text": "Quand le jour s'est levé, le paysage était gris.",
+              "en_text": "When day broke, the landscape was grey."
+            },
+            {
+              "zh_text": "La femme âgée avait déjà préparé son sac.",
+              "en_text": "The elderly woman had already prepared her bag."
+            },
+            {
+              "zh_text": "Elle est descendue du train à la gare.",
+              "en_text": "She got off the train at the station."
+            },
+            {
+              "zh_text": "Nous nous sommes dit au revoir et elle est partie.",
+              "en_text": "We said goodbye and she left."
+            },
+            {
+              "zh_text": "Je suis resté seul avec le souvenir de cette rencontre.",
+              "en_text": "I remained alone with the memory of this meeting."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr4-1",
+      "hsk_level": 4,
+      "title_zh": "Une décision difficile",
+      "title_en": "A Difficult Decision",
+      "description": "A man must choose between an important city job and life in his village.",
+      "chapters": [
+        {
+          "title_zh": "La lettre",
+          "title_en": "The Letter",
+          "sentences": [
+            {
+              "zh_text": "Ce matin, un courrier officiel était sur la table de la cuisine.",
+              "en_text": "That morning, an official letter was on the kitchen table."
+            },
+            {
+              "zh_text": "La ville m'offrait un bon travail, mais ma famille était encore dans le village.",
+              "en_text": "The city offered me a good job, but my family was still in the village."
+            },
+            {
+              "zh_text": "J'avais rêvé de ce travail depuis des années et je ne savais pas quoi répondre.",
+              "en_text": "I had dreamed of this job for years and I did not know what to answer."
+            },
+            {
+              "zh_text": "Ma mère m'avait toujours dit de faire ce que j'aimais.",
+              "en_text": "My mother had always told me to do what I loved."
+            },
+            {
+              "zh_text": "Je pensais à l'ambition et au besoin de rester près de ma famille.",
+              "en_text": "I thought about ambition and the need to stay close to my family."
+            }
+          ]
+        },
+        {
+          "title_zh": "La visite",
+          "title_en": "The Visit",
+          "sentences": [
+            {
+              "zh_text": "Le samedi, je suis revenu dans le village pour réfléchir.",
+              "en_text": "On Saturday, I went back to the village to think."
+            },
+            {
+              "zh_text": "Mon père m'a ouvert le vieux atelier et il y travaillait autrefois.",
+              "en_text": "My father opened the old workshop for me and he used to work there."
+            },
+            {
+              "zh_text": "Les outils étaient encore là, mais ils étaient vieux et gris.",
+              "en_text": "The tools were still there, but they were old and grey."
+            },
+            {
+              "zh_text": "Il m'a dit que le travail était la chose la plus importante.",
+              "en_text": "He told me that work was the most important thing."
+            },
+            {
+              "zh_text": "Ses mots sont restés avec moi plusieurs jours.",
+              "en_text": "His words stayed with me for several days."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le choix",
+          "title_en": "The Choice",
+          "sentences": [
+            {
+              "zh_text": "Quelques jours après, j'ai appelé la ville et j'ai refusé le travail.",
+              "en_text": "A few days later, I called the city and I turned down the job."
+            },
+            {
+              "zh_text": "J'ai décidé d'ouvrir un petit atelier dans le village.",
+              "en_text": "I decided to open a small workshop in the village."
+            },
+            {
+              "zh_text": "Au début, les jours étaient longs et tristes.",
+              "en_text": "At first, the days were long and sad."
+            },
+            {
+              "zh_text": "Peu à peu, mes amis sont venus et le travail a grandi.",
+              "en_text": "Little by little, my friends came and the work grew."
+            },
+            {
+              "zh_text": "Maintenant, je ne regrette rien et je suis heureux.",
+              "en_text": "Now I regret nothing and I am happy."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr4-2",
+      "hsk_level": 4,
+      "title_zh": "La ville et la campagne",
+      "title_en": "The City and the Countryside",
+      "description": "A woman leaves the city for the countryside and discovers a new rhythm.",
+      "chapters": [
+        {
+          "title_zh": "La ville",
+          "title_en": "The City",
+          "sentences": [
+            {
+              "zh_text": "J'ai habité dix ans dans une grande ville, avec le bruit et les lumières.",
+              "en_text": "I lived for ten years in a big city, with noise and lights."
+            },
+            {
+              "zh_text": "Les journées passaient vite et les rues ne se reposaient pas.",
+              "en_text": "The days went by quickly and the streets never rested."
+            },
+            {
+              "zh_text": "J'aimais les cafés et les rencontres inattendues.",
+              "en_text": "I loved the cafés and the unexpected encounters."
+            },
+            {
+              "zh_text": "Pourtant, le soir, je cherchais souvent un endroit calme.",
+              "en_text": "Yet in the evening, I often looked for a quiet place."
+            },
+            {
+              "zh_text": "Je me demandais parfois si j'aimais cette vie.",
+              "en_text": "I sometimes wondered whether I liked this life."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le déménagement",
+          "title_en": "The Move",
+          "sentences": [
+            {
+              "zh_text": "Un jour, j'ai décidé de déménager dans un petit village près des montagnes.",
+              "en_text": "One day, I decided to move to a little village near the mountains."
+            },
+            {
+              "zh_text": "Au début, tout me semblait étrange.",
+              "en_text": "At first, everything seemed strange to me."
+            },
+            {
+              "zh_text": "Je ne connaissais pas mes voisins et je me sentais seule.",
+              "en_text": "I did not know my neighbours and I felt alone."
+            },
+            {
+              "zh_text": "Petit à petit, j'ai appris à aimer les matins calmes et les longues journées.",
+              "en_text": "Little by little, I learned to love the quiet mornings and the long days."
+            },
+            {
+              "zh_text": "Les voisins m'ont accueillie avec des légumes et du pain.",
+              "en_text": "The neighbours welcomed me with vegetables and bread."
+            }
+          ]
+        },
+        {
+          "title_zh": "La découverte",
+          "title_en": "Discovery",
+          "sentences": [
+            {
+              "zh_text": "Avec le temps, j'ai compris que la campagne était belle.",
+              "en_text": "With time, I understood that the countryside was beautiful."
+            },
+            {
+              "zh_text": "Les saisons changeaient le paysage et la vie.",
+              "en_text": "The seasons changed the landscape and life."
+            },
+            {
+              "zh_text": "Je marchais le matin près de la rivière.",
+              "en_text": "I walked in the morning near the river."
+            },
+            {
+              "zh_text": "Quand les amis de la ville venaient me voir, ils étaient surpris.",
+              "en_text": "When friends from the city came to see me, they were surprised."
+            },
+            {
+              "zh_text": "Je ne dis pas que la campagne est meilleure, mais je l'aime.",
+              "en_text": "I am not saying that the countryside is better, but I love it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr4-3",
+      "hsk_level": 4,
+      "title_zh": "Le projet du quartier",
+      "title_en": "The Neighbourhood Project",
+      "description": "Neighbours transform an abandoned factory into a shared garden and library.",
+      "chapters": [
+        {
+          "title_zh": "L'idée",
+          "title_en": "The Idea",
+          "sentences": [
+            {
+              "zh_text": "L'an dernier, les voisins du quartier ont discuté d'un projet.",
+              "en_text": "Last year, the neighbours of the neighbourhood discussed a project."
+            },
+            {
+              "zh_text": "La vieille usine du coin était fermée depuis des années.",
+              "en_text": "The old factory on the corner had been closed for years."
+            },
+            {
+              "zh_text": "Une voisine a proposé de faire un jardin et une petite bibliothèque.",
+              "en_text": "A neighbour suggested making a garden and a small library."
+            },
+            {
+              "zh_text": "Au début, peu de personnes croyaient à ce projet.",
+              "en_text": "At first, few people believed in this project."
+            },
+            {
+              "zh_text": "Mais les voisins ont parlé du projet et beaucoup de personnes sont venues.",
+              "en_text": "But the neighbours talked about the project and many people came."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le travail",
+          "title_en": "The Work",
+          "sentences": [
+            {
+              "zh_text": "Le projet a duré longtemps et les voisins ont nettoyé le terrain.",
+              "en_text": "The project lasted a long time and the neighbours cleaned the ground."
+            },
+            {
+              "zh_text": "Les enfants ont peint les vieux murs.",
+              "en_text": "The children painted the old walls."
+            },
+            {
+              "zh_text": "Un voisin a fabriqué des tables.",
+              "en_text": "A neighbour made tables."
+            },
+            {
+              "zh_text": "Les voisins ont donné des livres et des plantes pour le jardin.",
+              "en_text": "The neighbours gave books and plants for the garden."
+            },
+            {
+              "zh_text": "Le samedi, les voisins prenaient un café ensemble.",
+              "en_text": "On Saturdays, the neighbours had a coffee together."
+            }
+          ]
+        },
+        {
+          "title_zh": "L'inauguration",
+          "title_en": "The Opening",
+          "sentences": [
+            {
+              "zh_text": "Au printemps, le jardin et la bibliothèque ont ouvert leurs portes.",
+              "en_text": "In spring, the garden and the library opened their doors."
+            },
+            {
+              "zh_text": "Le maire a fait un discours devant les voisins.",
+              "en_text": "The mayor gave a speech in front of the neighbours."
+            },
+            {
+              "zh_text": "Les enfants ont joué dans le jardin et les adultes ont discuté.",
+              "en_text": "The children played in the garden and the adults chatted."
+            },
+            {
+              "zh_text": "Ce projet a changé la vie du quartier.",
+              "en_text": "This project changed the life of the neighbourhood."
+            },
+            {
+              "zh_text": "Je suis heureuse d'avoir travaillé avec mes voisins.",
+              "en_text": "I am happy to have worked with my neighbours."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr5-1",
+      "hsk_level": 5,
+      "title_zh": "La mémoire de l'eau",
+      "title_en": "The Memory of Water",
+      "description": "Returning to her childhood river, a woman confronts drought and commits to action.",
+      "chapters": [
+        {
+          "title_zh": "Le retour",
+          "title_en": "Return",
+          "sentences": [
+            {
+              "zh_text": "Après des années, je suis revenu près de la rivière de mon enfance.",
+              "en_text": "After years away, I returned near the river of my childhood."
+            },
+            {
+              "zh_text": "L'eau coulait toujours, mais elle était plus petite.",
+              "en_text": "The water still flowed, but it was smaller."
+            },
+            {
+              "zh_text": "Je me suis arrêté près de l'eau et j'ai écouté.",
+              "en_text": "I stopped near the water and listened."
+            },
+            {
+              "zh_text": "Les souvenirs étaient là, comme des feuilles dans l'eau.",
+              "en_text": "Memories were there, like leaves in the water."
+            },
+            {
+              "zh_text": "Je pensais aux jeux dans les champs.",
+              "en_text": "I thought about the games in the fields."
+            }
+          ]
+        },
+        {
+          "title_zh": "La sécheresse",
+          "title_en": "The Drought",
+          "sentences": [
+            {
+              "zh_text": "Pourtant, quelque chose avait changé depuis mon départ.",
+              "en_text": "Yet something had changed since my departure."
+            },
+            {
+              "zh_text": "La rivière était de plus en plus petite et les poissons disparaissaient.",
+              "en_text": "The river was smaller and smaller and the fish were disappearing."
+            },
+            {
+              "zh_text": "Les voisins parlaient d'une sécheresse qui durait depuis longtemps.",
+              "en_text": "The neighbours spoke of a drought that had lasted for a long time."
+            },
+            {
+              "zh_text": "Je comprenais que cette eau racontait une histoire oubliée.",
+              "en_text": "I understood that this water told a forgotten story."
+            },
+            {
+              "zh_text": "Elle portait la mémoire de ceux qui étaient avec nous.",
+              "en_text": "It carried the memory of those who were with us."
+            }
+          ]
+        },
+        {
+          "title_zh": "L'engagement",
+          "title_en": "Commitment",
+          "sentences": [
+            {
+              "zh_text": "Le lendemain, j'ai rencontré les agriculteurs et les pêcheurs du village.",
+              "en_text": "The next day, I met the farmers and the fishermen of the village."
+            },
+            {
+              "zh_text": "Nous avons discuté longtemps et nous avons trouvé une solution.",
+              "en_text": "We talked for a long time and we found a solution."
+            },
+            {
+              "zh_text": "Ils ont décidé d'essayer une nouvelle méthode.",
+              "en_text": "They decided to try a new method."
+            },
+            {
+              "zh_text": "Un an après, la rivière coulait de nouveau avec plus de force.",
+              "en_text": "A year later, the river was flowing again with more strength."
+            },
+            {
+              "zh_text": "J'ai compris que la mémoire de l'eau dépendait aussi de notre attention.",
+              "en_text": "I understood that the memory of water also depended on our attention."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr5-2",
+      "hsk_level": 5,
+      "title_zh": "L'art d'écouter",
+      "title_en": "The Art of Listening",
+      "description": "A piano teacher shows his student that listening is the heart of music.",
+      "chapters": [
+        {
+          "title_zh": "La leçon",
+          "title_en": "The Lesson",
+          "sentences": [
+            {
+              "zh_text": "Le vieux professeur de piano répétait souvent cette phrase à ses élèves.",
+              "en_text": "The old piano teacher often repeated this sentence to his pupils."
+            },
+            {
+              "zh_text": "Pour jouer, il faut apprendre à écouter le silence.",
+              "en_text": "In order to play, one must learn to listen to silence."
+            },
+            {
+              "zh_text": "La plupart des jeunes pensaient que c'était une perte de temps.",
+              "en_text": "Most of the young people thought that it was a waste of time."
+            },
+            {
+              "zh_text": "Pourtant, un étudiant timide avait décidé de suivre ce conseil.",
+              "en_text": "However, a shy student had decided to follow this advice."
+            },
+            {
+              "zh_text": "Le matin, il restait près de la fenêtre et il regardait son instrument.",
+              "en_text": "In the morning, he stayed near the window and looked at his instrument."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le concert",
+          "title_en": "The Concert",
+          "sentences": [
+            {
+              "zh_text": "Un soir, la salle était grande et tout le monde était en silence.",
+              "en_text": "One evening, the hall was big and everyone was silent."
+            },
+            {
+              "zh_text": "L'étudiant s'est mis au piano et il a regardé la salle.",
+              "en_text": "The student sat down at the piano and looked at the hall."
+            },
+            {
+              "zh_text": "Il a joué une mélodie simple, mais toutes les notes étaient belles.",
+              "en_text": "He played a simple melody, but all the notes were beautiful."
+            },
+            {
+              "zh_text": "Les auditeurs ont écouté jusqu'à la dernière note.",
+              "en_text": "The listeners listened until the last note."
+            },
+            {
+              "zh_text": "Quand il a terminé, un grand silence a rempli la salle.",
+              "en_text": "When he finished, a great silence filled the hall."
+            }
+          ]
+        },
+        {
+          "title_zh": "L'héritage",
+          "title_en": "The Legacy",
+          "sentences": [
+            {
+              "zh_text": "Après le concert, le vieux professeur est venu le voir dans les coulisses.",
+              "en_text": "After the concert, the old teacher came to see him backstage."
+            },
+            {
+              "zh_text": "Il lui a dit que la musique véritable commençait dans l'attention.",
+              "en_text": "He told him that true music began in attention."
+            },
+            {
+              "zh_text": "Après des années, l'étudiant est devenu professeur.",
+              "en_text": "Years later, the student became a teacher."
+            },
+            {
+              "zh_text": "Il répétait à ses propres élèves la leçon qu'il avait reçue.",
+              "en_text": "He repeated to his own pupils the lesson he had received."
+            },
+            {
+              "zh_text": "Ainsi, le silence du vieux maître restait dans la musique.",
+              "en_text": "Thus, the silence of the old master remained in the music."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr5-3",
+      "hsk_level": 5,
+      "title_zh": "Une rencontre inattendue",
+      "title_en": "An Unexpected Meeting",
+      "description": "Two former neighbours meet unexpectedly at a station after ten years.",
+      "chapters": [
+        {
+          "title_zh": "La gare",
+          "title_en": "The Station",
+          "sentences": [
+            {
+              "zh_text": "Par un froid matin de novembre, je regardais mon train dans une gare presque déserte.",
+              "en_text": "On a cold November morning, I was watching my train in an almost deserted station."
+            },
+            {
+              "zh_text": "Une femme portait un long manteau et lisait un vieux livre.",
+              "en_text": "A woman was wearing a long coat and reading an old book."
+            },
+            {
+              "zh_text": "Quand elle a levé la tête, j'ai reconnu ma voisine.",
+              "en_text": "When she raised her head, I recognised my neighbour."
+            },
+            {
+              "zh_text": "Nous ne nous étions pas vues depuis plus de dix ans.",
+              "en_text": "We had not seen each other for more than ten years."
+            },
+            {
+              "zh_text": "Elle m'a souri et nous avons commencé à parler.",
+              "en_text": "She smiled at me and we began to talk."
+            }
+          ]
+        },
+        {
+          "title_zh": "Les souvenirs",
+          "title_en": "Memories",
+          "sentences": [
+            {
+              "zh_text": "Elle m'a raconté qu'elle avait quitté la ville pour aller à la campagne.",
+              "en_text": "She told me that she had left the city to go to the countryside."
+            },
+            {
+              "zh_text": "Son mari était mort il y a quelques années et elle était seule avec ses deux enfants.",
+              "en_text": "Her husband had died a few years earlier and she was alone with her two children."
+            },
+            {
+              "zh_text": "Je lui ai parlé de mon travail et de mes voyages lointains.",
+              "en_text": "I told her about my work and my distant travels."
+            },
+            {
+              "zh_text": "Nous avons ri des souvenirs que nous partagions autrefois.",
+              "en_text": "We laughed about the memories we had shared in the past."
+            },
+            {
+              "zh_text": "Le temps semblait s'arrêter dans ce coin de la gare.",
+              "en_text": "Time seemed to stop in this corner of the station."
+            }
+          ]
+        },
+        {
+          "title_zh": "La promesse",
+          "title_en": "The Promise",
+          "sentences": [
+            {
+              "zh_text": "Son train est arrivé et nous nous sommes dit au revoir.",
+              "en_text": "Her train arrived and we said goodbye."
+            },
+            {
+              "zh_text": "Quand elle est partie, elle m'a promis d'écrire une lettre.",
+              "en_text": "When she left, she promised me to write a letter."
+            },
+            {
+              "zh_text": "Quelques jours après, une enveloppe est arrivée à la maison.",
+              "en_text": "A few days later, an envelope arrived at the house."
+            },
+            {
+              "zh_text": "Elle contenait une photographie de notre vieille rue et quelques mots.",
+              "en_text": "It contained a photograph of our old street and a few words."
+            },
+            {
+              "zh_text": "Depuis ce jour, nous nous écrivons souvent et nous sommes amis.",
+              "en_text": "Since that day, we write to each other often and we are friends."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr6-1",
+      "hsk_level": 6,
+      "title_zh": "Le dernier train",
+      "title_en": "The Last Train",
+      "description": "A traveller waiting for a delayed last train shares a quiet conversation at dawn.",
+      "chapters": [
+        {
+          "title_zh": "L'attente",
+          "title_en": "The Wait",
+          "sentences": [
+            {
+              "zh_text": "La gare était déserte et le dernier train ne partirait pas ce soir.",
+              "en_text": "The station was deserted and the last train would not leave that evening."
+            },
+            {
+              "zh_text": "Je regardais la pluie qui tombait sur le quai.",
+              "en_text": "I watched the rain falling on the platform."
+            },
+            {
+              "zh_text": "Un homme âgé fumait sa pipe à quelques mètres de moi.",
+              "en_text": "An elderly man was smoking his pipe a few metres from me."
+            },
+            {
+              "zh_text": "Nous nous sommes regardés sans dire un seul mot.",
+              "en_text": "We looked at each other without saying a single word."
+            },
+            {
+              "zh_text": "Le silence entre nous était étrange.",
+              "en_text": "The silence between us was strange."
+            }
+          ]
+        },
+        {
+          "title_zh": "La conversation",
+          "title_en": "The Conversation",
+          "sentences": [
+            {
+              "zh_text": "Après un long moment, il a parlé d'une voix douce.",
+              "en_text": "After a long moment, he spoke in a gentle voice."
+            },
+            {
+              "zh_text": "Il m'a confié qu'il prenait ce train tous les ans.",
+              "en_text": "He confided that he took this train every year."
+            },
+            {
+              "zh_text": "Il allait dans une ville et il avait enseigné la littérature.",
+              "en_text": "He was going to a town where he had taught literature."
+            },
+            {
+              "zh_text": "Ses étudiants avaient le souvenir de ses cours.",
+              "en_text": "His students had the memory of his classes."
+            },
+            {
+              "zh_text": "Je l'écoutais avec plaisir, surpris par son récit.",
+              "en_text": "I listened to him with pleasure, surprised by his story."
+            }
+          ]
+        },
+        {
+          "title_zh": "L'aube",
+          "title_en": "Dawn",
+          "sentences": [
+            {
+              "zh_text": "Peu à peu, la pluie s'est arrêtée et le ciel a commencé à s'éclaircir.",
+              "en_text": "Little by little, the rain stopped and the sky began to clear."
+            },
+            {
+              "zh_text": "Le train est enfin arrivé, presque vide et sans bruit.",
+              "en_text": "The train finally arrived, almost empty and without noise."
+            },
+            {
+              "zh_text": "L'homme âgé m'a donné la main pour monter dans le wagon.",
+              "en_text": "The elderly man held out his hand to me to get into the carriage."
+            },
+            {
+              "zh_text": "Il m'a dit que les voyages nous apprenaient à écouter le monde.",
+              "en_text": "He told me that journeys teach us to listen to the world."
+            },
+            {
+              "zh_text": "Je suis monté dans le train avec la paix de cette rencontre.",
+              "en_text": "I got on the train with the peace of this encounter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr6-2",
+      "hsk_level": 6,
+      "title_zh": "Lettres du phare",
+      "title_en": "Letters from the Lighthouse",
+      "description": "An archivist discovers letters left by a solitary lighthouse keeper.",
+      "chapters": [
+        {
+          "title_zh": "Le phare",
+          "title_en": "The Lighthouse",
+          "sentences": [
+            {
+              "zh_text": "Sur une île, un vieux phare regardait la mer depuis longtemps.",
+              "en_text": "On an island, an old lighthouse had watched over the sea for a long time."
+            },
+            {
+              "zh_text": "Son gardien était seul avec un journal.",
+              "en_text": "Its keeper was alone with a diary."
+            },
+            {
+              "zh_text": "Il écrivait des lettres qu'il n'envoyait pas.",
+              "en_text": "He wrote letters that he did not send."
+            },
+            {
+              "zh_text": "Ces pages étaient dans un vieux sac sous l'escalier.",
+              "en_text": "Those pages were in an old bag under the stairs."
+            },
+            {
+              "zh_text": "Un jour, une jeune archiviste a découvert ces lettres.",
+              "en_text": "One day, a young archivist discovered these letters."
+            }
+          ]
+        },
+        {
+          "title_zh": "Les mots",
+          "title_en": "The Words",
+          "sentences": [
+            {
+              "zh_text": "En lisant ces lettres, elle a appris à connaître la solitude du gardien.",
+              "en_text": "By reading these letters, she learned to know the keeper's solitude."
+            },
+            {
+              "zh_text": "Il décrivait les étoiles et le bruit de la mer.",
+              "en_text": "He described the stars and the sound of the sea."
+            },
+            {
+              "zh_text": "La lettre commençait et finissait par une question.",
+              "en_text": "The letter began and ended with a question."
+            },
+            {
+              "zh_text": "La jeune femme a décidé de publier ces textes pour les voisins de l'île.",
+              "en_text": "The young woman decided to publish these texts for the island's neighbours."
+            },
+            {
+              "zh_text": "Elle pensait que ces mots étaient importants pour comprendre la mer.",
+              "en_text": "She thought that these words were important for understanding the sea."
+            }
+          ]
+        },
+        {
+          "title_zh": "La lumière",
+          "title_en": "The Light",
+          "sentences": [
+            {
+              "zh_text": "Au printemps, un petit livre est arrivé avec le titre « Lettres du phare ».",
+              "en_text": "In spring, a small book arrived with the title “Lettres du phare”."
+            },
+            {
+              "zh_text": "Les voisins ont organisé une lecture publique près du phare.",
+              "en_text": "The neighbours organised a public reading near the lighthouse."
+            },
+            {
+              "zh_text": "Ce soir, la lumière du phare était très belle.",
+              "en_text": "That evening, the lighthouse's light was very beautiful."
+            },
+            {
+              "zh_text": "L'archiviste a compris que la solitude du gardien était devenue un pont.",
+              "en_text": "The archivist understood that the keeper's solitude had become a bridge."
+            },
+            {
+              "zh_text": "Ainsi, les mots écrits dans l'ombre ont fini par éclairer la mer.",
+              "en_text": "Thus, the words written in the shadows ended up lighting the sea."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "fr6-3",
+      "hsk_level": 6,
+      "title_zh": "La bibliothèque invisible",
+      "title_en": "The Invisible Library",
+      "description": "A researcher enters an invisible library where forgotten books are kept.",
+      "chapters": [
+        {
+          "title_zh": "Les livres oubliés",
+          "title_en": "Forgotten Books",
+          "sentences": [
+            {
+              "zh_text": "Il existe une bibliothèque avec tous les livres oubliés.",
+              "en_text": "There exists a library with all the forgotten books."
+            },
+            {
+              "zh_text": "Les livres sont partout et personne ne connaît les limites.",
+              "en_text": "The books are everywhere and nobody knows the limits."
+            },
+            {
+              "zh_text": "On y range les histoires que les lecteurs ont oubliées.",
+              "en_text": "There, one files away the stories that readers have forgotten."
+            },
+            {
+              "zh_text": "Les couvertures y sont poussiéreuses et les pages murmurent des phrases oubliées.",
+              "en_text": "The covers there are dusty and the pages murmur forgotten sentences."
+            },
+            {
+              "zh_text": "Un soir, une jeune chercheuse est entrée dans cette salle sans savoir quoi faire.",
+              "en_text": "One evening, a young researcher entered this room without knowing what to do."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le catalogue",
+          "title_en": "The Catalogue",
+          "sentences": [
+            {
+              "zh_text": "Au centre de la salle se trouvait un immense catalogue.",
+              "en_text": "In the centre of the room was an immense catalogue."
+            },
+            {
+              "zh_text": "Le titre parlait d'une vie et d'une promesse.",
+              "en_text": "The title spoke of a life and a promise."
+            },
+            {
+              "zh_text": "La chercheuse a ouvert le volume et elle a reconnu son propre nom.",
+              "en_text": "The researcher opened the volume and she recognised her own name."
+            },
+            {
+              "zh_text": "Derrière ce nom, elle a vu les livres qu'elle avait voulu écrire.",
+              "en_text": "Behind that name, she saw the books she had wanted to write."
+            },
+            {
+              "zh_text": "Elle a tourné les pages avec émotion.",
+              "en_text": "She turned the pages with emotion."
+            }
+          ]
+        },
+        {
+          "title_zh": "Le départ",
+          "title_en": "Departure",
+          "sentences": [
+            {
+              "zh_text": "Une voix douce lui a dit de choisir un seul livre.",
+              "en_text": "A gentle voice told her to choose a single book."
+            },
+            {
+              "zh_text": "Elle a pris le volume le plus modeste et elle a remercié la bibliothèque.",
+              "en_text": "She took the most modest volume and she thanked the library."
+            },
+            {
+              "zh_text": "En sortant, elle a senti que les histoires oubliées l'accompagneraient.",
+              "en_text": "As she left, she felt that the forgotten stories would accompany her."
+            },
+            {
+              "zh_text": "Le jour se levait sur la ville et la rue semblait plus légère.",
+              "en_text": "Day was breaking over the city and the street seemed lighter."
+            },
+            {
+              "zh_text": "Elle a compris que l'écriture commence par une page blanche et un peu de courage.",
+              "en_text": "She understood that writing begins with a blank page and a little courage."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

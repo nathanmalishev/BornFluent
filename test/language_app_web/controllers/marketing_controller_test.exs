@@ -54,26 +54,29 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert html =~ "Mandarin Chinese"
       assert html =~ "Russian"
       assert html =~ "Spanish"
+      assert html =~ "French"
       assert html =~ "HSK 1–9"
       assert html =~ "CEFR A1–C2"
 
       # Spanish is advertised across the visible page, not just in metadata.
       visible_text = LazyHTML.text(document)
-      assert visible_text =~ "Mandarin · Russian · Spanish"
-      assert visible_text =~ "Mandarin Chinese, Russian, and Spanish"
+      assert visible_text =~ "Mandarin · Russian · Spanish · French"
+      assert visible_text =~ "Mandarin Chinese, Russian, Spanish, and French"
       assert visible_text =~ "Español"
+      assert visible_text =~ "Français"
       assert visible_text =~ "CEFR A1–C2"
-      assert visible_text =~ "Mandarin Chinese · Russian · Spanish · Graded reader"
+      assert visible_text =~ "Mandarin Chinese · Russian · Spanish · French · Graded reader"
       refute visible_text =~ "Mandarin + Russian"
       refute visible_text =~ "Mandarin or Russian"
       refute visible_text =~ "Mandarin Chinese and Russian"
 
-      # The mobile-first hero shows a three-language selector card for each language.
+      # The mobile-first hero shows a selector card for each language.
       language_cards = LazyHTML.query(document, "#marketing-hero-languages li")
-      assert Enum.count(language_cards) == 3
+      assert Enum.count(language_cards) == 4
       assert LazyHTML.text(language_cards) =~ "中文"
       assert LazyHTML.text(language_cards) =~ "Русский"
       assert LazyHTML.text(language_cards) =~ "Español"
+      assert LazyHTML.text(language_cards) =~ "Français"
 
       # Indexing and social metadata.
       assert meta_content(html, "meta[name='description']") =~ "BornFluent"
@@ -203,6 +206,7 @@ defmodule LanguageAppWeb.MarketingControllerTest do
       assert body =~ "Mandarin Chinese"
       assert body =~ "Russian"
       assert body =~ "Spanish"
+      assert body =~ "French"
       assert body =~ "/welcome"
       assert body =~ "Android: coming soon"
       assert body =~ "iOS: coming soon"

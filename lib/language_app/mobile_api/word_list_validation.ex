@@ -13,7 +13,7 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
 
   @han_only ~r/^\p{Han}+$/u
   @cyrillic_only ~r/^[\p{Cyrillic}Ёё]+(?:[ -][\p{Cyrillic}Ёё]+)*$/u
-  @latin_only ~r/^[\p{Latin}\p{M}]+(?:[ -][\p{Latin}\p{M}]+)*$/u
+  @latin_only ~r/^[\p{Latin}\p{M}]+(?:[ '’-][\p{Latin}\p{M}]+)*$/u
 
   @doc """
   Validates `params` (with `text` / `word_list_text` / `word_list` / `wordList`
@@ -119,6 +119,7 @@ defmodule LanguageApp.MobileAPI.WordListValidation do
       case language do
         "ru" -> @cyrillic_only
         "es" -> @latin_only
+        "fr" -> @latin_only
         _ -> @han_only
       end
 

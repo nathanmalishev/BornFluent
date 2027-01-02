@@ -124,7 +124,7 @@ defmodule LanguageApp.Settings.UserSettings do
       :repeat_sentence,
       :repeat_pause_seconds
     ])
-    |> validate_inclusion(:default_language, ~w(zh ru es))
+    |> validate_inclusion(:default_language, ~w(zh ru es fr))
     |> validate_inclusion(:pinyin_mode, @pinyin_modes)
     |> validate_inclusion(:theme, @themes)
     |> validate_inclusion(:font_size, @font_sizes)

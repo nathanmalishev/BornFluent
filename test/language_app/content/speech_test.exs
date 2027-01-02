@@ -39,6 +39,31 @@ defmodule LanguageApp.Content.SpeechTest do
       assert Speech.voice_gender("es-ES-AlvaroNeural") == :male
     end
 
+    test "supports French voices with a pinned default female voice" do
+      assert Speech.default_voice("fr") == "fr-FR-DeniseNeural"
+      assert Speech.default_voice(:fr) == "fr-FR-DeniseNeural"
+      assert "fr-FR-DeniseNeural" in Speech.voices("fr")
+      assert "fr-FR-EloiseNeural" in Speech.voices("fr")
+      assert "fr-FR-HenriNeural" in Speech.voices("fr")
+      assert "fr-FR-EloiseNeural" in Speech.voices_for_gender(:female, "fr")
+      assert "fr-FR-HenriNeural" in Speech.voices_for_gender(:male, "fr")
+      assert Speech.valid_voice?("fr-FR-DeniseNeural", "fr")
+      assert Speech.valid_voice?("fr-FR-HenriNeural", "fr")
+      refute Speech.valid_voice?("fr-FR-DeniseNeural", "es")
+      refute Speech.valid_voice?("es-ES-ElviraNeural", "fr")
+      refute Speech.valid_voice?("ru-RU-SvetlanaNeural", "fr")
+      assert Speech.resolve_voice("fr-FR-EloiseNeural", "fr") == "fr-FR-EloiseNeural"
+      assert Speech.resolve_voice("bogus", "fr") == "fr-FR-DeniseNeural"
+      assert Speech.voice(language: "fr") == "fr-FR-DeniseNeural"
+      assert Speech.story_voice(language: "fr") in Speech.voices("fr")
+      assert {"Denise · warm female", "fr-FR-DeniseNeural"} in Speech.voice_options("fr")
+      assert {"Eloise · clear female", "fr-FR-EloiseNeural"} in Speech.voice_options("fr")
+      assert {"Henri · friendly male", "fr-FR-HenriNeural"} in Speech.voice_options("fr")
+      assert Speech.voice_gender("fr-FR-DeniseNeural") == :female
+      assert Speech.voice_gender("fr-FR-EloiseNeural") == :female
+      assert Speech.voice_gender("fr-FR-HenriNeural") == :male
+    end
+
     test "classifies voices by gender and filters the pool by gender" do
       assert Speech.voice_gender("zh-CN-XiaoxiaoNeural") == :female
       assert Speech.voice_gender("zh-CN-YunxiNeural") == :male

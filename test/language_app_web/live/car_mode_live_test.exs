@@ -48,11 +48,13 @@ defmodule LanguageAppWeb.CarModeLiveTest do
 
   test "audio hook recognizes language-scoped car-mode paths" do
     source = File.read!("lib/language_app_web/live/car_mode_live.ex")
-    assert source =~ ~s(["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode"])
+
+    assert source =~
+             ~s(["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode", "/fr/car-mode"])
   end
 
-  test "scoped car-mode patches preserve /zh, /ru, and /es prefixes and reload" do
-    for {prefix, language_code} <- [{"/zh", "zh"}, {"/ru", "ru"}, {"/es", "es"}] do
+  test "scoped car-mode patches preserve /zh, /ru, /es, and /fr prefixes and reload" do
+    for {prefix, language_code} <- [{"/zh", "zh"}, {"/ru", "ru"}, {"/es", "es"}, {"/fr", "fr"}] do
       story =
         story_fixture(%{
           language_code: language_code,
@@ -84,6 +86,41 @@ defmodule LanguageAppWeb.CarModeLiveTest do
   end
 
   describe "car mode (/car-mode)" do
+    test "French car mode lists CEFR categories and French stories only", %{conn: conn} do
+      french =
+        story_fixture(%{
+          language_code: "fr",
+          title_en: "French Drive",
+          title_zh: "Histoire française",
+          status: "published",
+          source: "seed",
+          hsk_level: 1
+        })
+
+      add_chapter(french, ["Bonjour tout le monde."])
+
+      spanish =
+        story_fixture(%{
+          language_code: "es",
+          title_en: "Spanish Drive",
+          title_zh: "Historia española",
+          status: "published",
+          source: "seed",
+          hsk_level: 1
+        })
+
+      add_chapter(spanish, ["Hola a todos."])
+
+      {:ok, view, _html} = live(conn, "/fr/car-mode")
+
+      assert has_element?(view, "#car-mode-home-link[href='/fr']")
+      assert has_element?(view, "#car-story-option-#{french.id}")
+      refute has_element?(view, "#car-story-option-#{spanish.id}")
+      assert view |> element("#car-category-hsk-1") |> render() =~ "A1"
+      refute view |> element("#car-category-hsk-1") |> render() =~ "HSK"
+      refute has_element?(view, "#car-category-hsk-7")
+    end
+
     test "first screen lists HSK categories and official, community, and custom stories", %{
       conn: conn
     } do

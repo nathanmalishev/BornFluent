@@ -47,6 +47,10 @@ defmodule LanguageAppWeb.LanguageOnboardingTest do
                LazyHTML.query(document, "#welcome-language-es[name='language'][value='es']")
              ) == 1
 
+      assert Enum.count(
+               LazyHTML.query(document, "#welcome-language-fr[name='language'][value='fr']")
+             ) == 1
+
       assert Enum.count(LazyHTML.query(document, "#bottom-nav")) == 0
       assert response =~ "after signing in"
 
@@ -96,6 +100,29 @@ defmodule LanguageAppWeb.LanguageOnboardingTest do
       assert {:error, {:live_redirect, %{to: "/es"}}} = live(conn, ~p"/")
     end
 
+    test "choosing French stores the session language and survives reload" do
+      fresh = build_conn_without_language()
+
+      conn = post(fresh, ~p"/welcome", %{"language" => "fr"})
+      assert redirected_to(conn) == "/fr"
+      assert get_session(conn, "language_code") == "fr"
+
+      conn = recycle(conn)
+      {:ok, view, _html} = live(conn, "/fr")
+      assert has_element?(view, "#library-page")
+      assert has_element?(view, "#library-greeting", "Bonjour")
+
+      # A hard reload / reconnect keeps the chosen language.
+      {:ok, reloaded, _html} = live(conn, "/fr")
+      assert has_element?(reloaded, "#library-page")
+
+      # Visiting /welcome again with a chosen language goes straight home.
+      assert redirected_to(get(conn, ~p"/welcome")) == "/fr"
+
+      # The unprefixed home redirects to the chosen language home.
+      assert {:error, {:live_redirect, %{to: "/fr"}}} = live(conn, ~p"/")
+    end
+
     test "choosing Chinese stores the session language and is remembered" do
       fresh = build_conn_without_language()
 
@@ -136,6 +163,21 @@ defmodule LanguageAppWeb.LanguageOnboardingTest do
       assert redirected_to(conn) == "/es"
       assert get_session(conn, "language_code") == "es"
       assert Settings.get_user_settings(user.id).default_language == "es"
+    end
+
+    test "a signed-in visitor's French choice persists to their account settings" do
+      user = user_fixture()
+      {token, _token_struct} = Accounts.generate_user_session_token(user)
+
+      conn =
+        build_conn_without_language()
+        |> init_test_session(%{})
+        |> put_session(:user_token, token)
+
+      conn = post(conn, ~p"/welcome", %{"language" => "fr"})
+      assert redirected_to(conn) == "/fr"
+      assert get_session(conn, "language_code") == "fr"
+      assert Settings.get_user_settings(user.id).default_language == "fr"
     end
 
     test "a signed-in visitor's choice persists to their account settings" do

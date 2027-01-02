@@ -15,7 +15,7 @@ mix setup
 `mix setup` runs `deps.get`, `ecto.setup` (`ecto.create`, `ecto.migrate`, `priv/repo/seeds.exs`), `assets.setup`, and `assets.build`.
 
 - [ ] `mix setup` completes without errors.
-- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries), 156 restored Chinese seed stories across HSK levels 1–9, plus Russian (317 entries / 19 stories) and Spanish (549 entries / 3,971 forms / 37 stories) starter fixtures when their data files are present.
+- [ ] Seeding output shows the HSK dictionary import (~11,008 unique entries), 156 restored Chinese seed stories across HSK levels 1–9, plus Russian (317 entries / 19 stories), Spanish (549 entries / 3,971 forms / 37 stories), and French (520 entries / 4,685 forms / 19 stories) starter fixtures when their data files are present.
 - [ ] `.env` is **not** required for setup or for this manual walkthrough. If regenerating content, `config/runtime.exs` loads a git-ignored `.env` via Dotenvy (existing shell variables take precedence).
 
 Reset the local dev database and re-seed (destructive for local users/progress):
@@ -285,7 +285,7 @@ Run from repo root.
 
 ### Test and format checks
 
-- [ ] `mix test` — currently **1,714 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
+- [ ] `mix test` — currently **1,885 tests, 0 failures (1 excluded `live_r2` test)**. Uses the git-ignored SQLite test DB `language_app_test.db`, ExUnit/LiveView tests, and fake DeepSeek/Speech adapters; no paid APIs are called.
 - [ ] `mix format --check-formatted` — exits 0.
 - [ ] `mix precommit` — runs `compile --warnings-as-errors`, `deps.unlock --unused`, `format`, and `test`. Note this alias **writes** formatted files and may modify `mix.lock`; don't run it if you need an untouched working tree.
 
@@ -419,7 +419,7 @@ Sentence mode:
 
 ## 12. Spanish language checks (`/es`)
 
-- [ ] `/welcome` shows all three choices including `#welcome-language-es` (Español); choosing it redirects to `/es`, stores `language_code=es`, and the library greeting reads `Hola`.
+- [ ] `/welcome` shows all four choices including `#welcome-language-es` (Español); choosing it redirects to `/es`, stores `language_code=es`, and the library greeting reads `Hola`.
 - [ ] `/es` lists only Spanish stories with CEFR A1–C2 filters and labels (no `HSK` text); reloading `/es?level=1&q=casa` restores the same filtered view.
 - [ ] `/es/stories/:id` renders Spanish target text, stress-marked reading (`pinyin` field), English translation, chapter/sentence audio, and tappable words; a Chinese/Russian story ID redirects back to `/es`.
 - [ ] `/es/settings` shows `#settings-language-es[aria-pressed='true']`, reading-aid controls labelled stress marks, and no tone-color toggle; switching language persists `default_language` and navigates to `/es/settings`.
@@ -429,7 +429,19 @@ Sentence mode:
 - [ ] `/api/v1/dictionary?language=es`, `/api/v1/catalog?language=es`, `/api/v1/community/levels?language=es`, and `/api/v1/media-manifest?language=es` return Spanish data/keys (`es/seed/...`) and practice config is disabled for `es`.
 - [ ] `/attribution` lists the Spanish vocabulary/story notice; `priv/data/es/ATTRIBUTION.md` exists.
 
-## 13. Known limitations and deferred phase-2 items
+## 13. French language checks (`/fr`)
+
+- [ ] `/welcome` shows the French choice `#welcome-language-fr` (Français); choosing it redirects to `/fr`, stores `language_code=fr`, and the library greeting reads `Bonjour`.
+- [ ] `/fr` lists only French stories with CEFR A1–C2 filters and labels (no `HSK` text); reloading `/fr?level=1&q=famille` restores the same filtered view.
+- [ ] `/fr/stories/:id` renders French target text and English translation, with NO pinyin/reading overlay (reading aid is disabled), plus chapter/sentence audio and tappable words; a Chinese/Russian/Spanish story ID redirects back to `/fr`.
+- [ ] `/fr/settings` shows `#settings-language-fr[aria-pressed='true']`, no reading-aid controls, and no tone-color toggle; switching language persists `default_language` and navigates to `/fr/settings`.
+- [ ] `/fr/vocab`, `/fr/vocab/review`, `/fr/custom`, `/fr/community`, `/fr/car-mode` render French content/labels; Tone guesser and Practice links are hidden, and direct `/fr/vocab/tone-guess` / `/fr/practice` URLs redirect to `/fr`.
+- [ ] `/fr/vocab/listen` shows CEFR A1–C2 categories, plays French sentence audio (falling back to browser speech at `fr-FR` when needed), and restores the current question/progress on reload.
+- [ ] `/fr/vocab/listen/numbers` and `/fr/vocab/listen/numbers/spot` play the committed French number clips (pinned `fr-FR-DeniseNeural` voice), accept digits or French words, and restore URL state on reload.
+- [ ] `/api/v1/dictionary?language=fr`, `/api/v1/catalog?language=fr`, `/api/v1/community/levels?language=fr`, and `/api/v1/media-manifest?language=fr` return French data/keys (`fr/seed/...`) and practice config is disabled for `fr`.
+- [ ] `/attribution` lists the French vocabulary/story notice; `priv/data/fr/ATTRIBUTION.md` exists.
+
+## 14. Known limitations and deferred phase-2 items
 
 - **Traditional Chinese**: not available; `/settings` shows a locked "Traditional Chinese — Phase 2" note. Displays Simplified Chinese only.
 - **Custom stories / photo import / OCR**: not implemented (no submission screen, no OCR/import pipeline UI).

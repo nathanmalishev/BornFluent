@@ -30,7 +30,6 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   @default_passing_score 80
   @levels 1..9
-  @cefr_levels 1..6
 
   @doc """
   Records a graded listening answer.
@@ -102,8 +101,8 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   Options:
 
-    * `:language` - language code filter (e.g. `"zh"`, `"ru"`, `"es"`); omit
-      or pass `:all` for no language filter
+    * `:language` - language code filter (e.g. `"zh"`, `"ru"`, `"es"`, `"fr"`);
+      omit or pass `:all` for no language filter
     * `:seed_only` - when true, only include official seed-story sentences
       (used by the mobile API so generated-story misses cannot consume the
       per-level limit before mobile-compatible misses are selected)
@@ -149,7 +148,7 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   @doc """
   Returns unresolved miss counts keyed by the language's levels (HSK 1..9 for
-  Chinese, CEFR 1..6 for Spanish/Russian) for `user_id`.
+  Chinese, CEFR 1..6 for Spanish/Russian/French) for `user_id`.
   """
   @spec missed_counts(integer(), keyword()) :: %{required(integer()) => non_neg_integer()}
   def missed_counts(user_id, opts \\ [])
@@ -203,7 +202,16 @@ defmodule LanguageApp.Library.ListeningMisses do
 
   defp normalize_language(_language), do: :all
 
-  defp levels_for_language(language) when language in ["es", :es, "ru", :ru], do: @cefr_levels
+  defp levels_for_language(language) when is_atom(language) and not is_nil(language),
+    do: levels_for_language(Atom.to_string(language))
+
+  defp levels_for_language(language) when is_binary(language) do
+    case LanguageApp.Languages.get(language) do
+      nil -> @levels
+      module -> module.level_range()
+    end
+  end
+
   defp levels_for_language(_language), do: @levels
 
   @doc "Records/updates a per-sentence listening clear tombstone."

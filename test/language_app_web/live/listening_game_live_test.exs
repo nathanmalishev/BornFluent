@@ -109,6 +109,50 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
     |> Map.fetch!(:sentence)
   end
 
+  defp create_french_level_sentences(level, count) do
+    story =
+      story_fixture(%{status: "published", hsk_level: level, language_code: "fr"})
+
+    chapter = chapter_fixture(story)
+
+    for index <- 1..count do
+      suffix = System.unique_integer([:positive])
+      french = "Nous allons au parc avec #{suffix} amis numéro #{index}."
+
+      sentence_fixture(chapter, %{
+        position: index,
+        zh_text: french,
+        pinyin: french,
+        en_text: "We go to the park with friends #{suffix} number #{index}."
+      })
+    end
+  end
+
+  defp french_current_target(seed) do
+    ListeningRounds.list_rounds(
+      hsk_level: @level,
+      language: "fr",
+      seed: String.to_integer(seed),
+      limit: 10
+    )
+    |> List.first()
+    |> Map.fetch!(:sentence)
+  end
+
+  defp french_sentence_at(seed, order, index) do
+    sentence_ids = order |> String.split(",") |> Enum.map(&String.to_integer/1)
+
+    ListeningRounds.list_rounds(
+      hsk_level: @level,
+      language: "fr",
+      seed: String.to_integer(seed),
+      limit: 10,
+      sentence_ids: sentence_ids
+    )
+    |> Enum.at(index)
+    |> Map.fetch!(:sentence)
+  end
+
   defp submit_answer(view, answer) do
     view
     |> form("#listen-answer-form", %{"answer" => answer})
@@ -1100,6 +1144,182 @@ defmodule LanguageAppWeb.ListeningGameLiveTest do
                language: "es"
              )
              |> Map.has_key?(es_missed.id)
+    end
+  end
+
+  describe "French listening game" do
+    test "setup shows CEFR levels, uses French copy, and starts an /fr-prefixed session", %{
+      conn: conn,
+      user: user
+    } do
+      create_french_level_sentences(1, 10)
+      create_level_sentences(1, 10)
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/fr/vocab/listen")
+
+      assert has_element?(view, "#listening-setup")
+      assert has_element?(view, "#listening-back-link[href='/fr/vocab']")
+
+      for level <- 1..6 do
+        assert has_element?(view, "#listening-level-#{level}")
+      end
+
+      refute has_element?(view, "#listening-level-7")
+      assert view |> element("#listening-level-1") |> render() =~ "A1"
+      refute view |> element("#listening-level-1") |> render() =~ "HSK"
+      assert view |> element("#listening-level-6") |> render() =~ "C2"
+      assert has_element?(view, "#listening-level-1:not([disabled])")
+      assert view |> element("#listening-level-1-count") |> render() =~ "10 sentences"
+      assert has_element?(view, "#listening-level-2[disabled]")
+
+      setup_html = view |> element("#listening-setup") |> render()
+      refute setup_html =~ "HSK"
+      refute setup_html =~ "Chinese characters"
+      assert setup_html =~ "French"
+      assert setup_html =~ "CEFR levels"
+
+      assert has_element?(
+               view,
+               "#listening-numbers-practice-link[href='/fr/vocab/listen/numbers']"
+             )
+
+      assert has_element?(
+               view,
+               "#listening-numbers-spot-link[href='/fr/vocab/listen/numbers/spot']"
+             )
+
+      view |> element("#listening-level-1") |> render_click()
+      path = assert_patch(view)
+      assert String.starts_with?(path, "/fr/vocab/listen?")
+      query = query_of(path)
+      assert query["level"] == "1"
+      assert query["q"] == "0"
+      assert has_element?(view, "#listening-question")
+      assert has_element?(view, "#listening-selection-label", "A1 · 10 questions")
+
+      question_html = view |> element("#listening-question") |> render()
+      assert question_html =~ ~s(data-audio-lang="fr-FR")
+      refute question_html =~ "HSK"
+      refute question_html =~ "Chinese characters"
+      target = french_current_target(query["seed"])
+      assert question_html =~ ~s(data-audio-text="#{target.zh_text}")
+      refute question_html =~ ~s(data-audio-text="句子")
+    end
+
+    test "reloads French sessions and grades French answers and capped English translations", %{
+      conn: conn,
+      user: user
+    } do
+      create_french_level_sentences(1, 10)
+
+      Fake.set(
+        grade: fn _sentence, answer, _opts ->
+          if answer == "réponse incorrecte", do: %{"score" => 0}, else: %{"score" => 100}
+        end
+      )
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live("/fr/vocab/listen")
+      view |> element("#listening-level-1") |> render_click()
+      path = assert_patch(view)
+      query = query_of(path)
+      target = french_current_target(query["seed"])
+
+      # Reload while unanswered restores the exact French sentence.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(path)
+      assert has_element?(reloaded, "#listening-progress", "Question 1 of 10")
+
+      assert reloaded |> element("#listening-question") |> render() =~
+               ~s(data-audio-text="#{target.zh_text}")
+
+      # Submit the correct French sentence, reload while pending, and grade to 100.
+      submit_answer(reloaded, target.zh_text)
+      pending_path = assert_patch(reloaded)
+
+      {:ok, pending_view, _html} = conn |> log_in_user(user) |> live(pending_path)
+      render_async(pending_view)
+      graded_path = assert_patch(pending_view)
+      assert query_of(graded_path)["s"] == "100"
+      assert has_element?(pending_view, "#listen-result[data-passed='true']")
+      assert pending_view |> element("#listen-correct-zh") |> render() =~ target.zh_text
+      refute has_element?(pending_view, "#listen-correct-pinyin")
+      assert pending_view |> element("#listen-correct-en") |> render() =~ target.en_text
+
+      assert Enum.any?(Fake.calls(), fn call ->
+               call.type == :grade and call.opts[:language] == "fr"
+             end)
+
+      # Reload the graded French screen.
+      {:ok, graded_view, _html} = conn |> log_in_user(user) |> live(graded_path)
+      assert has_element?(graded_view, "#listen-result[data-passed='true']")
+      assert graded_view |> element("#listen-submitted-answer") |> render() =~ target.zh_text
+
+      graded_view |> element("#listen-next") |> render_click()
+      next_path = assert_patch(graded_view)
+      assert String.starts_with?(next_path, "/fr/vocab/listen?")
+      next_query = query_of(next_path)
+      assert next_query["q"] == "1"
+
+      # An English translation of the second sentence is capped at 90.
+      second = french_sentence_at(next_query["seed"], next_query["o"], 1)
+      submit_answer(graded_view, second.en_text)
+      assert_patch(graded_view)
+      render_async(graded_view)
+      scored_path = assert_patch(graded_view)
+      assert query_of(scored_path)["s"] == "90"
+
+      # A wrong answer scores 0.
+      graded_view |> element("#listen-next") |> render_click()
+      assert_patch(graded_view)
+      submit_answer(graded_view, "réponse incorrecte")
+      assert_patch(graded_view)
+      render_async(graded_view)
+      wrong_path = assert_patch(graded_view)
+      assert query_of(wrong_path)["s"] == "0"
+      assert has_element?(graded_view, "#listen-result[data-passed='false']")
+    end
+
+    test "keeps French misses and listening history isolated from Chinese", %{
+      conn: conn,
+      user: user
+    } do
+      french = create_french_level_sentences(1, 12)
+      chinese = create_level_sentences(1, 12)
+      fr_missed = hd(french)
+      zh_missed = hd(chinese)
+
+      ListeningMisses.record_result(user.id, fr_missed.id, 50)
+      ListeningMisses.record_result(user.id, zh_missed.id, 50)
+      LanguageApp.Library.ListeningHistory.record_seen(user.id, fr_missed.id)
+
+      {:ok, fr_view, _html} = conn |> log_in_user(user) |> live("/fr/vocab/listen")
+      assert fr_view |> element("#listening-level-1-missed") |> render() =~ "1 to review"
+      fr_view |> element("#listening-level-1") |> render_click()
+      fr_path = assert_patch(fr_view)
+      fr_query = query_of(fr_path)
+      assert fr_query["m"] == to_string(fr_missed.id)
+      assert fr_query["o"] |> String.split(",") |> Enum.member?(to_string(fr_missed.id))
+
+      assert has_element?(
+               fr_view,
+               "#listening-question[data-audio-text='#{fr_missed.zh_text}']"
+             )
+
+      {:ok, zh_view, _html} = conn |> log_in_user(user) |> live("/vocab/listen")
+      assert zh_view |> element("#listening-level-1-missed") |> render() =~ "1 to review"
+      zh_view |> element("#listening-level-1") |> render_click()
+      zh_path = assert_patch(zh_view)
+      zh_query = query_of(zh_path)
+      assert zh_query["m"] == to_string(zh_missed.id)
+      refute zh_query["o"] |> String.split(",") |> Enum.member?(to_string(fr_missed.id))
+
+      assert LanguageApp.Library.ListeningHistory.last_seen_by_sentence_id(user.id, 1,
+               language: "zh"
+             ) == %{}
+
+      assert LanguageApp.Library.ListeningHistory.last_seen_by_sentence_id(user.id, 1,
+               language: "fr"
+             )
+             |> Map.has_key?(fr_missed.id)
     end
   end
 

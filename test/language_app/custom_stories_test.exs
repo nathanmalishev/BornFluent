@@ -323,6 +323,87 @@ defmodule LanguageApp.CustomStoriesTest do
       assert Enum.map(requests, & &1.id) == [request.id]
     end
 
+    test "supports French language requests, CEFR level validation, and default French voice",
+         %{
+           user: user
+         } do
+      dictionary_entry_fixture(%{
+        language_code: "fr",
+        simplified: "bonjour",
+        pinyin: "bonjour",
+        definitions: ["hello"],
+        hsk_level: 1
+      })
+
+      dictionary_entry_fixture(%{
+        language_code: "fr",
+        simplified: "école",
+        pinyin: "école",
+        definitions: ["school"],
+        hsk_level: 2
+      })
+
+      assert CustomStories.word_list_breakdown("bonjour, école, xyzzy", language: "fr") == %{
+               recognized: ["bonjour", "école"],
+               unrecognized: ["xyzzy"]
+             }
+
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "language_code" => "fr",
+                 "word_list" => "bonjour, école",
+                 "hsk_level" => 1
+               })
+
+      assert request.language_code == "fr"
+      assert request.word_list == ["bonjour", "école"]
+      assert request.voice == "fr-FR-DeniseNeural"
+
+      assert {:error, changeset} =
+               CustomStories.create_request(user.id, %{
+                 "language_code" => "fr",
+                 "word_list" => "bonjour",
+                 "hsk_level" => 7
+               })
+
+      assert Map.has_key?(errors_on(changeset), :hsk_level)
+
+      requests = CustomStories.list_user_requests(user.id, language: "fr", limit: 1)
+      assert Enum.map(requests, & &1.id) == [request.id]
+    end
+
+    test "accepts French voices and rejects other languages' voices for French requests", %{
+      user: user
+    } do
+      dictionary_entry_fixture(%{
+        language_code: "fr",
+        simplified: "bonjour",
+        pinyin: "bonjour",
+        definitions: ["hello"],
+        hsk_level: 1
+      })
+
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "language_code" => "fr",
+                 "word_list" => "bonjour",
+                 "hsk_level" => 1,
+                 "voice" => "fr-FR-HenriNeural"
+               })
+
+      assert request.voice == "fr-FR-HenriNeural"
+
+      assert {:error, changeset} =
+               CustomStories.create_request(user.id, %{
+                 "language_code" => "fr",
+                 "word_list" => "bonjour",
+                 "hsk_level" => 1,
+                 "voice" => "es-ES-ElviraNeural"
+               })
+
+      assert Map.has_key?(errors_on(changeset), :voice)
+    end
+
     test "allows words above the selected HSK level and accepts unlimited words", %{
       user: user
     } do
@@ -645,6 +726,41 @@ defmodule LanguageApp.CustomStoriesTest do
              ]
 
       assert CustomStories.list_community_stories(2) == []
+    end
+
+    test "isolates French community stories and levels from other languages" do
+      author = user_fixture()
+
+      french =
+        story_fixture(%{
+          language_code: "fr",
+          hsk_level: 2,
+          status: "published",
+          source: "custom",
+          author_id: author.id
+        })
+
+      spanish =
+        story_fixture(%{
+          language_code: "es",
+          hsk_level: 1,
+          status: "published",
+          source: "custom",
+          author_id: author.id
+        })
+
+      assert Enum.map(CustomStories.list_community_stories(nil, language: "fr"), & &1.story.id) ==
+               [
+                 french.id
+               ]
+
+      assert Enum.map(CustomStories.list_community_stories(nil, language: "es"), & &1.story.id) ==
+               [
+                 spanish.id
+               ]
+
+      assert CustomStories.list_community_hsk_levels(language: "fr") == [2]
+      assert CustomStories.community_level_counts(language: "fr") == [{2, 1}]
     end
 
     test "mark_failed_for_story marks the linked request failed with bounded notes", %{

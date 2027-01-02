@@ -173,6 +173,8 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :current_sentence_id, :any, default: nil
   attr :settings, :map, required: true
   attr :word_statuses, :map, default: %{}
+  attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
   attr :id, :string, default: "reader-sentences"
 
   def sentence_list(assigns) do
@@ -184,6 +186,8 @@ defmodule LanguageAppWeb.ReaderComponents do
         current?={sentence.id == @current_sentence_id}
         settings={@settings}
         word_statuses={@word_statuses}
+        language={@language}
+        language_features={@language_features}
       />
     </div>
     """
@@ -193,6 +197,8 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :current?, :boolean, default: false
   attr :settings, :map, required: true
   attr :word_statuses, :map, default: %{}
+  attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
 
   def sentence_block(assigns) do
     ~H"""
@@ -246,6 +252,8 @@ defmodule LanguageAppWeb.ReaderComponents do
             sentence_id={@sentence.id}
             settings={@settings}
             word_statuses={@word_statuses}
+            language={@language}
+            language_features={@language_features}
           />
         </div>
       <% else %>
@@ -272,6 +280,8 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :sentence_id, :any, default: nil
   attr :settings, :map, required: true
   attr :word_statuses, :map, default: %{}
+  attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
 
   def sentence_group(assigns) do
     ~H"""
@@ -282,6 +292,8 @@ defmodule LanguageAppWeb.ReaderComponents do
         sentence_id={@sentence_id}
         settings={@settings}
         word_statuses={@word_statuses}
+        language={@language}
+        language_features={@language_features}
       />
     </span>
     """
@@ -291,6 +303,8 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :sentence_id, :any, default: nil
   attr :settings, :map, required: true
   attr :word_statuses, :map, default: %{}
+  attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
 
   def sentence_segment(%{segment: %{type: :token, token: token, surface: surface}} = assigns) do
     assigns =
@@ -305,6 +319,8 @@ defmodule LanguageAppWeb.ReaderComponents do
       sentence_id={@sentence_id}
       settings={@settings}
       word_statuses={@word_statuses}
+      language={@language}
+      language_features={@language_features}
     />
     """
   end
@@ -322,11 +338,17 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :sentence_id, :any, default: nil
   attr :settings, :map, required: true
   attr :word_statuses, :map, default: %{}
+  attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
 
   def token_span(assigns) do
     token = assigns.token
     status = Map.get(assigns.word_statuses || %{}, token.entry_id, "new")
-    show_pinyin = ReaderHelpers.show_pinyin?(assigns.settings.pinyin_mode, status, token.pinyin)
+    reading_aid = reading_aid_enabled?(assigns)
+
+    show_pinyin =
+      reading_aid and
+        ReaderHelpers.show_pinyin?(assigns.settings.pinyin_mode, status, token.pinyin)
 
     tone_class =
       if assigns.settings.tone_colors do
@@ -338,6 +360,7 @@ defmodule LanguageAppWeb.ReaderComponents do
     assigns =
       assigns
       |> assign(:status, status)
+      |> assign(:reading_aid, reading_aid)
       |> assign(:show_pinyin, show_pinyin)
       |> assign(:tone_class, tone_class)
 
@@ -353,11 +376,11 @@ defmodule LanguageAppWeb.ReaderComponents do
       data-end-ms={@token.end_ms}
       data-word-index={@token.word_index}
       data-surface={@token.surface}
-      data-tone={@token.tone}
+      data-tone={if @reading_aid, do: @token.tone, else: nil}
       data-status={@status}
       data-entry-id={@token.entry_id}
       data-card-key={Map.get(@token, :card_key)}
-      data-pinyin={@token.pinyin}
+      data-pinyin={if @reading_aid, do: @token.pinyin, else: nil}
       aria-label={@token.surface}
       class={[
         "group relative inline-flex flex-col items-center rounded-lg px-0.5 align-baseline transition-colors duration-150",
@@ -370,6 +393,7 @@ defmodule LanguageAppWeb.ReaderComponents do
       ]}
     >
       <span
+        :if={@reading_aid}
         id={"token-#{@token.id}-pinyin"}
         class={[
           "pointer-events-none block h-[1.15em] w-full overflow-hidden whitespace-nowrap text-center text-[0.4em] font-medium leading-none text-base-content/55 transition-opacity duration-150",
@@ -393,10 +417,13 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :card, :map, required: true
   attr :id_prefix, :string, default: nil
   attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
   attr :status, :string, default: "new"
   attr :show_status?, :boolean, default: false
 
   def word_card(assigns) do
+    assigns = assign(assigns, :reading_aid, reading_aid_enabled?(assigns))
+
     ~H"""
     <div class="min-w-0">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -407,6 +434,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           {@card.surface}
         </h2>
         <span
+          :if={@reading_aid}
           id={@id_prefix && "#{@id_prefix}-pinyin"}
           class="text-base text-base-content/65"
         >
@@ -550,6 +578,7 @@ defmodule LanguageAppWeb.ReaderComponents do
   attr :cards, :map, required: true
   attr :word_statuses, :map, default: %{}
   attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
 
   def dictionary_card_store(assigns) do
     assigns =
@@ -566,6 +595,7 @@ defmodule LanguageAppWeb.ReaderComponents do
           <.word_card
             card={card}
             language={@language}
+            language_features={@language_features}
             status={Map.get(@word_statuses, card.entry_id, "new")}
             show_status?={true}
           />
@@ -580,6 +610,7 @@ defmodule LanguageAppWeb.ReaderComponents do
 
   @doc "Bottom sheet with a word's reading, level, definitions, and mark actions."
   attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
   attr :word_sheet, :map, required: true
   attr :signed_in?, :boolean, default: false
 
@@ -625,6 +656,7 @@ defmodule LanguageAppWeb.ReaderComponents do
               card={@word_sheet}
               id_prefix="word-sheet"
               language={@language}
+              language_features={@language_features}
               status={@word_sheet.status}
             />
           </div>
@@ -844,11 +876,14 @@ defmodule LanguageAppWeb.ReaderComponents do
   @doc "Reader settings bottom sheet."
   attr :settings, :map, required: true
   attr :language, :any, default: nil
+  attr :language_features, :map, default: nil
   attr :signed_in?, :boolean, default: false
   attr :shadow_pause_custom?, :boolean, default: false
   attr :repeat_pause_custom?, :boolean, default: false
 
   def settings_sheet(assigns) do
+    assigns = assign(assigns, :reading_aid, reading_aid_enabled?(assigns))
+
     ~H"""
     <div
       id="reader-settings-sheet"
@@ -882,7 +917,7 @@ defmodule LanguageAppWeb.ReaderComponents do
         </div>
 
         <div class="mt-4 space-y-5">
-          <section class="space-y-2">
+          <section :if={@reading_aid} class="space-y-2">
             <div class="flex items-center justify-between">
               <h3 class="text-sm font-medium">{reading_aid_label(@language)}</h3>
               <span class="text-xs text-base-content/50">
@@ -2613,9 +2648,22 @@ defmodule LanguageAppWeb.ReaderComponents do
   defp status_badge_class("needs_practice"), do: "bg-warning/20 text-warning"
   defp status_badge_class(_), do: "bg-base-200 text-base-content/60"
 
+  defp reading_aid_enabled?(assigns) do
+    case assigns[:language_features] do
+      %{reading_aid: value} when is_boolean(value) ->
+        value
+
+      _ ->
+        case assigns[:language] do
+          nil -> true
+          language -> LanguageApp.Languages.feature?(language, :reading_aid)
+        end
+    end
+  end
+
   defp reading_aid_label(language) do
     code = LanguageApp.Languages.code(language || "zh")
-    LanguageApp.Languages.features(code)[:reading_aid_label] || "Pinyin"
+    LanguageApp.Languages.features(code)[:reading_aid_label] || "Reading aid"
   end
 
   defp pinyin_mode_label("off", language),

@@ -29,8 +29,8 @@ defmodule LanguageApp.Library.ListeningRounds do
   `list_rounds/1` accepts:
 
     * `:hsk_level` - required level within the language's level range (HSK
-      1..9 for Chinese, CEFR 1..6 for Spanish/Russian); restricts sentences to
-      that level
+      1..9 for Chinese, CEFR 1..6 for Spanish/Russian/French); restricts
+      sentences to that level
     * `:language` - language code (default `"zh"`); filters stories by
       `language_code`
     * `:seed` - non-negative integer (or numeric string) used for deterministic
@@ -45,8 +45,8 @@ defmodule LanguageApp.Library.ListeningRounds do
     * `:sentence_ids` - optional ordered sentence ids snapshot to restore exactly
 
   `available_counts/1` returns the number of usable sentences per level for the
-  language (HSK 1..9 for Chinese, CEFR 1..6 for Spanish/Russian) so the setup
-  screen can show counts and disable categories that cannot supply a full
+  language (HSK 1..9 for Chinese, CEFR 1..6 for Spanish/Russian/French) so the
+  setup screen can show counts and disable categories that cannot supply a full
   ten-question game.
   """
 
@@ -77,6 +77,66 @@ defmodule LanguageApp.Library.ListeningRounds do
     hasta pronto nos vemos bienvenido bienvenidos mucho gusto encantado
     encantada que tal como estas como esta
   ))
+
+  @minimum_french_words 3
+  @minimum_french_letters 8
+
+  # Tokens that only appear in French greeting/thanks/leave-taking or trivial replies.
+  @french_greeting_tokens MapSet.new(~w(
+    bonjour bonsoir salut coucou merci beaucoup au revoir a bientot demain plus tard
+    bon bonne journee soiree nuit chance voyage appetit sante
+    oui non si pardon desole desolee excusez excuse moi
+    s il vous te plait de rien je en prie
+    bienvenue enchante enchantee
+    comment allez vas vais va tu ca
+    tres bien sur pas probleme d accord daccord c est
+    quoi neuf tous toutes aussi
+  ))
+
+  @french_excluded_utterances MapSet.new([
+                                "bonjour",
+                                "bonsoir",
+                                "salut",
+                                "coucou",
+                                "merci",
+                                "merci beaucoup",
+                                "au revoir",
+                                "a bientot",
+                                "a demain",
+                                "a plus tard",
+                                "bonne journee",
+                                "bonne soiree",
+                                "bonne nuit",
+                                "bonne chance",
+                                "bon voyage",
+                                "bon appetit",
+                                "bonne sante",
+                                "de rien",
+                                "je vous en prie",
+                                "pardon",
+                                "desole",
+                                "desolee",
+                                "excusez moi",
+                                "oui",
+                                "non",
+                                "si",
+                                "s il vous plait",
+                                "s il te plait",
+                                "bienvenue",
+                                "enchante",
+                                "enchantee",
+                                "comment allez vous",
+                                "comment vas tu",
+                                "comment ca va",
+                                "ca va",
+                                "tres bien",
+                                "c est bien",
+                                "c est tres bien",
+                                "d accord",
+                                "bien sur",
+                                "pas de probleme",
+                                "quoi de neuf"
+                              ])
 
   @excluded_greeting_fragments ~w(
     你好 您好 大家好 早上好 上午好 中午好 下午好 晚上好 晚安
@@ -152,7 +212,7 @@ defmodule LanguageApp.Library.ListeningRounds do
 
   @doc """
   Returns usable sentence counts keyed by the language's levels (HSK 1..9 for
-  Chinese, CEFR 1..6 for Spanish/Russian).
+  Chinese, CEFR 1..6 for Spanish/Russian/French).
   """
   @spec available_counts(String.t()) :: %{required(integer()) => non_neg_integer()}
   def available_counts(language \\ "zh") do
@@ -314,7 +374,18 @@ defmodule LanguageApp.Library.ListeningRounds do
 
   defp usable_sentence?(_sentence, _language), do: false
 
-  defp listening_content?(zh_text, "zh") when is_binary(zh_text) do
+  defp listening_content?(text, language) when is_binary(text) do
+    case normalize_language(language) do
+      "zh" -> listening_content_zh?(text)
+      "fr" -> listening_content_fr?(text)
+      "es" -> listening_content_es?(text)
+      _ -> false
+    end
+  end
+
+  defp listening_content?(_text, _language), do: false
+
+  defp listening_content_zh?(zh_text) do
     han = String.replace(zh_text, ~r/[^\x{4E00}-\x{9FFF}\x{3400}-\x{4DBF}]/u, "")
 
     String.length(han) >= @minimum_listening_han and
@@ -322,7 +393,19 @@ defmodule LanguageApp.Library.ListeningRounds do
       not Enum.any?(@excluded_greeting_fragments, &String.contains?(han, &1))
   end
 
-  defp listening_content?(text, _language) when is_binary(text) do
+  defp listening_content_fr?(text) do
+    trimmed = String.trim(text)
+    words = String.split(trimmed, ~r/\s+/u, trim: true)
+    letters = String.replace(text, ~r/[^\p{L}]/u, "")
+    normalized = normalize_french_text(text)
+
+    length(words) >= @minimum_french_words and
+      String.length(letters) >= @minimum_french_letters and
+      not MapSet.member?(@french_excluded_utterances, normalized) and
+      not greeting_only_french?(normalized)
+  end
+
+  defp listening_content_es?(text) do
     trimmed = String.trim(text)
     words = String.split(trimmed, ~r/\s+/u, trim: true)
     letters = String.replace(text, ~r/[^\p{L}]/u, "")
@@ -339,11 +422,28 @@ defmodule LanguageApp.Library.ListeningRounds do
     tokens != [] and Enum.all?(tokens, &MapSet.member?(@spanish_greeting_tokens, &1))
   end
 
+  defp greeting_only_french?(normalized) do
+    tokens = String.split(normalized, " ", trim: true)
+    tokens != [] and Enum.all?(tokens, &MapSet.member?(@french_greeting_tokens, &1))
+  end
+
   defp normalize_spanish_text(text) do
     text
     |> String.normalize(:nfd)
     |> String.replace(~r/\p{Mn}+/u, "")
     |> String.downcase()
+    |> String.replace(~r/[^a-z0-9]+/u, " ")
+    |> String.trim()
+    |> String.replace(~r/\s+/u, " ")
+  end
+
+  defp normalize_french_text(text) do
+    text
+    |> String.normalize(:nfd)
+    |> String.replace(~r/\p{Mn}+/u, "")
+    |> String.downcase()
+    |> String.replace("œ", "oe")
+    |> String.replace("æ", "ae")
     |> String.replace(~r/[^a-z0-9]+/u, " ")
     |> String.trim()
     |> String.replace(~r/\s+/u, " ")

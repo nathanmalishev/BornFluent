@@ -29,6 +29,7 @@ defmodule LanguageApp.Release do
 
   alias LanguageApp.Content.{
     CedictImport,
+    FrenchImport,
     HskImport,
     RussianImport,
     SeedAssetCacheBackfill,
@@ -70,7 +71,7 @@ defmodule LanguageApp.Release do
   end
 
   defp write_manifest_index_safely do
-    Enum.each(["zh", "ru", "es"], fn language ->
+    Enum.each(["zh", "ru", "es", "fr"], fn language ->
       try do
         if File.exists?(ContentIds.manifest_path(language)) do
           ContentIds.write_manifest_index!(language)
@@ -106,7 +107,7 @@ defmodule LanguageApp.Release do
           [Languages.code_or_default(Keyword.get(opts, :language, "zh"))]
 
         true ->
-          Enum.filter(["zh", "ru", "es"], fn language ->
+          Enum.filter(["zh", "ru", "es", "fr"], fn language ->
             language == "zh" or File.dir?(SeedAssets.default_root(language))
           end)
       end
@@ -340,7 +341,7 @@ defmodule LanguageApp.Release do
     priv = priv_dir()
 
     languages =
-      Enum.filter(["zh", "ru", "es"], fn language ->
+      Enum.filter(["zh", "ru", "es", "fr"], fn language ->
         language == "zh" or language_sync_available?(priv, opts, language)
       end)
 
@@ -470,6 +471,7 @@ defmodule LanguageApp.Release do
         case language do
           "ru" -> RussianImport.import_file!(path)
           "es" -> SpanishImport.import_file!(path)
+          "fr" -> FrenchImport.import_file!(path)
           _ -> HskImport.import_file!(path)
         end
 

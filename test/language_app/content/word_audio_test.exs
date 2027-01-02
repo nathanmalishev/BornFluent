@@ -173,6 +173,132 @@ defmodule LanguageApp.Content.WordAudioTest do
       assert WordAudio.link_seed_audio!(root: root, prefix: "seed", language: "zh") == 1
       assert Vocabulary.get_dictionary_entry(zh_entry.id).audio_url == zh_key
     end
+
+    test "find_entry/3 and put_audio_url/4 normalize language aliases and reject unknown codes" do
+      zh_entry =
+        dictionary_entry_fixture(%{language_code: "zh", simplified: "chat", pinyin: "chat"})
+
+      fr_entry =
+        dictionary_entry_fixture(%{language_code: "fr", simplified: "chat", pinyin: "chat"})
+
+      assert WordAudio.find_entry("chat", "chat", "fr").id == fr_entry.id
+      assert WordAudio.find_entry("chat", "chat", :fr).id == fr_entry.id
+      assert WordAudio.find_entry("chat", "chat", "fr-FR").id == fr_entry.id
+      assert WordAudio.find_entry("chat", "chat", "chinese").id == zh_entry.id
+
+      assert_raise ArgumentError, fn ->
+        WordAudio.find_entry("chat", "chat", "xx")
+      end
+
+      assert WordAudio.put_audio_url(
+               "chat",
+               "chat",
+               "fr/seed/audio/words/chat.mp3",
+               "fr"
+             ) == :ok
+
+      assert Vocabulary.get_dictionary_entry(fr_entry.id).audio_url ==
+               "fr/seed/audio/words/chat.mp3"
+
+      assert Vocabulary.get_dictionary_entry(zh_entry.id).audio_url == nil
+
+      legacy =
+        dictionary_entry_fixture(%{
+          language_code: "zh",
+          simplified: "legacy-only",
+          pinyin: "legacy-only"
+        })
+
+      assert WordAudio.put_audio_url(
+               "legacy-only",
+               "legacy-only",
+               "audio/words/legacy-only.mp3"
+             ) == :ok
+
+      assert Vocabulary.get_dictionary_entry(legacy.id).audio_url ==
+               "audio/words/legacy-only.mp3"
+    end
+
+    test "synthesize_word/3 isolates non-Chinese runtime keys by language" do
+      fr_entry =
+        dictionary_entry_fixture(%{
+          language_code: "fr",
+          simplified: "collision-wort",
+          pinyin: "collision-wort"
+        })
+
+      es_entry =
+        dictionary_entry_fixture(%{
+          language_code: "es",
+          simplified: "collision-wort",
+          pinyin: "collision-wort"
+        })
+
+      zh_entry =
+        dictionary_entry_fixture(%{
+          language_code: "zh",
+          simplified: "collision-wort",
+          pinyin: "collision-wort"
+        })
+
+      cleanup_keys = [
+        WordAudio.key("collision-wort", "collision-wort", "fr"),
+        WordAudio.key("collision-wort", "collision-wort", "es"),
+        WordAudio.key("collision-wort", "collision-wort")
+      ]
+
+      on_exit(fn ->
+        for key <- cleanup_keys, do: File.rm(Path.join(Local.root(), key))
+      end)
+
+      assert {:ok, fr_updated} = WordAudio.ensure_entry_audio(fr_entry)
+      assert {:ok, es_updated} = WordAudio.ensure_entry_audio(es_entry)
+      assert {:ok, zh_updated} = WordAudio.ensure_entry_audio(zh_entry)
+
+      assert fr_updated.audio_url =~ ~r/^fr\/audio\/words\/[0-9a-f]{24}\.mp3$/
+      assert es_updated.audio_url =~ ~r/^es\/audio\/words\/[0-9a-f]{24}\.mp3$/
+      assert zh_updated.audio_url =~ ~r/^audio\/words\/[0-9a-f]{24}\.mp3$/
+
+      assert fr_updated.audio_url != es_updated.audio_url
+      assert fr_updated.audio_url != zh_updated.audio_url
+      assert es_updated.audio_url != zh_updated.audio_url
+
+      voices = Enum.map(SpeechFake.calls(), & &1.opts[:voice])
+      assert "fr-FR-DeniseNeural" in voices
+      assert "es-ES-ElviraNeural" in voices
+      assert "zh-CN-XiaoxiaoNeural" in voices
+
+      assert File.exists?(Path.join(Local.root(), fr_updated.audio_url))
+      assert File.exists?(Path.join(Local.root(), es_updated.audio_url))
+
+      assert {:ok, fr_again} =
+               WordAudio.ensure_entry_audio(fr_updated, force: true, key_prefix: nil)
+
+      assert fr_again.audio_url == fr_updated.audio_url
+      assert length(SpeechFake.calls()) == 4
+
+      assert {:ok, _} =
+               WordAudio.ensure_entries_for_record(
+                 %{
+                   "language" => "fr",
+                   "chapters" => [
+                     %{
+                       "sentences" => [
+                         %{
+                           "tokens" => [
+                             %{
+                               "dictionary_simplified" => "collision-wort",
+                               "dictionary_pinyin" => "collision-wort"
+                             }
+                           ]
+                         }
+                       ]
+                     }
+                   ]
+                 },
+                 tts_concurrency: 1
+               )
+    end
   end
 
   describe "ensure_entries_for_record/2" do

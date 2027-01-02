@@ -154,8 +154,8 @@ defmodule LanguageApp.CustomStories do
       |> Map.put_new("format", "story")
       |> Map.put_new("max_story_tokens", StoryLength.default_tokens())
       |> Map.put_new("vocab_preference", @default_vocab_preference)
-      |> Map.put_new("voice", default_voice)
       |> Map.put_new("word_list", [])
+      |> put_default_voice(default_voice)
 
     changeset =
       %Request{user_id: user_id}
@@ -1162,12 +1162,7 @@ defmodule LanguageApp.CustomStories do
     end
   end
 
-  defp normalize_attr("voice", value) do
-    case trim_blank(value) do
-      nil -> Speech.voice([])
-      trimmed -> trimmed
-    end
-  end
+  defp normalize_attr("voice", value), do: trim_blank(value)
 
   defp normalize_attr("hsk_level", value) when is_binary(value) do
     case Integer.parse(String.trim(value)) do
@@ -1184,6 +1179,19 @@ defmodule LanguageApp.CustomStories do
   end
 
   defp normalize_attr(_key, value), do: value
+
+  defp put_default_voice(attrs, default_voice) do
+    case attrs["voice"] do
+      value when is_binary(value) ->
+        case String.trim(value) do
+          "" -> Map.put(attrs, "voice", default_voice)
+          _ -> attrs
+        end
+
+      _ ->
+        Map.put(attrs, "voice", default_voice)
+    end
+  end
 
   defp fetch_attr(attrs, key) do
     cond do

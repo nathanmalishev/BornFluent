@@ -2,9 +2,9 @@ defmodule LanguageApp.LanguagesTest do
   use ExUnit.Case, async: true
 
   alias LanguageApp.Languages
-  alias LanguageApp.Languages.{Chinese, Russian, Spanish}
+  alias LanguageApp.Languages.{Chinese, French, Russian, Spanish}
 
-  test "registry exposes Chinese, Russian, and Spanish with defaults" do
+  test "registry exposes Chinese, Russian, Spanish, and French with defaults" do
     assert Languages.default() == Chinese
     assert Languages.default_code() == "zh"
     assert Languages.supported?("zh")
@@ -13,13 +13,18 @@ defmodule LanguageApp.LanguagesTest do
     assert Languages.supported?("es")
     assert Languages.supported?("ES")
     assert Languages.supported?("spanish")
-    refute Languages.supported?("fr")
+    assert Languages.supported?("fr")
+    assert Languages.supported?("FR")
+    assert Languages.supported?("french")
+    refute Languages.supported?("de")
     assert Languages.get("ru") == Russian
     assert Languages.get("es") == Spanish
+    assert Languages.get("fr") == French
     assert Languages.get!("zh") == Chinese
     assert_raise ArgumentError, fn -> Languages.get!("xx") end
     assert Languages.code_or_default("ru") == "ru"
     assert Languages.code_or_default("es") == "es"
+    assert Languages.code_or_default("fr") == "fr"
     assert Languages.code_or_default(Languages.get!("ru")) == "ru"
     assert Languages.code_or_default(Languages.get!("es")) == "es"
     assert Languages.code_or_default(Languages.get!("zh")) == "zh"
@@ -46,6 +51,15 @@ defmodule LanguageApp.LanguagesTest do
     assert Languages.parse_level(Spanish, "C2") == 6
     assert Languages.parse_level(Spanish, "HSK 3") == nil
     assert Languages.parse_level(Spanish, "99") == nil
+    assert Languages.levels(French) == Enum.to_list(1..6)
+    assert Languages.level_label(French, 1) == "A1"
+    assert Languages.level_label(French, 6) == "C2"
+    assert Languages.parse_level(French, "A1") == 1
+    assert Languages.parse_level(French, "b2") == 4
+    assert Languages.parse_level(French, "5") == 5
+    assert Languages.parse_level(French, "C2") == 6
+    assert Languages.parse_level(French, "HSK 3") == nil
+    assert Languages.parse_level(French, "99") == nil
   end
 
   test "feature capabilities" do
@@ -66,6 +80,16 @@ defmodule LanguageApp.LanguagesTest do
     refute Languages.feature?(Spanish, :tone_colors)
     refute Languages.feature?(Spanish, :tone_guesser)
     refute Languages.feature?(Spanish, :assessment)
+
+    refute Languages.feature?(French, :reading_aid)
+    assert Languages.feature?(French, :listening_game)
+    assert Languages.feature?(French, :number_games)
+    assert Languages.feature?(French, :custom_stories)
+    assert Languages.feature?(French, :car_mode)
+    refute Languages.feature?(French, :tones)
+    refute Languages.feature?(French, :tone_colors)
+    refute Languages.feature?(French, :tone_guesser)
+    refute Languages.feature?(French, :assessment)
   end
 
   test "data paths and speech configs" do
@@ -85,6 +109,14 @@ defmodule LanguageApp.LanguagesTest do
     assert Languages.speech(Spanish).locale == "es-ES"
     assert Languages.speech(Spanish).default_word_voice == "es-ES-ElviraNeural"
     assert "es-ES-AlvaroNeural" in Languages.speech(Spanish).male_voices
+
+    assert Languages.data(French).dictionary_path == "priv/data/fr/words.json"
+    assert Languages.data(French).manifest_path == "priv/repo/seed_data/fr/stories.json"
+    assert Languages.data(French).storage_prefix == "fr/seed"
+    assert Languages.speech(French).locale == "fr-FR"
+    assert Languages.speech(French).default_word_voice == "fr-FR-DeniseNeural"
+    assert "fr-FR-HenriNeural" in Languages.speech(French).male_voices
+    assert "fr-FR-EloiseNeural" in Languages.speech(French).female_voices
   end
 
   test "normalization aliases and language URL helpers support Spanish" do
@@ -93,6 +125,11 @@ defmodule LanguageApp.LanguagesTest do
     assert Languages.normalize("spanish") == "es"
     assert Languages.normalize("español") == "es"
     assert Languages.normalize("castellano") == "es"
+    assert Languages.normalize("FR") == "fr"
+    assert Languages.normalize("fr-FR") == "fr"
+    assert Languages.normalize("french") == "fr"
+    assert Languages.normalize("français") == "fr"
+    assert Languages.normalize("francais") == "fr"
     assert Languages.parse_level("xx", "A1") == nil
 
     alias LanguageAppWeb.LanguageHelpers
@@ -105,7 +142,13 @@ defmodule LanguageApp.LanguagesTest do
     assert LanguageHelpers.route_language_path("/es", Spanish, "/vocab") == "/es/vocab"
     assert LanguageHelpers.other_language(Chinese) == Russian
     assert LanguageHelpers.other_language(Russian) == Spanish
-    assert LanguageHelpers.other_language(Spanish) == Chinese
+    assert LanguageHelpers.other_language(Spanish) == French
     assert LanguageHelpers.language_switch_label(Spanish) == "Español"
+    assert LanguageHelpers.language_prefix(French) == "/fr"
+    assert LanguageHelpers.route_prefix("/fr/vocab") == "/fr"
+    assert LanguageHelpers.strip_language_prefix("/fr/vocab") == "/vocab"
+    assert LanguageHelpers.route_language_path("/fr", French, "/vocab") == "/fr/vocab"
+    assert LanguageHelpers.other_language(French) == Chinese
+    assert LanguageHelpers.language_switch_label(French) == "Français"
   end
 end

@@ -4,10 +4,10 @@ defmodule LanguageAppWeb.NumberSpotLive do
 
   A food-hall bingo-style number game: the learner is shown a target number,
   then hears a deterministic randomized sequence of numbers in the current
-  language (Mandarin or Spanish) and must tap only while their target number is
-  playing. Wrong taps and slow/missed taps cost a life; 3 lives, 5 rounds per
-  run. All state (`level`, `seed`, `r`, `lives`, `phase`, `result`) is
-  URL-driven.
+  language (Mandarin, Spanish, or French) and must tap only while their target
+  number is playing. Wrong taps and slow/missed taps cost a life; 3 lives, 5
+  rounds per run. All state (`level`, `seed`, `r`, `lives`, `phase`, `result`)
+  is URL-driven.
   """
   use LanguageAppWeb, :live_view
 
@@ -337,6 +337,7 @@ defmodule LanguageAppWeb.NumberSpotLive do
               data-phase={@phase}
               data-sequence-key={"#{@level}-#{@seed}-#{@r}"}
               data-clips={@clips_json}
+              data-audio-lang={@language.locale()}
               class="space-y-4"
             >
               <div class="flex items-center justify-between gap-2 rounded-2xl border border-base-300/60 bg-base-200/40 px-3 py-1.5 text-xs">

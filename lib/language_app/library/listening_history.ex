@@ -60,7 +60,8 @@ defmodule LanguageApp.Library.ListeningHistory do
   narrowed to sentences in `hsk_level` and/or `opts[:language]`.
 
   Also accepts `last_seen_by_sentence_id(user_id, level, "es")` and
-  `last_seen_by_sentence_id(user_id, language: "es")` for convenience.
+  `last_seen_by_sentence_id(user_id, language: "es")` (and `"fr"`, `"ru"`)
+  for convenience.
   """
   @spec last_seen_by_sentence_id(integer(), 1..9 | nil, keyword() | String.t()) :: %{
           integer() => DateTime.t()

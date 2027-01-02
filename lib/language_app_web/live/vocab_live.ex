@@ -1428,8 +1428,23 @@ defmodule LanguageAppWeb.VocabLive do
     case LanguageApp.Languages.code(language) do
       "ru" -> gettext("Russian, stress marks, or English")
       "es" -> gettext("Spanish or English")
+      "fr" -> gettext("French or English")
       _ -> gettext("Hanzi, pinyin, or English")
     end
+  end
+
+  defp import_copy("fr") do
+    %{
+      instruction:
+        gettext("Paste French words separated by commas and choose zero or more tags."),
+      label: gettext("French words"),
+      placeholder: "bonjour, mère, maison",
+      invalid:
+        gettext(
+          "No words were imported. Make sure each entry contains French letters or accents."
+        ),
+      empty: gettext("Enter at least one French word separated by commas.")
+    }
   end
 
   defp import_copy("es") do

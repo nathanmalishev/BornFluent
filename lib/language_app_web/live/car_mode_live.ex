@@ -1785,7 +1785,7 @@ defmodule LanguageAppWeb.CarModeLive do
                     </span>
                     <span class="mt-1 flex flex-wrap items-center gap-1.5 text-[0.68rem] font-medium text-base-content/55">
                       <span class="rounded-full bg-base-200/80 px-2 py-0.5">{story.level_label ||
-                        "HSK #{story.hsk_level}"}</span>
+                        LanguageApp.Languages.level_label(@language, story.hsk_level)}</span>
                       <span>{chapter_count_label(story.chapter_count)}</span>
                       <span class={[
                         "rounded-full px-2 py-0.5",
@@ -2349,7 +2349,10 @@ defmodule LanguageAppWeb.CarModeLive do
                     {@current_sentence && @current_sentence.zh_text}
                   </p>
                   <p
-                    :if={@current_sentence && @current_sentence.pinyin not in [nil, ""]}
+                    :if={
+                      @language_features[:reading_aid] && @current_sentence &&
+                        @current_sentence.pinyin not in [nil, ""]
+                    }
                     id="car-current-pinyin"
                     class="mt-2 text-sm font-medium tracking-wide text-base-content/60"
                   >
@@ -2990,7 +2993,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode"];
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode", "/fr/car-mode"];
               if (carModePaths.includes(url.pathname) && url.searchParams.get("step") === "play") {
                 const urlT = parseInt(url.searchParams.get("t") || "", 10);
                 if (
@@ -3019,7 +3022,7 @@ defmodule LanguageAppWeb.CarModeLive do
 
             try {
               const url = new URL(window.location.href);
-              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode"];
+              const carModePaths = ["/car-mode", "/zh/car-mode", "/ru/car-mode", "/es/car-mode", "/fr/car-mode"];
               if (!carModePaths.includes(url.pathname)) return;
               const t = Math.round(this.currentTimeMs());
               if (t > 0 || url.searchParams.has("t")) url.searchParams.set("t", String(t));

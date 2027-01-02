@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="L'examen de français — B1">
+  <title>L'examen de français — B1</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#EAF7F0"/>
+      <stop offset="100%" stop-color="#C7EBD8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p-fr3-2" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0 34 L34 0" stroke="#2E8B68" stroke-opacity="0.12" stroke-width="1.5"/>
+      <circle cx="7" cy="7" r="1.4" fill="#2E8B68" opacity="0.25"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="600" fill="url(#bg)"/>
+  <rect width="960" height="600" fill="url(#p-fr3-2)"/>
+  <circle cx="356" cy="93" r="113" fill="url(#glow)"/>
+  <circle cx="356" cy="93" r="56" fill="#2E8B68" opacity="0.22"/>
+  <g transform="rotate(0 480 300)" opacity="0.85">
+    <rect x="43" y="-10" width="18" height="640" fill="#2E8B68" opacity="0.18"/>
+  </g>
+  <rect x="42" y="42" width="876" height="516" rx="28" fill="none" stroke="#174C38" stroke-opacity="0.22" stroke-width="2.5"/>
+  <g>
+    <rect x="72" y="78" width="118" height="52" rx="26" fill="#2E8B68"/>
+    <text x="131" y="112" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="28" font-weight="700" fill="#FFFFFF">B1</text>
+    <text x="852" y="108" text-anchor="end" font-family="Georgia, 'Times New Roman', serif" font-size="22" fill="#174C38" opacity="0.65">Français</text>
+  </g>
+  <text x="72" y="300" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" fill="#174C38">L'examen de français</text>
+  <text x="72" y="362" font-family="Georgia, 'Times New Roman', serif" font-size="28" fill="#174C38" opacity="0.72">The French Exam</text>
+  <g>
+    <circle cx="79" cy="513" r="45" fill="#2E8B68" opacity="0.3"/>
+    <circle cx="802" cy="360" r="35" fill="#2E8B68" opacity="0.4"/>
+    <circle cx="325" cy="394" r="31" fill="#2E8B68" opacity="0.5"/>
+    <circle cx="630" cy="386" r="31" fill="#2E8B68" opacity="0.6"/>
+    <circle cx="105" cy="444" r="43" fill="#2E8B68" opacity="0.3"/>
+    <circle cx="438" cy="418" r="26" fill="#2E8B68" opacity="0.4"/>
+  </g>
+  <path d="M72 488 C 210 462, 330 512, 470 486 S 720 462, 888 490" fill="none" stroke="#2E8B68" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+</svg>

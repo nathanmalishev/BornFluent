@@ -60,7 +60,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
       |> assign(:page_title, "Review")
       |> assign(:noindex, true)
       |> assign(:rating_options, rating_options())
-      |> assign(:mode_options, mode_options())
+      |> assign(:mode_options, mode_options(socket.assigns[:language]))
       |> assign(:mode, "read")
       |> assign(:tags, [])
       |> assign(:selected_tag_ids, [])
@@ -104,7 +104,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
     tag_match = normalize_tag_match(params["tag_match"])
     tag_match = if length(selected_tag_ids) < 2 or untagged?, do: "any", else: tag_match
     selected_tags = Enum.filter(owned_tags, &(&1.id in selected_tag_ids))
-    selected_level = normalize_level(params["level"])
+    selected_level = normalize_level(language_code, params["level"])
     now = DateTime.utc_now()
 
     counts =
@@ -124,7 +124,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
         language: language_code
       )
 
-    levels = level_options(level_counts, selected_level)
+    levels = level_options(level_counts, selected_level, language_code)
     ratings = parse_rating_counts(params)
 
     completed_total =
@@ -342,7 +342,7 @@ defmodule LanguageAppWeb.FlashcardsLive do
   def handle_event("set_tag_match", _params, socket), do: {:noreply, socket}
 
   def handle_event("set_level", %{"level" => level}, socket) when is_binary(level) do
-    level = normalize_level(level)
+    level = normalize_level(socket.assigns.language_code, level)
 
     if level == socket.assigns.selected_level do
       {:noreply, socket}
@@ -791,22 +791,19 @@ defmodule LanguageAppWeb.FlashcardsLive do
     end
   end
 
-  defp normalize_level(value) when is_integer(value) and value >= 1 and value <= 9, do: value
+  defp normalize_level(_language, "all"), do: nil
 
-  defp normalize_level(value) when is_binary(value) do
-    case Integer.parse(String.trim(value)) do
-      {level, ""} when level >= 1 and level <= 9 -> level
-      _ -> nil
-    end
+  defp normalize_level(language, value) do
+    LanguageApp.Languages.parse_level(language || "zh", value)
   end
 
-  defp normalize_level(_value), do: nil
+  defp level_options(level_counts, selected_level, language) do
+    allowed = (language || "zh") |> LanguageApp.Languages.levels() |> MapSet.new()
 
-  defp level_options(level_counts, selected_level) do
     levels =
       level_counts.levels
       |> Map.keys()
-      |> Enum.filter(&(is_integer(&1) and &1 >= 1 and &1 <= 9))
+      |> Enum.filter(&(is_integer(&1) and MapSet.member?(allowed, &1)))
 
     levels = if selected_level, do: Enum.uniq(levels ++ [selected_level]), else: levels
     Enum.sort(levels)
@@ -1061,27 +1058,50 @@ defmodule LanguageAppWeb.FlashcardsLive do
     |> max(0)
   end
 
-  defp mode_options do
-    [
-      %{
-        key: "read",
-        label: gettext("Read"),
-        icon: "hero-book-open",
-        description: gettext("Show the Mandarin characters")
-      },
-      %{
-        key: "listen",
-        label: gettext("Listen"),
-        icon: "hero-speaker-wave",
-        description: gettext("Play the audio and hide the characters until reveal")
-      },
-      %{
-        key: "both",
-        label: gettext("Both"),
-        icon: "hero-sparkles",
-        description: gettext("Show the characters and play the audio")
-      }
-    ]
+  defp mode_options(language) do
+    if LanguageApp.Languages.code(language || "zh") == "zh" do
+      [
+        %{
+          key: "read",
+          label: gettext("Read"),
+          icon: "hero-book-open",
+          description: gettext("Show the Mandarin characters")
+        },
+        %{
+          key: "listen",
+          label: gettext("Listen"),
+          icon: "hero-speaker-wave",
+          description: gettext("Play the audio and hide the characters until reveal")
+        },
+        %{
+          key: "both",
+          label: gettext("Both"),
+          icon: "hero-sparkles",
+          description: gettext("Show the characters and play the audio")
+        }
+      ]
+    else
+      [
+        %{
+          key: "read",
+          label: gettext("Read"),
+          icon: "hero-book-open",
+          description: gettext("Show the word")
+        },
+        %{
+          key: "listen",
+          label: gettext("Listen"),
+          icon: "hero-speaker-wave",
+          description: gettext("Play the audio and hide the word until reveal")
+        },
+        %{
+          key: "both",
+          label: gettext("Both"),
+          icon: "hero-sparkles",
+          description: gettext("Show the word and play the audio")
+        }
+      ]
+    end
   end
 
   defp mode_button_class(true), do: "border-primary/50 bg-primary/15 text-primary shadow-sm"
@@ -1680,7 +1700,11 @@ defmodule LanguageAppWeb.FlashcardsLive do
                   <% end %>
 
                   <%= if @revealed? do %>
-                    <p id="flashcard-pinyin" class="mt-5 text-lg font-medium text-primary">
+                    <p
+                      :if={@language_features[:reading_aid]}
+                      id="flashcard-pinyin"
+                      class="mt-5 text-lg font-medium text-primary"
+                    >
                       {@current_entry.pinyin}
                     </p>
                     <p class="mt-2 max-w-md text-base leading-relaxed text-base-content/80">

@@ -126,6 +126,51 @@ defmodule LanguageApp.Library.ListeningMissesTest do
       assert ListeningMisses.missed_counts(user.id)[1] == 1
     end
 
+    test "isolates French misses from Chinese, Spanish, and Russian and reports CEFR levels" do
+      user = user_fixture()
+      fr_sentence = create_sentence(6, language_code: "fr")
+      zh_sentence = create_sentence(1, language_code: "zh")
+      es_sentence = create_sentence(3, language_code: "es")
+      ru_sentence = create_sentence(2, language_code: "ru")
+
+      {:ok, _} = ListeningMisses.record_result(user.id, fr_sentence.id, 40)
+      {:ok, _} = ListeningMisses.record_result(user.id, zh_sentence.id, 40)
+      {:ok, _} = ListeningMisses.record_result(user.id, es_sentence.id, 40)
+      {:ok, _} = ListeningMisses.record_result(user.id, ru_sentence.id, 40)
+
+      fr_counts = ListeningMisses.missed_counts(user.id, language: "fr")
+      assert Map.keys(fr_counts) |> Enum.sort() == Enum.to_list(1..6)
+      assert fr_counts[6] == 1
+      assert fr_counts[1] == 0
+
+      zh_counts = ListeningMisses.missed_counts(user.id, language: "zh")
+      assert Map.keys(zh_counts) |> Enum.sort() == Enum.to_list(1..9)
+      assert zh_counts[1] == 1
+      assert zh_counts[6] == 0
+
+      es_counts = ListeningMisses.missed_counts(user.id, language: "es")
+      assert es_counts[3] == 1
+      assert es_counts[6] == 0
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 6, 10, language: "fr") == [
+               fr_sentence.id
+             ]
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1, 10, language: "fr") == []
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 1, 10, language: "zh") == [
+               zh_sentence.id
+             ]
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 3, 10, language: "es") == [
+               es_sentence.id
+             ]
+
+      assert ListeningMisses.list_focus_sentence_ids(user.id, 2, 10, language: "ru") == [
+               ru_sentence.id
+             ]
+    end
+
     test "isolates Spanish misses from Chinese and Russian and reports CEFR levels" do
       user = user_fixture()
       es_sentence = create_sentence(6, language_code: "es")

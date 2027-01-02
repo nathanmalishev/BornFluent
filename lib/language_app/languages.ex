@@ -8,7 +8,7 @@ defmodule LanguageApp.Languages do
   prefixes. The default language remains Mandarin Chinese (`"zh"`).
   """
 
-  alias LanguageApp.Languages.{Chinese, Russian, Spanish}
+  alias LanguageApp.Languages.{Chinese, French, Russian, Spanish}
 
   @type code :: String.t()
   @type lang_module :: module()
@@ -28,7 +28,7 @@ defmodule LanguageApp.Languages do
 
   @default_code "zh"
 
-  @modules %{"zh" => Chinese, "ru" => Russian, "es" => Spanish}
+  @modules %{"zh" => Chinese, "ru" => Russian, "es" => Spanish, "fr" => French}
 
   @doc "All supported language modules."
   @spec all() :: [lang_module()]
@@ -82,6 +82,11 @@ defmodule LanguageApp.Languages do
       "espanol" -> "es"
       "español" -> "es"
       "castellano" -> "es"
+      "fr" -> "fr"
+      "fr-fr" -> "fr"
+      "french" -> "fr"
+      "francais" -> "fr"
+      "français" -> "fr"
       _ -> nil
     end
   end

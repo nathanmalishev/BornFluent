@@ -383,22 +383,27 @@ defmodule LanguageAppWeb.ReaderLive do
   end
 
   def handle_event("update_setting", %{"field" => field, "setting" => value}, socket) do
-    case coerce_setting(field, value) do
-      {:ok, {:tone_colors, _}} ->
-        if Languages.tones?(socket.assigns[:language_code] || "zh") do
-          case coerce_setting(field, value) do
-            {:ok, setting} -> {:noreply, apply_setting(socket, setting)}
-            :error -> {:noreply, socket}
+    if field == "pinyin_mode" and
+         not Languages.feature?(socket.assigns[:language_code] || "zh", :reading_aid) do
+      {:noreply, socket}
+    else
+      case coerce_setting(field, value) do
+        {:ok, {:tone_colors, _}} ->
+          if Languages.tones?(socket.assigns[:language_code] || "zh") do
+            case coerce_setting(field, value) do
+              {:ok, setting} -> {:noreply, apply_setting(socket, setting)}
+              :error -> {:noreply, socket}
+            end
+          else
+            {:noreply, socket}
           end
-        else
+
+        {:ok, setting} ->
+          {:noreply, apply_setting(socket, setting)}
+
+        :error ->
           {:noreply, socket}
-        end
-
-      {:ok, setting} ->
-        {:noreply, apply_setting(socket, setting)}
-
-      :error ->
-        {:noreply, socket}
+      end
     end
   end
 
@@ -1689,7 +1694,7 @@ defmodule LanguageAppWeb.ReaderLive do
         id="reader-page"
         phx-hook="HoverDictionary"
         class="flex min-h-[60dvh] flex-col gap-2"
-        data-pinyin-mode={@settings.pinyin_mode}
+        data-pinyin-mode={if @language_features[:reading_aid], do: @settings.pinyin_mode, else: "off"}
         data-show-english={to_string(@settings.show_english)}
         data-tone-colors={to_string(@settings.tone_colors)}
         data-font-size={@settings.font_size}
@@ -1810,6 +1815,8 @@ defmodule LanguageAppWeb.ReaderLive do
                             current_sentence_id={@current_sentence && @current_sentence.id}
                             settings={@settings}
                             word_statuses={@word_statuses}
+                            language={@language}
+                            language_features={@language_features}
                           />
                         <% end %>
                       </div>
@@ -1855,6 +1862,8 @@ defmodule LanguageAppWeb.ReaderLive do
                       current_sentence_id={@current_sentence && @current_sentence.id}
                       settings={@settings}
                       word_statuses={@word_statuses}
+                      language={@language}
+                      language_features={@language_features}
                     />
                   <% end %>
                 </div>
@@ -1974,6 +1983,7 @@ defmodule LanguageAppWeb.ReaderLive do
           cards={@visible_dictionary_cards}
           word_statuses={@word_statuses}
           language={@language}
+          language_features={@language_features}
         />
       </div>
 
@@ -2009,6 +2019,7 @@ defmodule LanguageAppWeb.ReaderLive do
       <ReaderComponents.word_sheet
         :if={@word_sheet}
         language={@language}
+        language_features={@language_features}
         word_sheet={@word_sheet}
         signed_in?={@signed_in?}
       />
@@ -2016,6 +2027,7 @@ defmodule LanguageAppWeb.ReaderLive do
       <ReaderComponents.settings_sheet
         :if={@settings_open?}
         language={@language}
+        language_features={@language_features}
         settings={@settings}
         signed_in?={@signed_in?}
         shadow_pause_custom?={@shadow_pause_custom?}

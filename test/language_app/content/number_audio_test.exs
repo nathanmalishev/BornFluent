@@ -159,6 +159,66 @@ defmodule LanguageApp.Content.NumberAudioTest do
     assert opts[:language] == "es"
   end
 
+  test "French clips use the fr seed prefix and pinned Denise voice while other languages stay unchanged" do
+    zh_key = NumberAudio.key("一百零五")
+    fr_key = NumberAudio.key("vingt et un", language: "fr")
+
+    assert String.starts_with?(zh_key, "seed/audio/numbers/")
+    assert String.starts_with?(fr_key, "fr/seed/audio/numbers/")
+    assert zh_key != fr_key
+    assert NumberAudio.key("vingt et un", "fr") == fr_key
+
+    assert {:ok, generated} = NumberAudio.generate_clip("vingt et un", language: "fr")
+    assert generated.synthesized == true
+    assert generated.key == fr_key
+    assert generated.key =~ "fr/seed/audio/numbers/"
+
+    assert [%{text: "vingt et un", opts: opts}] = SpeechFake.calls()
+    assert opts[:voice] == Speech.default_voice("fr")
+    assert opts[:voice] == "fr-FR-DeniseNeural"
+    assert opts[:language] == "fr"
+
+    assert {:ok, url_info} = NumberAudio.ensure_url("vingt et un", language: "fr")
+    assert url_info.cached? == true
+    assert url_info.key == fr_key
+
+    # Language isolation: the same text under zh has a different prefix/key and is missing.
+    assert {:error, :missing_number_audio} = NumberAudio.ensure_url("vingt et un")
+    assert {:error, :missing_number_audio} = NumberAudio.ensure_url("一百零五", language: "fr")
+  end
+
+  test "French generation ignores per-request voice overrides" do
+    assert {:ok, %{synthesized: true}} =
+             NumberAudio.generate_clip("vingt et un",
+               language: "fr",
+               speech_opts: [voice: "zh-CN-XiaoxiaoNeural"]
+             )
+
+    assert [%{text: "vingt et un", opts: opts}] = SpeechFake.calls()
+    assert opts[:voice] == "fr-FR-DeniseNeural"
+    assert opts[:language] == "fr"
+  end
+
+  test "generator helper generates French texts with fake adapter and rejects unsupported languages" do
+    summary =
+      Mix.Tasks.Content.GenerateNumberAudio.generate(["un", "vingt et un"],
+        speech_opts: [adapter: SpeechFake],
+        language: "fr",
+        concurrency: 1
+      )
+
+    assert summary.generated == 2
+    assert summary.skipped == 0
+    assert summary.failed == []
+    assert Enum.map(SpeechFake.calls(), & &1.text) |> Enum.sort() == ["un", "vingt et un"]
+    assert Enum.all?(SpeechFake.calls(), &(&1.opts[:voice] == "fr-FR-DeniseNeural"))
+    assert Enum.all?(SpeechFake.calls(), &(&1.opts[:language] == "fr"))
+
+    assert_raise Mix.Error, ~r/unsupported language/, fn ->
+      Mix.Tasks.Content.GenerateNumberAudio.generate(["un"], language: "ru")
+    end
+  end
+
   test "generator helper generates Spanish texts with fake adapter and rejects unsupported languages" do
     summary =
       Mix.Tasks.Content.GenerateNumberAudio.generate(["veintiuno", "ciento cinco"],

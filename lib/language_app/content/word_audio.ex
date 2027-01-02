@@ -12,8 +12,11 @@ defmodule LanguageApp.Content.WordAudio do
   ## Key format
 
   `<prefix>/audio/words/<sha256-prefix>.mp3` when a prefix is supplied (seed
-  content uses `"seed"` so `LanguageApp.Content.SeedAssets` syncs it), or
-  `audio/words/<sha256-prefix>.mp3` for shared/user-generated words.
+  content uses `"seed"`, `"ru/seed"`, `"es/seed"`, or `"fr/seed"` so
+  `LanguageApp.Content.SeedAssets` syncs it). Lazy/user-generated clips use
+  `audio/words/<sha256-prefix>.mp3` for Chinese and `<language>/audio/words/...`
+  for non-Chinese languages so identical surface forms cannot collide across
+  languages.
 
   Existing entries that already have an `audio_url` are reused instead of
   calling the speech provider again. `Pipeline.attach_audio/2` calls
@@ -21,10 +24,12 @@ defmodule LanguageApp.Content.WordAudio do
   can be filled in asynchronously by
   `LanguageApp.Content.Workers.GenerateWordAudioWorker`.
 
-  All standalone word clips are always synthesized with the default female
-  voice (`LanguageApp.Content.Speech.default_voice/0`), regardless of any
-  per-story narrator/character voice or caller `:voice` option. This keeps
-  vocabulary and tone-guesser audio consistent across the app.
+  All standalone word clips are always synthesized with the language's pinned
+  default female voice (`LanguageApp.Content.Speech.default_voice/1`), regardless
+  of any per-story narrator/character voice or caller `:voice` option. This
+  keeps vocabulary and tone-guesser audio consistent across the app. Seed clips
+  for non-Chinese languages live under their language prefix (for example
+  `fr/seed/audio/words/<hash>.mp3`).
   """
 
   import Ecto.Query
@@ -72,7 +77,8 @@ defmodule LanguageApp.Content.WordAudio do
 
   Options:
 
-    * `:key_prefix` - storage prefix (nil/blank => `audio/words/...`)
+    * `:key_prefix` - storage prefix (nil/blank => `audio/words/...` for
+      Chinese, `<language>/audio/words/...` for other languages)
     * `:speech_opts` - options passed to `LanguageApp.Content.Speech.synthesize/2`
       (including the adapter override in tests); any `:voice`/`:main_voice` is
       ignored because word clips always use the default female voice
@@ -90,7 +96,7 @@ defmodule LanguageApp.Content.WordAudio do
       Keyword.get(opts, :language) ||
         Keyword.get(Keyword.get(opts, :speech_opts, []), :language, "zh")
 
-    key_prefix = Keyword.get(opts, :key_prefix)
+    key_prefix = Keyword.get(opts, :key_prefix) || default_key_prefix(language)
     key = key(simplified, pinyin, key_prefix)
     speech_opts = build_speech_opts(opts, language)
 
@@ -150,7 +156,11 @@ defmodule LanguageApp.Content.WordAudio do
   """
   @spec ensure_entries_for_record(map(), keyword()) :: {:ok, [word_audio()]} | {:error, term()}
   def ensure_entries_for_record(record, opts \\ []) when is_map(record) do
-    opts = Keyword.put_new(opts, :language, record["language"] || "zh")
+    opts =
+      opts
+      |> Keyword.put_new(:language, record["language"] || "zh")
+      |> Keyword.update!(:language, &normalize_language_scope/1)
+
     pairs = collect_record_words(record)
     existing = existing_record_audio(record)
     concurrency = max(1, Keyword.get(opts, :tts_concurrency, @default_concurrency))
@@ -161,7 +171,7 @@ defmodule LanguageApp.Content.WordAudio do
         fn {simplified, pinyin} ->
           case Map.get(existing, {simplified, pinyin}) do
             key when is_binary(key) and key != "" ->
-              ensure_existing_key(simplified, pinyin, key)
+              ensure_existing_key(simplified, pinyin, key, opts)
 
             _ ->
               ensure_word(simplified, pinyin, opts)
@@ -194,15 +204,17 @@ defmodule LanguageApp.Content.WordAudio do
   dictionary entry, creating no rows.
 
   Returns `:ok`, `:missing`, or `{:error, reason}`. Used by manifest/pipeline
-  persistence; generation itself goes through `ensure_entry_audio/2`.
+  persistence; generation itself goes through `ensure_entry_audio/2`. An
+  optional `language` scopes the lookup so identical surface forms in two
+  languages cannot update each other.
   """
-  @spec put_audio_url(String.t(), String.t() | nil, String.t()) ::
+  @spec put_audio_url(String.t(), String.t() | nil, String.t(), String.t() | nil) ::
           :ok | :missing | {:error, term()}
-  def put_audio_url(simplified, pinyin, audio_url)
+  def put_audio_url(simplified, pinyin, audio_url, language \\ nil)
       when is_binary(simplified) and is_binary(audio_url) do
     pinyin = to_string(pinyin || "")
 
-    case find_entry(simplified, pinyin) do
+    case find_entry(simplified, pinyin, language) do
       nil ->
         :missing
 
@@ -238,7 +250,7 @@ defmodule LanguageApp.Content.WordAudio do
   def link_seed_audio!(opts \\ []) do
     root = Keyword.get_lazy(opts, :root, &SeedAssets.default_root/0)
     prefix = normalize_prefix(Keyword.get(opts, :prefix, @seed_prefix))
-    language = Keyword.get(opts, :language)
+    language = normalize_language_scope(Keyword.get(opts, :language))
 
     base = from d in DictionaryEntry, where: is_nil(d.audio_url) or d.audio_url == ""
 
@@ -274,10 +286,9 @@ defmodule LanguageApp.Content.WordAudio do
             )
 
           update_query =
-            if is_binary(language) and language != "" do
-              from d in update_query, where: d.language_code == ^language
-            else
-              update_query
+            case language do
+              nil -> update_query
+              lang -> from d in update_query, where: d.language_code == ^lang
             end
 
           {count, _} =
@@ -302,25 +313,41 @@ defmodule LanguageApp.Content.WordAudio do
 
   defp seed_clip_exists?(_root, _key, _prefix), do: false
 
-  @doc "Finds a dictionary entry by exact simplified form and pinyin, or nil."
-  @spec find_entry(String.t(), String.t() | nil) :: DictionaryEntry.t() | nil
-  def find_entry(simplified, pinyin) when is_binary(simplified) do
-    pinyin = to_string(pinyin || "")
+  @doc """
+  Finds a dictionary entry by exact simplified form and pinyin, optionally
+  scoped to a language, or nil.
+  """
+  @spec find_entry(String.t(), String.t() | nil, String.t() | nil) ::
+          DictionaryEntry.t() | nil
+  def find_entry(simplified, pinyin, language \\ nil)
 
-    Repo.one(
+  def find_entry(simplified, pinyin, language) when is_binary(simplified) do
+    pinyin = to_string(pinyin || "")
+    language = normalize_language_scope(language)
+
+    query =
       from d in DictionaryEntry,
         where: d.simplified == ^simplified and d.pinyin == ^pinyin,
         limit: 1
-    )
+
+    query =
+      case language do
+        nil -> query
+        lang -> from d in query, where: d.language_code == ^lang
+      end
+
+    Repo.one(query)
   end
 
-  def find_entry(_simplified, _pinyin), do: nil
+  def find_entry(_simplified, _pinyin, _language), do: nil
 
   ## Internal
 
   defp ensure_word(simplified, pinyin, opts) do
+    language = Keyword.get(opts, :language)
+
     result =
-      case find_entry(simplified, pinyin) do
+      case find_entry(simplified, pinyin, language) do
         %DictionaryEntry{} = entry ->
           ensure_entry_audio(entry, opts)
 
@@ -340,8 +367,8 @@ defmodule LanguageApp.Content.WordAudio do
     end
   end
 
-  defp ensure_existing_key(simplified, pinyin, key) do
-    _ = put_audio_url(simplified, pinyin, key)
+  defp ensure_existing_key(simplified, pinyin, key, opts) do
+    _ = put_audio_url(simplified, pinyin, key, Keyword.get(opts, :language))
     {:ok, manifest_word(simplified, pinyin, key)}
   end
 
@@ -454,6 +481,30 @@ defmodule LanguageApp.Content.WordAudio do
     |> Keyword.delete(:main_voice)
     |> Keyword.put(:voice, Speech.default_voice(language))
     |> Keyword.put(:language, language)
+  end
+
+  defp default_key_prefix(language) do
+    case normalize_language_code(language) do
+      "zh" -> nil
+      code when is_binary(code) -> code
+      _ -> nil
+    end
+  end
+
+  defp normalize_language_code(language) do
+    case LanguageApp.Languages.normalize(to_string(language || "zh")) do
+      nil -> nil
+      code -> code
+    end
+  end
+
+  defp normalize_language_scope(nil), do: nil
+
+  defp normalize_language_scope(language) do
+    case normalize_language_code(language) do
+      nil -> raise ArgumentError, "unsupported language: #{inspect(language)}"
+      code -> code
+    end
   end
 
   defp normalize_prefix(nil), do: nil

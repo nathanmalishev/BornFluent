@@ -2,7 +2,7 @@ defmodule LanguageAppWeb.Mobile.MediaController do
   @moduledoc """
   Public mobile media endpoint: `GET/HEAD /api/v1/media/*key`.
 
-  Seed media (`seed/...` and `ru/seed/...`) is always public. Non-seed keys are public only when
+  Seed media (`seed/...`, `ru/seed/...`, `es/seed/...`, and `fr/seed/...`) is always public. Non-seed keys are public only when
   referenced by a **published** story's cover/chapter/sentence audio columns;
   draft/failed custom media stays private. Supports Range requests (`206`),
   `416` with `Content-Range`, `HEAD`, strict key validation (traversal, NUL,
@@ -100,6 +100,7 @@ defmodule LanguageAppWeb.Mobile.MediaController do
   defp ensure_public_key("seed/" <> _key), do: :ok
   defp ensure_public_key("ru/seed/" <> _key), do: :ok
   defp ensure_public_key("es/seed/" <> _key), do: :ok
+  defp ensure_public_key("fr/seed/" <> _key), do: :ok
 
   defp ensure_public_key(key) do
     if dictionary_audio_key?(key) or published_media_key?(key),
@@ -330,6 +331,7 @@ defmodule LanguageAppWeb.Mobile.MediaController do
   defp cache_control("seed/" <> _), do: @seed_cache_control
   defp cache_control("ru/seed/" <> _), do: @seed_cache_control
   defp cache_control("es/seed/" <> _), do: @seed_cache_control
+  defp cache_control("fr/seed/" <> _), do: @seed_cache_control
   defp cache_control(_key), do: @custom_cache_control
 
   defp content_type_for(path) do

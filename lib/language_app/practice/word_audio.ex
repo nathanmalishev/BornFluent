@@ -56,6 +56,7 @@ defmodule LanguageApp.Practice.WordAudio do
   def build_ssml(text, voice) when is_binary(text) and is_binary(voice) do
     locale =
       cond do
+        String.starts_with?(voice, "fr-") -> "fr-FR"
         String.starts_with?(voice, "es-") -> "es-ES"
         String.starts_with?(voice, "ru-") -> "ru-RU"
         true -> "zh-CN"

@@ -48,6 +48,8 @@ defmodule LanguageApp.Content.Cast do
     老爸 老爹 新郎
     padre papá abuelo hermano hijo tío primo amigo novio chico niño hombre
     profesor doctor señor
+    père papa grand-père arrière-grand-père frère fils mari oncle cousin ami
+    copain voisin professeur étudiant garçon homme monsieur docteur serveur
   )
 
   @female_roles ~w(
@@ -56,6 +58,9 @@ defmodule LanguageApp.Content.Cast do
     大婶 新娘
     madre mamá abuela hermana hija tía prima amiga novia chica niña mujer
     profesora doctora señora
+    mère maman grand-mère arrière-grand-mère sœur fille épouse femme tante
+    cousine amie copine voisine professeure étudiante dame madame docteure
+    serveuse
   )
 
   @type t :: %{String.t() => term()}

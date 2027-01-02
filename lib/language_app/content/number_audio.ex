@@ -5,14 +5,16 @@ defmodule LanguageApp.Content.NumberAudio do
   Number clips are generated ahead of time by `mix content.generate_number_audio`
   using Azure Speech (the language's pinned default voice) and saved under the
   language's seed asset tree (`seed/audio/numbers/<hash>.mp3` for Chinese,
-  `es/seed/audio/numbers/<hash>.mp3` for Spanish) so they are deployed with seed
+  `es/seed/audio/numbers/<hash>.mp3` for Spanish,
+  `fr/seed/audio/numbers/<hash>.mp3` for French) so they are deployed with seed
   assets and synced to R2 by `LanguageApp.Content.SeedAssets`.
 
   Runtime playback only reads pre-generated clips. There is no lazy synthesis
   and no browser SpeechSynthesis fallback, so learners always hear the same
   Azure voice.
 
-  All functions accept a `:language` option (`"zh"` by default, or `"es"`).
+  All functions accept a `:language` option (`"zh"` by default, `"es"`, or
+  `"fr"`).
   The clip key and hash always use that language's pinned default voice
   (`LanguageApp.Content.Speech.default_voice/1`), never a per-request voice
   override.
@@ -25,8 +27,8 @@ defmodule LanguageApp.Content.NumberAudio do
   @doc """
   Deterministic storage key for a spoken number clip.
 
-  Accepts `key(text)`, `key(text, language: "es")`, `key(text, voice)` (legacy
-  Chinese voice hash), or `key(text, voice, language)`.
+  Accepts `key(text)`, `key(text, language: "es" | "fr")`, `key(text, voice)`
+  (legacy Chinese voice hash), or `key(text, voice, language)`.
   """
   @spec key(String.t(), keyword() | String.t(), String.t()) :: String.t()
   def key(text, opts \\ [])
@@ -37,7 +39,7 @@ defmodule LanguageApp.Content.NumberAudio do
   end
 
   def key(text, value) when is_binary(text) and is_binary(value) do
-    if value in ["zh", "es"] do
+    if value in ["zh", "es", "fr"] do
       language = normalize_language(value)
       key_for(text, Speech.default_voice(language), language)
     else
@@ -156,6 +158,7 @@ defmodule LanguageApp.Content.NumberAudio do
 
   defp language_for_voice(voice) do
     cond do
+      is_binary(voice) and String.starts_with?(voice, "fr-") -> "fr"
       is_binary(voice) and String.starts_with?(voice, "es-") -> "es"
       true -> "zh"
     end

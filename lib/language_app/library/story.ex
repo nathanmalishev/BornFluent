@@ -144,7 +144,7 @@ defmodule LanguageApp.Library.Story do
     |> validate_number(:hsk_level, greater_than_or_equal_to: 1, less_than_or_equal_to: 9)
     |> validate_inclusion(:status, @statuses)
     |> validate_inclusion(:source, @sources)
-    |> validate_inclusion(:language_code, ~w(zh ru es))
+    |> validate_inclusion(:language_code, ~w(zh ru es fr))
     |> validate_inclusion(:verification_status, @verification_statuses)
     |> validate_cast()
   end

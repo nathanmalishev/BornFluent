@@ -247,7 +247,7 @@ defmodule LanguageApp.SettingsTest do
   end
 
   describe "default_language" do
-    test "persists zh/ru/es and rejects unsupported languages" do
+    test "persists zh/ru/es/fr and rejects unsupported languages" do
       user = user_fixture()
       assert Settings.get_user_settings(user.id).default_language == "zh"
 
@@ -261,8 +261,13 @@ defmodule LanguageApp.SettingsTest do
 
       assert Settings.get_user_settings(user.id).default_language == "es"
 
-      assert {:error, changeset} =
+      assert {:ok, %UserSettings{default_language: "fr"}} =
                Settings.update_user_settings(user.id, %{default_language: "fr"})
+
+      assert Settings.get_user_settings(user.id).default_language == "fr"
+
+      assert {:error, changeset} =
+               Settings.update_user_settings(user.id, %{default_language: "de"})
 
       assert "is invalid" in errors_on(changeset).default_language
     end

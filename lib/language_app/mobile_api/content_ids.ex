@@ -39,7 +39,7 @@ defmodule LanguageApp.MobileAPI.ContentIds do
 
   @cache_key {__MODULE__, :cache}
   @build_count_key {__MODULE__, :builds}
-  @cache_languages ["zh", "ru", "es"]
+  @cache_languages ["zh", "ru", "es", "fr"]
 
   @story_offset 1_000_000
   @dictionary_offset 1_000_000

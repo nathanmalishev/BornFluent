@@ -470,6 +470,7 @@ defmodule LanguageApp.Content.Pipeline do
                     case language do
                       "ru" -> "Глава #{chapter_idx + 1}"
                       "es" -> "Capítulo #{chapter_idx + 1}"
+                      "fr" -> "Chapitre #{chapter_idx + 1}"
                       _ -> "第#{chapter_idx + 1}章"
                     end,
                 title_en: chapter["title_en"]
@@ -683,7 +684,12 @@ defmodule LanguageApp.Content.Pipeline do
 
           if is_binary(simplified) and simplified != "" and is_binary(audio_url) and
                audio_url != "" do
-            case WordAudio.put_audio_url(simplified, pinyin, audio_url) do
+            case WordAudio.put_audio_url(
+                   simplified,
+                   pinyin,
+                   audio_url,
+                   record["language"] || story.language_code
+                 ) do
               {:error, reason} ->
                 Repo.rollback({:word_audio_update_failed, simplified, reason})
 
@@ -1855,6 +1861,7 @@ defmodule LanguageApp.Content.Pipeline do
               case language do
                 "ru" -> "Глава #{chapter_idx + 1}"
                 "es" -> "Capítulo #{chapter_idx + 1}"
+                "fr" -> "Chapitre #{chapter_idx + 1}"
                 _ -> "第#{chapter_idx + 1}章"
               end,
           "title_en" => chapter["title_en"],
@@ -1972,10 +1979,11 @@ defmodule LanguageApp.Content.Pipeline do
   Applies a learner-supplied custom title verbatim to the matching title fields.
 
   Han-containing titles override `title_zh` (Chinese); Cyrillic-containing
-  titles override `title_zh` for Russian. Latin-containing titles override
-  `title_en`. If a title mixes target-script and Latin text, both fields get the
-  provided title. When the custom title is nil/blank the sanitized story is
-  returned unchanged.
+  titles override `title_zh` for Russian. For Latin-script target languages
+  (Spanish/French), target-script titles override `title_zh` and
+  Latin-containing titles override `title_en`. If a title mixes target-script
+  and Latin text, both fields get the provided title. When the custom title is
+  nil/blank the sanitized story is returned unchanged.
   """
   @spec apply_custom_title(term(), String.t() | nil, String.t()) :: term()
   def apply_custom_title(story, title, language \\ "zh")
@@ -1990,6 +1998,7 @@ defmodule LanguageApp.Content.Pipeline do
         case language do
           "ru" -> Regex.match?(~r/\p{Cyrillic}/u, trimmed)
           "es" -> Regex.match?(~r/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/u, trimmed)
+          "fr" -> Regex.match?(~r/\p{Latin}/u, trimmed)
           _ -> Regex.match?(~r/\p{Han}/u, trimmed)
         end
 
