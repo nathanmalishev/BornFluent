@@ -14,6 +14,9 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
   alias LanguageAppWeb.Mobile.Params
   alias LanguageAppWeb.MobileJSON
 
+  @max_tag_ids 50
+  @max_tag_id 9_223_372_036_854_775_807
+
   @doc "GET /api/v1/custom/options"
   def options(conn, _params) do
     language = ContentIds.current_language()
@@ -160,6 +163,12 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
         |> Map.put("prompt", normalize_optional_text(Map.get(params, "prompt")))
 
       attrs =
+        case fetch_tag_ids_param(params) do
+          {:ok, tag_ids} -> Map.put(attrs, "tag_ids", tag_ids)
+          :error -> attrs
+        end
+
+      attrs =
         cond do
           known_words_kind?(params) ->
             Map.put(attrs, "word_list", [])
@@ -208,6 +217,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
       errors
       |> validate_word_list_field_type(params, "word_list_text")
       |> validate_word_list_field_type(params, "word_list")
+      |> validate_tag_ids_field_type(params)
 
     with {:ok, normalized_params, errors} <- normalize_hsk_level(params, errors),
          {:ok, normalized_params, errors} <- normalize_max_story_tokens(normalized_params, errors) do
@@ -248,6 +258,55 @@ defmodule LanguageAppWeb.Mobile.CustomStoryController do
         end
     end
   end
+
+  defp fetch_tag_ids_param(params) do
+    cond do
+      Map.has_key?(params, "tag_ids") -> {:ok, Map.get(params, "tag_ids")}
+      Map.has_key?(params, "tagIds") -> {:ok, Map.get(params, "tagIds")}
+      true -> :error
+    end
+  end
+
+  defp validate_tag_ids_field_type(errors, params) do
+    case fetch_tag_ids_param(params) do
+      :error ->
+        errors
+
+      {:ok, nil} ->
+        errors
+
+      {:ok, value} when is_list(value) ->
+        if length(value) <= @max_tag_ids and Enum.all?(value, &valid_tag_id_value?/1) do
+          errors
+        else
+          Map.put(errors, "tag_ids", ["is invalid"])
+        end
+
+      {:ok, value} when is_binary(value) ->
+        tokens = String.split(value, [",", " "], trim: true)
+
+        if length(tokens) <= @max_tag_ids and Enum.all?(tokens, &valid_tag_id_value?/1) do
+          errors
+        else
+          Map.put(errors, "tag_ids", ["is invalid"])
+        end
+
+      {:ok, _value} ->
+        Map.put(errors, "tag_ids", ["is invalid"])
+    end
+  end
+
+  defp valid_tag_id_value?(value) when is_integer(value) and value > 0 and value <= @max_tag_id,
+    do: true
+
+  defp valid_tag_id_value?(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {int, ""} when int > 0 and int <= @max_tag_id -> true
+      _ -> false
+    end
+  end
+
+  defp valid_tag_id_value?(_value), do: false
 
   defp validate_word_list_field_type(errors, params, key) do
     case Map.fetch(params, key) do

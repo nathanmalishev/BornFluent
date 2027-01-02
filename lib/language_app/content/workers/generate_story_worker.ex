@@ -48,10 +48,15 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
   alias LanguageApp.Library
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"request_id" => request_id} = args}) do
+  def perform(%Oban.Job{args: %{"request_id" => request_id} = args} = job) do
     case parse_id(request_id) do
-      nil -> {:cancel, "invalid custom request_id: #{inspect(request_id)}"}
-      id -> perform_custom(id, args)
+      nil ->
+        {:cancel, "invalid custom request_id: #{inspect(request_id)}"}
+
+      id ->
+        attempt = Map.get(job, :attempt) || 1
+        max_attempts = Map.get(job, :max_attempts) || 3
+        perform_custom(id, args, attempt, max_attempts)
     end
   end
 
@@ -128,7 +133,7 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
 
   ## Custom stories
 
-  defp perform_custom(request_id, args) do
+  defp perform_custom(request_id, args, attempt, max_attempts) do
     case CustomStories.get_request(request_id) do
       nil ->
         {:cancel, "custom story request not found: #{inspect(request_id)}"}
@@ -137,11 +142,11 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         {:ok, %{request_id: request_id, story_id: story_id, skipped: true}}
 
       %Request{} = request ->
-        perform_custom_request(request, args)
+        perform_custom_request(request, args, attempt, max_attempts)
     end
   end
 
-  defp perform_custom_request(%Request{} = request, args) do
+  defp perform_custom_request(%Request{} = request, args, attempt, max_attempts) do
     language = request.language_code || "zh"
     level = request.hsk_level
 
@@ -175,12 +180,16 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
               author_id: request.user_id,
               key_prefix: key_prefix,
               target_words: target_words,
+              target_word_mode: if(target_words == [], do: nil, else: :primary),
+              candidate_count: if(target_words == [], do: 1, else: 3),
               preferred_words: preferred_words,
               story_prompt: story_prompt,
               story_format: request.format,
               custom_title: request.title,
               feedback: normalize_feedback(args["feedback"]),
               avoid_words: normalize_avoid_words(args["avoid_words"]),
+              relax_level: true,
+              allow_custom_characters: true,
               deepseek_opts: [
                 max_tokens: StoryLength.max_output_tokens(request.max_story_tokens)
               ]
@@ -194,7 +203,9 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
             slug,
             key_prefix,
             base_slug,
-            regeneration_attempt
+            regeneration_attempt,
+            attempt,
+            max_attempts
           )
 
         {:error, notes} ->
@@ -218,13 +229,31 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
   end
 
   defp custom_generation_inputs(%Request{kind: "known_words"} = request, level, language) do
-    case CustomStories.known_words(request.user_id, level, language: language) do
+    tag_ids = request.tag_ids || []
+
+    words =
+      CustomStories.known_words(request.user_id, level,
+        language: language,
+        tag_ids: tag_ids
+      )
+
+    words =
+      if words == [] and tag_ids != [] do
+        # Categories may have been deleted between queueing and generation.
+        # Fall back to the full saved word list instead of failing the request.
+        CustomStories.known_words(request.user_id, level, language: language)
+      else
+        words
+      end
+
+    case words do
       [] ->
         label = Languages.level_label(language, level)
         {:error, "No words in the word list at or below #{label}; save some words first."}
 
       words ->
-        {:ok, {words, [], nil}}
+        target_words = CustomStories.feasible_target_words(words, request.max_story_tokens)
+        {:ok, {target_words, [], nil}}
     end
   end
 
@@ -238,7 +267,28 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
         )
       end
 
-    {:ok, {request.word_list || [], preferred_words, nil}}
+    tag_ids = request.tag_ids || []
+
+    tag_words =
+      if tag_ids == [] do
+        []
+      else
+        CustomStories.tagged_words(request.user_id, tag_ids, language: language, level: level)
+      end
+
+    words =
+      (request.word_list || [])
+      |> Kernel.++(tag_words)
+      |> Enum.uniq()
+
+    target_words = CustomStories.feasible_target_words(words, request.max_story_tokens)
+
+    if target_words == [] do
+      {:error,
+       "No recognized words remain in this word-list request; add words or choose another category."}
+    else
+      {:ok, {target_words, preferred_words, nil}}
+    end
   end
 
   defp generate_custom_draft(
@@ -248,7 +298,9 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
          slug,
          key_prefix,
          base_slug,
-         regeneration_attempt
+         regeneration_attempt,
+         attempt,
+         max_attempts
        ) do
     language = request.language_code || "zh"
 
@@ -264,6 +316,13 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
           base_slug,
           regeneration_attempt
         )
+
+      {:error, %{stage: :generation} = failure} when attempt < max_attempts ->
+        Logger.warning(
+          "Custom story request #{request.id} generation attempt #{attempt}/#{max_attempts} failed transiently: #{inspect(Map.get(failure, :reason))}"
+        )
+
+        {:error, {:generation_failed, Map.get(failure, :reason)}}
 
       {:error, failure} ->
         notes = failure_notes(level, failure, language)

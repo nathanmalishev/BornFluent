@@ -86,7 +86,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
   end
 
   defp generate!(context, request) do
-    DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+    DeepSeekFake.set(story: fn _level, _opts -> ContentFixtures.valid_story() end)
 
     assert {:ok, %{story_id: story_id, request_id: request_id}} =
              perform_job(GenerateStoryWorker, %{
@@ -133,7 +133,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
 
       request = create_request!(user, %{"vocab_preference" => "my_words"})
 
-      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+      DeepSeekFake.set(story: fn _level, _opts -> ContentFixtures.valid_story() end)
 
       assert {:ok,
               %{
@@ -165,9 +165,13 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert request.credits_charged == 52
       assert Accounts.get_user(user.id).credits == 48
 
-      assert [story_call] = DeepSeekFake.calls()
+      story_calls = DeepSeekFake.calls()
+      assert length(story_calls) == 3
+      assert Enum.all?(story_calls, &(&1.type == :story))
+      story_call = hd(story_calls)
       assert story_call.type == :story
       assert story_call.opts[:target_words] == ["学校", "老师"]
+      assert story_call.opts[:target_word_mode] == :primary
       assert "午饭" in story_call.opts[:preferred_words]
       assert story_call.opts[:story_format] == "story"
       assert story_call.opts[:min_tokens_total] == 30
@@ -199,7 +203,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
     test "links the custom request before enqueueing draft jobs",
          %{user: user} = context do
       request = create_request!(user)
-      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+      DeepSeekFake.set(story: fn _level, _opts -> ContentFixtures.valid_story() end)
       test_pid = self()
 
       put_job_enqueuer(fn
@@ -225,7 +229,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
     test "rolls back the custom draft when prerequisite enqueue fails",
          %{user: user} = context do
       request = create_request!(user)
-      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+      DeepSeekFake.set(story: fn _level, _opts -> ContentFixtures.valid_story() end)
 
       put_job_enqueuer(fn
         GenerateAudioWorker, _args -> {:error, :audio_boom}
@@ -339,7 +343,10 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       story_id = generate!(context, request)
       assert Library.get_story_with_content(story_id).source == "custom"
 
-      assert [story_call] = DeepSeekFake.calls()
+      story_calls = DeepSeekFake.calls()
+      assert length(story_calls) == 3
+      assert Enum.all?(story_calls, &(&1.type == :story))
+      story_call = hd(story_calls)
       assert Enum.sort(story_call.opts[:target_words]) == ["学校", "老师"]
       assert story_call.opts[:preferred_words] == []
     end
@@ -353,7 +360,10 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert story.title_en == "My Trip to Beijing"
       assert story.title_zh == "在学校的一天"
 
-      assert [story_call] = DeepSeekFake.calls()
+      story_calls = DeepSeekFake.calls()
+      assert length(story_calls) == 3
+      assert Enum.all?(story_calls, &(&1.type == :story))
+      story_call = hd(story_calls)
       assert story_call.opts[:custom_title] == "My Trip to Beijing"
     end
 
@@ -524,8 +534,9 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert failed_story.verification_notes =~ "HSK 3 generation failed"
 
       calls = DeepSeekFake.calls()
-      assert length(calls) == 3
+      assert length(calls) == 4
       assert Enum.all?(calls, &(&1.type == :story))
+      assert List.last(calls).feedback =~ "Deterministic validation failed"
     end
 
     test "fails and refunds instead of overdrawing when a longer regeneration is unfunded",
@@ -534,7 +545,7 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       {:ok, _} = CustomStories.settle_credit_charge(request, 30)
       {:ok, _} = Accounts.update_credits(user, 0)
 
-      DeepSeekFake.set(story: [ContentFixtures.valid_story()])
+      DeepSeekFake.set(story: fn _level, _opts -> ContentFixtures.valid_story() end)
 
       assert {:cancel, notes} =
                GenerateStoryWorker.perform(%Oban.Job{
@@ -680,6 +691,400 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
 
       verify_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :verify))
       assert length(verify_calls) == 3
+    end
+  end
+
+  describe "target-word coverage and resilience" do
+    test "generates three candidates and picks the one using the most selected words",
+         %{user: user} = context do
+      request =
+        create_request!(user, %{
+          "hsk_level" => 3,
+          "word_list" => "咖啡 邻居",
+          "vocab_preference" => "level"
+        })
+
+      story_with_coffee =
+        ContentFixtures.valid_story()
+        |> update_in(["chapters", Access.at(1), "sentences", Access.at(0)], fn _sentence ->
+          ContentFixtures.sentence(
+            "中午，我们去喝咖啡。",
+            "Zhōngwǔ, wǒmen qù hē kāfēi.",
+            "At noon, we go drink coffee."
+          )
+        end)
+
+      story_with_both =
+        story_with_coffee
+        |> update_in(["chapters", Access.at(2), "sentences", Access.at(0)], fn _sentence ->
+          ContentFixtures.sentence(
+            "晚上，我去邻居家。",
+            "Wǎnshang, wǒ qù línjū jiā.",
+            "In the evening, I go to my neighbour's home."
+          )
+        end)
+
+      DeepSeekFake.set(
+        story: [
+          ContentFixtures.valid_story(),
+          story_with_coffee,
+          story_with_both
+        ]
+      )
+
+      assert {:ok, %{story_id: story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      story = Library.get_story_with_content(story_id)
+
+      texts =
+        Enum.flat_map(story.chapters, fn chapter -> Enum.map(chapter.sentences, & &1.zh_text) end)
+
+      assert Enum.any?(texts, &(&1 =~ "咖啡"))
+      assert Enum.any?(texts, &(&1 =~ "邻居"))
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 3
+      assert Enum.all?(story_calls, &(&1.opts[:target_word_mode] == :primary))
+      assert Enum.all?(story_calls, &(Enum.sort(&1.opts[:target_words]) == ["咖啡", "邻居"]))
+    end
+
+    test "runs a rescue candidate when all candidates use zero selected words",
+         %{user: user} = context do
+      request = create_request!(user, %{"hsk_level" => 3, "word_list" => "咖啡"})
+
+      story_with_coffee =
+        ContentFixtures.valid_story()
+        |> update_in(["chapters", Access.at(1), "sentences", Access.at(0)], fn _sentence ->
+          ContentFixtures.sentence(
+            "中午，我们去喝咖啡。",
+            "Zhōngwǔ, wǒmen qù hē kāfēi.",
+            "At noon, we go drink coffee."
+          )
+        end)
+
+      DeepSeekFake.set(
+        story: [
+          ContentFixtures.valid_story(),
+          ContentFixtures.valid_story(),
+          ContentFixtures.valid_story(),
+          story_with_coffee
+        ]
+      )
+
+      assert {:ok, %{story_id: story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      story = Library.get_story_with_content(story_id)
+
+      texts =
+        Enum.flat_map(story.chapters, fn chapter -> Enum.map(chapter.sentences, & &1.zh_text) end)
+
+      assert Enum.any?(texts, &(&1 =~ "咖啡"))
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 4
+      assert List.last(story_calls).feedback =~ "did not use ANY"
+    end
+
+    test "uses only words from selected categories as target words",
+         %{user: user} = context do
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      teacher = Vocabulary.get_dictionary_entry_by_simplified("老师")
+      today = Vocabulary.get_dictionary_entry_by_simplified("今天")
+
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, teacher.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, today.id, "known")
+
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, clothes} = Vocabulary.create_tag(user.id, "clothes")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+      {:ok, _} = Vocabulary.set_word_tags(user.id, teacher.id, [clothes.id])
+
+      request =
+        create_request!(user, %{
+          "kind" => "known_words",
+          "word_list" => "",
+          "hsk_level" => 1,
+          "tag_ids" => [animals.id, clothes.id]
+        })
+
+      DeepSeekFake.set(
+        story: [
+          ContentFixtures.valid_story(),
+          ContentFixtures.valid_story(),
+          ContentFixtures.valid_story()
+        ]
+      )
+
+      assert {:ok, %{story_id: _story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 3
+
+      assert Enum.all?(story_calls, fn call ->
+               Enum.sort(call.opts[:target_words]) == ["学校", "老师"] and
+                 call.opts[:target_word_mode] == :primary and call.opts[:preferred_words] == []
+             end)
+    end
+
+    test "merges selected category words with an explicit word list for word_list requests",
+         %{user: user} = context do
+      coffee = Vocabulary.get_dictionary_entry_by_simplified("咖啡")
+      {:ok, _} = Vocabulary.mark_word(user.id, coffee.id, "learning")
+      {:ok, drinks} = Vocabulary.create_tag(user.id, "drinks")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, coffee.id, [drinks.id])
+
+      request =
+        create_request!(user, %{
+          "kind" => "word_list",
+          "word_list" => "学校",
+          "hsk_level" => 3,
+          "tag_ids" => [drinks.id]
+        })
+
+      DeepSeekFake.set(story: fn _level, _opts -> ContentFixtures.valid_story() end)
+
+      assert {:ok, %{story_id: _story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 3
+
+      assert Enum.all?(story_calls, fn call ->
+               Enum.sort(call.opts[:target_words]) == ["咖啡", "学校"] and
+                 call.opts[:target_word_mode] == :primary
+             end)
+    end
+
+    test "relaxes HSK level checks for custom stories with hard/above-level selected words",
+         %{user: user} = context do
+      request =
+        create_request!(user, %{
+          "hsk_level" => 1,
+          "word_list" => "邻居",
+          "vocab_preference" => "level"
+        })
+
+      story_with_neighbour =
+        ContentFixtures.valid_story()
+        |> update_in(["chapters", Access.at(1), "sentences", Access.at(0)], fn _sentence ->
+          ContentFixtures.sentence(
+            "中午，我们去邻居家。",
+            "Zhōngwǔ, wǒmen qù línjū jiā.",
+            "At noon, we go to our neighbour's home."
+          )
+        end)
+
+      # Under default tolerance (delta 2) this HSK-5 word at HSK 1 fails.
+      index = LanguageApp.Content.Tokenizer.load_index()
+
+      refute LanguageApp.Content.Validator.validate(story_with_neighbour, 1, index, []).valid?
+
+      DeepSeekFake.set(
+        story: [
+          story_with_neighbour,
+          story_with_neighbour,
+          story_with_neighbour
+        ]
+      )
+
+      assert {:ok, %{story_id: story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      story = Library.get_story_with_content(story_id)
+
+      texts =
+        Enum.flat_map(story.chapters, fn chapter -> Enum.map(chapter.sentences, & &1.zh_text) end)
+
+      assert Enum.any?(texts, &(&1 =~ "邻居"))
+    end
+
+    test "accepts unknown/non-dictionary words in a custom story instead of failing",
+         %{user: user} = context do
+      request =
+        create_request!(user, %{
+          "hsk_level" => 1,
+          "word_list" => "学校 老师",
+          "vocab_preference" => "level"
+        })
+
+      story_with_unknown =
+        ContentFixtures.valid_story()
+        |> update_in(["chapters", Access.at(1), "sentences", Access.at(0)], fn _sentence ->
+          ContentFixtures.sentence(
+            "中午，我们去火星。",
+            "Zhōngwǔ, wǒmen qù Huǒxīng.",
+            "At noon, we go to Mars."
+          )
+        end)
+
+      DeepSeekFake.set(
+        story: [
+          story_with_unknown,
+          story_with_unknown,
+          story_with_unknown
+        ]
+      )
+
+      assert {:ok, %{story_id: story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      story = Library.get_story_with_content(story_id)
+
+      assert Enum.any?(
+               story.chapters,
+               fn chapter -> Enum.any?(chapter.sentences, &(&1.zh_text =~ "火星")) end
+             )
+
+      # The verifier re-validates custom stories with the same relaxed policy so
+      # unknown words cannot fail publication either.
+      DeepSeekFake.set(verify: [@verification_pass])
+      verify_job = enqueued_job!(VerifyStoryWorker, "story_id", story_id)
+
+      assert {:ok, %{story_id: ^story_id, passed: true}} =
+               perform_job(VerifyStoryWorker, verify_job.args)
+    end
+
+    test "falls back to the saved word list when selected categories are deleted before generation",
+         %{user: user} = context do
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+
+      request =
+        create_request!(user, %{
+          "kind" => "known_words",
+          "word_list" => "",
+          "hsk_level" => 1,
+          "tag_ids" => [animals.id]
+        })
+
+      {:ok, _} = Vocabulary.delete_tag(user.id, animals.id)
+
+      DeepSeekFake.set(story: fn _level, _opts -> ContentFixtures.valid_story() end)
+
+      assert {:ok, %{story_id: _story_id}} =
+               perform_job(GenerateStoryWorker, %{
+                 "request_id" => request.id,
+                 "key_prefix" => context.prefix
+               })
+
+      story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
+      assert length(story_calls) == 3
+      assert Enum.all?(story_calls, &(&1.opts[:target_words] == ["学校"]))
+    end
+
+    test "prefers a transient generation failure over deterministic failures for retries",
+         %{user: user} = context do
+      request = create_request!(user, %{"hsk_level" => 1, "word_list" => "学校"})
+      invalid = %{"title_zh" => "", "chapters" => []}
+
+      DeepSeekFake.set(
+        story: [
+          {:error, :timeout},
+          invalid,
+          invalid,
+          invalid
+        ]
+      )
+
+      job = %Oban.Job{
+        args: %{"request_id" => request.id, "key_prefix" => context.prefix},
+        attempt: 1,
+        max_attempts: 3
+      }
+
+      assert {:error, {:generation_failed, :timeout}} = GenerateStoryWorker.perform(job)
+      assert CustomStories.get_request(request.id).status == "processing"
+    end
+
+    test "fails and refunds a category-only word-list request when its category disappears",
+         %{user: user} = context do
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+
+      request =
+        create_request!(user, %{
+          "kind" => "word_list",
+          "word_list" => "",
+          "hsk_level" => 1,
+          "tag_ids" => [animals.id]
+        })
+
+      {:ok, _} = Vocabulary.delete_tag(user.id, animals.id)
+
+      assert {:cancel, notes} =
+               GenerateStoryWorker.perform(%Oban.Job{
+                 args: %{"request_id" => request.id, "key_prefix" => context.prefix}
+               })
+
+      assert notes =~ "No recognized words remain"
+      assert DeepSeekFake.calls() == []
+
+      failed = CustomStories.get_request(request.id)
+      assert failed.status == "failed"
+      assert failed.credits_charged == 0
+    end
+
+    test "retries transient generation failures instead of failing the request permanently",
+         %{user: user} = context do
+      request = create_request!(user, %{"hsk_level" => 1, "word_list" => "学校"})
+
+      DeepSeekFake.set(story: fn _level, _opts -> {:error, :timeout} end)
+
+      job = %Oban.Job{
+        args: %{"request_id" => request.id, "key_prefix" => context.prefix},
+        attempt: 1,
+        max_attempts: 3
+      }
+
+      assert {:error, {:generation_failed, :timeout}} = GenerateStoryWorker.perform(job)
+      assert CustomStories.get_request(request.id).status == "processing"
+      assert CustomStories.get_request(request.id).credits_charged == 90
+
+      assert Repo.get_by(Library.Story,
+               author_id: user.id,
+               source: "custom",
+               verification_status: "failed"
+             ) == nil
+
+      second_job = %{job | attempt: 2, max_attempts: 3}
+      assert {:error, {:generation_failed, :timeout}} = GenerateStoryWorker.perform(second_job)
+      assert CustomStories.get_request(request.id).status == "processing"
+
+      # On the final attempt it records the failure and releases credits.
+      final_job = %{job | attempt: 3, max_attempts: 3}
+      assert {:cancel, notes} = GenerateStoryWorker.perform(final_job)
+      assert notes =~ "HSK 1 generation failed"
+
+      failed = CustomStories.get_request(request.id)
+      assert failed.status == "failed"
+      assert failed.credits_charged == 0
+      assert Accounts.get_user(user.id).credits == 100
     end
   end
 

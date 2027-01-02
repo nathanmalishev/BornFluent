@@ -140,9 +140,9 @@ Every non-2xx response (API routes) must be:
 For 422, `fields` key names matter to the app in a few places:
 - auth: `username`, `password`, `password_confirmation`
 - custom create: `credits`, `terms_accepted`, `kind`, `format`, `title`,
-  `prompt`, `word_list` (or `word_list_text`), `hsk_level` (or `hskLevel`),
-  `voice`, `max_story_tokens` (or `maxStoryTokens`), `vocab_preference`
-  (or `vocabPreference`)
+  `prompt`, `word_list` (or `word_list_text`), `tag_ids` (or `tagIds`),
+  `hsk_level` (or `hskLevel`), `voice`, `max_story_tokens` (or `maxStoryTokens`),
+  `vocab_preference` (or `vocabPreference`)
 
 ### 2.3 Field casing (mixed on purpose — copy exactly)
 
@@ -449,13 +449,22 @@ Request (exact keys the app sends):
   "hsk_level": 1,                     // 1..9
   "vocab_preference": "level",        // "level" | "my_words"
   "voice": "zh-CN-XiaoxiaoNeural",
-  "max_story_tokens": 90              // 30..500
+  "max_story_tokens": 90,             // 30..500
+  "tagIds": []                        // optional user-owned vocabulary tags/categories
 }
 ```
 Backend mapping:
 - Parse `word_list_text` with `CustomStories.parse_word_list/1` into `word_list`
   for the Request attrs (for `kind: "known_words"`, use empty list; the worker
-  uses the user's known words).
+  uses the user's known words, filtered to `tagIds` when provided). `tagIds`
+  (or `tag_ids`) is an optional list of the user's vocabulary tag/category ids;
+  for `kind: "known_words"` it restricts the word pool to words in those
+  categories, and for `kind: "word_list"` it adds those category words to the
+  selected word pool. Selected words are the primary mandate for generation;
+  the worker generates multiple candidates and picks the one with the most
+  selected words used, and custom stories never fail due to above-level or
+  unknown/hard words. Foreign or unknown tag ids are rejected with a 422
+  `tag_ids` field error (mixed valid/owned ids keep owned ids).
 - `prompt`: trim; treat `""` as nil for non-prompt kinds.
 - Treat `vocab_preference: "my_words"` as the reference preference (map to the
   allowed enum in `Request.changeset`; redirect `"level"` otherwise). For
@@ -474,7 +483,7 @@ Backend mapping:
   "id": 2, "title": "My Cat", "kind": "word_list", "format": "story",
   "prompt": null, "hskLevel": 1, "maxStoryTokens": 90, "creditsCharged": 90,
   "vocabPreference": "level", "voice": "zh-CN-XiaoxiaoNeural",
-  "wordList": ["苹果", "猫"], "status": "queued",
+  "wordList": ["苹果", "猫"], "tagIds": [], "status": "queued",
   "error": null, "storyId": null,
   "createdAt": "2026-12-24T00:18:57.764Z", "updatedAt": "2026-12-24T00:18:57.764Z"
 }}

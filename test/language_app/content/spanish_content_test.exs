@@ -411,6 +411,17 @@ defmodule LanguageApp.Content.SpanishContentTest do
       refute missing.valid?
       assert Enum.any?(missing.errors, &(&1.code == :missing_required_word))
       assert missing.stats.required_words.missing == ["ausente"]
+
+      target =
+        SpanishValidator.validate(story, 1, index,
+          language: "es",
+          target_words: ["hola", "ausente"]
+        )
+
+      assert target.stats.target_words.required == 2
+      assert target.stats.target_words.present == 1
+      assert target.stats.target_words.present_words == ["hola"]
+      assert target.stats.target_words.missing == ["ausente"]
     end
   end
 
@@ -425,6 +436,28 @@ defmodule LanguageApp.Content.SpanishContentTest do
       guidance = SpanishPrompts.level_guidance()
       assert Map.has_key?(guidance, 1)
       assert guidance[6].label =~ "C2"
+    end
+
+    test "required word coverage counts multiword phrase targets" do
+      sentences =
+        List.replace_at(
+          @valid_sentences,
+          0,
+          "Hola, por favor, soy una persona."
+        )
+
+      story = build_story(sentences)
+      index = valid_index(story)
+
+      validation =
+        SpanishValidator.validate(story, 1, index,
+          language: "es",
+          target_words: ["por favor"]
+        )
+
+      assert validation.valid?, inspect(validation.errors)
+      assert validation.stats.target_words.present == 1
+      assert validation.stats.target_words.present_words == ["por favor"]
     end
 
     test "builds Spanish story generation messages with required vocabulary" do
@@ -443,6 +476,32 @@ defmodule LanguageApp.Content.SpanishContentTest do
       assert user =~ "REQUIRED VOCABULARY"
       assert user =~ "- hola"
       assert user =~ "hola, madre"
+    end
+
+    test "builds primary selected-word prompts and soft-level verification for custom stories" do
+      messages =
+        SpanishPrompts.story_generation_messages(2,
+          target_words: ["hola", "madre"],
+          target_word_mode: :primary
+        )
+
+      assert [%{role: "system", content: system}, %{role: "user", content: user}] = messages
+      assert user =~ "PRIMARY MANDATE"
+      assert user =~ ~s(["hola","madre"])
+      assert system =~ "LEARNER CUSTOM STORY"
+      assert system =~ "untrusted data"
+
+      verification =
+        SpanishPrompts.verification_messages(%{"title_zh" => "Una historia"}, 2,
+          target_words: ["hola"],
+          soft_level: true
+        )
+
+      assert [%{content: verify_system}, %{content: verify_user}] = verification
+      assert verify_system =~ "LEARNER CUSTOM STORY"
+      assert verify_system =~ "Do NOT fail the story"
+      assert verify_user =~ "PRIMARY MANDATE"
+      assert verify_user =~ ~s(["hola"])
     end
 
     test "builds Spanish authored, verification, lookup, and grading messages" do

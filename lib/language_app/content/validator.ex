@@ -87,7 +87,8 @@ defmodule LanguageApp.Content.Validator do
             total_tokens: non_neg_integer(),
             distinct_tokens: non_neg_integer(),
             max_hsk_level: integer() | nil,
-            required_words: required_word_stats()
+            required_words: required_word_stats(),
+            target_words: required_word_stats()
           },
           tokens: [[[Tokenizer.token()]]]
         }
@@ -131,6 +132,7 @@ defmodule LanguageApp.Content.Validator do
       validate_story(story, level, index, opts)
 
     errors = Enum.reverse(errors)
+    sentence_tokens = Enum.flat_map(chapters_tokens, & &1)
 
     {distinct, max_level} =
       case all_tokens do
@@ -155,7 +157,8 @@ defmodule LanguageApp.Content.Validator do
       total_tokens: length(all_tokens),
       distinct_tokens: distinct,
       max_hsk_level: max_level,
-      required_words: required_word_stats(all_tokens, opts)
+      required_words: required_word_stats(sentence_tokens, opts),
+      target_words: target_word_stats(sentence_tokens, opts)
     }
 
     %{
@@ -221,7 +224,8 @@ defmodule LanguageApp.Content.Validator do
       validate_token_count(errors, length(all_tokens), min_tokens_total, max_tokens_total)
 
     errors = apply_hsk_tolerance(errors, all_tokens, level, opts)
-    errors = validate_required_words(errors, all_tokens, opts)
+    sentence_tokens = Enum.flat_map(chapters_tokens, & &1)
+    errors = validate_required_words(errors, sentence_tokens, opts)
     errors = validate_authored_source(story, errors, opts)
 
     {errors, chapters_tokens, total_sentences, all_tokens}
@@ -260,8 +264,8 @@ defmodule LanguageApp.Content.Validator do
     end
   end
 
-  defp validate_required_words(errors, all_tokens, opts) do
-    stats = required_word_stats(all_tokens, opts)
+  defp validate_required_words(errors, sentence_tokens, opts) do
+    stats = required_word_stats(sentence_tokens, opts)
     max_missing = Keyword.get(opts, :max_missing_required_words, 0)
 
     if length(stats.missing) <= max_missing do
@@ -278,7 +282,14 @@ defmodule LanguageApp.Content.Validator do
     end
   end
 
-  defp required_word_stats(all_tokens, opts) do
+  defp target_word_stats(sentence_tokens, opts) do
+    required_word_stats(
+      sentence_tokens,
+      Keyword.put(opts, :required_words, Keyword.get(opts, :target_words, []))
+    )
+  end
+
+  defp required_word_stats(sentence_tokens, opts) do
     required =
       opts
       |> Keyword.get(:required_words, [])
@@ -287,9 +298,13 @@ defmodule LanguageApp.Content.Validator do
       |> Enum.reject(&(&1 in [nil, ""]))
       |> Enum.uniq()
 
-    present_set = MapSet.new(all_tokens, & &1.surface)
-    present = Enum.filter(required, &MapSet.member?(present_set, &1))
-    missing = Enum.reject(required, &MapSet.member?(present_set, &1))
+    surfaces_by_sentence =
+      Enum.map(sentence_tokens, fn tokens -> Enum.map(tokens, & &1.surface) end)
+
+    present =
+      Enum.filter(required, &phrase_present?(surfaces_by_sentence, &1, ""))
+
+    missing = Enum.reject(required, &(&1 in present))
 
     %{
       required: length(required),
@@ -298,6 +313,19 @@ defmodule LanguageApp.Content.Validator do
       words: required,
       present_words: present
     }
+  end
+
+  defp phrase_present?(surfaces_by_sentence, target, join_sep) do
+    Enum.any?(surfaces_by_sentence, fn surfaces ->
+      max_len = length(surfaces)
+
+      max_len > 0 and
+        Enum.any?(1..max_len, fn len ->
+          surfaces
+          |> Enum.chunk_every(len, 1, :discard)
+          |> Enum.any?(fn chunk -> Enum.join(chunk, join_sep) == target end)
+        end)
+    end)
   end
 
   defp required_word_name(word) when is_binary(word), do: String.trim(word)

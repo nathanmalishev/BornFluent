@@ -39,6 +39,7 @@ defmodule LanguageApp.Content.Validator.Russian do
       validate_story(story, level, index, opts)
 
     errors = Enum.reverse(errors)
+    sentence_tokens = Enum.flat_map(chapters_tokens, & &1)
 
     {distinct, max_level} =
       case all_tokens do
@@ -62,7 +63,8 @@ defmodule LanguageApp.Content.Validator.Russian do
       sentences: sentences_count,
       total_tokens: length(all_tokens),
       distinct_tokens: distinct,
-      max_hsk_level: max_level
+      max_hsk_level: max_level,
+      target_words: target_word_stats(sentence_tokens, opts)
     }
 
     %{
@@ -473,6 +475,55 @@ defmodule LanguageApp.Content.Validator.Russian do
       end
     end
   end
+
+  defp target_word_stats(sentence_tokens, opts) do
+    target =
+      opts
+      |> Keyword.get(:target_words, [])
+      |> List.wrap()
+      |> Enum.map(&target_word_name/1)
+      |> Enum.reject(&(&1 in [nil, ""]))
+      |> Enum.map(&RussianTokenizer.normalize_form/1)
+      |> Enum.uniq()
+
+    surfaces_by_sentence =
+      Enum.map(sentence_tokens, fn tokens ->
+        Enum.map(tokens, &RussianTokenizer.normalize_form(&1.surface))
+      end)
+
+    present = Enum.filter(target, &phrase_present?(surfaces_by_sentence, &1, " "))
+    missing = Enum.reject(target, &(&1 in present))
+
+    %{
+      required: length(target),
+      present: length(present),
+      missing: missing,
+      words: target,
+      present_words: present
+    }
+  end
+
+  defp phrase_present?(surfaces_by_sentence, target, join_sep) do
+    Enum.any?(surfaces_by_sentence, fn surfaces ->
+      max_len = length(surfaces)
+
+      max_len > 0 and
+        Enum.any?(1..max_len, fn len ->
+          surfaces
+          |> Enum.chunk_every(len, 1, :discard)
+          |> Enum.any?(fn chunk -> Enum.join(chunk, join_sep) == target end)
+        end)
+    end)
+  end
+
+  defp target_word_name(word) when is_binary(word), do: String.trim(word)
+
+  defp target_word_name(%{} = word) do
+    value = Map.get(word, "simplified") || Map.get(word, :simplified) || Map.get(word, "headword")
+    if is_binary(value), do: String.trim(value), else: nil
+  end
+
+  defp target_word_name(_), do: nil
 
   defp validate_token_count(errors, tokens, min_tokens, max_tokens, path) do
     count = length(tokens)

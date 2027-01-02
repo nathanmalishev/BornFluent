@@ -27,6 +27,7 @@ defmodule LanguageApp.CustomStories.WordPool do
   alias LanguageApp.Vocabulary.DictionaryEntry
 
   @han_word_regex ~r/^\p{Han}+$/u
+  @max_word_graphemes 40
   @cyrillic_word_regex ~r/^[\p{Cyrillic}Ёё]+(?:[ -][\p{Cyrillic}Ёё]+)*$/u
 
   @doc """
@@ -44,7 +45,8 @@ defmodule LanguageApp.CustomStories.WordPool do
     regex = word_regex(opts)
 
     Enum.split_with(words, fn word ->
-      is_binary(word) and Regex.match?(regex, word) and is_integer(Map.get(levels, word))
+      is_binary(word) and String.length(word) <= @max_word_graphemes and
+        Regex.match?(regex, word) and is_integer(Map.get(levels, word))
     end)
   end
 

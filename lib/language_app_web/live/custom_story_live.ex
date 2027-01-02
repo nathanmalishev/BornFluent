@@ -27,7 +27,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
   alias LanguageApp.CustomStories.Request
 
   @kinds ~w(prompt word_list known_words)
-  @form_keys ~w(title prompt word_list format hsk_level max_story_tokens vocab_preference voice)
+  @form_keys ~w(title prompt word_list format hsk_level max_story_tokens vocab_preference voice tag_ids)
   @text_form_keys ~w(title prompt word_list)
 
   @vocab_options [
@@ -72,6 +72,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:hsk_options, hsk_options(language))
       |> assign(:voice_options, Speech.voice_options(language_code))
       |> assign(:vocab_options, @vocab_options)
+      |> assign(:tag_options, CustomStories.tag_options(user.id, language: language_code))
+      |> assign(:selected_tag_ids, [])
       |> assign(:word_counts, word_counts)
       |> assign(
         :known_word_count,
@@ -93,11 +95,20 @@ defmodule LanguageAppWeb.CustomStoryLive do
   @impl true
   def handle_params(
         %{"kind" => kind} = params,
-        _uri,
+        uri,
         %{assigns: %{live_action: :details}} = socket
       )
       when kind in @kinds do
-    {:noreply, assign_step_details(socket, kind, params)}
+    socket = assign_step_details(socket, kind, params)
+    canonical = canonical_details_path(socket, kind, params)
+    current = URI.parse(uri)
+    target = URI.parse(canonical)
+
+    if current.path != target.path or current.query != target.query do
+      {:noreply, push_patch(socket, to: canonical, replace: true)}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_params(_params, _uri, %{assigns: %{live_action: :details}} = socket) do
@@ -187,6 +198,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> CustomStories.change_request(params)
       |> Map.put(:action, :validate)
 
+    owned_tag_ids = MapSet.new(socket.assigns.tag_options, & &1.id)
+
+    selected_tag_ids =
+      params
+      |> Map.get("tag_ids")
+      |> normalize_tag_ids_param()
+      |> Enum.filter(&MapSet.member?(owned_tag_ids, &1))
+
     socket =
       socket
       |> assign(:form, to_form(changeset, as: :custom_story))
@@ -194,9 +213,15 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> assign(:hsk_hint, hsk_hint_for(params, kind, language_code))
       |> assign(:unrecognized_words, unrecognized_words_for(params, kind, language_code))
       |> assign(:word_list_text, to_string(params["word_list"] || ""))
+      |> assign(:selected_tag_ids, selected_tag_ids)
       |> assign(
         :known_words_count,
-        known_words_count(socket.assigns.current_user.id, params["hsk_level"], language_code)
+        known_words_count(
+          socket.assigns.current_user.id,
+          params["hsk_level"],
+          language_code,
+          selected_tag_ids
+        )
       )
 
     socket =
@@ -283,9 +308,15 @@ defmodule LanguageAppWeb.CustomStoryLive do
             unrecognized_words_for(params, kind, socket.assigns.language_code || "zh")
           )
           |> assign(:word_list_text, to_string(params["word_list"] || ""))
+          |> assign(:selected_tag_ids, submit_tag_ids(params, socket))
           |> assign(
             :known_words_count,
-            known_words_count(user.id, params["hsk_level"], socket.assigns.language_code || "zh")
+            known_words_count(
+              user.id,
+              params["hsk_level"],
+              socket.assigns.language_code || "zh",
+              submit_tag_ids(params, socket)
+            )
           )
 
         socket =
@@ -334,6 +365,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
     socket
     |> assign(:requests_empty?, requests == [])
+    |> assign(:tag_options, CustomStories.tag_options(user_id, language: language_code))
     |> assign(:word_counts, word_counts(user_id, language_code))
     |> assign(
       :known_word_count,
@@ -358,6 +390,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> assign(:hsk_hint, nil)
     |> assign(:unrecognized_words, [])
     |> assign(:word_list_text, "")
+    |> assign(:tag_options, CustomStories.tag_options(user.id, language: language_code))
+    |> assign(:selected_tag_ids, [])
     |> assign(
       :known_word_count,
       length(
@@ -373,6 +407,16 @@ defmodule LanguageAppWeb.CustomStoryLive do
     language_code = socket.assigns.language_code || "zh"
     draft = details_params(kind, params, language_code)
     draft = Map.put(draft, "language_code", language_code)
+    tag_options = CustomStories.tag_options(user.id, language: language_code)
+    owned_tag_ids = MapSet.new(tag_options, & &1.id)
+
+    selected_tag_ids =
+      draft
+      |> Map.get("tag_ids")
+      |> normalize_tag_ids_param()
+      |> Enum.filter(&MapSet.member?(owned_tag_ids, &1))
+
+    draft = Map.put(draft, "tag_ids", selected_tag_ids)
 
     socket
     |> assign(:kind, kind)
@@ -381,10 +425,26 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> assign(:hsk_hint, hsk_hint_for(draft, kind, language_code))
     |> assign(:unrecognized_words, unrecognized_words_for(draft, kind, language_code))
     |> assign(:word_list_text, to_string(draft["word_list"] || ""))
+    |> assign(:tag_options, tag_options)
+    |> assign(:selected_tag_ids, selected_tag_ids)
     |> assign(
       :known_words_count,
-      known_words_count(user.id, draft["hsk_level"], language_code)
+      known_words_count(user.id, draft["hsk_level"], language_code, selected_tag_ids)
     )
+  end
+
+  defp canonical_details_path(socket, kind, params) do
+    params = Map.put(params, "tag_ids", socket.assigns.selected_tag_ids)
+    details_path(kind, params, socket.assigns.language_code || "zh")
+  end
+
+  defp submit_tag_ids(params, socket) do
+    owned_tag_ids = MapSet.new(socket.assigns.tag_options, & &1.id)
+
+    params
+    |> Map.get("tag_ids")
+    |> normalize_tag_ids_param()
+    |> Enum.filter(&MapSet.member?(owned_tag_ids, &1))
   end
 
   defp assign_step_stories(socket) do
@@ -398,6 +458,11 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> assign(:hsk_hint, nil)
     |> assign(:unrecognized_words, [])
     |> assign(:word_list_text, "")
+    |> assign(
+      :tag_options,
+      CustomStories.tag_options(user.id, language: socket.assigns.language_code || "zh")
+    )
+    |> assign(:selected_tag_ids, [])
     |> assign_requests(user.id)
   end
 
@@ -411,7 +476,28 @@ defmodule LanguageAppWeb.CustomStoryLive do
     params
     |> Map.put("hsk_level", parse_form_int(params["hsk_level"]))
     |> Map.put("max_story_tokens", parse_form_int(params["max_story_tokens"]))
+    |> Map.put("tag_ids", normalize_tag_ids_param(params["tag_ids"]))
   end
+
+  defp normalize_tag_ids_param(value) when is_list(value) do
+    value
+    |> Enum.map(&parse_form_int/1)
+    |> Enum.filter(&(is_integer(&1) and &1 > 0 and &1 <= 9_223_372_036_854_775_807))
+    |> Enum.uniq()
+    |> Enum.take(50)
+  end
+
+  defp normalize_tag_ids_param(value) when is_binary(value) do
+    value
+    |> String.split([",", " "], trim: true)
+    |> normalize_tag_ids_param()
+  end
+
+  defp normalize_tag_ids_param(value)
+       when is_integer(value) and value > 0 and value <= 9_223_372_036_854_775_807,
+       do: [value]
+
+  defp normalize_tag_ids_param(_), do: []
 
   defp parse_form_int(value) when is_integer(value), do: value
 
@@ -433,10 +519,22 @@ defmodule LanguageAppWeb.CustomStoryLive do
   defp draft_query(params) do
     params
     |> Map.take(@form_keys)
-    |> Enum.map(fn {key, value} -> {key, to_string(value || "")} end)
-    |> Enum.reject(fn {key, value} -> value == "" and key in @text_form_keys end)
+    |> Enum.map(fn {key, value} -> {key, query_value(key, value)} end)
+    |> Enum.reject(fn {key, value} ->
+      value == "" and key in (@text_form_keys ++ ["tag_ids"])
+    end)
     |> URI.encode_query()
   end
+
+  defp query_value("tag_ids", value) do
+    value |> normalize_tag_ids_param() |> Enum.join(",")
+  end
+
+  defp query_value(_key, value)
+       when is_binary(value) or is_integer(value) or is_float(value) or is_boolean(value),
+       do: to_string(value || "")
+
+  defp query_value(_key, _value), do: ""
 
   defp default_params(language_code, kind \\ "word_list") do
     language = Languages.get!(language_code)
@@ -455,7 +553,8 @@ defmodule LanguageAppWeb.CustomStoryLive do
       "hsk_level" => default_level,
       "max_story_tokens" => StoryLength.default_tokens(),
       "vocab_preference" => "level",
-      "voice" => speech[:default_word_voice] || Speech.voice([])
+      "voice" => speech[:default_word_voice] || Speech.voice([]),
+      "tag_ids" => []
     }
   end
 
@@ -471,6 +570,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
       max_story_tokens: params["max_story_tokens"],
       vocab_preference: params["vocab_preference"],
       voice: params["voice"],
+      tag_ids: normalize_tag_ids_param(params["tag_ids"]),
       word_list:
         CustomStories.parse_word_list(params["word_list"],
           language: params["language_code"] || "zh"
@@ -493,10 +593,18 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
   defp unrecognized_words_for(_params, _kind, _language_code), do: []
 
-  defp known_words_count(user_id, level, language_code) do
+  defp known_words_count(user_id, level, language_code, tag_ids) do
     case Languages.parse_level(language_code, level) do
-      nil -> 0
-      parsed -> length(CustomStories.known_words(user_id, parsed, language: language_code))
+      nil ->
+        0
+
+      parsed ->
+        length(
+          CustomStories.known_words(user_id, parsed,
+            language: language_code,
+            tag_ids: tag_ids
+          )
+        )
     end
   end
 
@@ -579,6 +687,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
   defp story_title(%{story: %{title_zh: title}}) when is_binary(title) and title != "", do: title
   defp story_title(_), do: nil
+
+  defp tag_name(tag_options, tag_id) do
+    case Enum.find(tag_options, &(&1.id == tag_id)) do
+      %{name: name} -> name
+      _ -> "##{tag_id}"
+    end
+  end
 
   @impl true
   def render(assigns) do
@@ -826,19 +941,72 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         end
                       }
                     />
+
+                    <div
+                      :if={@tag_options != []}
+                      id="custom-word-list-categories"
+                      class="space-y-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-3"
+                    >
+                      <div>
+                        <p class="text-sm font-medium text-base-content/80">
+                          {gettext("Or use your categories (optional)")}
+                        </p>
+                        <p class="mt-0.5 text-xs leading-relaxed text-base-content/55">
+                          {gettext(
+                            "Pick categories to add their words to the story's primary word list. You can use categories instead of typing words."
+                          )}
+                        </p>
+                      </div>
+                      <div class="flex flex-wrap gap-2">
+                        <label
+                          :for={tag <- @tag_options}
+                          for={"custom-word-list-tag-#{tag.id}"}
+                          class={[
+                            "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                            if(tag.id in @selected_tag_ids,
+                              do: "border-primary/50 bg-primary/10 text-primary",
+                              else:
+                                "border-base-300/70 bg-base-100/50 text-base-content/70 hover:bg-base-200/60"
+                            )
+                          ]}
+                        >
+                          <input
+                            type="checkbox"
+                            id={"custom-word-list-tag-#{tag.id}"}
+                            name={@form[:tag_ids].name <> "[]"}
+                            value={tag.id}
+                            checked={tag.id in @selected_tag_ids}
+                            class="size-3.5 accent-primary"
+                          />
+                          <span class="font-cjk">{tag.name}</span>
+                          <span class="text-[0.65rem] tabular-nums text-base-content/45">
+                            {tag.count}
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <p
+                      :if={@form[:tag_ids].errors != []}
+                      id="custom-tag-ids-error"
+                      class="text-sm text-error"
+                    >
+                      {translate_error(hd(@form[:tag_ids].errors))}
+                    </p>
+
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
                       <%= case Languages.code(@language) do %>
                         <% "ru" -> %>
                           {gettext(
-                            "Separate Russian words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Russian dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
+                            "Separate Russian words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Russian dictionary words are welcome. Words we don't recognize are discarded and listed below. We build the story around your selected words and use as many of them as possible; harder or higher-level words are allowed and won't fail generation."
                           )}
                         <% "es" -> %>
                           {gettext(
-                            "Separate Spanish words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Spanish dictionary words are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen CEFR level; higher-level words may be used less or skipped."
+                            "Separate Spanish words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from Spanish dictionary words are welcome. Words we don't recognize are discarded and listed below. We build the story around your selected words and use as many of them as possible; harder or higher-level words are allowed and won't fail generation."
                           )}
                         <% _ -> %>
                           {gettext(
-                            "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We treat the list as a vocabulary pool and weave in as many as fit your chosen HSK level; higher-level words may be used less or skipped."
+                            "Separate Chinese words or phrases with spaces, commas or new lines. Add as many as you like — phrases built from HSK words (like 对了) are welcome. Words we don't recognize are discarded and listed below. We build the story around your selected words and use as many of them as possible; harder or higher-level words are allowed and won't fail generation."
                           )}
                       <% end %>
                     </p>
@@ -846,22 +1014,84 @@ defmodule LanguageAppWeb.CustomStoryLive do
 
                   <%= if @kind == "known_words" do %>
                     <div
+                      :if={@tag_options != []}
+                      id="custom-known-words-categories"
+                      class="space-y-2 rounded-2xl border border-base-300/70 bg-base-100/40 p-3"
+                    >
+                      <div>
+                        <p class="text-sm font-medium text-base-content/80">
+                          {gettext("Categories (optional)")}
+                        </p>
+                        <p class="mt-0.5 text-xs leading-relaxed text-base-content/55">
+                          {gettext(
+                            "Pick one or more categories to focus the story on the words in them. Leave empty to use your whole word list."
+                          )}
+                        </p>
+                      </div>
+                      <div class="flex flex-wrap gap-2">
+                        <label
+                          :for={tag <- @tag_options}
+                          for={"custom-tag-#{tag.id}"}
+                          class={[
+                            "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                            if(tag.id in @selected_tag_ids,
+                              do: "border-primary/50 bg-primary/10 text-primary",
+                              else:
+                                "border-base-300/70 bg-base-100/50 text-base-content/70 hover:bg-base-200/60"
+                            )
+                          ]}
+                        >
+                          <input
+                            type="checkbox"
+                            id={"custom-tag-#{tag.id}"}
+                            name={@form[:tag_ids].name <> "[]"}
+                            value={tag.id}
+                            checked={tag.id in @selected_tag_ids}
+                            class="size-3.5 accent-primary"
+                          />
+                          <span class="font-cjk">{tag.name}</span>
+                          <span class="text-[0.65rem] tabular-nums text-base-content/45">
+                            {tag.count}
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <p
+                      :if={@form[:tag_ids].errors != []}
+                      id="custom-tag-ids-error"
+                      class="text-sm text-error"
+                    >
+                      {translate_error(hd(@form[:tag_ids].errors))}
+                    </p>
+
+                    <div
                       id="custom-known-words-info"
                       class="flex items-start gap-2.5 rounded-2xl border border-base-300/70 bg-base-100/40 px-3 py-2.5 text-xs leading-relaxed text-base-content/70"
                     >
                       <.icon name="hero-check-badge" class="mt-0.5 size-4 shrink-0 text-primary" />
                       <span>
-                        <%= if @known_words_count > 0 do %>
-                          {gettext(
-                            "Using %{count} word(s) from your word list at %{level} or below. The story will draw from these words.",
-                            count: @known_words_count,
-                            level: Languages.level_label(@language, @form[:hsk_level].value)
-                          )}
-                        <% else %>
-                          {gettext(
-                            "You don't have any words in your word list at %{level} or below yet. Save words from the reader or vocabulary list, or choose a higher level.",
-                            level: Languages.level_label(@language, @form[:hsk_level].value)
-                          )}
+                        <%= cond do %>
+                          <% @known_words_count > 0 and @selected_tag_ids != [] -> %>
+                            {gettext(
+                              "Using %{count} word(s) from your selected categories. The story will prioritise these words.",
+                              count: @known_words_count
+                            )}
+                          <% @known_words_count > 0 -> %>
+                            {gettext(
+                              "Using %{count} word(s) from your word list at %{level} or below. The story will draw from these words.",
+                              count: @known_words_count,
+                              level: Languages.level_label(@language, @form[:hsk_level].value)
+                            )}
+                          <% @selected_tag_ids != [] -> %>
+                            {gettext(
+                              "The selected categories don't have any words in your word list yet. Choose another category or add words first."
+                            )}
+                          <% true -> %>
+                            {gettext(
+                              "You don't have any words in your word list at %{level} or below yet. Save words from the reader or vocabulary list, or choose a higher level.",
+                              level: Languages.level_label(@language, @form[:hsk_level].value)
+                            )}
                         <% end %>
                       </span>
                     </div>
@@ -989,7 +1219,7 @@ defmodule LanguageAppWeb.CustomStoryLive do
                     <.icon name="hero-light-bulb" class="mt-0.5 size-4 shrink-0" />
                     <span>
                       {gettext(
-                        "Your word list includes words above %{selected} (e.g. %{examples}). Consider choosing %{suggested} or higher — at %{selected} the story will still generate, but it will use fewer of the words you provided.",
+                        "Your word list includes words above %{selected} (e.g. %{examples}). You can keep %{selected}: the story will still prioritise your selected words and won't fail because some are above the level. Consider %{suggested} or higher if you also want more level-appropriate grammar.",
                         selected: Languages.level_label(@language, @hsk_hint.selected_level),
                         suggested: Languages.level_label(@language, @hsk_hint.suggested_level),
                         examples:
@@ -1214,6 +1444,21 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         >
                           {request.prompt}
                         </p>
+
+                        <div
+                          :if={request.kind == "known_words" && request.tag_ids not in [nil, []]}
+                          class="flex flex-wrap items-center gap-1"
+                        >
+                          <span class="text-[0.68rem] text-base-content/50">
+                            {gettext("Categories:")}
+                          </span>
+                          <span
+                            :for={tag_id <- request.tag_ids}
+                            class="rounded-md bg-primary/10 px-1.5 py-0.5 text-[0.68rem] font-medium text-primary"
+                          >
+                            {tag_name(@tag_options, tag_id)}
+                          </span>
+                        </div>
 
                         <div :if={request.kind == "word_list"} class="flex flex-wrap gap-1">
                           <span

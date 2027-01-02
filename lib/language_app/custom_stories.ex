@@ -65,11 +65,15 @@ defmodule LanguageApp.CustomStories do
   alias LanguageApp.Moderation
   alias LanguageApp.Repo
   alias LanguageApp.Terms
-  alias LanguageApp.Vocabulary.{DictionaryEntry, UserWordProgress}
+  alias LanguageApp.Vocabulary.{DictionaryEntry, Tag, UserWordProgress, WordTag}
 
   @default_vocab_preference "level"
   @max_preferred_words 60
   @max_error_length 2000
+  @max_target_words 120
+  @max_tag_ids 50
+  @max_tag_id 9_223_372_036_854_775_807
+  @max_target_prompt_chars 2_000
 
   @doc "Delegates to `LanguageApp.Content.Speech.resolve_voice/1`."
   defdelegate resolve_voice(voice), to: Speech
@@ -156,10 +160,12 @@ defmodule LanguageApp.CustomStories do
     changeset =
       %Request{user_id: user_id}
       |> Request.changeset(attrs)
-      |> discard_unrecognized_words()
       |> ensure_user_exists(user_id)
+      |> resolve_tag_ids(user_id)
+      |> discard_unrecognized_words()
       |> ensure_terms_accepted(user_id)
       |> ensure_known_words_available(user_id)
+      |> ensure_word_list_available(user_id)
 
     if changeset.valid? do
       insert_with_credit_deduction(changeset, user_id, opts)
@@ -400,27 +406,172 @@ defmodule LanguageApp.CustomStories do
   end
 
   @doc """
-  Returns all words in the user's word list (any status except `"new"`) at or
-  below `level`, ordered by frequency then form. Used by `kind: "known_words"`
-  custom stories.
+  Returns words from the user's word list for `kind: "known_words"` custom
+  stories.
+
+  Without `:tag_ids`, returns all saved words (any status except `"new"`) at or
+  below `level`, ordered by frequency then form. With `:tag_ids`, returns every
+  dictionary word attached to those owned categories (regardless of HSK/CEFR
+  level), with at-or-below-level words first, then higher-level words, then
+  unlevelled entries. The tag filter lets learners generate a story from a
+  selected category such as "animals" or "clothes".
+
+  Options: `:language` (default `"zh"`), `:tag_ids` (list of user-owned tag
+  ids). Unknown/foreign tag ids are ignored; tag ids are validated by
+  `create_request/3`, and `known_words/3` only reads rows owned by `user_id`.
   """
   @spec known_words(integer(), 1..9, keyword()) :: [String.t()]
   def known_words(user_id, level, opts \\ [])
       when is_integer(user_id) and level in 1..9 do
     language = Keyword.get(opts, :language, "zh")
+    tag_ids = opts |> Keyword.get(:tag_ids, []) |> normalize_tag_ids()
+
+    if tag_ids == [] do
+      Repo.all(
+        from p in UserWordProgress,
+          join: d in DictionaryEntry,
+          on: d.id == p.dictionary_entry_id,
+          where:
+            p.user_id == ^user_id and p.status != "new" and not is_nil(d.hsk_level) and
+              d.hsk_level <= ^level and d.language_code == ^language,
+          distinct: true,
+          order_by: [asc_nulls_last: d.frequency_rank, asc: d.simplified],
+          select: d.simplified
+      )
+    else
+      tagged_words(user_id, tag_ids, language: language, level: level)
+    end
+  end
+
+  @doc """
+  Returns every dictionary word in the user's selected vocabulary categories
+  (tags), ordered by level then frequency then form. Only tags owned by
+  `user_id` are considered.
+  """
+  @spec tagged_words(integer(), [integer()], keyword()) :: [String.t()]
+  def tagged_words(user_id, tag_ids, opts \\ [])
+      when is_integer(user_id) and is_list(tag_ids) do
+    language = Keyword.get(opts, :language, "zh")
+    tag_ids = normalize_tag_ids(tag_ids)
+
+    if tag_ids == [] do
+      []
+    else
+      owned_ids =
+        Repo.all(
+          from t in Tag,
+            where: t.user_id == ^user_id and t.id in ^tag_ids,
+            select: t.id
+        )
+
+      if owned_ids == [] do
+        []
+      else
+        target_level = Keyword.get(opts, :level)
+
+        rows =
+          Repo.all(
+            from p in UserWordProgress,
+              join: d in DictionaryEntry,
+              on: d.id == p.dictionary_entry_id,
+              join: wt in WordTag,
+              on: wt.user_word_progress_id == p.id,
+              where:
+                p.user_id == ^user_id and p.status != "new" and d.language_code == ^language and
+                  wt.tag_id in ^owned_ids,
+              select: {d.simplified, d.hsk_level, d.frequency_rank}
+          )
+
+        rows
+        |> Enum.sort_by(fn {simplified, hsk_level, frequency_rank} ->
+          level_rank =
+            cond do
+              is_integer(target_level) and is_integer(hsk_level) and hsk_level <= target_level ->
+                0
+
+              is_integer(target_level) and is_integer(hsk_level) ->
+                1
+
+              is_integer(target_level) ->
+                2
+
+              true ->
+                0
+            end
+
+          {level_rank, frequency_rank || 1_000_000_000, hsk_level || 99, simplified}
+        end)
+        |> Enum.uniq_by(fn {simplified, _level, _freq} -> simplified end)
+        |> Enum.map(fn {simplified, _level, _freq} -> simplified end)
+      end
+    end
+  end
+
+  @doc """
+  Lists the user's vocabulary categories (tags) with the number of dictionary
+  words each contains in the selected language, for category pickers.
+  """
+  @spec tag_options(integer(), keyword()) :: [
+          %{id: integer(), name: String.t(), count: non_neg_integer()}
+        ]
+  def tag_options(user_id, opts \\ []) when is_integer(user_id) do
+    language = Keyword.get(opts, :language, "zh")
 
     Repo.all(
-      from p in UserWordProgress,
-        join: d in DictionaryEntry,
-        on: d.id == p.dictionary_entry_id,
-        where:
-          p.user_id == ^user_id and p.status != "new" and not is_nil(d.hsk_level) and
-            d.hsk_level <= ^level and d.language_code == ^language,
-        distinct: true,
-        order_by: [asc_nulls_last: d.frequency_rank, asc: d.simplified],
-        select: d.simplified
+      from t in Tag,
+        left_join: wt in WordTag,
+        on: wt.tag_id == t.id,
+        left_join: p in UserWordProgress,
+        on:
+          p.id == wt.user_word_progress_id and p.user_id == ^user_id and
+            p.status != "new",
+        left_join: d in DictionaryEntry,
+        on: d.id == p.dictionary_entry_id and d.language_code == ^language,
+        where: t.user_id == ^user_id,
+        group_by: [t.id, t.name],
+        order_by: [asc: t.name, asc: t.id],
+        select: %{
+          id: t.id,
+          name: t.name,
+          count: count(d.id, :distinct)
+        }
     )
   end
+
+  @doc """
+  Caps a custom story's target word list to a number that can realistically fit
+  within `max_story_tokens` while preserving the given priority order.
+  """
+  @spec feasible_target_words([String.t()], integer() | nil) :: [String.t()]
+  def feasible_target_words(words, max_story_tokens) when is_list(words) do
+    max_tokens =
+      if is_integer(max_story_tokens),
+        do: max_story_tokens,
+        else: StoryLength.default_tokens()
+
+    cap = max(10, min(@max_target_words, div(max_tokens, 2)))
+
+    words
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.map(&String.slice(&1, 0, 40))
+    |> Enum.uniq()
+    |> Enum.take(cap)
+    |> Enum.reduce_while({[], 0}, fn word, {acc, chars} ->
+      next_chars = chars + String.length(word)
+
+      if next_chars <= @max_target_prompt_chars do
+        {:cont, {[word | acc], next_chars}}
+      else
+        {:cont, {acc, chars}}
+      end
+    end)
+    |> elem(0)
+    |> Enum.reverse()
+  end
+
+  def feasible_target_words(_words, _max_story_tokens), do: []
 
   @doc """
   Returns up to 60 preferred words from the user's saved vocabulary for the
@@ -891,6 +1042,36 @@ defmodule LanguageApp.CustomStories do
     |> Map.new(fn request -> {request.story_id, request.word_list || []} end)
   end
 
+  defp resolve_tag_ids(%Ecto.Changeset{valid?: false} = changeset, _user_id), do: changeset
+
+  defp resolve_tag_ids(changeset, user_id) do
+    requested = Ecto.Changeset.get_field(changeset, :tag_ids) || []
+    requested = normalize_tag_ids(requested)
+
+    if requested == [] do
+      Ecto.Changeset.put_change(changeset, :tag_ids, [])
+    else
+      owned =
+        Repo.all(
+          from t in Tag,
+            where: t.user_id == ^user_id and t.id in ^requested,
+            select: t.id
+        )
+
+      valid = Enum.filter(requested, &(&1 in owned))
+
+      if valid == [] do
+        Ecto.Changeset.add_error(
+          changeset,
+          :tag_ids,
+          "the selected categories are no longer available"
+        )
+      else
+        Ecto.Changeset.put_change(changeset, :tag_ids, valid)
+      end
+    end
+  end
+
   defp discard_unrecognized_words(%Ecto.Changeset{valid?: false} = changeset), do: changeset
 
   defp discard_unrecognized_words(changeset) do
@@ -921,12 +1102,25 @@ defmodule LanguageApp.CustomStories do
         "max_story_tokens",
         "vocab_preference",
         "voice",
-        "word_list"
+        "word_list",
+        "tag_ids"
       ]
       |> Enum.reduce(%{}, fn key, acc ->
         case fetch_attr(attrs, key) do
-          {:ok, value} -> Map.put(acc, key, normalize_attr(key, value))
-          :error -> acc
+          {:ok, value} ->
+            Map.put(acc, key, normalize_attr(key, value))
+
+          :error ->
+            case key do
+              "tag_ids" ->
+                case fetch_tag_ids_attr(attrs) do
+                  {:ok, value} -> Map.put(acc, key, normalize_attr(key, value))
+                  :error -> acc
+                end
+
+              _ ->
+                acc
+            end
         end
       end)
 
@@ -958,6 +1152,8 @@ defmodule LanguageApp.CustomStories do
   defp normalize_attr("format", value), do: trim_blank(value) || "story"
 
   defp normalize_attr("word_list", value), do: value
+
+  defp normalize_attr("tag_ids", value), do: normalize_tag_ids_attr(value)
 
   defp normalize_attr("vocab_preference", value) do
     case trim_blank(value) do
@@ -1007,6 +1203,69 @@ defmodule LanguageApp.CustomStories do
   defp attr_atom("vocab_preference"), do: :vocab_preference
   defp attr_atom("voice"), do: :voice
   defp attr_atom("word_list"), do: :word_list
+  defp attr_atom("tag_ids"), do: :tag_ids
+
+  defp fetch_tag_ids_attr(attrs) do
+    cond do
+      Map.has_key?(attrs, "tag_ids") -> {:ok, Map.get(attrs, "tag_ids")}
+      Map.has_key?(attrs, "tagIds") -> {:ok, Map.get(attrs, "tagIds")}
+      Map.has_key?(attrs, :tag_ids) -> {:ok, Map.get(attrs, :tag_ids)}
+      Map.has_key?(attrs, :tagIds) -> {:ok, Map.get(attrs, :tagIds)}
+      true -> :error
+    end
+  end
+
+  defp normalize_tag_ids_attr(nil), do: []
+
+  defp normalize_tag_ids_attr(value) when is_list(value) do
+    parsed = Enum.map(value, &parse_tag_id/1)
+
+    if length(value) <= @max_tag_ids and Enum.all?(parsed, &is_integer/1) do
+      parsed |> Enum.uniq() |> Enum.take(@max_tag_ids)
+    else
+      :invalid
+    end
+  end
+
+  defp normalize_tag_ids_attr(value) when is_binary(value) do
+    tokens = String.split(value, [",", " "], trim: true)
+    parsed = Enum.map(tokens, &parse_tag_id/1)
+
+    if length(tokens) <= @max_tag_ids and Enum.all?(parsed, &is_integer/1) do
+      parsed |> Enum.uniq() |> Enum.take(@max_tag_ids)
+    else
+      :invalid
+    end
+  end
+
+  defp normalize_tag_ids_attr(_value), do: :invalid
+
+  defp normalize_tag_ids(value) when is_list(value) do
+    value
+    |> Enum.map(&parse_tag_id/1)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.take(@max_tag_ids)
+  end
+
+  defp normalize_tag_ids(value) when is_binary(value) do
+    value
+    |> String.split([",", " "], trim: true)
+    |> normalize_tag_ids()
+  end
+
+  defp normalize_tag_ids(_), do: []
+
+  defp parse_tag_id(id) when is_integer(id) and id > 0 and id <= @max_tag_id, do: id
+
+  defp parse_tag_id(id) when is_binary(id) do
+    case Integer.parse(String.trim(id)) do
+      {int, ""} when int > 0 and int <= @max_tag_id -> int
+      _ -> nil
+    end
+  end
+
+  defp parse_tag_id(_), do: nil
 
   defp trim_blank(value) when is_binary(value) do
     case String.trim(value) do
@@ -1051,6 +1310,30 @@ defmodule LanguageApp.CustomStories do
     end
   end
 
+  defp ensure_word_list_available(%Ecto.Changeset{valid?: false} = changeset, _user_id),
+    do: changeset
+
+  defp ensure_word_list_available(changeset, user_id) do
+    kind = Ecto.Changeset.get_field(changeset, :kind)
+    words = Ecto.Changeset.get_field(changeset, :word_list) || []
+    tag_ids = Ecto.Changeset.get_field(changeset, :tag_ids) || []
+    language = Ecto.Changeset.get_field(changeset, :language_code) || "zh"
+
+    if kind == "word_list" and words == [] and tag_ids != [] do
+      if tagged_words(user_id, tag_ids, language: language) != [] do
+        changeset
+      else
+        Ecto.Changeset.add_error(
+          changeset,
+          :word_list,
+          "the selected categories have no words in your word list — add some words or choose different categories"
+        )
+      end
+    else
+      changeset
+    end
+  end
+
   defp ensure_known_words_available(%Ecto.Changeset{valid?: false} = changeset, _user_id),
     do: changeset
 
@@ -1058,16 +1341,33 @@ defmodule LanguageApp.CustomStories do
     if Ecto.Changeset.get_field(changeset, :kind) == "known_words" do
       level = Ecto.Changeset.get_field(changeset, :hsk_level)
       language = Ecto.Changeset.get_field(changeset, :language_code) || "zh"
+      tag_ids = Ecto.Changeset.get_field(changeset, :tag_ids) || []
       label = LanguageApp.Languages.level_label(language, level)
 
-      if is_integer(level) and known_words(user_id, level, language: language) != [] do
-        changeset
-      else
-        Ecto.Changeset.add_error(
-          changeset,
-          :kind,
-          "you need at least one word in your word list at or below #{label} — save some words first"
-        )
+      words =
+        if is_integer(level) do
+          known_words(user_id, level, language: language, tag_ids: tag_ids)
+        else
+          []
+        end
+
+      cond do
+        words != [] ->
+          changeset
+
+        tag_ids != [] ->
+          Ecto.Changeset.add_error(
+            changeset,
+            :kind,
+            "the selected categories have no words in your word list — choose different categories or add words first"
+          )
+
+        true ->
+          Ecto.Changeset.add_error(
+            changeset,
+            :kind,
+            "you need at least one word in your word list at or below #{label} — save some words first"
+          )
       end
     else
       changeset

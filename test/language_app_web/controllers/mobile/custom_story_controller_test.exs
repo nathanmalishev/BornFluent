@@ -294,6 +294,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
                  "vocabPreference",
                  "voice",
                  "wordList",
+                 "tagIds",
                  "status",
                  "error",
                  "storyId",
@@ -312,6 +313,7 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
       assert request["vocabPreference"] == "level"
       assert request["voice"] == @voice
       assert request["wordList"] == ["苹果", "猫", "旅游"]
+      assert request["tagIds"] == []
       assert request["status"] == "queued"
       assert request["error"] == nil
       assert request["storyId"] == nil
@@ -362,6 +364,95 @@ defmodule LanguageAppWeb.Mobile.CustomStoryControllerTest do
 
       db_request = CustomStories.get_request(request["id"])
       assert db_request.word_list == []
+    end
+
+    test "accepts tagIds for category-scoped known_words requests and serializes them", %{
+      user: user,
+      token: token
+    } do
+      cat = Vocabulary.get_dictionary_entry_by_simplified("猫", "māo")
+      {:ok, _} = Vocabulary.mark_word(user.id, cat.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, cat.id, [animals.id])
+
+      params = %{
+        "kind" => "known_words",
+        "format" => "story",
+        "hsk_level" => 2,
+        "vocab_preference" => "level",
+        "voice" => @voice,
+        "max_story_tokens" => 90,
+        "tagIds" => [animals.id]
+      }
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests", params)
+
+      assert conn.status == 201
+      request = json_response(conn, 201)["request"]
+      assert request["kind"] == "known_words"
+      assert request["wordList"] == []
+      assert request["tagIds"] == [animals.id]
+
+      db_request = CustomStories.get_request(request["id"])
+      assert db_request.tag_ids == [animals.id]
+    end
+
+    test "rejects malformed or unowned tagIds with a 422 validation error", %{
+      token: token
+    } do
+      other = user_fixture()
+      {:ok, foreign} = Vocabulary.create_tag(other.id, "foreign")
+
+      bad_type =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests", %{
+          "kind" => "word_list",
+          "format" => "story",
+          "word_list_text" => "猫",
+          "hsk_level" => 2,
+          "vocab_preference" => "level",
+          "voice" => @voice,
+          "tagIds" => %{"bad" => 1}
+        })
+
+      assert bad_type.status == 422
+      assert json_response(bad_type, 422)["error"]["fields"] |> Map.has_key?("tag_ids")
+
+      bad_string =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests", %{
+          "kind" => "word_list",
+          "format" => "story",
+          "word_list_text" => "猫",
+          "hsk_level" => 2,
+          "vocab_preference" => "level",
+          "voice" => @voice,
+          "tagIds" => "abc"
+        })
+
+      assert bad_string.status == 422
+      assert json_response(bad_string, 422)["error"]["fields"] |> Map.has_key?("tag_ids")
+
+      unowned =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> post("/api/v1/custom/requests", %{
+          "kind" => "word_list",
+          "format" => "story",
+          "word_list_text" => "猫",
+          "hsk_level" => 2,
+          "vocab_preference" => "level",
+          "voice" => @voice,
+          "tagIds" => [foreign.id]
+        })
+
+      assert unowned.status == 422
+      assert json_response(unowned, 422)["error"]["fields"] |> Map.has_key?("tag_ids")
     end
 
     test "supports prompt kind with trimmed prompt", %{token: token} do

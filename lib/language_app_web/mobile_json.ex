@@ -318,6 +318,7 @@ defmodule LanguageAppWeb.MobileJSON do
       vocabPreference: request.vocab_preference,
       voice: request.voice,
       wordList: list_value(request.word_list),
+      tagIds: list_value(Map.get(request, :tag_ids)),
       status: request.status,
       error: request.error,
       storyId: custom_story_id(request.story_id),

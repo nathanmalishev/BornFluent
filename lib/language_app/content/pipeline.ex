@@ -69,6 +69,14 @@ defmodule LanguageApp.Content.Pipeline do
       all words are required)
     * `:required_words` - optional list of Simplified words or entry maps that
       must each appear in the story (coverage-targeted generation)
+    * `:target_word_mode` - `:primary` turns `:target_words` into the story's
+      primary mandate (custom stories): prompts prioritise the selected words
+      and candidate ranking maximises how many appear
+    * `:candidate_count` - number of complete story candidates to generate
+      and rank (default 1; custom word-list stories use 3)
+    * `:relax_level` - tolerate out-of-level dictionary words and retry
+      unknown-word failures with relaxed validation (custom stories never
+      fail solely because learner words are hard/above level)
     * `:preferred_words` - optional preferred vocabulary from the learner's
       known/learning words
     * `:custom_title` - optional learner-chosen story title applied verbatim to
@@ -205,6 +213,7 @@ defmodule LanguageApp.Content.Pipeline do
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
         target_words: Keyword.get(opts, :target_words) || [],
+        target_word_mode: Keyword.get(opts, :target_word_mode),
         required_words: Keyword.get(opts, :required_words) || [],
         preferred_words: Keyword.get(opts, :preferred_words) || [],
         custom_title: Keyword.get(opts, :custom_title),
@@ -223,6 +232,10 @@ defmodule LanguageApp.Content.Pipeline do
         [
           language: language,
           target_words: Keyword.get(opts, :target_words) || [],
+          target_word_mode: Keyword.get(opts, :target_word_mode),
+          soft_level:
+            Keyword.get(opts, :soft_level, false) or
+              Keyword.get(opts, :relax_level, false),
           required_words: Keyword.get(opts, :required_words) || [],
           authored: Keyword.get(opts, :authored, false),
           verifier_min_score: Keyword.get(opts, :verifier_min_score, 70)
@@ -252,8 +265,19 @@ defmodule LanguageApp.Content.Pipeline do
         :allow_unknown_words,
         :allow_custom_characters,
         :max_characters,
-        :min_tokens_per_sentence
+        :min_tokens_per_sentence,
+        :target_words,
+        :relax_level
       ]) ++ [language: language]
+
+    validator_opts =
+      if Keyword.get(opts, :relax_level, false) do
+        validator_opts
+        |> Keyword.put(:max_out_of_level_tokens, 1_000_000)
+        |> Keyword.put(:max_level_delta, 9)
+      else
+        validator_opts
+      end
 
     attempt_loop(
       level,
@@ -275,8 +299,11 @@ defmodule LanguageApp.Content.Pipeline do
   Generates a deterministic-validated draft (no AI verifier, audio or cover).
   Used by `GenerateStoryWorker`.
 
-  Accepts `:feedback` (verifier/validator notes from a previous failed attempt)
-  and `:avoid_words` (words to exclude from the prompt).
+  Accepts `:feedback` (verifier/validator notes from a previous failed attempt),
+  `:avoid_words` (words to exclude from the prompt), plus the custom-story
+  options `:target_word_mode` (`:primary`), `:candidate_count` (best-of-N
+  candidates ranked by selected-word coverage), and `:relax_level` (tolerate
+  out-of-level and unknown/hard words with relaxed fallback).
 
   Returns `{:ok, %{story, validation, attempts, history}}` or
   `{:error, failure}`.
@@ -299,6 +326,7 @@ defmodule LanguageApp.Content.Pipeline do
         partial_word_list:
           level > Keyword.get(opts, :prompt_word_max_level, @default_prompt_word_max_level),
         target_words: Keyword.get(opts, :target_words) || [],
+        target_word_mode: Keyword.get(opts, :target_word_mode),
         required_words: Keyword.get(opts, :required_words) || [],
         preferred_words: Keyword.get(opts, :preferred_words) || [],
         custom_title: Keyword.get(opts, :custom_title),
@@ -324,20 +352,53 @@ defmodule LanguageApp.Content.Pipeline do
         :max_unknown_words,
         :max_missing_level_words,
         :required_words,
-        :max_missing_required_words
+        :max_missing_required_words,
+        :allow_unknown_words,
+        :allow_custom_characters,
+        :max_characters,
+        :min_tokens_per_sentence,
+        :target_words,
+        :relax_level
       ]) ++ [language: language]
 
-    draft_loop(
-      level,
-      index,
-      deepseek_opts,
-      base_prompt_opts,
-      validator_opts,
-      max_attempts,
-      1,
-      [],
-      Keyword.get(opts, :feedback)
-    )
+    validator_opts =
+      if Keyword.get(opts, :relax_level, false) do
+        validator_opts
+        |> Keyword.put(:max_out_of_level_tokens, 1_000_000)
+        |> Keyword.put(:max_level_delta, 9)
+      else
+        validator_opts
+      end
+
+    target_words = Keyword.get(opts, :target_words) || []
+    candidate_count = max(1, parse_positive_int(Keyword.get(opts, :candidate_count), 1))
+    initial_feedback = Keyword.get(opts, :feedback)
+
+    if candidate_count > 1 do
+      candidate_draft_loop(
+        level,
+        index,
+        deepseek_opts,
+        base_prompt_opts,
+        validator_opts,
+        max_attempts,
+        initial_feedback,
+        target_words,
+        candidate_count
+      )
+    else
+      draft_loop(
+        level,
+        index,
+        deepseek_opts,
+        base_prompt_opts,
+        validator_opts,
+        max_attempts,
+        1,
+        [],
+        initial_feedback
+      )
+    end
   end
 
   ## Persistence helpers
@@ -1008,6 +1069,40 @@ defmodule LanguageApp.Content.Pipeline do
     end
   end
 
+  defp maybe_relaxed_draft(story, level, index, validator_opts) do
+    if Keyword.get(validator_opts, :relax_level, false) and
+         not Keyword.get(validator_opts, :allow_unknown_words, false) do
+      relaxed_opts =
+        validator_opts
+        |> Keyword.put(:allow_unknown_words, true)
+        |> Keyword.put(:max_out_of_level_tokens, 1_000_000)
+        |> Keyword.put(:max_level_delta, 9)
+
+      validation =
+        LanguageApp.Languages.validator(Keyword.get(validator_opts, :language, "zh")).validate(
+          story,
+          level,
+          index,
+          relaxed_opts
+        )
+
+      if validation.valid?, do: {:ok, validation}, else: :error
+    else
+      :error
+    end
+  end
+
+  defp parse_positive_int(value, _default) when is_integer(value) and value > 0, do: value
+
+  defp parse_positive_int(value, default) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {int, ""} when int > 0 -> int
+      _ -> default
+    end
+  end
+
+  defp parse_positive_int(_value, default), do: default
+
   ## Attempt loops
 
   defp attempt_loop(
@@ -1389,6 +1484,208 @@ defmodule LanguageApp.Content.Pipeline do
     end
   end
 
+  defp candidate_draft_loop(
+         level,
+         index,
+         deepseek_opts,
+         base_prompt_opts,
+         validator_opts,
+         max_attempts,
+         feedback,
+         target_words,
+         candidate_count
+       ) do
+    # Spread the retry budget across candidates so best-of-N does not multiply
+    # total LLM calls by N * max_attempts.
+    candidate_max_attempts = max(1, div(max_attempts + candidate_count - 1, candidate_count))
+
+    results =
+      Enum.map(1..candidate_count, fn _candidate ->
+        draft_loop(
+          level,
+          index,
+          deepseek_opts,
+          base_prompt_opts,
+          validator_opts,
+          candidate_max_attempts,
+          1,
+          [],
+          feedback
+        )
+      end)
+
+    valid_drafts =
+      results
+      |> Enum.flat_map(fn
+        {:ok, draft} -> [draft]
+        {:error, _failure} -> []
+      end)
+
+    case valid_drafts do
+      [] ->
+        failures =
+          Enum.flat_map(results, fn
+            {:error, failure} -> [failure]
+            _ -> []
+          end)
+
+        case last_deterministic_failure(failures) do
+          nil ->
+            {:error, choose_candidate_failure(failures)}
+
+          failure ->
+            feedback = failure_feedback(failure)
+
+            case draft_loop(
+                   level,
+                   index,
+                   deepseek_opts,
+                   base_prompt_opts,
+                   validator_opts,
+                   1,
+                   1,
+                   [],
+                   feedback
+                 ) do
+              {:ok, draft} ->
+                total_attempts =
+                  attempts_from_results(results) + draft.attempts
+
+                {:ok, Map.put(draft, :attempts, total_attempts)}
+
+              {:error, retry_failure} ->
+                {:error, choose_candidate_failure(failures ++ [retry_failure])}
+            end
+        end
+
+      drafts ->
+        best = Enum.max_by(drafts, &draft_coverage_score(&1, target_words), fn -> hd(drafts) end)
+
+        {best, rescue_attempts} =
+          maybe_rescue_candidate(
+            best,
+            level,
+            index,
+            deepseek_opts,
+            base_prompt_opts,
+            validator_opts,
+            target_words
+          )
+
+        total_attempts =
+          attempts_from_results(results)
+          |> Kernel.+(rescue_attempts)
+          |> max(1)
+
+        {:ok, Map.put(best, :attempts, total_attempts)}
+    end
+  end
+
+  defp last_deterministic_failure(failures) do
+    failures
+    |> Enum.reject(&(Map.get(&1, :stage) == :generation))
+    |> List.last()
+  end
+
+  defp failure_feedback(%{errors: errors}) when is_list(errors) and errors != [] do
+    LanguageApp.Content.Validator.build_feedback(errors)
+  end
+
+  defp failure_feedback(%{stage: :deterministic_validation, reason: reason}) do
+    "The previous attempt failed deterministic validation (#{inspect(reason)}). Return a complete valid story JSON."
+  end
+
+  defp failure_feedback(_failure), do: nil
+
+  defp choose_candidate_failure([]) do
+    %{stage: :generation, reason: :no_candidates, errors: nil, attempts: []}
+  end
+
+  defp choose_candidate_failure(failures) do
+    Enum.find(failures, &(Map.get(&1, :stage) == :generation)) ||
+      List.last(failures)
+  end
+
+  defp attempts_from_results(results) do
+    results
+    |> Enum.map(fn
+      {:ok, draft} -> draft.attempts
+      {:error, failure} -> length(Map.get(failure, :attempts, []))
+    end)
+    |> Enum.sum()
+  end
+
+  defp maybe_rescue_candidate(
+         best,
+         level,
+         index,
+         deepseek_opts,
+         base_prompt_opts,
+         validator_opts,
+         target_words
+       ) do
+    if target_words != [] and target_present_count(best, target_words) == 0 do
+      rescue_feedback =
+        "Your previous attempt did not use ANY of the learner's selected words. " <>
+          "The PRIMARY MANDATE is to build the story around these selected words: " <>
+          Enum.join(target_words, ", ") <>
+          ". Rewrite the story so it uses as many of them as possible as exact dictionary words."
+
+      case draft_loop(
+             level,
+             index,
+             deepseek_opts,
+             base_prompt_opts,
+             validator_opts,
+             1,
+             1,
+             [],
+             rescue_feedback
+           ) do
+        {:ok, rescue_draft} ->
+          attempts = rescue_draft.attempts
+
+          if draft_coverage_score(rescue_draft, target_words) >
+               draft_coverage_score(best, target_words) do
+            {rescue_draft, attempts}
+          else
+            {best, attempts}
+          end
+
+        {:error, failure} ->
+          {best, length(Map.get(failure, :attempts, []))}
+      end
+    else
+      {best, 0}
+    end
+  end
+
+  defp draft_coverage_score(draft, target_words) do
+    target_stats = get_in(draft.validation.stats, [:target_words]) || %{}
+    present = Map.get(target_stats, :present, 0)
+    present_words = Map.get(target_stats, :present_words, [])
+
+    occurrences =
+      if target_words == [] or present_words == [] do
+        0
+      else
+        normalized = MapSet.new(present_words, &String.downcase(to_string(&1)))
+
+        draft.validation.tokens
+        |> List.flatten()
+        |> Enum.count(fn token ->
+          MapSet.member?(normalized, String.downcase(to_string(token.surface)))
+        end)
+      end
+
+    {present, occurrences, Map.get(draft.validation.stats, :total_tokens, 0)}
+  end
+
+  defp target_present_count(draft, target_words) do
+    {present, _occurrences, _tokens} = draft_coverage_score(draft, target_words)
+    present
+  end
+
   defp draft_loop(
          level,
          index,
@@ -1438,27 +1735,51 @@ defmodule LanguageApp.Content.Pipeline do
             stats: validation.stats
           }
 
-          if attempt < max_attempts do
-            draft_loop(
-              level,
-              index,
-              deepseek_opts,
-              base_prompt_opts,
-              validator_opts,
-              max_attempts,
-              attempt + 1,
-              history ++ [attempt_record],
-              validation.feedback
-            )
-          else
-            {:error,
-             %{
-               stage: :deterministic_validation,
-               reason: :validation_failed,
-               errors: validation.errors,
-               verification: nil,
-               attempts: history ++ [attempt_record]
-             }}
+          cond do
+            attempt < max_attempts ->
+              draft_loop(
+                level,
+                index,
+                deepseek_opts,
+                base_prompt_opts,
+                validator_opts,
+                max_attempts,
+                attempt + 1,
+                history ++ [attempt_record],
+                validation.feedback
+              )
+
+            true ->
+              relaxed = maybe_relaxed_draft(story, level, index, validator_opts)
+
+              case relaxed do
+                {:ok, relaxed_validation} ->
+                  {:ok,
+                   %{
+                     story: story,
+                     validation: relaxed_validation,
+                     attempts: attempt,
+                     history:
+                       history ++
+                         [
+                           %{
+                             attempt: attempt,
+                             stage: :deterministic_valid_relaxed,
+                             stats: relaxed_validation.stats
+                           }
+                         ]
+                   }}
+
+                :error ->
+                  {:error,
+                   %{
+                     stage: :deterministic_validation,
+                     reason: :validation_failed,
+                     errors: validation.errors,
+                     verification: nil,
+                     attempts: history ++ [attempt_record]
+                   }}
+              end
           end
         end
 

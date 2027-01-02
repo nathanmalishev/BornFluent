@@ -1,0 +1,43 @@
+{
+  "pr": {
+    "baseRefName": "main",
+    "headRefName": "custom_story_fix",
+    "headRefOid": "478fd4d3fff02de708ecfa465f37f3b869455d441234b369345fe52826e06e9b",
+    "number": 69,
+    "state": "OPEN",
+    "title": "Make custom stories prioritise selected words/categories and never fail on hard words",
+    "url": "https://github.com/nathanmalishev/BornFluent/pull/69"
+  },
+  "threads": [],
+  "reviews": [
+    {
+      "author": "coderabbitai[bot]",
+      "isBot": true,
+      "state": "COMMENTED",
+      "submittedAt": "2027-01-02T00:38:34Z",
+      "body": ""
+    },
+    {
+      "author": "coderabbitai[bot]",
+      "isBot": true,
+      "state": "COMMENTED",
+      "submittedAt": "2027-01-02T00:38:42Z",
+      "body": ""
+    },
+    {
+      "author": "coderabbitai[bot]",
+      "isBot": true,
+      "state": "COMMENTED",
+      "submittedAt": "2027-01-02T00:39:09Z",
+      "body": ""
+    },
+    {
+      "author": "coderabbitai[bot]",
+      "isBot": true,
+      "state": "COMMENTED",
+      "submittedAt": "2027-01-02T00:39:16Z",
+      "body": ""
+    }
+  ],
+  "comments": []
+}
