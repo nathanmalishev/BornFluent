@@ -416,6 +416,167 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert has_element?(view, "#custom-kind-step")
     end
 
+    test "my word list only lets the learner pick categories and restores them from the URL", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      teacher = Vocabulary.get_dictionary_entry_by_simplified("老师")
+      today = Vocabulary.get_dictionary_entry_by_simplified("今天")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, teacher.id, "learning")
+      {:ok, _} = Vocabulary.mark_word(user.id, today.id, "known")
+
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, clothes} = Vocabulary.create_tag(user.id, "clothes")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+      {:ok, _} = Vocabulary.set_word_tags(user.id, teacher.id, [clothes.id])
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom/new/known_words")
+
+      assert has_element?(view, "#custom-known-words-categories")
+      assert has_element?(view, "#custom-tag-#{animals.id}[name='custom_story[tag_ids][]']")
+      assert has_element?(view, "#custom-tag-#{clothes.id}[name='custom_story[tag_ids][]']")
+      assert view |> element("#custom-known-words-categories") |> render() =~ "animals"
+      assert view |> element("#custom-known-words-categories") |> render() =~ "clothes"
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "tag_ids" => [to_string(animals.id), to_string(clothes.id)]
+        }
+      )
+      |> render_change()
+
+      path = assert_patch(view)
+      query = URI.parse(path).query |> URI.decode_query()
+      assert query["tag_ids"] == "#{animals.id},#{clothes.id}"
+      assert has_element?(view, "#custom-tag-#{animals.id}[checked]")
+      assert has_element?(view, "#custom-tag-#{clothes.id}[checked]")
+      assert view |> element("#custom-known-words-info") |> render() =~ "2 word(s)"
+
+      # Reload/reconnect restores exactly the selected categories.
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(path)
+      assert has_element?(reloaded, "#custom-tag-#{animals.id}[checked]")
+      assert has_element?(reloaded, "#custom-tag-#{clothes.id}[checked]")
+      assert reloaded |> element("#custom-known-words-info") |> render() =~ "2 word(s)"
+
+      reloaded
+      |> form("#custom-story-form",
+        custom_story: %{
+          "title" => "Category Story",
+          "hsk_level" => "1",
+          "voice" => "zh-CN-XiaoxiaoNeural",
+          "tag_ids" => [to_string(animals.id), to_string(clothes.id)]
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(reloaded, "#flash-info")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.kind == "known_words"
+      assert request.title == "Category Story"
+      assert request.tag_ids == [animals.id, clothes.id]
+
+      assert has_element?(reloaded, "#custom-request-#{request.id}")
+      request_html = reloaded |> element("#custom-request-#{request.id}") |> render()
+      assert request_html =~ "animals"
+      assert request_html =~ "clothes"
+    end
+
+    test "category selection URL handles clearing, invalid ids, and hides for prompt kind", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, other} = Vocabulary.create_tag(user_fixture().id, "foreign")
+
+      {:ok, view, _html} =
+        conn |> log_in_user(user) |> live(~p"/custom/new/known_words?tag_ids=#{animals.id}")
+
+      assert has_element?(view, "#custom-known-words-categories")
+      assert has_element?(view, "#custom-tag-#{animals.id}[checked]")
+
+      view
+      |> form("#custom-story-form", custom_story: %{"tag_ids" => []})
+      |> render_change()
+
+      cleared_path = assert_patch(view)
+      refute URI.parse(cleared_path).query =~ "tag_ids"
+      refute has_element?(view, "#custom-tag-#{animals.id}[checked]")
+
+      # Malformed/foreign tag ids in a bookmarked URL do not crash or check anything.
+      {:ok, invalid_view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/custom/new/known_words?tag_ids=999999")
+
+      refute has_element?(invalid_view, "#custom-tag-#{animals.id}[checked]")
+
+      {:ok, foreign_view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/custom/new/known_words?tag_ids=#{other.id}")
+
+      refute has_element?(foreign_view, "#custom-tag-#{animals.id}[checked]")
+
+      {:ok, prompt_view, _html} =
+        conn |> log_in_user(user) |> live(~p"/custom/new/prompt")
+
+      refute has_element?(prompt_view, "#custom-known-words-categories")
+      refute has_element?(prompt_view, "#custom-word-list-categories")
+    end
+
+    test "custom word list can use categories as its word source and restores them from the URL",
+         %{
+           conn: conn,
+           user: user
+         } do
+      user = accept_terms!(user)
+
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/custom/new/word_list")
+
+      assert has_element?(view, "#custom-word-list-categories")
+      assert has_element?(view, "#custom-word-list-tag-#{animals.id}")
+
+      view
+      |> form("#custom-story-form",
+        custom_story: %{"word_list" => "", "tag_ids" => [to_string(animals.id)]}
+      )
+      |> render_change()
+
+      path = assert_patch(view)
+      {:ok, reloaded, _html} = conn |> log_in_user(user) |> live(path)
+      assert has_element?(reloaded, "#custom-word-list-tag-#{animals.id}[checked]")
+
+      reloaded
+      |> form("#custom-story-form",
+        custom_story: %{
+          "word_list" => "",
+          "hsk_level" => "1",
+          "voice" => "zh-CN-XiaoxiaoNeural",
+          "tag_ids" => [to_string(animals.id)]
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(reloaded, "#flash-info")
+
+      assert [request] = CustomStories.list_user_requests(user.id)
+      assert request.kind == "word_list"
+      assert request.word_list == []
+      assert request.tag_ids == [animals.id]
+    end
+
     test "my word list only shows all word-list words and submits a known_words request", %{
       conn: conn,
       user: user
@@ -598,7 +759,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       suggestion = view |> element("#custom-hsk-suggestion") |> render()
       assert suggestion =~ "HSK 3"
       assert suggestion =~ "咖啡"
-      assert suggestion =~ "will use fewer"
+      assert suggestion =~ "will still prioritise"
 
       view |> form("#custom-story-form", custom_story: params) |> render_submit()
 

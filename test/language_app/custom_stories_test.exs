@@ -878,6 +878,224 @@ defmodule LanguageApp.CustomStoriesTest do
     end
   end
 
+  describe "category-scoped word lists" do
+    test "filters known_words and tagged_words to owned selected categories", %{user: user} do
+      school = entry!("学校")
+      teacher = entry!("老师")
+      today = entry!("今天")
+
+      for {entry, status} <- [{school, "known"}, {teacher, "learning"}, {today, "known"}] do
+        {:ok, _} = Vocabulary.mark_word(user.id, entry.id, status)
+      end
+
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, clothes} = Vocabulary.create_tag(user.id, "clothes")
+      {:ok, food} = Vocabulary.create_tag(user.id, "food")
+
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+      {:ok, _} = Vocabulary.set_word_tags(user.id, teacher.id, [clothes.id])
+      {:ok, _} = Vocabulary.set_word_tags(user.id, today.id, [food.id])
+
+      assert Enum.sort(CustomStories.known_words(user.id, 1, tag_ids: [animals.id, clothes.id])) ==
+               ["学校", "老师"]
+
+      assert Enum.sort(CustomStories.tagged_words(user.id, [animals.id, clothes.id])) ==
+               ["学校", "老师"]
+
+      refute "今天" in CustomStories.known_words(user.id, 1, tag_ids: [animals.id])
+
+      options = CustomStories.tag_options(user.id)
+      assert %{id: id, name: "animals", count: 1} = Enum.find(options, &(&1.name == "animals"))
+      assert id == animals.id
+      assert Enum.find(options, &(&1.name == "clothes")).count == 1
+
+      # Foreign/unknown tag ids are ignored and never leak another user's words.
+      other = user_fixture()
+      {:ok, foreign} = Vocabulary.create_tag(other.id, "foreign")
+      assert CustomStories.tagged_words(user.id, [foreign.id]) == []
+      assert CustomStories.tagged_words(other.id, [animals.id]) == []
+    end
+
+    test "stores selected categories on requests and rejects tags the user does not own",
+         %{user: user} do
+      school = entry!("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+
+      other = user_fixture()
+      {:ok, foreign} = Vocabulary.create_tag(other.id, "foreign")
+
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "kind" => "known_words",
+                 "hsk_level" => 1,
+                 "tag_ids" => [animals.id, foreign.id]
+               })
+
+      assert request.kind == "known_words"
+      assert request.tag_ids == [animals.id]
+
+      assert {:error, changeset} =
+               CustomStories.create_request(user.id, %{
+                 "kind" => "known_words",
+                 "hsk_level" => 1,
+                 "tag_ids" => [foreign.id]
+               })
+
+      assert Enum.any?(errors_on(changeset).tag_ids, &(&1 =~ "no longer available"))
+    end
+
+    test "rejects malformed tag_ids shapes instead of silently ignoring them", %{user: user} do
+      school = entry!("学校")
+
+      for bad <- [
+            %{"id" => 1},
+            123,
+            "abc",
+            ["abc"],
+            [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51
+            ]
+          ] do
+        assert {:error, changeset} =
+                 CustomStories.create_request(user.id, %{
+                   "kind" => "word_list",
+                   "word_list" => "学校",
+                   "hsk_level" => 1,
+                   "tag_ids" => bad
+                 })
+
+        assert Map.has_key?(errors_on(changeset), :tag_ids)
+      end
+
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      assert CustomStories.known_words(user.id, 1) == ["学校"]
+    end
+
+    test "allows a word_list request to use categories as its word source", %{user: user} do
+      school = entry!("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, empty_tag} = Vocabulary.create_tag(user.id, "empty")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "kind" => "word_list",
+                 "word_list" => "",
+                 "hsk_level" => 1,
+                 "tag_ids" => [animals.id]
+               })
+
+      assert request.kind == "word_list"
+      assert request.word_list == []
+      assert request.tag_ids == [animals.id]
+
+      assert {:error, changeset} =
+               CustomStories.create_request(user.id, %{
+                 "kind" => "word_list",
+                 "word_list" => "",
+                 "hsk_level" => 1,
+                 "tag_ids" => [empty_tag.id]
+               })
+
+      assert Enum.any?(errors_on(changeset).word_list, &(&1 =~ "no words"))
+    end
+
+    test "orders tagged words with at-or-below-level words first for truncation", %{user: user} do
+      school = entry!("学校")
+      coffee = entry!("咖啡")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, _} = Vocabulary.mark_word(user.id, coffee.id, "learning")
+      {:ok, tag} = Vocabulary.create_tag(user.id, "mixed")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [tag.id])
+      {:ok, _} = Vocabulary.set_word_tags(user.id, coffee.id, [tag.id])
+
+      assert CustomStories.tagged_words(user.id, [tag.id], level: 1) == ["学校", "咖啡"]
+      assert CustomStories.tagged_words(user.id, [tag.id], level: 3) == ["学校", "咖啡"]
+    end
+
+    test "accepts selected category words above the chosen level", %{user: user} do
+      coffee = entry!("咖啡")
+      {:ok, _} = Vocabulary.mark_word(user.id, coffee.id, "learning")
+      {:ok, food} = Vocabulary.create_tag(user.id, "drinks")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, coffee.id, [food.id])
+
+      assert CustomStories.known_words(user.id, 1, tag_ids: [food.id]) == ["咖啡"]
+
+      assert {:ok, request} =
+               CustomStories.create_request(user.id, %{
+                 "kind" => "known_words",
+                 "hsk_level" => 1,
+                 "tag_ids" => [food.id]
+               })
+
+      assert request.tag_ids == [food.id]
+    end
+
+    test "feasible_target_words caps the list to fit the story length" do
+      words = Enum.map(1..200, &"词#{&1}")
+
+      capped = CustomStories.feasible_target_words(words, 90)
+      assert length(capped) == 45
+      assert Enum.take(capped, 3) == ["词1", "词2", "词3"]
+
+      assert length(CustomStories.feasible_target_words(words, 30)) == 15
+      assert length(CustomStories.feasible_target_words(words, 500)) == 120
+    end
+  end
+
   describe "credit settlement and legacy compatibility" do
     test "settling a shorter story refunds the difference", %{user: user} do
       {:ok, user} = Accounts.update_credits(user, 150)

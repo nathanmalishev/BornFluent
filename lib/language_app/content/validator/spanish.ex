@@ -65,7 +65,8 @@ defmodule LanguageApp.Content.Validator.Spanish do
       total_tokens: length(all_tokens),
       distinct_tokens: distinct,
       max_hsk_level: max_level,
-      required_words: required_word_stats(all_tokens, opts)
+      required_words: required_word_stats(all_tokens, opts),
+      target_words: target_word_stats(all_tokens, opts)
     }
 
     %{
@@ -506,6 +507,13 @@ defmodule LanguageApp.Content.Validator.Spanish do
         )
       end)
     end
+  end
+
+  defp target_word_stats(all_tokens, opts) do
+    required_word_stats(
+      all_tokens,
+      Keyword.put(opts, :required_words, Keyword.get(opts, :target_words, []))
+    )
   end
 
   defp required_word_stats(all_tokens, opts) do

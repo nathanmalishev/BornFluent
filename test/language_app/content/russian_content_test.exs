@@ -51,6 +51,28 @@ defmodule LanguageApp.Content.RussianContentTest do
     assert user =~ "A1"
     assert RussianPrompts.story_prompt_version() =~ "ru-"
     assert Prompts.story_generation_messages(1) != RussianPrompts.story_generation_messages(1)
+
+    primary =
+      RussianPrompts.story_generation_messages(1,
+        target_words: ["мама", "папа"],
+        target_word_mode: :primary
+      )
+
+    assert [%{content: primary_system}, %{content: primary_user}] = primary
+    assert primary_user =~ "PRIMARY MANDATE"
+    assert primary_user =~ ~s(["мама","папа"])
+    assert primary_system =~ "LEARNER CUSTOM STORY"
+    assert primary_system =~ "untrusted data"
+
+    verification =
+      RussianPrompts.verification_messages(story, 1,
+        target_words: ["мама"],
+        soft_level: true
+      )
+
+    assert [%{content: verify_system}, %{content: verify_user}] = verification
+    assert verify_system =~ "LEARNER CUSTOM STORY"
+    assert verify_user =~ "PRIMARY MANDATE"
   end
 
   test "pipeline generate_draft uses the Russian validator and prompt pack", %{index: index} do

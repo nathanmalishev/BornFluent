@@ -24,10 +24,17 @@ defmodule LanguageApp.CustomStories.Request do
 
   `word_list` is stored as JSON text via `LanguageApp.Ecto.JSON` and exposed as
   a list of simplified Chinese words. There is no maximum word count and words
-  may be at any HSK level; the generator treats the list as a vocabulary pool
-  and uses as many words as fit the chosen story HSK level. Words that are not
-  in the HSK dictionary (or fully tokenizable into HSK words) are discarded by
-  `LanguageApp.CustomStories` instead of blocking submission.
+  may be at any HSK level; the generator treats the list as the story's primary
+  vocabulary mandate, builds the plot around as many selected words as possible,
+  and never fails solely because a word is above the chosen level or hard.
+  Words that are not in the HSK dictionary (or fully tokenizable into HSK
+  words) are discarded by `LanguageApp.CustomStories` instead of blocking
+  submission.
+
+  `tag_ids` stores optional user-owned vocabulary tag/category ids (via
+  `LanguageApp.Ecto.JSON`). For `kind: "known_words"` it restricts the word pool
+  to words in those categories; for `kind: "word_list"` those category words are
+  merged into the selected word pool.
 
   `max_story_tokens` sets the maximum story length in Chinese word tokens
   (minimum 30, maximum 500, default 90). The validator enforces both the
@@ -69,6 +76,7 @@ defmodule LanguageApp.CustomStories.Request do
     field :vocab_preference, :string, default: "level"
     field :voice, :string
     field :word_list, JSON, default: []
+    field :tag_ids, JSON, default: []
     field :status, :string, default: "queued"
     field :error, :string
 
@@ -91,7 +99,8 @@ defmodule LanguageApp.CustomStories.Request do
   User-facing changeset for submitting a custom-story request.
 
   Casts `:kind`, `:format`, `:prompt`, `:title`, `:hsk_level`,
-  `:max_story_tokens`, `:vocab_preference`, `:voice`, and `:word_list`.
+  `:max_story_tokens`, `:vocab_preference`, `:voice`, `:word_list`, and
+  `:tag_ids`.
   `user_id`, `story_id`, `status`, and `error` are managed by
   `LanguageApp.CustomStories`.
   """
@@ -107,7 +116,8 @@ defmodule LanguageApp.CustomStories.Request do
       :max_story_tokens,
       :vocab_preference,
       :voice,
-      :word_list
+      :word_list,
+      :tag_ids
     ])
     |> validate_required([
       :kind,
@@ -131,6 +141,7 @@ defmodule LanguageApp.CustomStories.Request do
         "must be between #{StoryLength.min_tokens()} and #{StoryLength.max_tokens()} tokens"
     )
     |> validate_voice()
+    |> validate_tag_ids()
     |> validate_kind_fields()
   end
 
@@ -140,6 +151,20 @@ defmodule LanguageApp.CustomStories.Request do
     |> cast(attrs, [:status, :story_id, :error, :credits_charged])
     |> validate_required([:status])
     |> validate_inclusion(:status, @statuses)
+  end
+
+  defp validate_tag_ids(changeset) do
+    case get_field(changeset, :tag_ids) do
+      ids when is_list(ids) ->
+        if Enum.all?(ids, &is_integer/1) do
+          changeset
+        else
+          add_error(changeset, :tag_ids, "must be a list of category ids")
+        end
+
+      _ ->
+        add_error(changeset, :tag_ids, "must be a list of category ids")
+    end
   end
 
   defp validate_level_range(changeset) do
@@ -209,9 +234,15 @@ defmodule LanguageApp.CustomStories.Request do
   end
 
   defp validate_word_list(changeset) do
+    tag_ids = get_field(changeset, :tag_ids) || []
+
     case get_field(changeset, :word_list) do
       [] ->
-        add_error(changeset, :word_list, "add at least one Chinese word")
+        if tag_ids == [] do
+          add_error(changeset, :word_list, "add at least one Chinese word")
+        else
+          changeset
+        end
 
       words when is_list(words) ->
         changeset

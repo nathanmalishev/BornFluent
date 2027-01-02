@@ -62,7 +62,8 @@ defmodule LanguageApp.Content.Validator.Russian do
       sentences: sentences_count,
       total_tokens: length(all_tokens),
       distinct_tokens: distinct,
-      max_hsk_level: max_level
+      max_hsk_level: max_level,
+      target_words: target_word_stats(all_tokens, opts)
     }
 
     %{
@@ -473,6 +474,38 @@ defmodule LanguageApp.Content.Validator.Russian do
       end
     end
   end
+
+  defp target_word_stats(all_tokens, opts) do
+    target =
+      opts
+      |> Keyword.get(:target_words, [])
+      |> List.wrap()
+      |> Enum.map(&target_word_name/1)
+      |> Enum.reject(&(&1 in [nil, ""]))
+      |> Enum.map(&RussianTokenizer.normalize_form/1)
+      |> Enum.uniq()
+
+    present_set = MapSet.new(all_tokens, &RussianTokenizer.normalize_form(&1.surface))
+    present = Enum.filter(target, &MapSet.member?(present_set, &1))
+    missing = Enum.reject(target, &MapSet.member?(present_set, &1))
+
+    %{
+      required: length(target),
+      present: length(present),
+      missing: missing,
+      words: target,
+      present_words: present
+    }
+  end
+
+  defp target_word_name(word) when is_binary(word), do: String.trim(word)
+
+  defp target_word_name(%{} = word) do
+    value = Map.get(word, "simplified") || Map.get(word, :simplified) || Map.get(word, "headword")
+    if is_binary(value), do: String.trim(value), else: nil
+  end
+
+  defp target_word_name(_), do: nil
 
   defp validate_token_count(errors, tokens, min_tokens, max_tokens, path) do
     count = length(tokens)

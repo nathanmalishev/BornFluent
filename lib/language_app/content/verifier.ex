@@ -25,7 +25,9 @@ defmodule LanguageApp.Content.Verifier do
 
   @default_min_score 70
   @allowed_severities ~w(minor major critical)
+  @allowed_categories ~w(grammar naturalness pinyin reading translation level schema gender safety style other)
   @default_severity "major"
+  @soft_level_score_floor 50
 
   @type issue :: %{
           category: String.t(),
@@ -51,6 +53,8 @@ defmodule LanguageApp.Content.Verifier do
         :language,
         :stats,
         :target_words,
+        :target_word_mode,
+        :soft_level,
         :required_words,
         :chapter_count,
         :min_sentences_per_chapter,
@@ -97,8 +101,29 @@ defmodule LanguageApp.Content.Verifier do
           |> Enum.reject(&is_nil/1)
 
         min_score = Keyword.get(opts, :verifier_min_score, @default_min_score)
-        blocking = Enum.filter(issues, &(&1.severity in ["major", "critical"]))
-        final_passed = passed and score >= min_score and blocking == []
+
+        soft_level? =
+          Keyword.get(opts, :soft_level, false) or
+            Keyword.get(opts, :target_word_mode) == :primary
+
+        blocking_before_soft =
+          Enum.filter(issues, &(&1.severity in ["major", "critical"]))
+
+        blocking =
+          if soft_level? do
+            Enum.reject(blocking_before_soft, &(&1.category == "level"))
+          else
+            blocking_before_soft
+          end
+
+        level_only_override =
+          soft_level? and blocking_before_soft != [] and blocking == []
+
+        final_passed =
+          (passed or level_only_override) and
+            (score >= min_score or
+               (level_only_override and score >= @soft_level_score_floor)) and
+            blocking == []
 
         summary =
           case fetch(raw, "summary") do
@@ -177,7 +202,7 @@ defmodule LanguageApp.Content.Verifier do
 
       category =
         case fetch(issue, "category") do
-          value when is_binary(value) and value != "" -> value
+          value when value in @allowed_categories -> value
           _ -> "other"
         end
 

@@ -87,6 +87,34 @@ defmodule LanguageApp.Content.PromptsTest do
     assert verify_user =~ "学校 (xuéxiào) — school"
   end
 
+  test "makes selected target words the primary mandate and softens level rules for custom stories" do
+    generation =
+      Prompts.story_generation_messages(2,
+        target_words: ["学校", "咖啡"],
+        target_word_mode: :primary
+      )
+
+    assert [%{role: "system", content: system}, %{role: "user", content: user}] = generation
+    assert user =~ "PRIMARY MANDATE"
+    assert user =~ "学校"
+    assert user =~ "咖啡"
+    assert system =~ "LEARNER CUSTOM STORY"
+    refute user =~ "it is a pool, not a checklist"
+
+    verification =
+      Prompts.verification_messages(ContentFixtures.valid_story(), 2,
+        target_words: ["学校", "咖啡"],
+        soft_level: true
+      )
+
+    assert [%{role: "system", content: verify_system}, %{role: "user", content: verify_user}] =
+             verification
+
+    assert verify_system =~ "LEARNER CUSTOM STORY"
+    assert verify_system =~ "Do NOT fail the story"
+    assert verify_user =~ "PRIMARY MANDATE"
+  end
+
   test "level guidance cites only HSK words at or below that level" do
     entries = "priv/data/hsk_words.json" |> File.read!() |> Jason.decode!()
     index = Tokenizer.build_index(entries)

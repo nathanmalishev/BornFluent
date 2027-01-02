@@ -453,10 +453,22 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert Enum.any?(result.errors, &(&1.code == :invalid_schema))
   end
 
-  test "treats custom target words as an optional word pool" do
+  test "treats custom target words as an optional word pool and reports coverage stats" do
     # "学校" appears twice, "老师" appears twice, "今天" once, "咖啡" never.
-    assert Validator.validate(valid_story(), 1, index(), target_words: ["学校", "老师"]).valid?
-    assert Validator.validate(valid_story(), 1, index(), target_words: ["今天", "咖啡"]).valid?
+    result =
+      Validator.validate(valid_story(), 1, index(), target_words: ["学校", "咖啡"])
+
+    assert result.valid?
+
+    assert result.stats.target_words == %{
+             required: 2,
+             present: 1,
+             missing: ["咖啡"],
+             words: ["学校", "咖啡"],
+             present_words: ["学校"]
+           }
+
+    assert Validator.validate(valid_story(), 1, index(), target_words: ["老师", "今天"]).valid?
   end
 
   describe "required_words" do

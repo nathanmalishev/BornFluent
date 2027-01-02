@@ -125,4 +125,29 @@ defmodule LanguageApp.Content.VerifierTest do
     assert map["score"] == 88
     assert map["issues"] == []
   end
+
+  test "soft_level ignores major level issues for custom stories" do
+    raw = %{
+      "passed" => false,
+      "score" => 80,
+      "issues" => [
+        %{
+          "category" => "level",
+          "severity" => "major",
+          "sentence" => "我们喝咖啡。",
+          "description" => "咖啡 is above HSK 1."
+        }
+      ],
+      "summary" => "Only level issue."
+    }
+
+    assert {:ok, %{passed: false, blocking_issues: [_]}} = Verifier.normalize(raw)
+
+    assert {:ok, %{passed: true, blocking_issues: []}} =
+             Verifier.normalize(raw, soft_level: true)
+
+    # The soft-level override still respects a safety score floor.
+    assert {:ok, %{passed: false}} =
+             Verifier.normalize(Map.put(raw, "score", 10), soft_level: true)
+  end
 end

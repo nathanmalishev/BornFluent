@@ -231,13 +231,26 @@ defmodule LanguageApp.Content.Workers.VerifyStoryWorker do
           CustomStories.get_request(request_id) || CustomStories.get_request_by_story_id(story.id)
       end
 
-    case request do
-      %{max_story_tokens: max_tokens} when is_integer(max_tokens) ->
-        StoryLength.options(max_tokens)
+    length_opts =
+      case request do
+        %{max_story_tokens: max_tokens} when is_integer(max_tokens) ->
+          StoryLength.options(max_tokens)
 
-      _ ->
-        []
-    end
+        _ ->
+          []
+      end
+
+    # Custom stories must never fail publication solely because learner-chosen
+    # words are above the chosen level, unlevelled, or not in the dictionary;
+    # the generator prompt still asks for level-appropriate vocabulary.
+    length_opts ++
+      [
+        max_out_of_level_tokens: 1_000_000,
+        max_level_delta: 9,
+        allow_unknown_words: true,
+        allow_custom_characters: true,
+        soft_level: true
+      ]
   end
 
   defp custom_story_validation_opts(_story, _args), do: []
