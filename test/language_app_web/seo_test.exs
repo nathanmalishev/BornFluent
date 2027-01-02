@@ -87,7 +87,7 @@ defmodule LanguageAppWeb.SeoTest do
       html = conn |> get(~p"/privacy") |> html_response(200)
       assert html =~ "Privacy Policy"
       assert html =~ "AI-generated content"
-      assert html =~ "Chinese, Russian, and Spanish"
+      assert html =~ "Chinese, Russian, Spanish, and French"
       assert link_href(html, "link[rel='canonical']") == url(~p"/privacy")
     end
 
@@ -95,7 +95,7 @@ defmodule LanguageAppWeb.SeoTest do
       html = conn |> get(~p"/terms") |> html_response(200)
       assert html =~ "Terms of Use"
       assert html =~ "CC-CEDICT"
-      assert html =~ "Chinese, Russian, and Spanish"
+      assert html =~ "Chinese, Russian, Spanish, and French"
       assert html =~ ~s(href="/privacy")
     end
   end

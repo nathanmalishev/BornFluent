@@ -1,7 +1,7 @@
 # Ship report — Add French (`fr`)
 
 - **PR:** [#68](https://github.com/nathanmalishev/BornFluent/pull/68) (branch `french` → `main`)
-- **Rounds used:** 1 of 5 (clean on round 1)
+- **Rounds used:** 1 of 5 (clean on round 1); branch rebased onto latest `main` (includes PR #67 Spanish UI and PR #66 import fixes)
 - **Final head SHA (round 1):** `7cd6eda4464d70360c18361abd8d1f2b1d4638cfd3321f13ffef8308c42ff014`
 - **Status:** complete — no unresolved actionable review threads; CI green; AI review summary only.
 
@@ -30,7 +30,7 @@
 
 ## Verification
 - `mix precommit` (compile warnings-as-errors, deps.unlock --unused, format, full suite):
-  **1,846 tests, 0 failures, 1 excluded (`live_r2`)**.
+  **1,885 tests, 0 failures, 1 excluded (`live_r2`)**.
 - CI on PR #68: Format/compile/asset checks pass, Tests pass (4 checks, 0 failing).
 - Manual/internal reviews: `reviews/elixir.md` (PASS WITH WARNINGS, all MAJOR fixed),
   `reviews/testing.md` (PASS WITH WARNINGS, MAJOR fixed), `reviews/security.md`
