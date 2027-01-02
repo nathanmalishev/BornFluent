@@ -1,14 +1,13 @@
 # Ship state — custom-story-word-list
 
-- Phase: 3 (commit/push/PR/AI review loop)
-- Cycle: 0
-- Round: 0
+- Phase: complete (PR ready)
+- Round: round 1 fixed and resolved; round 2 no new actionable findings
 - PR: #69 (https://github.com/nathanmalishev/BornFluent/pull/69)
-- Head SHA: 05583816895e53591df980a40d2c4597934b04a667bfb83e988e99306fe8c32f
+- Head SHA: 478fd4d3fff02de708ecfa465f37f3b869455d441234b369345fe52826e06e9b
 - Branch: custom_story_fix
-- Next action: commit, push, open PR, add ai-review-now label, run PR feedback loop
+- Next action: none — waiting on human merge
 
 ## Verification
-- `mix precommit` passed: 1800 tests, 0 failures (1 excluded)
-- Local review findings addressed (candidate rescue budget/attempts, verifier soft-level score floor, strict tag_ids validation, status-new alignment, prompt-injection delimiters/bounds, tag count/ID bounds, mobile binary validation, tag_options ownership guard, docs/tests).
-- Review files: `.claude/plans/custom-story-word-list/reviews/{elixir,testing,security}.md`
+- `mix precommit` on 478fd4d3 passed: 1806 tests, 0 failures, 1 excluded.
+- GitHub Actions on 478fd4d3: Tests pass, Format/compile/assets pass.
+- Round 1: 9 CodeRabbit findings fixed, replied, resolved.
