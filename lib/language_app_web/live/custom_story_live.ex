@@ -95,11 +95,20 @@ defmodule LanguageAppWeb.CustomStoryLive do
   @impl true
   def handle_params(
         %{"kind" => kind} = params,
-        _uri,
+        uri,
         %{assigns: %{live_action: :details}} = socket
       )
       when kind in @kinds do
-    {:noreply, assign_step_details(socket, kind, params)}
+    socket = assign_step_details(socket, kind, params)
+    canonical = canonical_details_path(socket, kind, params)
+    current = URI.parse(uri)
+    target = URI.parse(canonical)
+
+    if current.path != target.path or current.query != target.query do
+      {:noreply, push_patch(socket, to: canonical, replace: true)}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_params(_params, _uri, %{assigns: %{live_action: :details}} = socket) do
@@ -189,7 +198,13 @@ defmodule LanguageAppWeb.CustomStoryLive do
       |> CustomStories.change_request(params)
       |> Map.put(:action, :validate)
 
-    selected_tag_ids = normalize_tag_ids_param(Map.get(params, "tag_ids"))
+    owned_tag_ids = MapSet.new(socket.assigns.tag_options, & &1.id)
+
+    selected_tag_ids =
+      params
+      |> Map.get("tag_ids")
+      |> normalize_tag_ids_param()
+      |> Enum.filter(&MapSet.member?(owned_tag_ids, &1))
 
     socket =
       socket
@@ -293,14 +308,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
             unrecognized_words_for(params, kind, socket.assigns.language_code || "zh")
           )
           |> assign(:word_list_text, to_string(params["word_list"] || ""))
-          |> assign(:selected_tag_ids, normalize_tag_ids_param(Map.get(params, "tag_ids")))
+          |> assign(:selected_tag_ids, submit_tag_ids(params, socket))
           |> assign(
             :known_words_count,
             known_words_count(
               user.id,
               params["hsk_level"],
               socket.assigns.language_code || "zh",
-              normalize_tag_ids_param(Map.get(params, "tag_ids"))
+              submit_tag_ids(params, socket)
             )
           )
 
@@ -392,6 +407,16 @@ defmodule LanguageAppWeb.CustomStoryLive do
     language_code = socket.assigns.language_code || "zh"
     draft = details_params(kind, params, language_code)
     draft = Map.put(draft, "language_code", language_code)
+    tag_options = CustomStories.tag_options(user.id, language: language_code)
+    owned_tag_ids = MapSet.new(tag_options, & &1.id)
+
+    selected_tag_ids =
+      draft
+      |> Map.get("tag_ids")
+      |> normalize_tag_ids_param()
+      |> Enum.filter(&MapSet.member?(owned_tag_ids, &1))
+
+    draft = Map.put(draft, "tag_ids", selected_tag_ids)
 
     socket
     |> assign(:kind, kind)
@@ -400,17 +425,26 @@ defmodule LanguageAppWeb.CustomStoryLive do
     |> assign(:hsk_hint, hsk_hint_for(draft, kind, language_code))
     |> assign(:unrecognized_words, unrecognized_words_for(draft, kind, language_code))
     |> assign(:word_list_text, to_string(draft["word_list"] || ""))
-    |> assign(:tag_options, CustomStories.tag_options(user.id, language: language_code))
-    |> assign(:selected_tag_ids, normalize_tag_ids_param(Map.get(draft, "tag_ids")))
+    |> assign(:tag_options, tag_options)
+    |> assign(:selected_tag_ids, selected_tag_ids)
     |> assign(
       :known_words_count,
-      known_words_count(
-        user.id,
-        draft["hsk_level"],
-        language_code,
-        normalize_tag_ids_param(Map.get(draft, "tag_ids"))
-      )
+      known_words_count(user.id, draft["hsk_level"], language_code, selected_tag_ids)
     )
+  end
+
+  defp canonical_details_path(socket, kind, params) do
+    params = Map.put(params, "tag_ids", socket.assigns.selected_tag_ids)
+    details_path(kind, params, socket.assigns.language_code || "zh")
+  end
+
+  defp submit_tag_ids(params, socket) do
+    owned_tag_ids = MapSet.new(socket.assigns.tag_options, & &1.id)
+
+    params
+    |> Map.get("tag_ids")
+    |> normalize_tag_ids_param()
+    |> Enum.filter(&MapSet.member?(owned_tag_ids, &1))
   end
 
   defp assign_step_stories(socket) do
@@ -951,6 +985,15 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         </label>
                       </div>
                     </div>
+
+                    <p
+                      :if={@form[:tag_ids].errors != []}
+                      id="custom-tag-ids-error"
+                      class="text-sm text-error"
+                    >
+                      {translate_error(hd(@form[:tag_ids].errors))}
+                    </p>
+
                     <p class="-mt-3 text-xs leading-relaxed text-base-content/55">
                       <%= case Languages.code(@language) do %>
                         <% "ru" -> %>
@@ -1013,6 +1056,14 @@ defmodule LanguageAppWeb.CustomStoryLive do
                         </label>
                       </div>
                     </div>
+
+                    <p
+                      :if={@form[:tag_ids].errors != []}
+                      id="custom-tag-ids-error"
+                      class="text-sm text-error"
+                    >
+                      {translate_error(hd(@form[:tag_ids].errors))}
+                    </p>
 
                     <div
                       id="custom-known-words-info"

@@ -282,7 +282,13 @@ defmodule LanguageApp.Content.Workers.GenerateStoryWorker do
       |> Enum.uniq()
 
     target_words = CustomStories.feasible_target_words(words, request.max_story_tokens)
-    {:ok, {target_words, preferred_words, nil}}
+
+    if target_words == [] do
+      {:error,
+       "No recognized words remain in this word-list request; add words or choose another category."}
+    else
+      {:ok, {target_words, preferred_words, nil}}
+    end
   end
 
   defp generate_custom_draft(

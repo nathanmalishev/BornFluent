@@ -1523,20 +1523,39 @@ defmodule LanguageApp.Content.Pipeline do
 
     case valid_drafts do
       [] ->
-        # Return the failure with the most detailed history (usually the last
-        # attempt after retries), preserving the existing failure contract.
-        results
-        |> Enum.flat_map(fn
-          {:error, failure} -> [failure]
-          _ -> []
-        end)
-        |> List.last()
-        |> case do
+        failures =
+          Enum.flat_map(results, fn
+            {:error, failure} -> [failure]
+            _ -> []
+          end)
+
+        case last_deterministic_failure(failures) do
           nil ->
-            {:error, %{stage: :generation, reason: :no_candidates, errors: nil, attempts: []}}
+            {:error, choose_candidate_failure(failures)}
 
           failure ->
-            {:error, failure}
+            feedback = failure_feedback(failure)
+
+            case draft_loop(
+                   level,
+                   index,
+                   deepseek_opts,
+                   base_prompt_opts,
+                   validator_opts,
+                   1,
+                   1,
+                   [],
+                   feedback
+                 ) do
+              {:ok, draft} ->
+                total_attempts =
+                  attempts_from_results(results) + draft.attempts
+
+                {:ok, Map.put(draft, :attempts, total_attempts)}
+
+              {:error, retry_failure} ->
+                {:error, choose_candidate_failure(failures ++ [retry_failure])}
+            end
         end
 
       drafts ->
@@ -1554,17 +1573,46 @@ defmodule LanguageApp.Content.Pipeline do
           )
 
         total_attempts =
-          results
-          |> Enum.map(fn
-            {:ok, draft} -> draft.attempts
-            {:error, failure} -> length(Map.get(failure, :attempts, []))
-          end)
-          |> Enum.sum()
+          attempts_from_results(results)
           |> Kernel.+(rescue_attempts)
           |> max(1)
 
         {:ok, Map.put(best, :attempts, total_attempts)}
     end
+  end
+
+  defp last_deterministic_failure(failures) do
+    failures
+    |> Enum.reject(&(Map.get(&1, :stage) == :generation))
+    |> List.last()
+  end
+
+  defp failure_feedback(%{errors: errors}) when is_list(errors) and errors != [] do
+    LanguageApp.Content.Validator.build_feedback(errors)
+  end
+
+  defp failure_feedback(%{stage: :deterministic_validation, reason: reason}) do
+    "The previous attempt failed deterministic validation (#{inspect(reason)}). Return a complete valid story JSON."
+  end
+
+  defp failure_feedback(_failure), do: nil
+
+  defp choose_candidate_failure([]) do
+    %{stage: :generation, reason: :no_candidates, errors: nil, attempts: []}
+  end
+
+  defp choose_candidate_failure(failures) do
+    Enum.find(failures, &(Map.get(&1, :stage) == :generation)) ||
+      List.last(failures)
+  end
+
+  defp attempts_from_results(results) do
+    results
+    |> Enum.map(fn
+      {:ok, draft} -> draft.attempts
+      {:error, failure} -> length(Map.get(failure, :attempts, []))
+    end)
+    |> Enum.sum()
   end
 
   defp maybe_rescue_candidate(

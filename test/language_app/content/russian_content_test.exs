@@ -40,6 +40,19 @@ defmodule LanguageApp.Content.RussianContentTest do
     assert validation.valid?, inspect(validation.errors)
     assert validation.stats.total_tokens >= 24
 
+    manifest_stories = manifest["stories"]
+    phrase_story = build_story_json(Enum.at(manifest_stories, 10))
+
+    phrase_validation =
+      RussianValidator.validate(phrase_story, 1, index,
+        language: "ru",
+        target_words: ["до свидания"]
+      )
+
+    assert phrase_validation.valid?, inspect(phrase_validation.errors)
+    assert phrase_validation.stats.target_words.present == 1
+    assert phrase_validation.stats.target_words.present_words == ["до свидания"]
+
     messages =
       RussianPrompts.story_generation_messages(1,
         allowed_words: ["мама", "папа"],

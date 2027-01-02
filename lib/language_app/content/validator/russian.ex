@@ -39,6 +39,7 @@ defmodule LanguageApp.Content.Validator.Russian do
       validate_story(story, level, index, opts)
 
     errors = Enum.reverse(errors)
+    sentence_tokens = Enum.flat_map(chapters_tokens, & &1)
 
     {distinct, max_level} =
       case all_tokens do
@@ -63,7 +64,7 @@ defmodule LanguageApp.Content.Validator.Russian do
       total_tokens: length(all_tokens),
       distinct_tokens: distinct,
       max_hsk_level: max_level,
-      target_words: target_word_stats(all_tokens, opts)
+      target_words: target_word_stats(sentence_tokens, opts)
     }
 
     %{
@@ -475,7 +476,7 @@ defmodule LanguageApp.Content.Validator.Russian do
     end
   end
 
-  defp target_word_stats(all_tokens, opts) do
+  defp target_word_stats(sentence_tokens, opts) do
     target =
       opts
       |> Keyword.get(:target_words, [])
@@ -485,9 +486,13 @@ defmodule LanguageApp.Content.Validator.Russian do
       |> Enum.map(&RussianTokenizer.normalize_form/1)
       |> Enum.uniq()
 
-    present_set = MapSet.new(all_tokens, &RussianTokenizer.normalize_form(&1.surface))
-    present = Enum.filter(target, &MapSet.member?(present_set, &1))
-    missing = Enum.reject(target, &MapSet.member?(present_set, &1))
+    surfaces_by_sentence =
+      Enum.map(sentence_tokens, fn tokens ->
+        Enum.map(tokens, &RussianTokenizer.normalize_form(&1.surface))
+      end)
+
+    present = Enum.filter(target, &phrase_present?(surfaces_by_sentence, &1, " "))
+    missing = Enum.reject(target, &(&1 in present))
 
     %{
       required: length(target),
@@ -496,6 +501,19 @@ defmodule LanguageApp.Content.Validator.Russian do
       words: target,
       present_words: present
     }
+  end
+
+  defp phrase_present?(surfaces_by_sentence, target, join_sep) do
+    Enum.any?(surfaces_by_sentence, fn surfaces ->
+      max_len = length(surfaces)
+
+      max_len > 0 and
+        Enum.any?(1..max_len, fn len ->
+          surfaces
+          |> Enum.chunk_every(len, 1, :discard)
+          |> Enum.any?(fn chunk -> Enum.join(chunk, join_sep) == target end)
+        end)
+    end)
   end
 
   defp target_word_name(word) when is_binary(word), do: String.trim(word)

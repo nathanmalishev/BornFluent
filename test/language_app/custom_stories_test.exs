@@ -1084,6 +1084,21 @@ defmodule LanguageApp.CustomStoriesTest do
       assert request.tag_ids == [food.id]
     end
 
+    test "rejects dictionary-tokenizable phrases longer than 40 graphemes", %{} do
+      forty = String.duplicate("学校", 20)
+      forty_one = forty <> "我"
+
+      assert CustomStories.word_list_breakdown([forty]) == %{
+               recognized: [forty],
+               unrecognized: []
+             }
+
+      assert CustomStories.word_list_breakdown([forty_one]) == %{
+               recognized: [],
+               unrecognized: [forty_one]
+             }
+    end
+
     test "feasible_target_words caps the list to fit the story length" do
       words = Enum.map(1..200, &"词#{&1}")
 

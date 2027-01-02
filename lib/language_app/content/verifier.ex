@@ -116,8 +116,16 @@ defmodule LanguageApp.Content.Verifier do
             blocking_before_soft
           end
 
+        level_issues? = Enum.any?(issues, &(&1.category == "level"))
+
+        other_blocking? =
+          Enum.any?(
+            blocking_before_soft,
+            &(&1.category != "level")
+          )
+
         level_only_override =
-          soft_level? and blocking_before_soft != [] and blocking == []
+          soft_level? and level_issues? and not other_blocking?
 
         final_passed =
           (passed or level_only_override) and

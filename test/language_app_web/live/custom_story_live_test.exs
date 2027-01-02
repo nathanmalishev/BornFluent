@@ -496,7 +496,7 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       {:ok, other} = Vocabulary.create_tag(user_fixture().id, "foreign")
 
       {:ok, view, _html} =
-        conn |> log_in_user(user) |> live(~p"/custom/new/known_words?tag_ids=#{animals.id}")
+        conn |> log_in_user(user) |> live("/custom/new/known_words?tag_ids=#{animals.id}")
 
       assert has_element?(view, "#custom-known-words-categories")
       assert has_element?(view, "#custom-tag-#{animals.id}[checked]")
@@ -509,20 +509,21 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       refute URI.parse(cleared_path).query =~ "tag_ids"
       refute has_element?(view, "#custom-tag-#{animals.id}[checked]")
 
-      # Malformed/foreign tag ids in a bookmarked URL do not crash or check anything.
-      {:ok, invalid_view, _html} =
-        conn
-        |> log_in_user(user)
-        |> live(~p"/custom/new/known_words?tag_ids=999999")
+      # Malformed/foreign tag ids in a bookmarked URL redirect to the canonical URL.
+      assert {:error, {:live_redirect, %{to: "/custom/new/known_words"}}} =
+               conn
+               |> log_in_user(user)
+               |> live(~p"/custom/new/known_words?tag_ids=999999")
 
-      refute has_element?(invalid_view, "#custom-tag-#{animals.id}[checked]")
+      assert {:error, {:live_redirect, %{to: "/custom/new/known_words"}}} =
+               conn
+               |> log_in_user(user)
+               |> live("/custom/new/known_words?tag_ids=#{other.id}")
 
-      {:ok, foreign_view, _html} =
-        conn
-        |> log_in_user(user)
-        |> live(~p"/custom/new/known_words?tag_ids=#{other.id}")
+      {:ok, canonical_view, _html} =
+        conn |> log_in_user(user) |> live(~p"/custom/new/known_words")
 
-      refute has_element?(foreign_view, "#custom-tag-#{animals.id}[checked]")
+      refute has_element?(canonical_view, "#custom-tag-#{animals.id}[checked]")
 
       {:ok, prompt_view, _html} =
         conn |> log_in_user(user) |> live(~p"/custom/new/prompt")
@@ -575,6 +576,54 @@ defmodule LanguageAppWeb.CustomStoryLiveTest do
       assert request.kind == "word_list"
       assert request.word_list == []
       assert request.tag_ids == [animals.id]
+    end
+
+    test "category parameters are canonicalised and deleted-category errors are rendered", %{
+      conn: conn,
+      user: user
+    } do
+      user = accept_terms!(user)
+
+      assert {:error, {:live_redirect, %{to: "/custom/new/word_list"}}} =
+               conn |> log_in_user(user) |> live("/custom/new/word_list?tag_ids=abc")
+
+      {:ok, canonical_view, _html} =
+        conn |> log_in_user(user) |> live(~p"/custom/new/word_list")
+
+      refute has_element?(canonical_view, "#custom-word-list-categories")
+
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+
+      canonical = "/custom/new/known_words?tag_ids=#{animals.id}"
+
+      assert {:error, {:live_redirect, %{to: ^canonical}}} =
+               conn
+               |> log_in_user(user)
+               |> live("/custom/new/known_words?tag_ids=#{animals.id},#{animals.id}")
+
+      {:ok, form_view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live("/custom/new/known_words?tag_ids=#{animals.id}")
+
+      {:ok, _} = Vocabulary.delete_tag(user.id, animals.id)
+
+      form_view
+      |> form("#custom-story-form",
+        custom_story: %{
+          "title" => "Deleted category",
+          "hsk_level" => "1",
+          "voice" => "zh-CN-XiaoxiaoNeural",
+          "tag_ids" => [to_string(animals.id)]
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(form_view, "#custom-tag-ids-error")
+      assert CustomStories.list_user_requests(user.id) == []
     end
 
     test "my word list only shows all word-list words and submits a known_words request", %{

@@ -471,6 +471,31 @@ defmodule LanguageApp.Content.ValidatorTest do
     assert Validator.validate(valid_story(), 1, index(), target_words: ["老师", "今天"]).valid?
   end
 
+  test "counts multi-token target phrases across contiguous sentence tokens" do
+    index =
+      Tokenizer.build_index(
+        ContentFixtures.valid_story_entries() ++
+          [
+            ContentFixtures.entry(204, "对", "duì", 1),
+            ContentFixtures.entry(205, "了", "le", 1)
+          ]
+      )
+
+    story =
+      update_sentence(valid_story(), 0, 0, fn sentence ->
+        Map.merge(sentence, %{
+          "zh_text" => "对了，今天是星期三。",
+          "pinyin" => "Duìle, jīntiān shì xīngqīsān."
+        })
+      end)
+
+    result = Validator.validate(story, 1, index, target_words: ["对了"])
+
+    assert result.valid?, inspect(result.errors)
+    assert result.stats.target_words.present == 1
+    assert result.stats.target_words.present_words == ["对了"]
+  end
+
   describe "required_words" do
     test "passes when every required word appears and reports coverage stats" do
       result =

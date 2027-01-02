@@ -438,6 +438,28 @@ defmodule LanguageApp.Content.SpanishContentTest do
       assert guidance[6].label =~ "C2"
     end
 
+    test "required word coverage counts multiword phrase targets" do
+      sentences =
+        List.replace_at(
+          @valid_sentences,
+          0,
+          "Hola, por favor, soy una persona."
+        )
+
+      story = build_story(sentences)
+      index = valid_index(story)
+
+      validation =
+        SpanishValidator.validate(story, 1, index,
+          language: "es",
+          target_words: ["por favor"]
+        )
+
+      assert validation.valid?, inspect(validation.errors)
+      assert validation.stats.target_words.present == 1
+      assert validation.stats.target_words.present_words == ["por favor"]
+    end
+
     test "builds Spanish story generation messages with required vocabulary" do
       messages =
         SpanishPrompts.story_generation_messages(1,

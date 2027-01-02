@@ -534,8 +534,9 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       assert failed_story.verification_notes =~ "HSK 3 generation failed"
 
       calls = DeepSeekFake.calls()
-      assert length(calls) == 3
+      assert length(calls) == 4
       assert Enum.all?(calls, &(&1.type == :story))
+      assert List.last(calls).feedback =~ "Deterministic validation failed"
     end
 
     test "fails and refunds instead of overdrawing when a longer regeneration is unfunded",
@@ -993,6 +994,60 @@ defmodule LanguageApp.Content.CustomStoryWorkersTest do
       story_calls = DeepSeekFake.calls() |> Enum.filter(&(&1.type == :story))
       assert length(story_calls) == 3
       assert Enum.all?(story_calls, &(&1.opts[:target_words] == ["学校"]))
+    end
+
+    test "prefers a transient generation failure over deterministic failures for retries",
+         %{user: user} = context do
+      request = create_request!(user, %{"hsk_level" => 1, "word_list" => "学校"})
+      invalid = %{"title_zh" => "", "chapters" => []}
+
+      DeepSeekFake.set(
+        story: [
+          {:error, :timeout},
+          invalid,
+          invalid,
+          invalid
+        ]
+      )
+
+      job = %Oban.Job{
+        args: %{"request_id" => request.id, "key_prefix" => context.prefix},
+        attempt: 1,
+        max_attempts: 3
+      }
+
+      assert {:error, {:generation_failed, :timeout}} = GenerateStoryWorker.perform(job)
+      assert CustomStories.get_request(request.id).status == "processing"
+    end
+
+    test "fails and refunds a category-only word-list request when its category disappears",
+         %{user: user} = context do
+      school = Vocabulary.get_dictionary_entry_by_simplified("学校")
+      {:ok, _} = Vocabulary.mark_word(user.id, school.id, "known")
+      {:ok, animals} = Vocabulary.create_tag(user.id, "animals")
+      {:ok, _} = Vocabulary.set_word_tags(user.id, school.id, [animals.id])
+
+      request =
+        create_request!(user, %{
+          "kind" => "word_list",
+          "word_list" => "",
+          "hsk_level" => 1,
+          "tag_ids" => [animals.id]
+        })
+
+      {:ok, _} = Vocabulary.delete_tag(user.id, animals.id)
+
+      assert {:cancel, notes} =
+               GenerateStoryWorker.perform(%Oban.Job{
+                 args: %{"request_id" => request.id, "key_prefix" => context.prefix}
+               })
+
+      assert notes =~ "No recognized words remain"
+      assert DeepSeekFake.calls() == []
+
+      failed = CustomStories.get_request(request.id)
+      assert failed.status == "failed"
+      assert failed.credits_charged == 0
     end
 
     test "retries transient generation failures instead of failing the request permanently",
