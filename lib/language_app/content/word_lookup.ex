@@ -25,7 +25,9 @@ defmodule LanguageApp.Content.WordLookup do
 
   @pubsub LanguageApp.PubSub
   @topic "word_definitions"
+  @lookup_status_topic "word_lookup_status"
   @max_lookup_attempts 5
+  @pending_job_states ~w(available scheduled retryable executing)
 
   @doc "Maximum number of DeepSeek lookups attempted per dictionary entry."
   @spec max_lookup_attempts() :: pos_integer()
@@ -48,6 +50,77 @@ defmodule LanguageApp.Content.WordLookup do
   def broadcast_updated(entry_ids) when is_list(entry_ids) do
     Phoenix.PubSub.broadcast(@pubsub, @topic, {:word_definitions_updated, entry_ids})
   end
+
+  @doc """
+  Subscribes the caller to definition lookup status events (e.g. job finished).
+  Kept separate from definition updates so screens that only care about
+  definitions (such as the reader) do not receive status messages.
+  """
+  @spec subscribe_lookup_status() :: :ok
+  def subscribe_lookup_status do
+    Phoenix.PubSub.subscribe(@pubsub, @lookup_status_topic)
+  end
+
+  @doc """
+  Broadcasts that a definition lookup job finished, regardless of whether it
+  produced definitions. Open vocabulary screens reload to re-check whether the
+  entry is still pending (e.g. retryable) or has become unavailable.
+  """
+  @spec broadcast_lookup_finished([integer()]) :: :ok
+  def broadcast_lookup_finished(entry_ids) when is_list(entry_ids) do
+    Phoenix.PubSub.broadcast(
+      @pubsub,
+      @lookup_status_topic,
+      {:word_lookup_finished, entry_ids}
+    )
+  end
+
+  @doc """
+  Returns the subset of `entry_ids` that currently have an in-flight
+  `LookupWordDefinitionsWorker` job (available, scheduled, retryable, or
+  executing).
+  """
+  @spec pending_entry_ids([integer()]) :: MapSet.t(integer())
+  def pending_entry_ids(entry_ids) when is_list(entry_ids) do
+    ids = entry_ids |> Enum.filter(&is_integer/1) |> Enum.uniq()
+
+    if ids == [] do
+      MapSet.new()
+    else
+      worker = inspect(LanguageApp.Content.Workers.LookupWordDefinitionsWorker)
+      id_set = MapSet.new(ids)
+      ids_json = "[" <> Enum.map_join(ids, ",", &Integer.to_string/1) <> "]"
+
+      Repo.all(
+        from j in Oban.Job,
+          where:
+            j.worker == ^worker and j.state in @pending_job_states and
+              fragment(
+                "EXISTS (SELECT 1 FROM json_each(?, '$.entry_ids') je WHERE CAST(je.value AS INTEGER) IN (SELECT CAST(value AS INTEGER) FROM json_each(?)))",
+                j.args,
+                ^ids_json
+              ),
+          select: j.args
+      )
+      |> Enum.reduce(MapSet.new(), fn args, acc ->
+        args
+        |> pending_entry_ids_from_args()
+        |> Enum.reduce(acc, fn entry_id, inner_acc ->
+          if MapSet.member?(id_set, entry_id),
+            do: MapSet.put(inner_acc, entry_id),
+            else: inner_acc
+        end)
+      end)
+    end
+  end
+
+  defp pending_entry_ids_from_args(%{"entry_ids" => entry_ids}) when is_list(entry_ids) do
+    entry_ids
+    |> Enum.map(&parse_id/1)
+    |> Enum.filter(&is_integer/1)
+  end
+
+  defp pending_entry_ids_from_args(_args), do: []
 
   @doc """
   Returns true when a dictionary entry has no usable English definition.

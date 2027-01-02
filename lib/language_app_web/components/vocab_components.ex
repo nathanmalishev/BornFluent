@@ -6,6 +6,7 @@ defmodule LanguageAppWeb.VocabComponents do
 
   use LanguageAppWeb, :html
 
+  alias LanguageApp.Content.WordLookup
   alias LanguageApp.Languages
   alias LanguageApp.Vocabulary.SRS
 
@@ -30,6 +31,8 @@ defmodule LanguageAppWeb.VocabComponents do
   attr :id, :string, required: true
   attr :all_tags, :list, default: []
   attr :tag_editor_open?, :boolean, default: false
+  attr :audio_pending?, :boolean, default: false
+  attr :definition_pending?, :boolean, default: false
 
   def vocab_word_card(assigns) do
     assigns =
@@ -53,9 +56,37 @@ defmodule LanguageAppWeb.VocabComponents do
               {@entry.pinyin}
             </span>
           </div>
-          <p class="line-clamp-2 text-sm leading-relaxed text-base-content/75">
+          <div
+            :if={@definition_pending?}
+            id={"vocab-definition-loading-#{@entry.id}"}
+            role="status"
+            class="inline-flex items-center gap-1.5 text-sm leading-relaxed text-base-content/60"
+          >
+            <.icon name="hero-arrow-path" class="size-3.5 motion-safe:animate-spin" />
+            {gettext("Looking up definition…")}
+          </div>
+          <p
+            :if={not @definition_pending? and WordLookup.missing_definition?(@entry)}
+            id={"vocab-definition-unavailable-#{@entry.id}"}
+            class="line-clamp-2 text-sm leading-relaxed text-base-content/50"
+          >
+            {gettext("Definition unavailable")}
+          </p>
+          <p
+            :if={not @definition_pending? and not WordLookup.missing_definition?(@entry)}
+            class="line-clamp-2 text-sm leading-relaxed text-base-content/75"
+          >
             {format_definitions(@entry.definitions)}
           </p>
+          <div
+            :if={@audio_pending?}
+            id={"vocab-audio-loading-#{@entry.id}"}
+            role="status"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-base-content/55"
+          >
+            <.icon name="hero-arrow-path" class="size-3.5 motion-safe:animate-spin" />
+            {gettext("Preparing audio…")}
+          </div>
         </div>
         <div class="flex shrink-0 flex-col items-end gap-1.5">
           <.hsk_badge level={@entry.hsk_level} language={Map.get(@entry, :language_code)} />
@@ -105,7 +136,8 @@ defmodule LanguageAppWeb.VocabComponents do
                 do: "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300",
                 else:
                   "border-base-300/70 bg-base-100/50 text-base-content/70 hover:border-violet-500/35 hover:bg-violet-500/10"
-              )
+              ),
+              "phx-click-loading:pointer-events-none phx-click-loading:opacity-60"
             ]}
           >
             <.icon name="hero-tag" class="size-3.5" />
@@ -118,7 +150,7 @@ defmodule LanguageAppWeb.VocabComponents do
             phx-click="mark_word"
             phx-value-entry-id={@entry.id}
             phx-value-status="known"
-            class="inline-flex min-h-11 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:text-emerald-300"
+            class="inline-flex min-h-11 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:cursor-wait phx-click-loading:pointer-events-none phx-click-loading:opacity-60 dark:text-emerald-300"
           >
             <.icon name="hero-check" class="size-3.5" />
             {gettext("Known")}
@@ -130,7 +162,7 @@ defmodule LanguageAppWeb.VocabComponents do
             phx-click="mark_word"
             phx-value-entry-id={@entry.id}
             phx-value-status="needs_practice"
-            class="inline-flex min-h-11 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:text-amber-300"
+            class="inline-flex min-h-11 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:cursor-wait phx-click-loading:pointer-events-none phx-click-loading:opacity-60 dark:text-amber-300"
           >
             <.icon name="hero-arrow-path" class="size-3.5" />
             {gettext("Practice")}
@@ -160,7 +192,7 @@ defmodule LanguageAppWeb.VocabComponents do
               phx-value-tag-id={tag.id}
               aria-pressed={to_string(Enum.any?(@progress_tags, &(&1.id == tag.id)))}
               class={[
-                "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-click-loading:pointer-events-none phx-click-loading:opacity-60",
                 if(Enum.any?(@progress_tags, &(&1.id == tag.id)),
                   do: tag_chip_class(tag) <> " border-transparent shadow-sm",
                   else:
@@ -203,7 +235,7 @@ defmodule LanguageAppWeb.VocabComponents do
           <button
             id={"vocab-new-tag-submit-#{@entry.id}"}
             type="submit"
-            class="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-content shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary phx-submit-loading:pointer-events-none phx-submit-loading:opacity-60"
           >
             <.icon name="hero-plus" class="size-4" />
             {gettext("Add")}

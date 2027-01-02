@@ -943,6 +943,334 @@ defmodule LanguageApp.Vocabulary do
     |> Repo.all()
   end
 
+  @default_saved_words_page_size 50
+  @max_saved_words_page_size 100
+
+  @doc "Default page size for `list_saved_words_page/2`."
+  @spec default_saved_words_page_size() :: pos_integer()
+  def default_saved_words_page_size, do: @default_saved_words_page_size
+
+  @doc """
+  Paginated, database-filtered variant of `list_saved_words/2` for the
+  vocabulary screen.
+
+  Large vocabularies must never be loaded and rendered in one LiveView payload
+  (a single user can easily have thousands of saved words, which spikes memory
+  on small production Machines). This bounds the query and the rendered set to
+  one page while keeping filters (`:status`, `:query`, `:tags`) accurate.
+
+  Options:
+
+    * `:status` - `:all` (default) or a status string/atom
+    * `:language` - language code filter (nil/:all for every language)
+    * `:query` - Unicode case-insensitive (e.g. Cyrillic/Spanish-aware)
+      search across simplified, traditional, pinyin, and definitions
+    * `:tags` - `:all`, `:untagged`, or a list of tag ids
+    * `:tag_match` - `:any` (default) or `:all`
+    * `:page` - 1-based page number; clamped to the last page (default 1)
+    * `:page_size` - rows per page (default #{@default_saved_words_page_size},
+      capped at #{@max_saved_words_page_size})
+
+  Returns `%{words: [UserWordProgress.t()], total: integer(), page: integer(),
+  page_size: integer(), total_pages: integer()}`. `total_pages` is `0` when
+  there are no matching words and `page` is then `1`.
+  """
+  @spec list_saved_words_page(integer(), keyword()) :: %{
+          words: [UserWordProgress.t()],
+          total: non_neg_integer(),
+          page: pos_integer(),
+          page_size: pos_integer(),
+          total_pages: non_neg_integer()
+        }
+  def list_saved_words_page(user_id, opts \\ []) when is_integer(user_id) do
+    page_size = normalize_page_size(Keyword.get(opts, :page_size))
+    requested_page = normalize_page(Keyword.get(opts, :page))
+    search = normalize_search_query(Keyword.get(opts, :query))
+    language = opts[:language]
+    scope = tag_scope(user_id, opts[:tags], opts[:tag_match])
+
+    base =
+      UserWordProgress
+      |> where([p], p.user_id == ^user_id)
+      |> filter_status(Keyword.get(opts, :status, :all))
+      |> filter_tags(scope)
+
+    if search do
+      list_saved_words_search(base, language, search, page_size, requested_page)
+    else
+      base = filter_saved_search(base, language)
+      total = Repo.aggregate(base, :count, :id)
+      total_pages = saved_words_total_pages(total, page_size)
+      page = clamp_saved_words_page(requested_page, total_pages)
+
+      words =
+        base
+        |> order_by([p], desc: p.updated_at, desc: p.id)
+        |> limit(^page_size)
+        |> offset(^((page - 1) * page_size))
+        |> preload([:dictionary_entry, :tags])
+        |> Repo.all()
+
+      %{
+        words: words,
+        total: total,
+        page: page,
+        page_size: page_size,
+        total_pages: total_pages
+      }
+    end
+  end
+
+  # SQLite's `lower()` only folds ASCII, so non-ASCII searches (Cyrillic,
+  # Spanish diacritics, etc.) would miss case variants. Scan only lightweight
+  # columns/maps (no preloads) for the user's matching rows, filter with
+  # Unicode-aware `String.downcase/1` in Elixir, then load just the page rows
+  # with their associations.
+  defp list_saved_words_search(base, language, search, page_size, requested_page) do
+    matching_ids =
+      base
+      |> saved_search_matching_rows(language, search)
+      |> Enum.map(& &1.id)
+
+    total = length(matching_ids)
+    total_pages = saved_words_total_pages(total, page_size)
+    page = clamp_saved_words_page(requested_page, total_pages)
+
+    page_ids =
+      matching_ids
+      |> Enum.slice((page - 1) * page_size, page_size)
+
+    words_by_id =
+      UserWordProgress
+      |> where([p], p.id in ^page_ids)
+      |> preload([:dictionary_entry, :tags])
+      |> Repo.all()
+      |> Map.new(&{&1.id, &1})
+
+    words = Enum.map(page_ids, &Map.fetch!(words_by_id, &1))
+
+    %{
+      words: words,
+      total: total,
+      page: page,
+      page_size: page_size,
+      total_pages: total_pages
+    }
+  end
+
+  defp saved_search_matching_rows(base, language, search) do
+    needle = String.downcase(search)
+
+    base
+    |> join_saved_dictionary()
+    |> filter_saved_language(language)
+    |> order_by([p], desc: p.updated_at, desc: p.id)
+    |> select([p, d], %{
+      id: p.id,
+      dictionary_entry_id: d.id,
+      simplified: d.simplified,
+      traditional: d.traditional,
+      pinyin: d.pinyin,
+      definitions: d.definitions
+    })
+    |> Repo.all()
+    |> Enum.filter(&saved_word_matches?(&1, needle))
+  end
+
+  @doc """
+  Returns the 1-based page number where the user's saved word for `entry_id`
+  appears under the same filters, search, and ordering as
+  `list_saved_words_page/2`, or `nil` when the word is not saved or no longer
+  matches the active filters.
+  """
+  @spec saved_word_page_for_entry(integer(), integer(), keyword()) :: pos_integer() | nil
+  def saved_word_page_for_entry(user_id, entry_id, opts \\ [])
+      when is_integer(user_id) and is_integer(entry_id) do
+    page_size = normalize_page_size(Keyword.get(opts, :page_size))
+    search = normalize_search_query(Keyword.get(opts, :query))
+    language = opts[:language]
+    scope = tag_scope(user_id, opts[:tags], opts[:tag_match])
+
+    base =
+      UserWordProgress
+      |> where([p], p.user_id == ^user_id)
+      |> filter_status(Keyword.get(opts, :status, :all))
+      |> filter_tags(scope)
+
+    if search do
+      base
+      |> saved_search_matching_rows(language, search)
+      |> Enum.find_index(&(&1.dictionary_entry_id == entry_id))
+      |> case do
+        nil -> nil
+        index -> div(index, page_size) + 1
+      end
+    else
+      filtered = filter_saved_search(base, language)
+
+      case Repo.one(
+             from p in filtered,
+               where: p.dictionary_entry_id == ^entry_id,
+               select: %{id: p.id, updated_at: p.updated_at}
+           ) do
+        nil ->
+          nil
+
+        target ->
+          ahead =
+            Repo.aggregate(
+              from(p in filtered,
+                where:
+                  p.updated_at > ^target.updated_at or
+                    (p.updated_at == ^target.updated_at and p.id > ^target.id)
+              ),
+              :count,
+              :id
+            )
+
+          div(ahead, page_size) + 1
+      end
+    end
+  end
+
+  defp saved_words_total_pages(0, _page_size), do: 0
+
+  defp saved_words_total_pages(total, page_size),
+    do: div(total + page_size - 1, page_size)
+
+  defp clamp_saved_words_page(_requested_page, 0), do: 1
+
+  defp clamp_saved_words_page(requested_page, total_pages) when requested_page > total_pages,
+    do: total_pages
+
+  defp clamp_saved_words_page(requested_page, _total_pages), do: requested_page
+
+  defp saved_word_matches?(row, needle) do
+    haystack =
+      [
+        row.simplified,
+        row.traditional,
+        row.pinyin,
+        saved_word_definitions_text(row.definitions, 10)
+      ]
+      |> Enum.reject(&(&1 in [nil, ""]))
+      |> Enum.join(" ")
+      |> String.downcase()
+
+    String.contains?(haystack, needle)
+  end
+
+  # Mirrors `VocabComponents.format_definitions/2` for string and structured
+  # map senses so search matches what the vocabulary card displays.
+  defp saved_word_definitions_text(definitions, limit) when is_list(definitions) do
+    definitions
+    |> Enum.map(&saved_word_definition_text/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.take(limit)
+    |> case do
+      [] -> "No definition yet"
+      parts -> Enum.join(parts, " · ")
+    end
+  end
+
+  defp saved_word_definitions_text(%{} = definition, limit),
+    do: saved_word_definitions_text([definition], limit)
+
+  defp saved_word_definitions_text(_definitions, _limit), do: "No definition yet"
+
+  defp saved_word_definition_text(text) when is_binary(text), do: String.trim(text)
+
+  defp saved_word_definition_text(%{} = sense) do
+    pos = Map.get(sense, "pos") || Map.get(sense, :pos)
+    en = Map.get(sense, "en") || Map.get(sense, :en)
+
+    text =
+      cond do
+        is_binary(en) -> String.trim(en)
+        is_list(en) -> en |> Enum.filter(&is_binary/1) |> Enum.join("; ")
+        true -> ""
+      end
+
+    cond do
+      text == "" -> ""
+      is_binary(pos) and pos != "" -> "#{pos}. #{text}"
+      true -> text
+    end
+  end
+
+  defp saved_word_definition_text(_other), do: ""
+
+  @doc """
+  Aggregate counts for the vocabulary screen: per-status totals, per-tag
+  counts, and the untagged count. Computed in SQL so the screen never loads
+  every saved row just to render its counters.
+  """
+  @spec saved_word_stats(integer(), keyword()) :: %{
+          counts: %{
+            all: non_neg_integer(),
+            needs_practice: non_neg_integer(),
+            learning: non_neg_integer(),
+            known: non_neg_integer()
+          },
+          tag_counts: %{integer() => non_neg_integer()},
+          untagged_count: non_neg_integer()
+        }
+  def saved_word_stats(user_id, opts \\ []) when is_integer(user_id) do
+    language = opts[:language]
+
+    base =
+      UserWordProgress
+      |> where([p], p.user_id == ^user_id)
+      |> filter_progress_language(language)
+
+    by_status =
+      base
+      |> group_by([p], p.status)
+      |> select([p], {p.status, count(p.id)})
+      |> Repo.all()
+      |> Map.new()
+
+    all = by_status |> Map.values() |> Enum.sum()
+
+    tag_counts_query =
+      from wt in WordTag,
+        join: p in UserWordProgress,
+        on: p.id == wt.user_word_progress_id,
+        where: p.user_id == ^user_id,
+        group_by: wt.tag_id,
+        select: {wt.tag_id, count(wt.id)}
+
+    tag_counts_query =
+      if language in [nil, :all] do
+        tag_counts_query
+      else
+        tag_counts_query
+        |> join(:inner, [wt, p], d in assoc(p, :dictionary_entry))
+        |> where([wt, p, d], d.language_code == ^language)
+      end
+
+    tag_counts = tag_counts_query |> Repo.all() |> Map.new()
+
+    untagged_count =
+      base
+      |> where(
+        [p],
+        p.id not in subquery(from wt in WordTag, select: wt.user_word_progress_id)
+      )
+      |> Repo.aggregate(:count, :id)
+
+    %{
+      counts: %{
+        all: all,
+        needs_practice: Map.get(by_status, "needs_practice", 0),
+        learning: Map.get(by_status, "learning", 0),
+        known: Map.get(by_status, "known", 0)
+      },
+      tag_counts: tag_counts,
+      untagged_count: untagged_count
+    }
+  end
+
   @doc """
   Returns word-progress rows due for review at or before `now` (defaults to the
   current UTC time), ordered by `due_at` ascending, with dictionary entries and
@@ -1475,6 +1803,53 @@ defmodule LanguageApp.Vocabulary do
     query
     |> join(:inner, [p], d in assoc(p, :dictionary_entry))
     |> where([p, d], d.language_code == ^language)
+  end
+
+  defp normalize_page_size(size) when is_integer(size) and size > 0,
+    do: min(size, @max_saved_words_page_size)
+
+  defp normalize_page_size(_size), do: @default_saved_words_page_size
+
+  defp normalize_page(page) when is_integer(page) and page > 0, do: page
+
+  defp normalize_page(page) when is_binary(page) do
+    case Integer.parse(String.trim(page)) do
+      {parsed, ""} when parsed > 0 -> parsed
+      _ -> 1
+    end
+  end
+
+  defp normalize_page(_page), do: 1
+
+  defp normalize_search_query(query) when is_binary(query) do
+    case query |> String.trim() |> String.slice(0, 80) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_search_query(_query), do: nil
+
+  # Applies the dictionary-entry language filter with a single join so the
+  # paginated query and its count see exactly the same rows.
+  defp filter_saved_search(query, language) do
+    if language in [nil, :all] do
+      query
+    else
+      query
+      |> join_saved_dictionary()
+      |> filter_saved_language(language)
+    end
+  end
+
+  defp join_saved_dictionary(query) do
+    join(query, :inner, [p], d in assoc(p, :dictionary_entry))
+  end
+
+  defp filter_saved_language(query, language) when language in [nil, :all], do: query
+
+  defp filter_saved_language(query, language) do
+    where(query, [p, d], d.language_code == ^language)
   end
 
   defp filter_due_language(query, language) when language in [nil, :all], do: query

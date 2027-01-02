@@ -42,6 +42,8 @@ defmodule LanguageApp.Application do
     result = Supervisor.start_link(children, opts)
 
     if match?({:ok, _}, result) do
+      _ = LanguageApp.Content.WordAudioJobNotifier.attach()
+      _ = LanguageApp.Content.WordLookupJobNotifier.attach()
       maybe_start_seed_asset_sync()
       maybe_warm_media_manifest()
     end

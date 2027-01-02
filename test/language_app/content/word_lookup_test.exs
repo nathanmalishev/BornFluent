@@ -339,6 +339,146 @@ defmodule LanguageApp.Content.WordLookupTest do
     end
   end
 
+  describe "lookup status broadcasts" do
+    test "broadcast_lookup_finished/1 is received on the lookup status topic" do
+      WordLookup.subscribe_lookup_status()
+
+      assert :ok = WordLookup.broadcast_lookup_finished([1, 2])
+      assert_receive {:word_lookup_finished, [1, 2]}
+      refute_receive {:word_definitions_updated, _}, 50
+    end
+
+    test "broadcast_lookup_finished/1 is not delivered to definition-update subscribers" do
+      WordLookup.subscribe()
+
+      assert :ok = WordLookup.broadcast_lookup_finished([3])
+      refute_receive {:word_lookup_finished, _}, 50
+      refute_receive {:word_definitions_updated, _}, 50
+    end
+  end
+
+  describe "pending_entry_ids/1" do
+    test "returns pending job entry ids restricted to the requested ids" do
+      a = dictionary_entry_fixture(%{simplified: "甲", definitions: []})
+      b = dictionary_entry_fixture(%{simplified: "乙", definitions: []})
+      c = dictionary_entry_fixture(%{simplified: "丙", definitions: []})
+
+      assert WordLookup.pending_entry_ids([]) == MapSet.new()
+      assert WordLookup.pending_entry_ids([a.id]) == MapSet.new()
+
+      assert :ok = WordLookup.enqueue_entries([a.id, b.id])
+
+      {:ok, _job} =
+        Oban.insert(
+          LookupWordDefinitionsWorker.new(%{
+            "entry_ids" => [to_string(c.id)],
+            "batch_key" => "string-args-#{c.id}"
+          })
+        )
+
+      assert WordLookup.pending_entry_ids([a.id, b.id, c.id]) ==
+               MapSet.new([a.id, b.id, c.id])
+
+      assert WordLookup.pending_entry_ids([a.id, c.id]) == MapSet.new([a.id, c.id])
+      assert WordLookup.pending_entry_ids([999_999]) == MapSet.new()
+    end
+
+    test "filters by id in the database for integer and numeric-string entry ids" do
+      target = dictionary_entry_fixture(%{simplified: "目标词", definitions: []})
+      string_target = dictionary_entry_fixture(%{simplified: "字符串词", definitions: []})
+
+      enqueue_lookup_job([target.id, 999_998])
+      enqueue_lookup_job([to_string(string_target.id)])
+
+      for _ <- 1..60 do
+        unrelated = dictionary_entry_fixture(%{definitions: []})
+        enqueue_lookup_job([unrelated.id])
+      end
+
+      assert WordLookup.pending_entry_ids([target.id]) == MapSet.new([target.id])
+
+      assert WordLookup.pending_entry_ids([string_target.id]) ==
+               MapSet.new([string_target.id])
+
+      assert WordLookup.pending_entry_ids([target.id, string_target.id]) ==
+               MapSet.new([target.id, string_target.id])
+
+      assert WordLookup.pending_entry_ids([999_999]) == MapSet.new()
+
+      Repo.update_all(
+        from(j in Oban.Job,
+          where: j.worker == ^inspect(LookupWordDefinitionsWorker),
+          where: fragment("json_extract(?, '$.entry_ids[0]') = ?", j.args, ^target.id)
+        ),
+        set: [state: "completed"]
+      )
+
+      assert WordLookup.pending_entry_ids([target.id]) == MapSet.new()
+
+      assert WordLookup.pending_entry_ids([string_target.id]) ==
+               MapSet.new([string_target.id])
+    end
+
+    test "excludes malformed or missing entry_ids job args" do
+      entry = dictionary_entry_fixture(%{simplified: "正常词", definitions: []})
+      enqueue_lookup_job([entry.id])
+
+      for args <- [
+            %{"entry_ids" => "not-a-list"},
+            %{"entry_ids" => ["not-an-id", 0, -1]},
+            %{
+              "entry_ids" => [],
+              "batch_key" => "empty-#{System.unique_integer([:positive])}"
+            },
+            %{"batch_key" => "missing-#{System.unique_integer([:positive])}"}
+          ] do
+        {:ok, _job} = Oban.insert(LookupWordDefinitionsWorker.new(args))
+      end
+
+      assert WordLookup.pending_entry_ids([entry.id]) == MapSet.new([entry.id])
+      assert WordLookup.pending_entry_ids([999_999]) == MapSet.new()
+    end
+
+    test "tracks pending job states and excludes completed and discarded jobs" do
+      entry = dictionary_entry_fixture(%{simplified: "状态词", definitions: []})
+      assert :ok = WordLookup.enqueue_entries([entry.id])
+
+      set_job_state("retryable")
+      assert WordLookup.pending_entry_ids([entry.id]) == MapSet.new([entry.id])
+
+      set_job_state("executing")
+      assert WordLookup.pending_entry_ids([entry.id]) == MapSet.new([entry.id])
+
+      set_job_state("available")
+      assert WordLookup.pending_entry_ids([entry.id]) == MapSet.new([entry.id])
+
+      set_job_state("completed")
+      assert WordLookup.pending_entry_ids([entry.id]) == MapSet.new()
+
+      set_job_state("discarded")
+      assert WordLookup.pending_entry_ids([entry.id]) == MapSet.new()
+    end
+  end
+
+  defp enqueue_lookup_job(entry_ids) do
+    {:ok, _job} =
+      Oban.insert(
+        LookupWordDefinitionsWorker.new(%{
+          "entry_ids" => entry_ids,
+          "batch_key" => "test-#{System.unique_integer([:positive])}"
+        })
+      )
+
+    :ok
+  end
+
+  defp set_job_state(state) do
+    Repo.update_all(
+      from(j in Oban.Job, where: j.worker == ^inspect(LookupWordDefinitionsWorker)),
+      set: [state: state]
+    )
+  end
+
   describe "enqueueing" do
     test "enqueues one batched job for missing entries only" do
       missing =

@@ -32,10 +32,14 @@ defmodule LanguageApp.Content.WordAudio do
   alias LanguageApp.Repo
   alias LanguageApp.Storage
   alias LanguageApp.Content.{SeedAssets, Speech}
+  alias LanguageApp.Content.Workers.GenerateWordAudioWorker
   alias LanguageApp.Vocabulary.DictionaryEntry
 
+  @pubsub LanguageApp.PubSub
+  @topic "word_audio"
   @default_concurrency 4
   @seed_prefix "seed"
+  @pending_job_states ~w(available scheduled retryable executing)
 
   @type word_audio :: %{
           String.t() => String.t()
@@ -348,6 +352,65 @@ defmodule LanguageApp.Content.WordAudio do
       "audio_url" => audio_url
     }
   end
+
+  @doc "Subscribes the caller to word-audio pending-status changes."
+  @spec subscribe() :: :ok
+  def subscribe do
+    Phoenix.PubSub.subscribe(@pubsub, @topic)
+  end
+
+  @doc """
+  Broadcasts that word-audio job pending status changed (for example a skipped
+  job completed) so open vocabulary screens can re-check pending state.
+  """
+  @spec broadcast_pending_changed([integer()]) :: :ok
+  def broadcast_pending_changed(entry_ids) when is_list(entry_ids) do
+    Phoenix.PubSub.broadcast(@pubsub, @topic, {:word_audio_pending_changed, entry_ids})
+  end
+
+  @doc """
+  Returns the subset of `entry_ids` that currently have an in-flight
+  `GenerateWordAudioWorker` job (available, scheduled, retryable, or executing).
+  """
+  @spec pending_entry_ids([integer()]) :: MapSet.t(integer())
+  def pending_entry_ids(entry_ids) when is_list(entry_ids) do
+    ids = entry_ids |> Enum.filter(&is_integer/1) |> Enum.uniq()
+
+    if ids == [] do
+      MapSet.new()
+    else
+      worker = inspect(GenerateWordAudioWorker)
+
+      Repo.all(
+        from j in Oban.Job,
+          where:
+            j.worker == ^worker and j.state in @pending_job_states and
+              fragment(
+                "CAST(json_extract(?, '$.dictionary_entry_id') AS INTEGER)",
+                j.args
+              ) in ^ids,
+          select: j.args
+      )
+      |> Enum.reduce(MapSet.new(), fn args, acc ->
+        case pending_entry_id(args) do
+          nil -> acc
+          entry_id -> if entry_id in ids, do: MapSet.put(acc, entry_id), else: acc
+        end
+      end)
+    end
+  end
+
+  defp pending_entry_id(%{"dictionary_entry_id" => entry_id}) when is_integer(entry_id),
+    do: entry_id
+
+  defp pending_entry_id(%{"dictionary_entry_id" => entry_id}) when is_binary(entry_id) do
+    case Integer.parse(entry_id) do
+      {int, ""} -> int
+      _ -> nil
+    end
+  end
+
+  defp pending_entry_id(_args), do: nil
 
   defp update_entry_audio(%DictionaryEntry{} = entry, audio_url) do
     entry
